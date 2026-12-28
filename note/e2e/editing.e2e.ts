@@ -3,9 +3,11 @@ import {
   body,
   expectAccessible,
   lines,
+  openAs,
   openPage,
   resetDatabase,
   type Sync,
+  signIn,
   start,
   startSync,
   stored,
@@ -132,5 +134,24 @@ test('空の行の「＋」からも、同じ一覧が開く', async ({ browser 
   await page.keyboard.type('題');
   await expect(add).toHaveCount(0);
   await expect.poll(() => stored('案内')).toBe('# 題');
+  expect(problems).toEqual([]);
+});
+
+test('最初のプロジェクトに、書き換えて試せる使い方のページがある', async ({ browser }) => {
+  const { page, problems } = await openAs(browser);
+  await page.goto('/');
+  await signIn(page, 'alice@example.com');
+  await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
+  await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: /はじめに/ }).click();
+  await expect(page.locator('.text h2').first()).toHaveText('まず、書いてみる');
+  await expectAccessible(page);
+  await page.locator('.text > p:not(:has(span))').first().click();
+  await page.keyboard.type('/');
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Backspace');
+  await page.getByRole('link', { name: '最初のメモ' }).click();
+  await expect(page.getByLabel('タイトル')).toHaveValue('最初のメモ');
   expect(problems).toEqual([]);
 });

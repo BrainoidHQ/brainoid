@@ -25,6 +25,7 @@ import {
   bob,
   call,
   carol,
+  createBlankProject,
   database,
   expectError,
   ok,
@@ -44,7 +45,7 @@ beforeEach(async () => {
 });
 
 async function project(name: string): Promise<string> {
-  const { slug } = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name }));
+  const { slug } = await createBlankProject(alice, name);
   return `/projects/${slug}`;
 }
 async function invite(who: Person): Promise<string> {

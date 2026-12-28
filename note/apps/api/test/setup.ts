@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { ProjectSummary } from '@brainoid/contract';
 import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import type { AskingDependencies } from '../src/ai/runs.ts';
@@ -130,6 +131,13 @@ export async function ok<T>(reply: Promise<Reply<T>>): Promise<T> {
   const { status, body } = await reply;
   expect(status, JSON.stringify(body)).toBeLessThan(300);
   return body;
+}
+
+/** 使い方のページも入っていない、空のプロジェクト。 */
+export async function createBlankProject(who: Person, name: string): Promise<ProjectSummary> {
+  const project = await ok(call<ProjectSummary>(who, 'POST', '/projects', { name }));
+  await database.pool.query('delete from pages where project_id = $1', [project.id]);
+  return project;
 }
 
 export async function expectError(reply: Promise<Reply<unknown>>, status: number, code: string) {

@@ -55,6 +55,7 @@ import { getOrigin, keepPage, listProvisional, undoRun } from '../pages/provisio
 import { collectPages, findRelated } from '../pages/related.ts';
 import { searchPages } from '../pages/search.ts';
 import { exportPage, exportProject, importPages } from '../pages/transfer.ts';
+import { addGuide } from '../projects/guide.ts';
 import {
   acceptInvite,
   createInvite,
@@ -175,7 +176,9 @@ export function createApp({
     .get('/', async (c) => c.json(await listProjects(db, c.get('user').id)))
     .post('/', async (c) => {
       const { name } = await readJson(c, createProjectSchema);
-      return c.json(await createProject(db, c.get('user').id, name), 201);
+      const project = await createProject(db, c.get('user').id, name);
+      await addGuide(db, project, c.get('user').id, enqueue !== null);
+      return c.json(project, 201);
     })
     .get('/:slug', async (c) => c.json(await getProject(db, c.get('user').id, c.req.param('slug'))))
     .patch('/:slug', async (c) => {

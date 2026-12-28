@@ -100,6 +100,9 @@ export async function start(browser: Browser): Promise<Visitor> {
   await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/notes$/);
+  // 使い方のページは、editing.e2e.tsで見る。ほかの試験は、空のところから始める。
+  await query('delete from pages');
+  await page.reload();
   return visitor;
 }
 

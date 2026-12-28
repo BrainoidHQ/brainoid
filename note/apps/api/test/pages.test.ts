@@ -8,7 +8,6 @@ import type {
   PageSummary,
   PageVersion,
   PageVersionContent,
-  ProjectSummary,
 } from '@brainoid/contract';
 import { lineText, parseMarkdown } from '@brainoid/document';
 import { $setLines } from '@brainoid/document/server';
@@ -23,6 +22,7 @@ import {
   bob,
   call,
   carol,
+  createBlankProject,
   database,
   expectError,
   ok,
@@ -37,7 +37,7 @@ let root: string;
 let me: Me;
 beforeEach(async () => {
   me = await ok(call<Me>(alice, 'POST', '/session'));
-  const project = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name: 'Notes' }));
+  const project = await createBlankProject(alice, 'Notes');
   root = `/projects/${project.slug}`;
 });
 
@@ -88,7 +88,7 @@ describe('ページ', () => {
     const page = await create('秘密');
     const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
     await ok(call(bob, 'POST', '/invites/accept', { token }));
-    const other = await ok(call<ProjectSummary>(bob, 'POST', '/projects', { name: 'Bobs' }));
+    const other = await createBlankProject(bob, 'Bobs');
     const bobs = `/projects/${other.slug}`;
     // 同じ番号を、別のプロジェクトの入口から開こうとしても届かない。
     for (const [method, path] of [

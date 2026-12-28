@@ -1,18 +1,11 @@
-import type {
-  Me,
-  PageCollection,
-  PageSummary,
-  ProjectSummary,
-  RelatedPages,
-  SearchPage,
-} from '@brainoid/contract';
+import type { Me, PageCollection, PageSummary, RelatedPages, SearchPage } from '@brainoid/contract';
 import { parseMarkdown } from '@brainoid/document';
 import { createDocument } from '@brainoid/document/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { appendUpdate } from '../src/pages/content.ts';
 import { findUnsearchable, indexPage } from '../src/pages/indexing.ts';
 import { rewriteOldLinks } from '../src/pages/pages.ts';
-import { alice, call, database, expectError, ok, useApi } from './setup.ts';
+import { alice, call, createBlankProject, database, expectError, ok, useApi } from './setup.ts';
 
 useApi();
 
@@ -24,7 +17,7 @@ beforeEach(async () => {
 });
 
 async function project(name: string): Promise<string> {
-  const { slug } = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name }));
+  const { slug } = await createBlankProject(alice, name);
   return `/projects/${slug}`;
 }
 const path = (name: string, query: Record<string, string>, at = root) =>

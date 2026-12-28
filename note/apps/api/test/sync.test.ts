@@ -15,7 +15,18 @@ import { $split, $type } from '../../../packages/document/test/client.ts';
 import { appendUpdate, loadDocument } from '../src/pages/content.ts';
 import { indexPage } from '../src/pages/indexing.ts';
 import { Room, type Session } from '../src/sync/room.ts';
-import { alice, bob, call, carol, database, ok, type Person, signToken, useApi } from './setup.ts';
+import {
+  alice,
+  bob,
+  call,
+  carol,
+  createBlankProject,
+  database,
+  ok,
+  type Person,
+  signToken,
+  useApi,
+} from './setup.ts';
 import { Line, MemoryStore, sleep, until, Writer } from './sync-tools.ts';
 
 useApi();
@@ -28,7 +39,7 @@ let writers: Writer[] = [];
 
 beforeEach(async () => {
   aliceId = (await ok(call<Me>(alice, 'POST', '/session'))).id;
-  project = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name: 'Notes' }));
+  project = await createBlankProject(alice, 'Notes');
   page = await ok(
     call<PageSummary>(alice, 'POST', `/projects/${project.slug}/pages`, { title: 'ページ' }),
   );

@@ -53,7 +53,7 @@ pnpm build && pnpm test:e2e
 
 - 行の形は、行の頭の記号と空白（`-`、`>`、`#`）、「/」の一覧、文字を選ぶと出るボタンのどれからでも変えられる
 - 文字の書式は、選んでボタンで付ける。打った `**` は文字のまま残る。Markdownを貼ったときと書き出すときは、記号として読み書きする
-- 「/」の一覧に足すときは `apps/web/src/editor/command-menu.tsx` を直す
+- 「/」の一覧に足すときは `apps/web/src/editor/command-menu.tsx`、新しいプロジェクトに入る使い方のページは `apps/api/src/projects/guide.ts` を直す
 
 ## 書いた文字が保存されるまで
 
