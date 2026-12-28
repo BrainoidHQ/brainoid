@@ -143,6 +143,45 @@ test('リンクを押して新しいページを書き、改名してもつな�
   expect(problems).toEqual([]);
 });
 
+test('改名の返事が届く前に戻っても、連れ戻されない', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, 'もと');
+  await body(page).click();
+  await page.keyboard.type('見て [[前の名前]] を');
+  await expect.poll(() => stored('もと')).toBe('見て [[前の名前]] を');
+  await page.locator('.ref-page').click();
+  await expect(page.getByLabel('タイトル')).toHaveValue('前の名前');
+  await expect(body(page)).toBeFocused();
+  await page.keyboard.type('改名する本文');
+  await expect.poll(() => stored('前の名前')).toBe('改名する本文');
+
+  // 改名は済んでいて、画面にも知らせが届いているのに、返事だけが遅れている。
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+  await page.route('**/api/projects/*/pages/*', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback();
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await page.getByLabel('タイトル').fill('今の名前');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/notes/${encodeURIComponent('今の名前')}`);
+  await page.goBack();
+  await expect(body(page)).toContainText('見て');
+
+  const answered = page.waitForResponse((response) => response.request().method() === 'PATCH');
+  answer();
+  await (await answered).finished();
+  // 返事を受け取った画面が動く間を置いてから、確かめる。
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL(`/notes/${encodeURIComponent('もと')}`);
+  await expect(body(page)).toContainText('見て');
+  expect(problems).toEqual([]);
+});
+
 test('候補からリンクを選ぶ', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await openPage(page, '夏目漱石');

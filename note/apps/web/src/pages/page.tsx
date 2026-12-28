@@ -7,7 +7,7 @@ import {
 } from '@brainoid/contract';
 import type { Peer } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canAsk } from '../ai.ts';
 import { api } from '../api.ts';
@@ -160,11 +160,26 @@ function OpenedPage({
   });
   const rename = useMutation({
     mutationFn: async (next: string) => page && api.renamePage(slug, page.id, next),
-    onSuccess: (renamed, next) => (renamed ? onRenamed(renamed) : onRetitle(next)),
+    onSuccess: (renamed, next) => {
+      if (renamed) showLatest(renamed);
+      else if (isOpen.current) onRetitle(next);
+    },
   });
+  // 返事を待つ間に、ほかのページへ移っていることがある。そこから連れ戻さない。
+  const isOpen = useRef(false);
+  useLayoutEffect(() => {
+    isOpen.current = true;
+    return () => {
+      isOpen.current = false;
+    };
+  }, []);
+
+  function showLatest(latest: PageSummary) {
+    if (isOpen.current) onRenamed(latest);
+  }
 
   async function refresh() {
-    if (page) onRenamed(await api.getPage(slug, page.id));
+    if (page) showLatest(await api.getPage(slug, page.id));
   }
 
   return (
@@ -175,7 +190,7 @@ function OpenedPage({
         <Peers peers={peers.filter((peer) => peer.user.id !== me.id)} />
         {page && <PageMenu slug={slug} page={page} />}
       </nav>
-      {page && <Provisional slug={slug} page={page} onKept={onRenamed} />}
+      {page && <Provisional slug={slug} page={page} onKept={showLatest} />}
       <PageBody
         me={me}
         slug={slug}
