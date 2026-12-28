@@ -9,7 +9,7 @@ import {
 import { createYDoc, type YStatus } from '@lexical/y';
 import { useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { connectPage, createPageFor } from '../sync/connect.ts';
@@ -40,6 +40,8 @@ interface PageBodyProps {
   /** つながりが変わったかもしれない。 */
   onSaved(): void;
   onPeers(peers: readonly Peer[]): void;
+  /** 本文と同じ紙の上に置く、タイトル。 */
+  children: ReactNode;
 }
 
 /** ページの本文。開いている間、この部品は作り直されない。 */
@@ -171,38 +173,41 @@ export function PageBody(props: PageBodyProps) {
           </button>
         </div>
       )}
-      <div className="paper">
-        {/* biome-ignore lint/a11y/useSemanticElements: 書式とリンクを持つ本文は、textareaでは書けない */}
-        <div
-          ref={root}
-          className="text"
-          contentEditable={false}
-          suppressContentEditableWarning
-          role="textbox"
-          tabIndex={0}
-          aria-multiline="true"
-          aria-label="本文"
-        />
-        <div ref={caretLayer} className="carets" aria-hidden="true" />
-        {editor && link && !dismissed && (
-          <Suggestions
-            editor={editor}
-            slug={props.slug}
-            link={link}
-            members={props.members}
-            canAsk={props.canAsk}
-            onClose={close}
+      <div className="sheet">
+        {props.children}
+        <div className="paper">
+          {/* biome-ignore lint/a11y/useSemanticElements: 書式とリンクを持つ本文は、textareaでは書けない */}
+          <div
+            ref={root}
+            className="text"
+            contentEditable={false}
+            suppressContentEditableWarning
+            role="textbox"
+            tabIndex={0}
+            aria-multiline="true"
+            aria-label="本文"
           />
-        )}
-        {icon && (
-          <ReplyPanel
-            key={icon.refId}
-            slug={props.slug}
-            icon={icon}
-            replies={replies}
-            onClose={() => setIcon(null)}
-          />
-        )}
+          <div ref={caretLayer} className="carets" aria-hidden="true" />
+          {editor && link && !dismissed && (
+            <Suggestions
+              editor={editor}
+              slug={props.slug}
+              link={link}
+              members={props.members}
+              canAsk={props.canAsk}
+              onClose={close}
+            />
+          )}
+          {icon && (
+            <ReplyPanel
+              key={icon.refId}
+              slug={props.slug}
+              icon={icon}
+              replies={replies}
+              onClose={() => setIcon(null)}
+            />
+          )}
+        </div>
       </div>
       {agent && props.canAsk && (
         <AgentPanel

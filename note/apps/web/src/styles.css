@@ -1,10 +1,11 @@
 /* ノートの紙と罫線。高さはすべて1行（--line）の倍数でそろえる。 */
 :root {
-  --paper: #ffffff;
+  --desk: #e9eff5; /* 紙を置く机。ここには書けない */
+  --paper: #ffffff; /* 紙。書けるところと、押せるもの */
   --ink: #1c2733;
-  --quiet: #566677;
-  --rule: #d3dde7;
-  --hover: #f1f5f9;
+  --quiet: #4f5f70;
+  --rule: #c9d5e0;
+  --hover: rgb(28 60 92 / 7%); /* 机の上でも、紙の上でも見える */
   --ai: #1f4e8c; /* 藍。押せるもの、リンク */
   --on-ai: #ffffff;
   --shu: #b3361e; /* 朱。消すもの、うまくいかなかったこと */
@@ -13,7 +14,7 @@
   --icon: 1.75rem;
 
   color: var(--ink);
-  background: var(--paper);
+  background: var(--desk);
   font-family:
     "Hiragino Sans", "Hiragino Kaku Gothic ProN", "BIZ UDPGothic", "Noto Sans JP", "Yu Gothic UI",
     sans-serif;
@@ -24,11 +25,12 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #121a23;
+    --desk: #0b1118;
+    --paper: #18222d;
     --ink: #e3eaf1;
     --quiet: #9aabbc;
-    --rule: #2c3a49;
-    --hover: #1a2530;
+    --rule: #31404f;
+    --hover: rgb(190 215 240 / 9%);
     --ai: #93b9ec;
     --on-ai: #0f1b2b;
     --shu: #f2937e;
@@ -246,14 +248,27 @@ a {
   outline-offset: 2px;
 }
 
-/* 空行に書いている間は、行そのものが光る。 */
+/* 1行だけの入力も、本文と同じ白い紙にする。 */
+.line:has(> input.body) {
+  margin-block: calc(var(--line) / 2);
+  padding-inline: 0.75rem 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--paper);
+}
+
+.lines > li:has(input.body) {
+  border-bottom: 0;
+}
+
+/* 書いている間は、紙のふちが光る。 */
 input.body:focus-visible {
   outline: none;
 }
 
-.lines > li:has(input.body:focus-visible) {
-  border-bottom-color: var(--ai);
-  box-shadow: 0 1px 0 var(--ai);
+.line:has(> input.body:focus-visible) {
+  border-color: var(--ai);
+  box-shadow: 0 0 0 1px var(--ai);
 }
 
 label input:not(.body) {
@@ -483,16 +498,6 @@ dialog p:not(.notice) {
   text-align: start;
 }
 
-.first-line {
-  margin-bottom: calc(var(--line) / 2);
-  border-bottom: 1px solid var(--rule);
-}
-
-.first-line:focus-within {
-  border-bottom-color: var(--ai);
-  box-shadow: 0 1px 0 var(--ai);
-}
-
 .excerpt {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -509,14 +514,32 @@ dialog p:not(.notice) {
 
 /* ---- ページ ---- */
 
+/* 白い紙の上は、どこを押しても書ける。余白も、書くところの内側に取る。 */
+.sheet {
+  --margin: clamp(1rem, 5vw, 2rem);
+
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--paper);
+}
+
+.sheet:has(textarea:focus-visible, .text:focus-visible) {
+  border-color: var(--ai);
+}
+
+.sheet > .notice {
+  margin: 0;
+  padding: 0 var(--margin) calc(var(--line) / 2);
+}
+
 .title {
-  margin-bottom: calc(var(--line) / 2);
+  margin: 0;
 }
 
 .title textarea {
   display: block;
   width: 100%;
-  padding: 0;
+  padding: var(--line) var(--margin) calc(var(--line) / 2);
   border: 0;
   background: none;
   color: inherit;
@@ -533,7 +556,6 @@ dialog p:not(.notice) {
 /* 高さを決めておき、出たり消えたりしても本文を動かさない。 */
 .save-state {
   height: var(--line);
-  margin-top: calc(var(--line) / -2);
   overflow: hidden;
   color: var(--quiet);
   font-size: 0.8125rem;
@@ -547,6 +569,7 @@ dialog p:not(.notice) {
   --lexical-indent-base-value: 1.5rem;
 
   min-height: 50vh;
+  padding: 0 var(--margin) calc(var(--line) * 2);
   outline: none;
   caret-color: var(--ai);
   overflow-wrap: anywhere;
@@ -917,7 +940,7 @@ label.check input:not(.body) {
 /* ---- つながっているページ ---- */
 
 /* 下に見せるものがあるときは、本文の余白を縮めて、近くに置く。 */
-.paper:has(~ .related, ~ .agent, ~ .proposals) .text {
+.sheet:has(~ .related, ~ .agent, ~ .proposals) .text {
   min-height: calc(var(--line) * 4);
 }
 

@@ -107,7 +107,8 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await expectAccessible(page);
 
   // 書き足すと通常のページになる。知らせの場所は残り、書いている行は動かない。
-  await body(page).click();
+  // 真ん中にはリンクがあるので、余白を押す。余白でも書き始められる。
+  await body(page).click({ position: { x: 6, y: 6 } });
   await page.keyboard.press('Control+End');
   const line = await lines(page).last().boundingBox();
   await page.keyboard.type(' 読んだ');

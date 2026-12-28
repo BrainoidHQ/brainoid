@@ -175,8 +175,6 @@ function OpenedPage({
         <Peers peers={peers.filter((peer) => peer.user.id !== me.id)} />
         {page && <PageMenu slug={slug} page={page} />}
       </nav>
-      <Title title={title} onCommit={(next) => rename.mutate(next)} />
-      <Notice error={rename.error} />
       {page && <Provisional slug={slug} page={page} onKept={onRenamed} />}
       <PageBody
         me={me}
@@ -192,7 +190,10 @@ function OpenedPage({
         onChanged={() => void refresh().catch(() => {})}
         onSaved={() => void queries.invalidateQueries({ queryKey: connectionsKey(slug) })}
         onPeers={setPeers}
-      />
+      >
+        <Title title={title} onCommit={(next) => rename.mutate(next)} />
+        <Notice error={rename.error} />
+      </PageBody>
       <Related slug={slug} title={title} isDraft={page === null} />
     </>
   );
