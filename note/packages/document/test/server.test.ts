@@ -33,6 +33,13 @@ describe('サーバーでの本文', () => {
     expect(editDocument(state, () => $renameReferences('ない', 'x'))).toBeNull();
   });
 
+  it('エージェントのページを改名すると、メンションの名前も変わる', () => {
+    const state = createDocument(parseMarkdown('@[[旧 係]] と [[旧 係]] と @旧'));
+    const document = new ServerDocument(state);
+    document.apply(editDocument(state, () => $renameReferences('旧 係', '新しい係')) as Bytes);
+    expect(markdownOf(document.encode())).toBe('@[[新しい係]] と [[新しい係]] と @旧');
+  });
+
   it('まだ何もない本文にも書ける', () => {
     const update = editDocument(null, () => $setLines(parseMarkdown('あ')));
     expect(markdownOf(update)).toBe('あ');

@@ -266,6 +266,43 @@ export function $completeLink(name: string): boolean {
   return true;
 }
 
+// ---- メンションの候補 ----
+
+/** 「@」のあとに書いた文字。カーソルがその中にあるときだけ。メールアドレスの途中の「@」では、何も返さない。 */
+export function $mentionBeingTyped(): string | null {
+  return $openMention()?.typed ?? null;
+}
+
+/** 候補から選ばずに、名前の最後まで打って、空白を入れたところなら、その名前。 */
+export function $mentionJustTyped(): string | null {
+  return $openMention(/[ \u3000]$/)?.typed || null;
+}
+
+/** カーソルの前の「@…」。endingを渡すと、カーソルまでの文字の、それより前を見る。 */
+function $openMention(ending = /$/) {
+  const caret = $caret();
+  if (!caret || $isCodeLineNode(caret.line)) return null;
+  const { line, offset } = caret;
+  const end = $maskedText(line).slice(0, offset).search(ending);
+  const before = $maskedText(line).slice(0, Math.max(end, 0));
+  const typed = before.match(/(?<![\w.+-])[@＠]([^\s@＠[\]\u{fffc}]*)$/u)?.[1];
+  return typed === undefined ? null : { line, offset: before.length, typed };
+}
+
+/** 書きかけの「@…」を、選んだ相手へのメンションにする。続けて書けるように、空白も入れる。 */
+export function $completeMention(text: string): boolean {
+  const open = $openMention() ?? $openMention(/[ \u3000]$/);
+  if (!open) return false;
+  const { line, offset, typed } = open;
+  const start = offset - typed.length - 1;
+  const hasSpace = /^\s/.test(line.getTextContent().slice(offset));
+  $deleteBetween(line, start, offset);
+  $insertSpans(line, start, [{ text: hasSpace ? text : `${text} `, formats: [] }]);
+  $syncReferences(line);
+  $placeCaret(line, start + text.length + 1);
+  return true;
+}
+
 // ---- 「/」のメニュー ----
 
 /** 行頭か空白のあとに打った「/」の中にカーソルがあるとき、そのあとに書いた文字。 */

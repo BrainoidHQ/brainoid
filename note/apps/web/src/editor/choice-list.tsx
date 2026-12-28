@@ -81,7 +81,7 @@ export function ChoiceList<T extends Choice>(props: ChoiceListProps<T>) {
       {choices.map((choice, order) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents: キーの操作は、本文にカーソルを置いたまま上で受ける
         <div
-          key={choice.name}
+          key={`${choice.name} ${choice.note ?? ''}`}
           id={`${id}-${order}`}
           role="option"
           tabIndex={-1}

@@ -133,7 +133,7 @@ export function settledLength(source: string): number {
     const { canOpen, canClose, length } = markerToken(source, at, run);
     const last = open.at(-1);
     if (canClose && last && last.marker === run[0] && last.length === length) open.pop();
-    else if (canOpen || canClose) open.push({ marker: run[0] as string, length, at });
+    else if (canOpen) open.push({ marker: run[0] as string, length, at });
     at += run.length;
   }
   return Math.min(at, open[0]?.at ?? at);
@@ -148,6 +148,7 @@ const UNFINISHED = [
   /^\[\[[^[\]\n]{0,400}\]$/,
   /^!?\[[^[\]\n]*\](?:\([^)\s]*)?$/,
   /^https?:\/\/[!-~]*$/,
+  /^[@＠](?:[\p{L}\p{M}\p{N}_-]*|\[\[?[^[\]\n]{0,400}\]?)$/u,
   /^&(?:#\d{0,6})?$/,
   // 2つに分かれて届いた絵文字の、前半。
   /^[\uD800-\uDBFF]$/,

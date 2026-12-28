@@ -309,9 +309,11 @@ export const agentRuns = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     pageId: pageId(),
-    /** 聞いた人。 */
+    /** 働いたエージェントのページ。AIが返事をした記録なら空。 */
+    agentId: uuid().references(() => pages.id, { onDelete: 'set null' }),
+    /** 頼んだ人。 */
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
-    /** 質問の行にある、アイコンの印。エージェントが働いた記録なら空。 */
+    /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
     status: runStatus().notNull().default('waiting'),
     problem: runProblem(),
@@ -338,6 +340,7 @@ export const agentRuns = pgTable(
   },
   (table) => [
     index('agent_runs_page_idx').on(table.pageId, table.createdAt),
+    index('agent_runs_agent_idx').on(table.agentId, table.createdAt),
     index('agent_runs_project_idx').on(table.projectId, table.createdAt),
     index('agent_runs_created_at_idx').on(table.createdAt),
     // 同じ質問に、同時に2つの返事は書かない。

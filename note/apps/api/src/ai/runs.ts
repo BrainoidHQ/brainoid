@@ -6,7 +6,6 @@ import {
   type ReplyProblem,
   type ReplyStatus,
 } from '@brainoid/contract';
-import { readAsked } from '@brainoid/document/server';
 import { and, desc, eq, inArray, lt, ne, type SQL, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
@@ -14,7 +13,6 @@ import { agentRuns, pages } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
-import { loadDocument } from '../pages/content.ts';
 import { getPage } from '../pages/pages.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
@@ -25,7 +23,7 @@ export type Run = typeof agentRuns.$inferSelect;
 
 export const DOLLAR = 1_000_000;
 /** 1つのプロジェクトで、同時に書ける返事の数。 */
-const ACTIVE_MAX = 5;
+export const ACTIVE_MAX = 5;
 const LISTED = 200;
 /** 受け持ったサーバーが、生きていると知らせ続ける間隔のゆとり。 */
 const LEASE = sql`now() + interval '60 seconds'`;
@@ -38,11 +36,10 @@ export const active = inArray(agentRuns.status, ['waiting', 'writing']);
 const monthStart = sql`date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`;
 const dayStart = sql`date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`;
 
-/** 質問への返事と、エージェントの仕事は、別に数える。片方が使い切っても、もう片方は使える。 */
-export const isAgentRun = (run: Pick<Run, 'question'>) => run.question === '';
+/** AIの返事と、エージェントの仕事は、別に数える。片方が使い切っても、もう片方は使える。 */
 const byKind = {
-  replies: sql`and question <> ''`,
-  agents: sql`and question = ''`,
+  replies: sql`and agent_id is null`,
+  agents: sql`and agent_id is not null`,
   both: sql``,
 };
 
@@ -83,7 +80,7 @@ export async function agentBudget(
 ): Promise<'open' | 'wait' | 'spent'> {
   const { rows } = await tx.execute<{ reserved: string }>(sql`
     select coalesce(sum(cost), 0) as reserved from ${agentRuns}
-    where project_id = ${projectId} and question = '' and ${active}
+    where project_id = ${projectId} and agent_id is not null and ${active}
   `);
   const reserved = Number(rows[0]?.reserved ?? 0);
   const limits = [
@@ -127,73 +124,48 @@ export interface AskingDependencies {
   enqueue: Enqueue | null;
 }
 
-/** 質問の行に、返事を頼む。同じ質問の返事を書いている途中なら、その返事を返す。 */
-export async function askForReply(
-  { db, env, enqueue }: AskingDependencies,
-  project: ProjectSummary,
-  userId: string,
-  pageId: string,
-  question: string,
-): Promise<Reply> {
-  if (!enqueue || !project.ai) {
-    throw new AppError('ai_unavailable', 'このプロジェクトでは、AIを使わない設定になっています');
+export async function requireBudget(
+  tx: Queryable,
+  env: AskingEnv,
+  projectId: string,
+): Promise<void> {
+  const spent = await spentSince(tx, monthStart, 'replies', projectId);
+  if (spent >= env.AI_PROJECT_MONTHLY_USD * DOLLAR) {
+    throw new AppError('ai_limit', '今月のAIの上限に達しました。来月の1日から、また聞けます');
   }
-  await getPage(db, project, pageId);
-  const { document, seq } = await loadDocument(db, pageId);
-  const asked = seq > 0 ? readAsked(document.encode(), question) : null;
-  document.destroy();
-  if (!asked || asked.question < 0) {
-    throw new AppError('not_found', '質問の行が見つかりません。消えていないか確かめてください');
+  if (await isTotalSpent(tx, env)) {
+    throw new AppError('ai_limit', 'いまはAIを使えません。来月の1日から、また聞けます');
   }
-
-  const { run, isNew } = await db.transaction(async (tx) => {
-    await lockBudget(tx);
-    await giveUpAbandoned(tx);
-    const current = await tx
-      .select()
-      .from(agentRuns)
-      .where(and(eq(agentRuns.projectId, project.id), ne(agentRuns.question, ''), active));
-    const same = current.find((one) => one.pageId === pageId && one.question === question);
-    if (same) return { run: same, isNew: false };
-    if (current.length >= ACTIVE_MAX) {
-      throw new AppError('ai_busy', 'いま書いている返事が終わってから、もう一度聞いてください');
-    }
-    const spent = await spentSince(tx, monthStart, 'replies', project.id);
-    if (spent >= env.AI_PROJECT_MONTHLY_USD * DOLLAR) {
-      throw new AppError('ai_limit', '今月のAIの上限に達しました。来月の1日から、また聞けます');
-    }
-    if (await isTotalSpent(tx, env)) {
-      throw new AppError('ai_limit', 'いまはAIを使えません。来月の1日から、また聞けます');
-    }
-    const [created] = await tx
-      .insert(agentRuns)
-      .values({ projectId: project.id, pageId, userId, question, cost: env.AI_REPLY_USD * DOLLAR })
-      .returning();
-    return { run: created as Run, isNew: true };
-  });
-
-  if (isNew) {
-    try {
-      await enqueue(run);
-    } catch (err) {
-      log.error({ err, runId: run.id }, 'AIの仕事を渡せませんでした');
-      await finishRun(db, run, { status: 'failed', problem: 'unavailable', cost: 0 });
-      throw new AppError(
-        'ai_unavailable',
-        'AIにつながりません。少し待ってから、もう一度聞いてください',
-      );
-    }
-    await announce(db, run);
-  }
-  return toReply(run, []);
 }
 
-export const announce = (db: Queryable, run: Pick<Run, 'pageId'>) =>
-  publish(db, { type: 'replies', pageId: run.pageId });
+export async function requireAgentBudget(
+  tx: Queryable,
+  env: AskingEnv,
+  projectId: string,
+): Promise<void> {
+  const budget = await agentBudget(tx, env, projectId);
+  if (budget === 'spent') {
+    throw new AppError('ai_limit', 'エージェントに使える費用の上限に達しています');
+  }
+  if (budget === 'wait') {
+    throw new AppError('ai_busy', '実行中のエージェントが終わってから、もう一度試してください');
+  }
+}
 
-const toReply = (run: Run, reads: Reply['reads']): Reply => ({
+/** 頼んだページと、働いているエージェントのページを開いている人に知らせる。 */
+export async function announce(
+  db: Queryable,
+  { pageId, agentId }: Pick<Run, 'pageId' | 'agentId'>,
+): Promise<void> {
+  for (const id of new Set([pageId, agentId])) {
+    if (id) await publish(db, { type: 'replies', pageId: id });
+  }
+}
+
+export const toReply = (run: Run, agent: string | null, reads: Reply['reads']): Reply => ({
   id: run.id,
   question: run.question,
+  agent,
   status: run.status,
   problem: run.problem,
   reads,
@@ -212,7 +184,9 @@ export async function listReplies(
     .where(and(eq(agentRuns.pageId, pageId), ne(agentRuns.question, '')))
     .orderBy(desc(agentRuns.createdAt))
     .limit(LISTED);
-  const ids = [...new Set(runs.flatMap((run) => run.reads))];
+  const ids = [
+    ...new Set(runs.flatMap((run) => [...run.reads, ...(run.agentId ? [run.agentId] : [])])),
+  ];
   const titles = new Map(
     ids.length
       ? (
@@ -226,6 +200,7 @@ export async function listReplies(
   return runs.map((run) =>
     toReply(
       run,
+      titles.get(run.agentId ?? '') ?? null,
       run.reads.flatMap((id) => {
         const title = titles.get(id);
         return title === undefined ? [] : [{ id, title }];
@@ -328,7 +303,7 @@ export class TooLong extends Error {}
 
 export async function finishRun(
   db: Queryable,
-  run: Pick<Run, 'id' | 'pageId'>,
+  run: Pick<Run, 'id' | 'pageId' | 'agentId'>,
   { status, problem = null, cost, usage, model, note }: RunResult,
 ): Promise<void> {
   await db

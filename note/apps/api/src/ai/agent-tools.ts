@@ -1,5 +1,12 @@
 import { AGENT_PAGES_MAX, type ProjectSummary, pageTitleSchema } from '@brainoid/contract';
-import { parseMarkdown, referencesOf, scanReferences, tidyAgentLines } from '@brainoid/document';
+import {
+  formatMarkdown,
+  parseMarkdown,
+  referencesOf,
+  scanReferences,
+  tidyAgentLines,
+  withoutLinks,
+} from '@brainoid/document';
 import type { Database } from '../db/client.ts';
 import { findPageByTitle, listPages } from '../pages/pages.ts';
 import { createProvisionalPage } from '../pages/provisional.ts';
@@ -72,6 +79,17 @@ export class AgentHands {
 
   learnUrls(urls: readonly string[]): void {
     for (const url of urls) this.urls.add(normalize(url));
+  }
+
+  /** ページの本文に入る返事。新しいページと同じく、読んでいないURLや、ほかのプロジェクトへのリンクは書かせない。 */
+  tidyReply(markdown: string): string {
+    const lines = withoutLinks(parseMarkdown(markdown), (target) => {
+      if (target.kind === 'url' || target.kind === 'image') {
+        return !this.urls.has(normalize(target.url));
+      }
+      return target.kind === 'page' && target.title.startsWith('/');
+    });
+    return formatMarkdown(lines);
   }
 
   async use(call: ToolCall): Promise<ToolOutcome> {

@@ -2,12 +2,13 @@ import { isAiName } from '@brainoid/contract';
 import { $isElementNode, type ElementNode, type LexicalNode } from 'lexical';
 import { $isReferenceNode, type ReferenceNode } from './nodes.ts';
 import { $caret, $lines } from './positions.ts';
+import type { ReferenceTarget } from './references.ts';
 
 /**
- * AIへの質問と返事を、アイコンの印（refId）で結ぶ。
+ * AIやエージェントへの頼みごとと返事を、参照の印（refId）で結ぶ。
  *
- * 質問の行のアイコンは、もとの印のまま。返事の先頭のアイコンには、どの返事かを書いた印を付ける。
- * 行が動いても、間に人が書いても、印は一緒に動くので、場所を見失わない。
+ * 頼む行の `@AI` のメンションは、もとの印のまま。返事の先頭のAIのアイコンには、どの返事かを書いた
+ * 印を付ける。行が動いても、間に人が書いても、印は一緒に動くので、場所を見失わない。
  */
 const REPLY = 'reply:';
 
@@ -31,24 +32,37 @@ export function $findReference(refId: string): FoundReference | null {
   return null;
 }
 
-/** AIのアイコンか。返事の先頭にあるものも含む。 */
-export function $isAiIcon(node: LexicalNode | null | undefined): node is ReferenceNode {
-  if (!$isReferenceNode(node)) return false;
-  const target = node.getTarget();
-  return target?.kind === 'icon' && isAiName(target.name);
+/** 頼む相手。agentがnullなら、AI。 */
+export interface Addressee {
+  agent: string | null;
 }
 
-/** 質問のために置かれた、AIのアイコン。 */
-export const $isQuestionIcon = (node: LexicalNode | null | undefined): node is ReferenceNode =>
-  $isAiIcon(node) && replyIdOf(node.getRefId()) === null;
+/** メンションの相手が、AIかページなら返す。そのページがエージェントかどうかは、ここではわからない。 */
+export function addresseeOf(target: ReferenceTarget | null): Addressee | null {
+  if (target?.kind === 'mention' && isAiName(target.name)) return { agent: null };
+  if (target?.kind === 'page' && target.isMention) return { agent: target.title };
+  return null;
+}
+
+export const $addresseeOf = (node: LexicalNode | null | undefined): Addressee | null =>
+  $isReferenceNode(node) ? addresseeOf(node.getTarget()) : null;
 
 export const $caretLine = (): ElementNode | null => $caret()?.line ?? null;
 
-/** カーソルが行の終わりにあれば、その行の、AIへの質問のアイコン。 */
-export function $questionAtCaret(): ReferenceNode | null {
+type IsReady = (to: Addressee, node: ReferenceNode) => boolean;
+
+/** この行で、頼む相手になるメンション。いくつもあれば、先に書かれたもの。 */
+export const $requestIn = (line: ElementNode, isReady: IsReady): ReferenceNode | null =>
+  $referencesIn(line).find((node) => {
+    const to = $addresseeOf(node);
+    return to !== null && isReady(to, node);
+  }) ?? null;
+
+/** カーソルが行の終わりにあれば、その行の、頼む相手になるメンション。 */
+export function $requestAtCaret(isReady: IsReady): ReferenceNode | null {
   const caret = $caret();
   if (!caret || caret.line.getTextContent().slice(caret.offset).trim()) return null;
-  return $referencesIn(caret.line).find($isQuestionIcon) ?? null;
+  return $requestIn(caret.line, isReady);
 }
 
 /** この行と、その下に字下げされた行の、最後の行。 */

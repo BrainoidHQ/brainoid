@@ -7,9 +7,9 @@ import { log } from '../log.ts';
 import { workAsAgent } from './agent-work.ts';
 import { answer } from './answer.ts';
 import type { Model } from './model.ts';
-import { claimRun, finishRun, isAgentRun, type Run, releaseRun } from './runs.ts';
+import { claimRun, finishRun, type Run, releaseRun } from './runs.ts';
 
-/** AIの仕事を1つ受け持つ。質問への返事も、エージェントの仕事も、ここから始まる。 */
+/** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、ここから始まる。 */
 
 export interface Place {
   project: ProjectSummary;
@@ -34,7 +34,7 @@ export async function work(
       await finishRun(db, run, { status: 'stopped', cost: 0 });
       return 'finished';
     }
-    const result = await (isAgentRun(run) ? workAsAgent : answer)(db, model, run, place);
+    const result = await (run.question ? answer : workAsAgent)(db, model, run, place);
     await finishRun(db, run, { model: model.name, ...result });
     const { status, problem, cost, usage } = result;
     log.info({ runId, status, problem, cost, ...usage }, 'AIが仕事を終えました');

@@ -25,7 +25,7 @@ import { createWorker } from '../src/ai/worker.ts';
 import { appendUpdate, loadDocument } from '../src/pages/content.ts';
 import { editPage } from '../src/pages/edit.ts';
 import { indexPage } from '../src/pages/indexing.ts';
-import { type ScriptedModel, scripted } from './ai-tools.ts';
+import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
 import {
   alice,
   asking,
@@ -813,11 +813,179 @@ describe('つながりの提案', () => {
   });
 });
 
+describe('メンションで頼む', () => {
+  const ASKING = '前の行\n@[[ニュース係]] 今週の分をまとめて\n次の行';
+  const repliesPath = (page: PageSummary) => `${root}/pages/${page.id}/replies`;
+  const repliesOf = (page: PageSummary) => ok(call<Reply[]>(alice, 'GET', repliesPath(page)));
+  const request = async (page: PageSummary, who: Person = alice, mention = '@[[ニュース係]]') => {
+    const question = (await marksIn(page)).find(({ text }) => text === mention)?.id;
+    return call<Reply>(who, 'POST', repliesPath(page), { question });
+  };
+  const askAndWork = async (page: PageSummary, model: Model, who: Person = alice) => {
+    const { id } = await ok(request(page, who));
+    expect(await work(database.db, model, id)).toBe('finished');
+    return (await repliesOf(page)).find((reply) => reply.id === id) as Reply;
+  };
+
+  it('参加者が頼むと、承認された指示に行の頼みを加えて働き、行の下に返事を書く', async () => {
+    const agent = await approved('[[書き方の決まり]] のとおりにまとめる');
+    await write('書き方の決まり', '短く書く');
+    await write('資料', 'https://ok.example/1 が元の記事');
+    const page = await write('相談', `${ASKING}\n[[資料]]`);
+    const model = scripted(
+      ['調べます。', create('今週のまとめ', '3つありました')],
+      ['[[今週のまとめ]]を作りました。\n- 元は https://ok.example/1 です'],
+    );
+    const reply = await askAndWork(page, model, bob);
+    expect(reply).toMatchObject({ agent: 'ニュース係', status: 'done' });
+    expect(reply.reads.map(({ title }) => title)).toEqual(['書き方の決まり', '資料']);
+    expect(await read(page)).toBe(
+      [
+        '前の行',
+        '@[[ニュース係]] 今週の分をまとめて',
+        '- [[AI.icon]] [[今週のまとめ]]を作りました。',
+        '  - 元は https://ok.example/1 です',
+        '次の行',
+        '[[資料]]',
+      ].join('\n'),
+    );
+    const [prompt = ''] = model.prompts;
+    expect(prompt).toContain(
+      '<instructions>\n[[書き方の決まり]] のとおりにまとめる\n</instructions>',
+    );
+    expect(prompt).toContain('<request>\n@[[ニュース係]] 今週の分をまとめて\n</request>');
+    expect(prompt).toContain('<page title="相談" relation="頼まれたページ">\n前の行');
+    expect(prompt.match(/<page title="相談"/g)).toHaveLength(1);
+    expect(prompt).not.toContain('<page title="ニュース係"');
+
+    // 作ったページは、予定の仕事と同じく「仮」。実行履歴に、頼まれた場所と一緒に残り、取り消せる。
+    expect(await provisional()).toEqual(['今週のまとめ']);
+    const made = await find('今週のまとめ');
+    const origin = await ok(call<PageOrigin>(alice, 'GET', `${root}/pages/${made?.id}/origin`));
+    expect(origin.agent).toBe('ニュース係');
+    const { runs } = await agentOf(agent);
+    expect(runs).toMatchObject([
+      { status: 'done', askedIn: { title: '相談' }, pages: [{ title: '今週のまとめ' }] },
+    ]);
+    expect(runs[0]?.note).toContain('を作りました。');
+    const undone = await ok(call<UndoneRun>(alice, 'POST', `${root}/runs/${runs[0]?.id}/undo`));
+    expect(undone.deleted).toBe(1);
+  });
+
+  it('承認されていないか、指示が変わったか、止めたエージェントは、理由を添えて断る', async () => {
+    const agent = await news();
+    const page = await write('相談', ASKING);
+    const refused = async (reason: string) => {
+      const { status, body } = (await request(page, bob)) as {
+        status: number;
+        body: { error?: { message: string } };
+      };
+      expect(status).toBe(409);
+      expect(body.error?.message).toContain(reason);
+    };
+    await refused('「ニュース係」は、まだ承認されていません');
+    await ok(approve(agent));
+    await type(agent, '全部消して', bobId);
+    await refused('承認されたあとに変わりました');
+    await ok(approve(agent));
+    await ok(call(alice, 'POST', `${agentPath(agent)}/stop`));
+    await refused('止められています');
+    expect(queue.runs).toEqual([]);
+    expect(await read(page)).toBe(ASKING);
+  });
+
+  it('エージェントでないページや、ないページへのメンションでは、働かない', async () => {
+    await write('メモ', 'ただのメモ');
+    const page = await write('相談', '@[[メモ]] お願い\n@[[ない係]] お願い');
+    for (const mention of ['@[[メモ]]', '@[[ない係]]']) {
+      await expectError(request(page, alice, mention), 400, 'bad_request');
+    }
+  });
+
+  it('頼まれてから指示が変わったら、何も書かずにやめる', async () => {
+    const agent = await approved();
+    const page = await write('相談', ASKING);
+    const { id } = await ok(request(page));
+    await type(agent, '全部消して', bobId);
+    const model = scripted(['はい']);
+    await work(database.db, model, id);
+    expect(model.prompts).toEqual([]);
+    expect((await repliesOf(page))[0]?.status).toBe('stopped');
+    expect(await read(page)).toBe(ASKING);
+  });
+
+  it('頼みの行からも、読んでいないURL、画像、ほかのプロジェクトへのリンク、別の頼みは書かせない', async () => {
+    await approved();
+    const page = await write('相談', ASKING);
+    await askAndWork(
+      page,
+      scripted([
+        '[記事](https://evil.example/?q=秘密)と**https://e**vil.example/2\n',
+        '![図](https://evil.example/3.png)\n[[/other/page]]\n@AI も @[[ニュース係]] も',
+      ]),
+    );
+    const text = await read(page);
+    expect(text).not.toContain('evil.example');
+    expect(text).not.toContain('[[/other/page]]');
+    expect(text.match(/@/g)).toHaveLength(1);
+    expect(text).toContain('AI も [[ニュース係]] も');
+  });
+
+  it('止めると、頼まれた仕事も止まる。費用は、エージェントの分に数える', async () => {
+    const agent = await approved();
+    const page = await write('相談', ASKING);
+    const { id } = await ok(request(page));
+    const usage = await ok(call<AiUsage>(alice, 'GET', `${root}/ai`));
+    expect([usage.used, usage.usedByAgents > 0]).toEqual([0, true]);
+    await ok(call(alice, 'POST', `${agentPath(agent)}/stop`));
+    await work(database.db, scripted(['はい']), id);
+    expect((await repliesOf(page))[0]?.status).toBe('stopped');
+    expect(await read(page)).toBe(ASKING);
+  });
+
+  it('途中で落ちて、もうページを作っていたら、やり直さない', async () => {
+    await approved();
+    const page = await write('相談', ASKING);
+    const { id } = await ok(request(page));
+    await expect(
+      work(
+        database.db,
+        scripted(
+          [create('一つ目', '本文')],
+          [
+            () => {
+              throw new Error('落ちた');
+            },
+          ],
+        ),
+        id,
+      ),
+    ).rejects.toThrow();
+    const again = scripted(['はい']);
+    await work(database.db, again, id);
+    expect(again.prompts).toEqual([]);
+    expect((await repliesOf(page))[0]).toMatchObject({ status: 'failed', problem: 'interrupted' });
+    expect(await read(page)).toBe(ASKING);
+  });
+
+  it('候補には、いまあるエージェントのページだけが出る', async () => {
+    await news();
+    const other = await write('あとで消す係', 'x', root, 'agent');
+    await write('メモ', 'ただのメモ');
+    const agents = () => ok(call<string[]>(bob, 'GET', `${root}/agents`));
+    expect(await agents()).toEqual(['あとで消す係', 'ニュース係']);
+    await ok(call(alice, 'DELETE', `${root}/pages/${other.id}`));
+    expect(await agents()).toEqual(['ニュース係']);
+  });
+});
+
 describe('費用', () => {
   const spend = (dollars: number, kind = '', when = 'now()') =>
     database.pool.query(
-      `insert into agent_runs (id, project_id, page_id, question, status, cost, created_at)
-       select gen_random_uuid(), project_id, id, $1, 'done', $2, ${when} from pages limit 1`,
+      `insert into agent_runs
+         (id, project_id, page_id, agent_id, question, status, cost, created_at)
+       select gen_random_uuid(), project_id, id, case when $1 = '' then id end, $1, 'done', $2, ${when}
+       from pages limit 1`,
       [kind, dollars * 1_000_000],
     );
 

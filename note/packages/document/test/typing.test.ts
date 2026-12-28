@@ -12,6 +12,7 @@ import {
   $caret,
   $commandBeingTyped,
   $completeLink,
+  $completeMention,
   $convertTypedSpace,
   $copyAsMarkdown,
   $countLines,
@@ -22,6 +23,8 @@ import {
   $lines,
   $linkBeingTyped,
   $linkSelection,
+  $mentionBeingTyped,
+  $mentionJustTyped,
   $moveLines,
   $onBackspace,
   $onEnter,
@@ -29,6 +32,7 @@ import {
   $onTab,
   $readLines,
   $removeRepeatedLine,
+  $requestAtCaret,
   $selectedFormats,
   $selectedLineStyle,
   $setLineStyle,
@@ -169,6 +173,93 @@ describe('リンク', () => {
     ]);
     open('`[[a]]`\n```\n[[b]]\n```');
     expect(references()).toEqual([]);
+  });
+});
+
+describe('メンション', () => {
+  const targets = () =>
+    editor.getEditorState().read(() =>
+      $lines().flatMap((line) =>
+        line
+          .getChildren()
+          .filter($isReferenceNode)
+          .map((node) => node.getTarget()),
+      ),
+    );
+
+  it('AI、ユーザー名、エージェントのページを読む。空白を含む名前も、終わりがわかる', () => {
+    open('|');
+    type('@AIこれを直して。@yoseioさん、＠健太 へ。@[[調べもの 係]]に頼む');
+    expect(references()).toEqual(['@AI', '@yoseio', '＠健太', '@[[調べもの 係]]']);
+    expect(targets()).toEqual([
+      { kind: 'mention', name: 'AI' },
+      { kind: 'mention', name: 'yoseio' },
+      { kind: 'mention', name: '健太' },
+      { kind: 'page', title: '調べもの 係', isMention: true },
+    ]);
+    expect(markdown()).toBe('@AIこれを直して。@yoseioさん、＠健太 へ。@[[調べもの 係]]に頼む');
+  });
+
+  it('メールアドレス、URL、コードの中では読まない', () => {
+    open('|');
+    type('a.b+c@example.com と https://example.com/@alice');
+    expect(references()).toEqual(['https://example.com/@alice']);
+    open('`@AI`\n```\n@AI\n```\na@[[b]]');
+    expect(references()).toEqual(['[[b]]']);
+  });
+
+  it('頼む相手は、先に書かれた、頼めるメンション。行の途中では返さない', () => {
+    const askedAt = (source: string, agents: string[]) => {
+      open(source);
+      return run(() =>
+        $requestAtCaret(({ agent }) => agent === null || agents.includes(agent))?.getTextContent(),
+      );
+    };
+    expect(askedAt('@健太 @[[メモ]] @[[係]] @AI お願い|', ['係'])).toBe('@[[係]]');
+    expect(askedAt('お願い @AI|  ', [])).toBe('@AI');
+    expect(askedAt('@AI お|願い', [])).toBeUndefined();
+    expect(askedAt('@健太 @[[メモ]] [[AI.icon]] お願い|', ['係'])).toBeUndefined();
+  });
+
+  it('「@」のあとの文字がわかり、選ぶとメンションになって、続きから書ける', () => {
+    for (const [source, typed] of [
+      ['@|', ''],
+      ['これを＠しら|', 'しら'],
+      ['@AI |', null],
+      ['a@|', null],
+      ['@[[調|', null],
+      ['`@a|`', null],
+    ] as const) {
+      open(source);
+      expect(run($mentionBeingTyped), source).toBe(typed);
+    }
+    open('これを＠しら|');
+    expect(run(() => $completeMention('@[[調べもの係]]'))).toBe(true);
+    type('お願い');
+    expect(markdown()).toBe('これを@[[調べもの係]] お願い');
+    open('@y| さん');
+    run(() => $completeMention('@yoseio'));
+    type('、');
+    expect(markdown()).toBe('@yoseio 、さん');
+  });
+
+  it('選ばずに名前を打って空白を入れても、その空白を残して、メンションにできる', () => {
+    for (const [source, typed] of [
+      ['@調べもの係 |', '調べもの係'],
+      ['これを＠係\u3000|を', '係'],
+      ['@係|', null],
+      ['@ |', null],
+      ['a@b |', null],
+      ['`@係` |', null],
+      ['@係  |', null],
+    ] as const) {
+      open(source);
+      expect(run($mentionJustTyped), source).toBe(typed);
+    }
+    open('これを＠調べもの係 |');
+    expect(run(() => $completeMention('@[[調べもの係]]'))).toBe(true);
+    type('お願い');
+    expect(markdown()).toBe('これを@[[調べもの係]] お願い');
   });
 });
 

@@ -26,7 +26,7 @@ import {
 import { $caret, $leaves, $placeCaret, $splitAt } from './positions.ts';
 import { $maskedText, $syncReferences, registerReferences } from './reference-sync.ts';
 import { iconLink, scanReferences } from './references.ts';
-import { $endOfBlock, $findReference, $isQuestionIcon, replyMark } from './replies.ts';
+import { $addresseeOf, $endOfBlock, $findReference, addresseeOf, replyMark } from './replies.ts';
 import { type Bytes, InvalidUpdateError } from './server.ts';
 
 const OTHERS = 'others';
@@ -119,7 +119,7 @@ export class ReplyWriter {
         return;
       }
       const question = $findReference(questionId);
-      if (!question || !$isQuestionIcon(question.node)) return;
+      if (!question || !$addresseeOf(question.node)) return;
       this.indent = Math.min(MAX_INDENT, question.line.getIndent() + 1);
       const line = $createLineNode(textLine('', this.indent));
       const icon = $createReferenceNode(this.mark);
@@ -293,13 +293,15 @@ function $insertAt(line: ElementNode, offset: number, nodes: readonly TextNode[]
 }
 
 /**
- * 書き足した文字が、前後の文字とつながって画像やAIのアイコンになるなら、間に空白を入れて崩す。
+ * 書き足した文字が、前後の文字とつながって画像やAIのアイコン、AIへのメンションになるなら、間に空白を入れて崩す。
  * `!**[図](…)**` のように、書式で分けて書かれても通さない。入れた文字の数を返す。
  */
 function $breakFigures(line: ElementNode, from: number, to: number): number {
   const figures = scanReferences($maskedText(line)).filter(
     ({ target, start, end }) =>
-      (target.kind === 'image' || (target.kind === 'icon' && isAiName(target.name))) &&
+      (target.kind === 'image' ||
+        (target.kind === 'icon' && isAiName(target.name)) ||
+        addresseeOf(target) !== null) &&
       start < to &&
       end > from,
   );

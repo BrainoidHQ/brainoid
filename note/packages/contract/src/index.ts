@@ -90,7 +90,8 @@ export const inviteTokenSchema = z.strictObject({ token: z.string().min(1).max(2
 
 /**
  * 本人が決める、サービス全体で1人だけの名前。重なりは `pageKey` で比べる。
- * `[[名前.icon]]` と本文に書くので、かっこや空白は使えない。見た目が同じ名前を作れないように、見えない文字も断る。
+ * `[[名前.icon]]` や `@名前` と本文に書くので、かっこや空白は使えない。見た目が同じ名前を作れないように、
+ * 見えない文字も断る。「@taroさん」の名前の終わりがわかるように、英数字と日本語も混ぜられない。
  */
 export const usernameSchema = z
   .string()
@@ -101,7 +102,11 @@ export const usernameSchema = z
     /^(?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{N}_-])+$/u,
     'ユーザー名に使えるのは、文字、数字、「-」、「_」だけです',
   )
-  .refine((name) => !isAiName(name), 'この名前は、AIのアイコンに使っています');
+  .refine(
+    (name) => /^[\w-]+$/.test(name) || !/^[\w-]/.test(name),
+    '英数字で始まるユーザー名には、英数字、「-」、「_」だけを使えます',
+  )
+  .refine((name) => !isAiName(name), 'この名前は、AIへのメンションに使っています');
 export const updateAccountSchema = z.strictObject({ username: usernameSchema });
 
 export interface PublicConfig {
@@ -145,7 +150,7 @@ export interface Member {
   /** 所有者と本人にだけ見せる。それ以外の人にはnull。 */
   email: string | null;
   photoUrl: string | null;
-  /** 新しい順。前に使っていた名前でも、書き終えた本文のアイコンが出るように残す。 */
+  /** 新しい順。前に使っていた名前でも、書き終えた本文のアイコンやメンションが出るように残す。 */
   usernames: string[];
   role: Role;
   joinedAt: string;
@@ -332,11 +337,11 @@ export interface PageList {
 
 // ---- AI ----
 
-/** 行に `[[AI.icon]]` と書いてEnterを押すと、下に返事が来る。人のアイコンには使えない名前。 */
+/** 行に `@AI` と書いてEnterを押すと、下に返事が来る。返事は `[[AI.icon]]` から始まる。人には使えない名前。 */
 export const AI_NAME = 'AI';
 export const isAiName = (name: string) => pageKey(name) === pageKey(AI_NAME);
 
-/** 返事をもらう行。アイコンの印で指すので、行が動いても見失わない。 */
+/** 返事をもらう行。メンションの印で指すので、行が動いても見失わない。 */
 export const askSchema = z.strictObject({ question: z.string().min(1).max(64) });
 
 export const REPLY_STATUSES = ['waiting', 'writing', 'done', 'stopped', 'failed'] as const;
@@ -362,6 +367,8 @@ export type ReplyProblem = (typeof REPLY_PROBLEMS)[number];
 export interface Reply {
   id: string;
   question: string;
+  /** 頼まれたエージェントのページのタイトル。AIの返事ならnull。 */
+  agent: string | null;
   status: ReplyStatus;
   problem: ReplyProblem | null;
   /** 返事のために読んだ、ほかのページ。 */
@@ -397,6 +404,8 @@ export type AgentStatus =
 
 export interface AgentRun {
   id: string;
+  /** メンションで頼まれたなら、そのページ。もうなければnull。 */
+  askedIn: { id: string; title: string } | null;
   startedAt: string;
   status: ReplyStatus;
   problem: ReplyProblem | null;

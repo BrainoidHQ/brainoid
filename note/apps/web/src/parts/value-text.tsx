@@ -18,11 +18,14 @@ export function ValueText({ slug, text }: { slug: string; text: string }) {
       if (target.kind === 'page') {
         parts.push(
           <Link key={start} to={linkPath(slug, target.title)}>
+            {target.isMention && '@'}
             {target.title}
           </Link>,
         );
       } else if (target.kind === 'icon') {
         parts.push(target.name);
+      } else if (target.kind === 'mention') {
+        parts.push(text.slice(start, end));
       } else {
         const label = text.slice(start, end).match(/^!?\[([^\]]+)\]/)?.[1];
         parts.push(

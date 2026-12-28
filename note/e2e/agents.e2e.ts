@@ -25,6 +25,7 @@ test.afterEach(async () => {
   sync = null;
 });
 
+const bar = (page: Page) => page.locator('.reply-bar');
 const agent = (page: Page) => page.getByRole('region', { name: 'エージェント' });
 const proposals = (page: Page) => page.getByRole('region', { name: 'つながりの提案' });
 
@@ -73,7 +74,7 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await body(page).click();
   await page.keyboard.type('[[読書会]]に関わる');
   await expect(agent(page)).toContainText('この指示を、エージェントに任せられます');
-  await expect(agent(page)).toContainText('「今すぐ実行」を押したときだけ実行します');
+  await expect(agent(page)).toContainText('「今すぐ実行」を押したときに実行します');
   // 指示を書いている行は、下に欄が出ても動かない。
   const before = await lines(page).first().boundingBox();
   await page.keyboard.type('ニュースをまとめる');
@@ -223,4 +224,55 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await page.waitForTimeout(600);
   await expect(agent(page)).toHaveCount(0);
   expect(problems).toEqual([]);
+});
+
+test('ページの中で「@エージェント名」と書いてEnterを押すと、下に返事が来る', async ({
+  browser,
+}) => {
+  const { page, problems } = await approved(browser);
+  // 承認するのは所有者だけ。承認されたエージェントには、参加者もだれでも頼める。
+  const guest = await invite(browser, page);
+  await openPage(guest.page, '会議');
+  await body(guest.page).click();
+  await guest.page.keyboard.type('@ニュ');
+  await guest.page.getByRole('option', { name: '@ニュース係' }).click();
+  await guest.page.keyboard.type('今週のぶんをまとめて');
+  const asked = lines(guest.page).nth(0);
+  await expect(asked).toHaveClass(/asking/);
+  await expect(asked.locator('.to-ai')).toHaveText('@[[ニュース係]]');
+  await expectAccessible(guest.page);
+  await guest.page.keyboard.press('Enter');
+  await expect(bar(guest.page)).toContainText('「ニュース係」');
+  await expect(lines(guest.page).nth(1)).toContainText('代役が、頼まれたことに答えます');
+  await expect(bar(guest.page)).toHaveCount(0);
+
+  await lines(guest.page).nth(1).locator('.ref-icon').click();
+  const about = guest.page.getByRole('dialog', { name: 'AIの返事' });
+  await expect(about).toContainText('ニュース係 の返事です');
+  await expectAccessible(guest.page);
+  await guest.page.keyboard.press('Escape');
+  await expect
+    .poll(() => stored('会議'))
+    .toContain('@[[ニュース係]] 今週のぶんをまとめて\n- [[AI.icon]]');
+
+  // メンションを押すと、エージェントのページが開く。どこで頼まれた仕事かも、そこでわかる。
+  await asked.locator('.to-ai').click();
+  await expect(guest.page.getByLabel('タイトル')).toHaveValue('ニュース係');
+  const work = agent(guest.page).locator('.lines > li').first();
+  await expect(work).toContainText('会議 で頼まれた仕事');
+  await expectAccessible(guest.page);
+
+  // 止めると、頼んでも動かない。理由が出る。
+  await openPage(page, 'ニュース係');
+  await agent(page).getByRole('button', { name: '止める' }).click();
+  await expect(agent(page)).toContainText('停止しています');
+  await openPage(guest.page, '相談');
+  await body(guest.page).click();
+  await guest.page.keyboard.type('@[[ニュース係]] まだ頼める？');
+  await guest.page.keyboard.press('Enter');
+  await expect(bar(guest.page)).toContainText('「ニュース係」');
+  await expect(bar(guest.page)).toContainText('所有者');
+  await expectAccessible(guest.page);
+  await expect(lines(guest.page)).toHaveCount(2);
+  expect([...problems, ...guest.problems]).toEqual([]);
 });

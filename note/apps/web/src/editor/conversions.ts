@@ -1,4 +1,10 @@
-import { $caret, $convertTypedSpace } from '@brainoid/document';
+import {
+  $caret,
+  $completeMention,
+  $convertTypedSpace,
+  $mentionJustTyped,
+  pageMention,
+} from '@brainoid/document';
 import type { YCollabBinding } from '@lexical/y';
 import {
   $addUpdateTag,
@@ -14,23 +20,32 @@ import {
 const CONVERSION_TAG = 'brainoid-conversion';
 
 /**
- * 自分が行頭に打った空白を、打った直後に字下げや見出しへ変える。
+ * 自分が打った空白をきっかけに、打った直後の文字を変える。行頭の記号は、字下げや見出しにする。
+ * 「@」に続けて打ったエージェントの名前は、候補から選んだときと同じメンションにする。
  * 文字の書式は、打った記号からは変えない。選んで付ける（format-bar.tsx）。
  */
-export function registerConversions(editor: LexicalEditor, collab: YCollabBinding): () => void {
+export function registerConversions(
+  editor: LexicalEditor,
+  collab: YCollabBinding,
+  isAgent: (name: string) => boolean,
+): () => void {
   return editor.registerUpdateListener(({ tags, dirtyLeaves, editorState, prevEditorState }) => {
     if (tags.has(CONVERSION_TAG)) return;
     if (dirtyLeaves.size === 0 || editor.isComposing()) return;
     const isOwnTyping = ![COLLABORATION_TAG, HISTORIC_TAG, PASTE_TAG].some((tag) => tags.has(tag));
     if (!isOwnTyping) return;
     const before = $typedBefore(editorState, prevEditorState);
-    if (!before || !/^\S*[ \u3000]$/.test(before)) return;
+    if (!before || !/[ \u3000]$/.test(before)) return;
+    const name = editorState.read($mentionJustTyped);
+    const agent = name !== null && isAgent(name) ? name : null;
+    if (agent === null && !/^\S*.$/.test(before)) return;
     // 元に戻すと、まず変換だけが戻り、打った文字が見える。
     collab.binding.undoManager?.stopCapturing();
     editor.update(
       () => {
         $addUpdateTag(CONVERSION_TAG);
-        $convertTypedSpace();
+        if (agent === null) $convertTypedSpace();
+        else $completeMention(pageMention(agent));
       },
       { discrete: true },
     );

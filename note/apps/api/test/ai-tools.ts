@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { $isReferenceNode, $lines } from '@brainoid/document';
 import {
   type Model,
   ModelError,
@@ -6,7 +7,9 @@ import {
   type StartOptions,
   type Turn,
 } from '../src/ai/model.ts';
+import { PageParticipant } from '../src/ai/participant.ts';
 import { NO_USAGE } from '../src/ai/pricing.ts';
+import { database } from './setup.ts';
 
 /** 1回分の台本。文字は届く文章、数字は待つミリ秒、関数はその場ですること。 */
 type Step =
@@ -70,4 +73,17 @@ export function scripted(...script: Step[][]): ScriptedModel {
       };
     },
   };
+}
+
+/** 本文の中の、すべての参照と、その印。 */
+export async function marksIn(page: { id: string }): Promise<{ id: string; text: string }[]> {
+  const run = { id: crypto.randomUUID(), pageId: page.id, agent: null };
+  const { writer } = await PageParticipant.join(database.db, run);
+  const marks = writer.look(() =>
+    $lines()
+      .flatMap((line) => line.getChildren().filter($isReferenceNode))
+      .map((node) => ({ id: node.getRefId(), text: node.getTextContent() })),
+  );
+  writer.dispose();
+  return marks;
 }

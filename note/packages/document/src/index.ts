@@ -5,6 +5,7 @@ export {
   readWhen,
   referencesOf,
   tidyAgentLines,
+  withoutLinks,
 } from './agents.ts';
 export * from './connection.ts';
 export { type CosenseExport, type CosensePage, convertCosensePage } from './cosense.ts';
@@ -48,7 +49,9 @@ export {
   iconLink,
   isRelationName,
   linkedTitles,
+  mention,
   pageLink,
+  pageMention,
   type Reference,
   type ReferenceTarget,
   type Relation,
@@ -56,11 +59,13 @@ export {
   scanReferences,
 } from './references.ts';
 export {
+  $addresseeOf,
   $caretLine,
   $findReference,
-  $isAiIcon,
-  $isQuestionIcon,
-  $questionAtCaret,
+  $requestAtCaret,
+  $requestIn,
+  type Addressee,
+  addresseeOf,
   type FoundReference,
   replyIdOf,
   replyMark,
@@ -78,12 +83,15 @@ export {
 export {
   $commandBeingTyped,
   $completeLink,
+  $completeMention,
   $convertTypedSpace,
   $copyAsMarkdown,
   $countLines,
   $insertImage,
   $insertMarkdown,
   $linkBeingTyped,
+  $mentionBeingTyped,
+  $mentionJustTyped,
   $moveLines,
   $onBackspace,
   $onEnter,

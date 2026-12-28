@@ -56,7 +56,7 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
     <section className="agent" aria-label="エージェント">
       <h2>頼みたいことを、このページに書いてください</h2>
       <p>
-        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻に実行します。書いただけでは動かず、所有者が承認すると動きます。
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻に実行します。ほかのページから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
       </p>
     </section>
   );
@@ -110,7 +110,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
           <p>
             {data.nextRunAt
               ? `次は、${formatTime(data.nextRunAt)}に実行します。`
-              : '「今すぐ実行」を押したときだけ実行します。'}
+              : '「今すぐ実行」を押すか、ページの中で「@」のメンションで頼まれると、実行します。'}
             {data.webSearch ? 'Webも調べます。' : 'Webは調べません。'}
           </p>
           {isOwner && (
@@ -188,9 +188,12 @@ function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
         </p>
       ) : (
         <p>
-          「今すぐ実行」を押したときだけ実行します。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻にも実行します。
+          「今すぐ実行」を押したときに実行します。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻にも実行します。
         </p>
       )}
+      <p>
+        承認すると、参加者はだれでも、ページの中で「@」のメンションを使って頼めるようになります。
+      </p>
       <label className="check">
         <input type="checkbox" name="web" defaultChecked={webSearch} />
         <span>
@@ -272,6 +275,11 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
     <li>
       <div className="line">
         <div className="body">
+          {run.askedIn && (
+            <small>
+              <Link to={pagePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> で頼まれた仕事
+            </small>
+          )}
           {describeRun(run)}
           {run.pages.length > 0 && (
             <ul className="written">

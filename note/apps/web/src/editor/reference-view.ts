@@ -8,8 +8,9 @@ import {
 } from '@brainoid/contract';
 import {
   $isReferenceNode,
+  addresseeOf,
   imageSource,
-  ReferenceNode,
+  mention,
   type ReferenceTarget,
   replyIdOf,
 } from '@brainoid/document';
@@ -27,20 +28,20 @@ import {
 } from 'lexical';
 import { linkPath } from '../links.ts';
 import { BROKEN_IMAGE } from '../parts/picture.tsx';
+import { watchReferences } from './watch-references.ts';
 
 interface ReferenceViewOptions {
   slug: string;
   navigate(path: string): void;
   /** 渡したタイトルのうち、開くと何かがあるものを返す。 */
   findExisting(titles: string[]): Promise<string[]>;
-  canAsk: boolean;
   onAiUsed(): void;
-  onAiIcon(refId: string, element: HTMLElement): void;
+  onReply(replyId: string, element: HTMLElement): void;
 }
 
 const CHECK_DELAY_MS = 300;
 
-/** 本文の中のリンク、アイコン、画像の見た目と、押したときの動き。本文の文字には触らない。 */
+/** 本文の中のリンク、メンション、アイコン、画像の見た目と、押したときの動き。本文の文字には触らない。 */
 export class ReferenceView {
   private readonly editor: LexicalEditor;
   private readonly root: HTMLElement;
@@ -49,7 +50,9 @@ export class ReferenceView {
   private readonly exists = new Map<string, boolean>();
   private readonly unchecked = new Map<string, string>();
   private checkTimer: ReturnType<typeof setTimeout> | undefined;
-  private photos = new Map<string, Member>();
+  /** いまの名前でも、前の名前でも引ける。 */
+  private people = new Map<string, Member>();
+  private agents = new Set<string>();
   private replies = new Map<string, Reply>();
   private editing = new Set<NodeKey>();
   private readonly remove: () => void;
@@ -63,13 +66,11 @@ export class ReferenceView {
       return false;
     };
     this.remove = mergeRegister(
-      editor.registerMutationListener(ReferenceNode, (changes) => {
-        for (const [key, change] of changes) {
-          if (change === 'destroyed') this.keys.delete(key);
-          else {
-            this.keys.add(key);
-            this.decorate(key);
-          }
+      watchReferences(editor, (key, change) => {
+        if (change === 'destroyed') this.keys.delete(key);
+        else {
+          this.keys.add(key);
+          this.decorate(key);
         }
       }),
       editor.registerUpdateListener(() => this.markEditing()),
@@ -90,16 +91,25 @@ export class ReferenceView {
   }
 
   setMembers(members: readonly Member[]): void {
-    this.photos = new Map(
+    this.people = new Map(
       members.flatMap((member) => member.usernames.map((name) => [pageKey(name), member])),
     );
+    for (const key of this.keys) this.decorate(key);
+  }
+
+  isPerson(name: string): boolean {
+    return isAiName(name) || this.people.has(pageKey(name));
+  }
+
+  setAgents(titles: readonly string[]): void {
+    this.agents = new Set(titles.map(pageKey));
     for (const key of this.keys) this.decorate(key);
   }
 
   setReplies(replies: readonly Reply[]): void {
     this.replies = new Map(replies.map((reply) => [reply.id, reply]));
     for (const key of this.keys) {
-      if (this.editor.getElementByKey(key)?.dataset.ai !== undefined) this.decorate(key);
+      if (this.editor.getElementByKey(key)?.dataset.reply !== undefined) this.decorate(key);
     }
   }
 
@@ -107,8 +117,8 @@ export class ReferenceView {
   openAtCaret(newTab: boolean): boolean {
     const [key] = this.editing;
     const element = key ? this.editor.getElementByKey(key) : null;
-    if (element?.dataset.ai) {
-      this.options.onAiIcon(element.dataset.ai, element);
+    if (element?.dataset.reply) {
+      this.options.onReply(element.dataset.reply, element);
       return true;
     }
     const href = element?.dataset.href;
@@ -126,25 +136,48 @@ export class ReferenceView {
         ? { target: node.getTarget(), refId: node.getRefId() }
         : { target: null, refId: '' };
     });
-    if (this.options.canAsk && target?.kind === 'icon' && isAiName(target.name)) {
-      this.decorateAi(element, refId);
+    if (target?.kind === 'icon' && isAiName(target.name)) {
+      this.decorateReply(element, replyIdOf(refId));
       return;
     }
-    delete element.dataset.ai;
+    delete element.dataset.reply;
+    this.decorateMention(element, target);
     element.dataset.href = target ? this.hrefOf(target) : '';
     applyHref(element);
     if (target?.kind === 'page') {
       element.classList.toggle('missing', this.exists.get(pageKey(target.title)) === false);
       this.checkLater(target.title);
     }
-    showFigure(element.firstElementChild as HTMLElement, target, this.photos);
+    if (target?.kind !== 'mention') {
+      showFigure(element.firstElementChild as HTMLElement, target, this.people);
+    }
+  }
+
+  /** AIやエージェントに頼んだ行は、あとで見てもすぐわかるように、強い印にする。人なら色だけ。いない名前には、何もしない。 */
+  private decorateMention(element: HTMLElement, target: ReferenceTarget | null): void {
+    const to = addresseeOf(target);
+    const isRequest = to !== null && (to.agent === null || this.agents.has(pageKey(to.agent)));
+    if (isRequest) this.options.onAiUsed();
+    element.classList.toggle('to-ai', isRequest);
+    if (target?.kind !== 'mention') return;
+    const person = isRequest ? undefined : this.people.get(pageKey(target.name));
+    element.classList.toggle('to-person', person !== undefined);
+    // 名前を変えた人は、いまの名前で見せる。本文の文字は、書いたときのまま。
+    const [current = target.name] = person?.usernames ?? [];
+    const isRenamed = pageKey(current) !== pageKey(target.name);
+    element.classList.toggle('renamed', isRenamed);
+    const figure = element.firstElementChild as HTMLElement;
+    figure.textContent = isRenamed ? mention(current) : '';
+    delete figure.dataset.shown;
+    element.title = isRenamed ? `前の名前は${mention(target.name)}` : (person?.displayName ?? '');
   }
 
   /** AIのアイコン。返事のものなら、何ページを読んだかも添える。押すと、ページは開かずに説明が出る。 */
-  private decorateAi(element: HTMLElement, refId: string): void {
+  private decorateReply(element: HTMLElement, replyId: string | null): void {
     this.options.onAiUsed();
-    const reply = this.replies.get(replyIdOf(refId) ?? '');
-    element.dataset.ai = refId;
+    const reply = this.replies.get(replyId ?? '');
+    if (replyId) element.dataset.reply = replyId;
+    else delete element.dataset.reply;
     element.dataset.href = '';
     applyHref(element);
     element.classList.toggle('writing', reply !== undefined && isActiveReply(reply));
@@ -157,6 +190,8 @@ export class ReferenceView {
         return linkPath(this.options.slug, target.title);
       case 'icon':
         return linkPath(this.options.slug, target.name);
+      case 'mention':
+        return '';
       case 'url':
       case 'image':
         return target.url;
@@ -206,14 +241,14 @@ export class ReferenceView {
 
   /** 編集中でないリンクを押したら、カーソルを動かさずに、そのまま開く。 */
   private readonly keepCaret = (event: MouseEvent) => {
-    if (closedLink(event) || aiIcon(event)) event.preventDefault();
+    if (closedLink(event) || replyIcon(event)) event.preventDefault();
   };
 
   private readonly follow = (event: MouseEvent) => {
-    const icon = aiIcon(event);
+    const icon = replyIcon(event);
     if (icon && event.button === 0) {
       event.preventDefault();
-      this.options.onAiIcon(icon.dataset.ai ?? '', icon);
+      this.options.onReply(icon.dataset.reply ?? '', icon);
       return;
     }
     const link = closedLink(event);
@@ -243,9 +278,9 @@ function closedLink(event: MouseEvent): HTMLElement | null {
   return link?.hasAttribute('href') && !link.classList.contains('editing') ? link : null;
 }
 
-const aiIcon = (event: MouseEvent): HTMLElement | null =>
+const replyIcon = (event: MouseEvent): HTMLElement | null =>
   event.target instanceof Element
-    ? event.target.closest<HTMLElement>('a.ref[data-ai]:not(.editing)')
+    ? event.target.closest<HTMLElement>('a.ref[data-reply]:not(.editing)')
     : null;
 
 function $referencesAtSelection(): Set<NodeKey> {
@@ -263,9 +298,9 @@ function $referencesAtSelection(): Set<NodeKey> {
 function showFigure(
   figure: HTMLElement,
   target: ReferenceTarget | null,
-  photos: ReadonlyMap<string, Member>,
+  people: ReadonlyMap<string, Member>,
 ): void {
-  const member = target?.kind === 'icon' ? photos.get(pageKey(target.name)) : undefined;
+  const member = target?.kind === 'icon' ? people.get(pageKey(target.name)) : undefined;
   const source = target?.kind === 'image' ? target.url : member?.photoUrl;
   const label = target?.kind === 'image' ? target.alt : target?.kind === 'icon' ? target.name : '';
   const shown = `${target?.kind} ${source ?? ''} ${label}`;

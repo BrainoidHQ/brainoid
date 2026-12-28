@@ -14,7 +14,7 @@ import { type FactsStore, isShortEnough, toName } from './facts.ts';
 import { $readLine, type Line, lineText, textLine } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
 import { maskText } from './reference-sync.ts';
-import { findRelation, linkedTitles, pageLink, scanReferences } from './references.ts';
+import { findRelation, linkedTitles, pageLink, pageMention, scanReferences } from './references.ts';
 
 /**
  * 本文に書かれた「名前:: 値」の行と、タイトルの下の欄との行き来。
@@ -42,14 +42,22 @@ export function readFactLine(line: Line): PageProperty | null {
   return values.length && values.every(isShortEnough) ? { name: relation.name, values } : null;
 }
 
-/** 「[[A]]、[[B]]」のように、リンクだけが並んでいたら、1つずつの値に分ける。 */
+/** 「[[A]]、[[B]]」のように、リンクやメンションだけが並んでいたら、1つずつの値に分ける。 */
 function splitValues(value: string): string[] {
-  const titles = linkedTitles(value);
+  const found = scanReferences(value);
+  const isList =
+    found.length > 1 &&
+    found.every(({ target }) =>
+      target.kind === 'page' ? !target.title.startsWith('/') : target.kind === 'mention',
+    );
+  if (!isList) return [value];
   let rest = value;
-  for (const { start, end } of scanReferences(value).toReversed()) {
-    rest = rest.slice(0, start) + rest.slice(end);
-  }
-  return titles.length > 1 && /^[\s、,，・]*$/.test(rest) ? titles.map(pageLink) : [value];
+  for (const { start, end } of found.toReversed()) rest = rest.slice(0, start) + rest.slice(end);
+  if (!/^[\s、,，・]*$/.test(rest)) return [value];
+  return found.map(({ start, end, target }) => {
+    if (target.kind !== 'page') return value.slice(start, end);
+    return target.isMention ? pageMention(target.title) : pageLink(target.title);
+  });
 }
 
 /** 「[[本]]」とも、ただの「本」とも書ける。 */

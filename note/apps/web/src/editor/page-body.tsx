@@ -4,6 +4,7 @@ import {
   type Member,
   type PageKind,
   type PageSummary,
+  pageKey,
 } from '@brainoid/contract';
 import {
   type ConnectionStatus,
@@ -27,13 +28,14 @@ import { FormatBar } from './format-bar.tsx';
 import { ImageField } from './image-field.tsx';
 import { LineHint } from './line-hint.tsx';
 import { LinkSuggestions, suggestionsKey } from './link-suggestions.tsx';
+import { Mentions, useAgents } from './mentions.tsx';
 import {
   createPageEditor,
-  type OpenCommand,
   type OpenLink,
+  type OpenTyping,
   type PageEditor,
 } from './page-editor.ts';
-import { type OpenIcon, ReplyBar, ReplyPanel, useReplies } from './replies.tsx';
+import { type OpenReply, ReplyBar, ReplyPanel, useReplies } from './replies.tsx';
 import { SaveState } from './save-state.tsx';
 import { Suggestions } from './suggestions.tsx';
 
@@ -45,7 +47,7 @@ interface PageBodyProps {
   /** まだないページならnull。書き始めたときに作られる。 */
   pageId: string | null;
   members: readonly Member[];
-  /** AIに聞けるか。 */
+  /** AIやエージェントに頼めるか。 */
   canAsk: boolean;
   isOwner: boolean;
   autoFocus: boolean;
@@ -75,12 +77,16 @@ export function PageBody(props: PageBodyProps) {
   const [status, setStatus] = useState<ConnectionStatus>({ state: 'connecting', unsaved: false });
   const [schema, setSchema] = useState<YStatus>({ kind: 'pending' });
   const [link, setLink] = useState<OpenLink | null>(null);
-  const [command, setCommand] = useState<OpenCommand | null>(null);
+  const [command, setCommand] = useState<OpenTyping | null>(null);
+  const [mention, setMention] = useState<OpenTyping | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [imagePlace, setImagePlace] = useState<{ left: number; top: number } | null>(null);
   const [repeated, setRepeated] = useState<string | null>(null);
   const [isAiUsed, setAiUsed] = useState(false);
-  const [icon, setIcon] = useState<OpenIcon | null>(null);
+  const [openReply, setOpenReply] = useState<OpenReply | null>(null);
+  const agents = useAgents(props.slug);
+  const latestAgents = useRef(agents);
+  latestAgents.current = agents;
   const [taken, showTaken] = useTaken();
   const queries = useQueryClient();
   const connected = useRef<PageConnection>(null);
@@ -113,13 +119,16 @@ export function PageBody(props: PageBodyProps) {
       navigate: (path) => navigate.current(path),
       findExisting: (titles) => api.existingTitles(slug, titles, latest.current.pageId),
       canAsk,
-      onAsk: (question) => void latestReplies.current.ask(question),
+      isAgent: (name) => latestAgents.current.some((one) => pageKey(one) === pageKey(name)),
+      onAsk: (request) => void latestReplies.current.ask(request),
       onAiUsed: () => setAiUsed(true),
-      onAiIcon: (refId, element) => setIcon({ refId, ...placeBelow(element, root.current) }),
+      onReply: (replyId, element) =>
+        setOpenReply({ replyId, ...placeBelow(element, root.current) }),
       onStatus: setSchema,
       onCursor: (cursor) => connection?.setCursor(cursor),
       onLink: setLink,
       onCommand: setCommand,
+      onMention: setMention,
       onFactTaken: showTaken,
       onRepeated: setRepeated,
     });
@@ -168,6 +177,9 @@ export function PageBody(props: PageBodyProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、アイコンを渡す
   useEffect(() => opened.current?.references.setMembers(props.members), [props.members, editor]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、エージェントの名前を渡す
+  useEffect(() => opened.current?.references.setAgents(agents), [agents, editor]);
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、返事の状態を渡す
   useEffect(() => opened.current?.references.setReplies(replies.list), [replies.list, editor]);
 
@@ -177,7 +189,7 @@ export function PageBody(props: PageBodyProps) {
   }, [editor, isStopped]);
 
   // Escapeで閉じた候補は、別のものを書き始めるまで出さない。
-  const isTyping = link !== null || command !== null;
+  const isTyping = link !== null || command !== null || mention !== null;
   useEffect(() => {
     if (!isTyping) setDismissed(false);
   }, [isTyping]);
@@ -222,6 +234,15 @@ export function PageBody(props: PageBodyProps) {
               slug={props.slug}
               link={link}
               members={props.members}
+              onClose={close}
+            />
+          )}
+          {editor && mention && !dismissed && (
+            <Mentions
+              editor={editor}
+              slug={props.slug}
+              mention={mention}
+              members={props.members}
               canAsk={props.canAsk}
               onClose={close}
             />
@@ -240,13 +261,13 @@ export function PageBody(props: PageBodyProps) {
             <ImageField editor={editor} {...imagePlace} onClose={() => setImagePlace(null)} />
           )}
           {editor && opened.current && <FormatBar editor={editor} collab={opened.current.collab} />}
-          {icon && (
+          {openReply && (
             <ReplyPanel
-              key={icon.refId}
+              key={openReply.replyId}
               slug={props.slug}
-              icon={icon}
+              open={openReply}
               replies={replies}
-              onClose={() => setIcon(null)}
+              onClose={() => setOpenReply(null)}
             />
           )}
         </div>

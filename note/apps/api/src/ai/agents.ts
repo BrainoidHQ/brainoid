@@ -24,7 +24,7 @@ import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { loadDocument } from '../pages/content.ts';
 import { indexPage } from '../pages/indexing.ts';
-import { getPage } from '../pages/pages.ts';
+import { findPageByTitle, getPage, inProject } from '../pages/pages.ts';
 import { requireOwner } from '../projects/projects.ts';
 import {
   type AskingDependencies,
@@ -36,6 +36,7 @@ import {
   giveUpAbandoned,
   lockBudget,
   type Run,
+  requireAgentBudget,
 } from './runs.ts';
 
 /**
@@ -87,6 +88,44 @@ export async function agentStatus(
   return owner?.role === 'owner' ? 'active' : 'orphaned';
 }
 
+const NOT_READY: Record<Exclude<AgentStatus, 'active'>, string> = {
+  new: 'は、まだ承認されていません。プロジェクトの所有者が承認すると、頼めるようになります',
+  changed: 'の指示が、承認されたあとに変わりました。プロジェクトの所有者が承認し直すと、頼めます',
+  orphaned: 'を承認した人が、もう所有者ではありません。いまの所有者が承認し直すと、頼めます',
+  stopped: 'は、止められています。プロジェクトの所有者が承認し直すと、頼めます',
+};
+
+/** メンションで頼まれたエージェント。いま動かしてはいけないなら、その理由を例外で返す。 */
+export async function findReadyAgent(
+  db: Database,
+  project: ProjectSummary,
+  title: string,
+): Promise<{ id: string; title: string }> {
+  const page = await findPageByTitle(db, project, title);
+  if (page?.kind !== 'agent') {
+    throw new AppError('bad_request', `「${title}」は、エージェントのページではありません`);
+  }
+  const agent = await findAgent(db, page.id);
+  const status = await agentStatus(db, agent, await readAgentPage(db, page.id));
+  if (status !== 'active') {
+    throw new AppError('agent_changed', `「${page.title}」${NOT_READY[status]}`);
+  }
+  return { id: page.id, title: page.title };
+}
+
+const LISTED = 200;
+
+/** エージェントのページのタイトル。メンションの候補と、色を付けるかどうかに使う。 */
+export async function listAgents(db: Queryable, project: ProjectSummary): Promise<string[]> {
+  const rows = await db
+    .select({ title: pages.title })
+    .from(pages)
+    .where(and(inProject(project), eq(pages.kind, 'agent')))
+    .orderBy(pages.title)
+    .limit(LISTED);
+  return rows.map((row) => row.title);
+}
+
 const SHOWN_RUNS = 20;
 
 export async function getAgent(
@@ -111,10 +150,10 @@ async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
   const runs = await db
     .select()
     .from(agentRuns)
-    .where(and(eq(agentRuns.pageId, pageId), eq(agentRuns.question, '')))
+    .where(eq(agentRuns.agentId, pageId))
     .orderBy(desc(agentRuns.createdAt))
     .limit(SHOWN_RUNS);
-  const written = [...new Set(runs.flatMap((run) => run.writes))];
+  const written = [...new Set(runs.flatMap((run) => [run.pageId, ...run.writes]))];
   const alive = written.length
     ? await db
         .select({
@@ -142,8 +181,13 @@ async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
         )
         .orderBy(pages.title)
     : [];
+  const placeOf = ({ pageId: id, question }: Run) => {
+    const page = question ? byId.get(id) : undefined;
+    return page ? { id, title: page.title } : null;
+  };
   return runs.map((run) => ({
     id: run.id,
+    askedIn: placeOf(run),
     startedAt: run.createdAt.toISOString(),
     status: run.status,
     problem: run.problem,
@@ -197,7 +241,7 @@ export async function approveAgent(
     .insert(agents)
     .values({ pageId, ...values })
     .onConflictDoUpdate({ target: agents.pageId, set: values });
-  await announce(deps.db, { pageId });
+  await announce(deps.db, { pageId, agentId: pageId });
 }
 
 /** 「いつ」の欄が空なら、手で動かしたときだけ働く。 */
@@ -233,8 +277,8 @@ export async function haltAgent(db: Queryable, pageId: string): Promise<void> {
   await db
     .update(agentRuns)
     .set({ stopRequested: true })
-    .where(and(eq(agentRuns.pageId, pageId), eq(agentRuns.question, ''), active));
-  await announce(db, { pageId });
+    .where(and(eq(agentRuns.agentId, pageId), active));
+  await announce(db, { pageId, agentId: pageId });
 }
 
 /** 予定を待たずに、いま1回働かせる。 */
@@ -255,13 +299,7 @@ export async function runAgentNow(
   const run = await deps.db.transaction(async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
-    const budget = await agentBudget(tx, deps.env, project.id);
-    if (budget === 'spent') {
-      throw new AppError('ai_limit', 'エージェントに使える費用の上限に達しています');
-    }
-    if (budget === 'wait') {
-      throw new AppError('ai_busy', '実行中のエージェントが終わってから、もう一度試してください');
-    }
+    await requireAgentBudget(tx, deps.env, project.id);
     return startRun(tx, agent, userId, deps.env.AI_AGENT_RUN_USD * DOLLAR);
   });
   if (!run) return;
@@ -281,7 +319,7 @@ export async function runAgentNow(
 /** 朝の同じ時刻に予定が重なると、列で待つ。これだけたっても始まらなければ、あきらめる。 */
 const QUEUE_WAIT = '3 hours';
 
-/** 働いた記録を作る。もう働いていればnull。1つのエージェントが、同時に2つの仕事をすることはない。 */
+/** 働いた記録を作る。もう働いていればnull。予定の仕事と「今すぐ実行」が、同時に2つ動くことはない。 */
 async function startRun(
   tx: Queryable,
   agent: ApprovedAgent,
@@ -293,6 +331,7 @@ async function startRun(
     .values({
       projectId: agent.projectId,
       pageId: agent.pageId,
+      agentId: agent.pageId,
       userId,
       question: '',
       cost,

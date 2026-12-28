@@ -96,7 +96,7 @@ export async function getOrigin(
     select agent.title as agent, p.created_at
     from pages p
     left join agent_runs r on r.id = p.provisional_run_id
-    left join pages agent on agent.id = r.page_id and agent.deleted_at is null
+    left join pages agent on agent.id = r.agent_id and agent.deleted_at is null
     where p.id = ${pageId} and p.project_id = ${project.id} and p.deleted_at is null
       and p.provisional_run_id is not null
   `);
@@ -114,7 +114,7 @@ export async function undoRun(
     .select()
     .from(agentRuns)
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.projectId, project.id)));
-  if (run?.question !== '') throw new AppError('not_found', 'この記録は見つかりません');
+  if (!run?.agentId) throw new AppError('not_found', 'この記録は見つかりません');
   if (isActiveReply(run)) {
     throw new AppError('ai_busy', 'まだ実行中です。終わってから、取り消してください');
   }
@@ -135,7 +135,7 @@ export async function undoRun(
     .where(and(eq(linkSuggestions.runId, runId), eq(linkSuggestions.status, 'open')))
     .returning({ pageId: linkSuggestions.pageId });
   await db.update(agentRuns).set({ undoneAt: new Date() }).where(eq(agentRuns.id, runId));
-  for (const pageId of new Set([run.pageId, ...withdrawn.map((one) => one.pageId)])) {
+  for (const pageId of new Set([run.agentId, ...withdrawn.map((one) => one.pageId)])) {
     await publish(db, { type: 'replies', pageId });
   }
   return { deleted: gone.length, kept: kept.map((page) => page.title) };

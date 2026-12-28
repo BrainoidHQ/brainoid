@@ -171,6 +171,7 @@ export const api = {
   stopReply: (slug: string, pageId: string, replyId: string) =>
     request<void>('POST', `${page(slug, pageId)}/replies/${replyId}/stop`),
 
+  listAgents: (slug: string) => request<string[]>('GET', `${project(slug)}/agents`),
   getAgent: (slug: string, pageId: string) => request<Agent>('GET', `${page(slug, pageId)}/agent`),
   approveAgent: (
     slug: string,

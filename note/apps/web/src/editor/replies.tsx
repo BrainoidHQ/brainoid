@@ -1,18 +1,18 @@
 import { isActiveReply, type Reply, type ReplyProblem, type ReplyStatus } from '@brainoid/contract';
-import { replyIdOf } from '@brainoid/document';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api } from '../api.ts';
 import { pagePath } from '../links.ts';
+import type { AskedLine } from './ask-watch.ts';
 
-/** AIへの質問と、返事の状態。返事の文章は本文として届くので、ここでは扱わない。 */
+/** AIやエージェントへの頼みごとと、返事の状態。返事の文章は本文として届くので、ここでは扱わない。 */
 
 const NO_REPLIES: Reply[] = [];
 
-/** 自分がいま聞いていること。ほかの人の返事のことは、知らせない。 */
+/** 自分がいま頼んでいること。ほかの人の返事のことは、知らせない。 */
 interface Asking {
-  question: string;
+  request: AskedLine;
   /** 受け付けられたら入る。 */
   replyId: string | null;
   error: string | null;
@@ -21,7 +21,7 @@ interface Asking {
 export interface Replies {
   list: readonly Reply[];
   asking: Asking | null;
-  ask(question: string): Promise<void>;
+  ask(request: AskedLine): Promise<void>;
   stop(replyId: string): Promise<void>;
   dismiss(): void;
   refresh(): void;
@@ -30,7 +30,7 @@ export interface Replies {
 interface RepliesOptions {
   slug: string;
   pageId: string | null;
-  /** 本文にAIのアイコンがあるか。なければ、問い合わせもしない。 */
+  /** 本文に、AIの返事か、頼んだ行があるか。なければ、問い合わせもしない。 */
   isUsed: boolean;
   /** 書いた分が保存されるのを待つ。保存できなければnull。 */
   whenSaved(): Promise<string | null>;
@@ -53,19 +53,19 @@ export function useReplies({ slug, pageId, isUsed, whenSaved }: RepliesOptions):
   });
   const list = replies.data ?? NO_REPLIES;
 
-  async function ask(question: string): Promise<void> {
+  async function ask(request: AskedLine): Promise<void> {
     const number = ++latest.current;
     const isCancelled = () => cancelled.current.has(number);
     const show = (change: Partial<Asking>) => {
       if (latest.current !== number || isCancelled()) return;
-      setAsking({ question, replyId: null, error: null, ...change });
+      setAsking({ request, replyId: null, error: null, ...change });
     };
     show({});
     try {
       const savedId = await whenSaved();
       if (isCancelled()) return;
-      if (!savedId) throw new ApiError('offline', '質問を保存できなかったので、聞けませんでした');
-      const reply = await api.ask(slug, savedId, question);
+      if (!savedId) throw new ApiError('offline', 'この行を保存できなかったので、頼めませんでした');
+      const reply = await api.ask(slug, savedId, request.question);
       queries.setQueryData<Reply[]>(keyOf(savedId), (before = []) => [
         reply,
         ...before.filter((one) => one.id !== reply.id),
@@ -76,7 +76,7 @@ export function useReplies({ slug, pageId, isUsed, whenSaved }: RepliesOptions):
       await queries.invalidateQueries({ queryKey: keyOf(savedId) });
     } catch (error) {
       const message =
-        error instanceof ApiError ? error.message : 'AIに聞けませんでした。もう一度試してください';
+        error instanceof ApiError ? error.message : '頼めませんでした。もう一度試してください';
       show({ error: message });
     }
   }
@@ -105,7 +105,7 @@ const PROBLEMS: Record<ReplyProblem, string> = {
   limit: 'AIの上限に達しました',
 };
 
-/** 聞いた人の画面の下にだけ出る、返事が来るまでの知らせ。 */
+/** 頼んだ人の画面の下にだけ出る、返事が来るまでの知らせ。 */
 export function ReplyBar({ replies }: { replies: Replies }) {
   const { asking, list, ask, stop, dismiss } = replies;
   const reply = list.find((one) => one.id === asking?.replyId);
@@ -116,13 +116,14 @@ export function ReplyBar({ replies }: { replies: Replies }) {
   }, [isOver, dismiss]);
   if (!asking || isOver) return null;
 
+  const { agent } = asking.request;
   const problem = asking.error ?? (reply?.problem ? PROBLEMS[reply.problem] : null);
   if (problem) {
     return (
       <div className="reply-bar" role="alert">
         <span>{problem}</span>
-        <button type="button" onClick={() => void ask(asking.question)}>
-          もう一度聞く
+        <button type="button" onClick={() => void ask(asking.request)}>
+          {agent === null ? 'もう一度聞く' : 'もう一度頼む'}
         </button>
         <button type="button" className="quiet" onClick={dismiss}>
           閉じる
@@ -132,7 +133,7 @@ export function ReplyBar({ replies }: { replies: Replies }) {
   }
   return (
     <div className="reply-bar" role="status">
-      <span>{reply?.status === 'writing' ? 'AIが書いています' : 'AIに聞いています'}</span>
+      <span>{describe(agent, reply?.status === 'writing')}</span>
       <button type="button" onClick={() => (reply ? void stop(reply.id) : dismiss())}>
         止める
       </button>
@@ -140,22 +141,27 @@ export function ReplyBar({ replies }: { replies: Replies }) {
   );
 }
 
-/** 押したAIのアイコンと、その場所。 */
-export interface OpenIcon {
-  refId: string;
+function describe(agent: string | null, isWorking: boolean): string {
+  if (agent === null) return isWorking ? 'AIが書いています' : 'AIに聞いています';
+  return isWorking ? `「${agent}」が仕事をしています` : `「${agent}」に頼んでいます`;
+}
+
+/** 押した返事のアイコンと、その場所。 */
+export interface OpenReply {
+  replyId: string;
   left: number;
   top: number;
 }
 
 interface ReplyPanelProps {
   slug: string;
-  icon: OpenIcon;
+  open: OpenReply;
   replies: Replies;
   onClose(): void;
 }
 
-/** AIのアイコンを押すと開く。返事なら読んだページを見せ、質問なら返事をもらえるようにする。 */
-export function ReplyPanel({ slug, icon, replies, onClose }: ReplyPanelProps) {
+/** 返事の先頭のアイコンを押すと開く。だれの返事で、何を読んだかを見せる。 */
+export function ReplyPanel({ slug, open, replies, onClose }: ReplyPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
@@ -168,12 +174,7 @@ export function ReplyPanel({ slug, icon, replies, onClose }: ReplyPanelProps) {
     return () => document.removeEventListener('pointerdown', outside);
   }, []);
 
-  const replyId = replyIdOf(icon.refId);
-  const reply = replies.list.find((one) => one.id === replyId);
-  const ask = (question: string) => {
-    onClose();
-    void replies.ask(question);
-  };
+  const reply = replies.list.find((one) => one.id === open.replyId);
   const handleKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape') return;
     onClose();
@@ -184,17 +185,13 @@ export function ReplyPanel({ slug, icon, replies, onClose }: ReplyPanelProps) {
       ref={panel}
       className="reply-panel"
       role="dialog"
-      aria-label={replyId ? 'AIの返事' : 'AIへの質問'}
+      aria-label="AIの返事"
       tabIndex={-1}
-      style={{ left: icon.left, top: icon.top }}
+      style={{ left: open.left, top: open.top }}
       onKeyDown={handleKey}
     >
-      {replyId === null ? (
-        <button type="button" onClick={() => ask(icon.refId)}>
-          この行に返事をもらう
-        </button>
-      ) : reply ? (
-        <AboutReply slug={slug} reply={reply} onStop={replies.stop} onAsk={ask} />
+      {reply ? (
+        <AboutReply slug={slug} reply={reply} onStop={replies.stop} />
       ) : (
         <p>この返事の記録は残っていません</p>
       )}
@@ -208,17 +205,17 @@ const ENDINGS: Partial<Record<ReplyStatus, string>> = {
   stopped: '途中で止めた返事です',
 };
 
-function AboutReply(props: {
-  slug: string;
-  reply: Reply;
-  onStop(replyId: string): Promise<void>;
-  onAsk(question: string): void;
-}) {
-  const { slug, reply, onStop, onAsk } = props;
+function AboutReply(props: { slug: string; reply: Reply; onStop(replyId: string): Promise<void> }) {
+  const { slug, reply, onStop } = props;
   const note = reply.problem ? PROBLEMS[reply.problem] : ENDINGS[reply.status];
   const isActive = isActiveReply(reply);
   return (
     <>
+      {reply.agent !== null && (
+        <p>
+          <Link to={pagePath(slug, reply.agent)}>{reply.agent}</Link> の返事です
+        </p>
+      )}
       {note && <p>{note}</p>}
       {reply.reads.length > 0 ? (
         <>
@@ -234,16 +231,10 @@ function AboutReply(props: {
       ) : (
         !isActive && <p>読んだのは、このページだけです</p>
       )}
-      {isActive ? (
+      {isActive && (
         <button type="button" onClick={() => void onStop(reply.id)}>
           止める
         </button>
-      ) : (
-        reply.status !== 'done' && (
-          <button type="button" onClick={() => onAsk(reply.question)}>
-            もう一度聞く
-          </button>
-        )
       )}
     </>
   );

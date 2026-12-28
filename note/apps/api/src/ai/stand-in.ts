@@ -16,7 +16,8 @@ const CHUNK = 7;
  * 手元の開発と画面の試験で使う、AIの代役。外につながず、費用もかからない。
  * 渡された文章をそのまま使って、本物と同じように少しずつ返す。
  * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
- * エージェントとして頼まれたら、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
+ * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
+ * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  */
 export function createStandIn(delay = DELAY_MS): Model {
   return {
@@ -30,7 +31,7 @@ export function createStandIn(delay = DELAY_MS): Model {
           const usage = { ...NO_USAGE, input: prompt.length };
           yield { type: 'usage', usage };
           await sleep(delay * 5, undefined, { signal });
-          const question = questionIn(prompt);
+          const question = lineIn(prompt, 'question') ?? '';
           if (question.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
           const answer = answerTo(question, prompt);
           for (let at = 0; at < answer.length; at += CHUNK) {
@@ -51,7 +52,14 @@ function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversati
   const written = prompt.match(/<written>\n([\s\S]*?)\n<\/written>/)?.[1]?.split('\n') ?? [];
   const [source] = titlesIn(prompt);
   const title = `代役のまとめ ${written.length + 1}`;
-  const calls: ToolCall[] = [
+  const request = lineIn(prompt, 'request');
+  const isAnswerOnly = request !== null && !request.includes('作って');
+  const report = isAnswerOnly
+    ? `代役が、頼まれたことに答えます。頼みは「${request}」です。`
+    : request === null
+      ? 'ページを1つ作りました。'
+      : `[[${title}]]を作りました。`;
+  const work: ToolCall[] = [
     {
       id: 'page',
       name: 'create_page',
@@ -74,6 +82,7 @@ function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversati
         ]
       : []),
   ];
+  const calls = isAnswerOnly ? [] : work;
   let turn = 0;
   return {
     async *next({ signal }): AsyncGenerator<ModelEvent> {
@@ -81,9 +90,10 @@ function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversati
       const usage = { ...NO_USAGE, input: prompt.length, searches: isFirst && webSearch ? 1 : 0 };
       await sleep(delay * 10, undefined, { signal });
       if (isFirst && webSearch) yield { type: 'found', urls: [FOUND], tokens: 100 };
-      if (!isFirst) yield { type: 'text', text: 'ページを1つ作りました。' };
+      const isLast = !isFirst || !calls.length;
+      if (isLast) yield { type: 'text', text: report };
       yield { type: 'usage', usage };
-      yield { type: 'end', reason: isFirst ? 'tools' : 'done', calls: isFirst ? calls : [] };
+      yield { type: 'end', reason: isLast ? 'done' : 'tools', calls: isLast ? [] : calls };
     },
   };
 }
@@ -91,11 +101,11 @@ function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversati
 const titlesIn = (prompt: string) =>
   [...prompt.matchAll(/<page title="([^"]*)"/g)].map((match) => match[1] ?? '');
 
-const questionIn = (prompt: string) =>
-  (prompt.match(/<question>\n([\s\S]*?)\n<\/question>/)?.[1] ?? '').replace(
-    /\s*\[\[.*?\]\]\s*/g,
-    '',
-  );
+/** 頼まれた行の、メンションを除いた文字。 */
+const lineIn = (prompt: string, tag: 'question' | 'request') =>
+  prompt
+    .match(new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`))?.[1]
+    ?.replace(/\s*@(?:AI|\[\[.*?\]\])\s*/g, '') ?? null;
 
 function answerTo(question: string, prompt: string): string {
   const titles = titlesIn(prompt);

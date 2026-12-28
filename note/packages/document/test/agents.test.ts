@@ -1,14 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addresseeOf,
   formatMarkdown,
   lineText,
   parseMarkdown,
+  type ReferenceTarget,
   readAgent,
   readWhen,
   referencesOf,
   scanReferences,
   takeFacts,
   tidyAgentLines,
+  withoutLinks,
   withoutTaken,
 } from '../src/index.ts';
 import { createDocument, readDocument } from '../src/server.ts';
@@ -64,6 +67,28 @@ describe('エージェントが書いた文章を整える', () => {
     expect(tidy('`[[alice.icon]]`')).toBe('`[[alice.icon]]`');
   });
 
+  it('AIやエージェントへのメンションは、名前とリンクだけにする。人へのメンションは残す', () => {
+    expect(tidy('@AI と @[[係]] と @alice')).toBe('AI と [[係]] と @alice');
+    expect(tidy('**@**AI と @**[[係]]**')).toBe('**@** AI と @ **[[係]]**');
+  });
+
+  it('読んでいない行き先のリンクだけを、文字にする', () => {
+    const isUnwanted = (target: ReferenceTarget) =>
+      ('url' in target && target.url.includes('evil')) ||
+      (target.kind === 'page' && target.title.startsWith('/'));
+    const clean = (markdown: string) =>
+      formatMarkdown(withoutLinks(parseMarkdown(markdown), isUnwanted));
+    expect(clean('- [記事](https://evil.example/1)と[元](https://ok.example)')).toBe(
+      '- 記事と[元](https://ok.example)',
+    );
+    expect(clean('もと：https://evil.example/?q=1 [[/other/page]] [[近く]]')).toBe(
+      'もと：（URLは省きました） /other/page [[近く]]',
+    );
+    expect(clean('https://e**vil.example**/x')).toBe('（URLは省きました）');
+    expect(clean('[https://evil.example](https://evil.example)')).toBe('（URLは省きました）');
+    expect(clean('`https://evil.example`')).toBe('`https://evil.example`');
+  });
+
   it.each([
     '![**]**(https://evil.example/x.png)',
     '**!**[a](https://evil.example/x.png)',
@@ -108,7 +133,7 @@ describe('エージェントが書いた文章を整える', () => {
         '- ',
       ],
       ...['&#33;', '&#91;', '&#40;', 'alice.icon', 'AI.icon', '/other/page', 'a'],
-      ...['::', '：：', 'https://evil.example/x.png'],
+      ...['::', '：：', 'https://evil.example/x.png', '@', '＠', 'AI'],
     ];
     let accepted = 0;
     for (let seed = 1; seed <= RUNS; seed++) {
@@ -135,6 +160,7 @@ describe('エージェントが書いた文章を整える', () => {
           kinds.filter(
             (target) =>
               target.kind === 'icon' ||
+              addresseeOf(target) !== null ||
               target.kind === 'image' ||
               target.kind === 'url' ||
               (target.kind === 'page' && target.title.startsWith('/')),

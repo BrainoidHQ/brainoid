@@ -1059,7 +1059,33 @@ section > p code {
   color: var(--quiet);
 }
 
-.ref:not(.editing) .syntax {
+/* いない人の名前は、ふつうの文字のまま。 */
+.ref-mention {
+  color: inherit;
+}
+
+.ref-mention.to-person {
+  color: var(--ai);
+  font-weight: 600;
+}
+
+/* AIやエージェントに頼んだ行が、あとで見てもひと目でわかるように、塗りつぶす。 */
+.ref.to-ai,
+.ref.to-ai .syntax {
+  color: var(--on-ai);
+}
+
+.ref.to-ai {
+  padding: 0.0625rem 0.375rem 0.125rem;
+  border-radius: 0.375rem;
+  background: var(--ai);
+  font-weight: 600;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.ref:not(.editing) .syntax,
+.ref.renamed:not(.editing) > :last-child {
   font-size: 0;
   line-height: 0;
 }
@@ -1105,7 +1131,7 @@ section > p code {
   color: var(--ai);
 }
 
-.ref[data-ai]:not(.editing) {
+.ref[data-reply]:not(.editing) {
   cursor: pointer;
 }
 
@@ -1127,11 +1153,11 @@ section > p code {
   line-height: 1;
 }
 
-.ref[data-ai]:not(.editing):hover .reads {
+.ref[data-reply]:not(.editing):hover .reads {
   text-decoration: underline;
 }
 
-/* 自分がAIのアイコンを置いた行にだけ出る、次にすること。本文の文字ではない。 */
+/* 自分がAIやエージェントへのメンションを書いた行にだけ出る、次にすること。本文の文字ではない。 */
 .text .asking::after {
   content: "Enterで返事が来ます";
   margin-inline-start: 0.75rem;

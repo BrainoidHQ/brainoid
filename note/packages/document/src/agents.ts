@@ -2,7 +2,8 @@ import { isAiName, type PageFacts, pageKey, WHEN_RELATIONS } from '@brainoid/con
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, type Span } from './lines.ts';
 import { parseMarkdown } from './markdown.ts';
-import { scanReferences } from './references.ts';
+import { type Reference, type ReferenceTarget, scanReferences } from './references.ts';
+import { addresseeOf } from './replies.ts';
 
 /** エージェントのページの読み取りと、エージェントが書いた文章の手入れ。 */
 
@@ -33,6 +34,7 @@ const whenOf = ({ properties }: PageFacts): string | null =>
  * - アイコン：ほかの人が話したように見えてしまう
  * - 画像：開いただけで外のサーバーへつながり、ノートの中身をURLに載せて送らされるおそれがある。
  *   押すまで開かないリンクにする
+ * - AIやエージェントへのメンション：人が頼んだ行に見えてしまう。名前やリンクだけを残す
  */
 export function withoutFigures(
   spans: readonly Span[],
@@ -45,8 +47,10 @@ export function withoutFigures(
       let from = 0;
       for (const { start, end, target } of scanReferences(span.text)) {
         const isIcon = target.kind === 'icon' && isUnwantedIcon(target.name);
-        if (!isIcon && target.kind !== 'image') continue;
+        const isRequest = addresseeOf(target) !== null;
+        if (!isIcon && !isRequest && target.kind !== 'image') continue;
         text += span.text.slice(from, start);
+        if (isRequest) text += span.text.slice(start + 1, end);
         if (target.kind === 'image') {
           text += target.alt ? `[${target.alt}](${target.url})` : target.url;
         }
@@ -92,8 +96,9 @@ function trimSpans(spans: readonly Span[]): Span[] {
 }
 
 const figureIn = (line: Line): number | null =>
-  scanReferences(maskedLine(line)).find(({ target }) => ['image', 'icon'].includes(target.kind))
-    ?.start ?? null;
+  scanReferences(maskedLine(line)).find(
+    ({ target }) => ['image', 'icon'].includes(target.kind) || addresseeOf(target) !== null,
+  )?.start ?? null;
 
 function insertSpace(spans: readonly Span[], at: number): Span[] {
   let left = at;
@@ -106,6 +111,49 @@ function insertSpace(spans: readonly Span[], at: number): Span[] {
       }
       isDone = true;
       return { ...span, text: `${span.text.slice(0, left)} ${span.text.slice(left)}` };
+    }),
+  );
+}
+
+/**
+ * 書かせない行き先のリンクを、文字だけにする。返事はやり直しを頼めないので、断る代わりに外す。
+ * 書式で分けて書かれていても見落とさないように、行をつなげて読む。
+ */
+export function withoutLinks(
+  lines: readonly Line[],
+  isUnwanted: (target: ReferenceTarget) => boolean,
+): Line[] {
+  return lines.map((line) => {
+    let next = line;
+    for (;;) {
+      const text = maskedLine(next);
+      const found = scanReferences(text).find(({ target }) => isUnwanted(target));
+      if (!found) return next;
+      next = { ...next, spans: replaceText(next.spans, found, labelOf(found, text)) };
+    }
+  });
+}
+
+function labelOf({ target, parts }: Reference, text: string): string {
+  if (target.kind === 'image') return target.alt;
+  if (target.kind === 'url' && parts.length === 1) return '（URLは省きました）';
+  return parts.map(({ start, end, syntax }) => (syntax ? '' : text.slice(start, end))).join('');
+}
+
+function replaceText(
+  spans: readonly Span[],
+  { start, end }: { start: number; end: number },
+  text: string,
+): Span[] {
+  let at = 0;
+  return joinSpans(
+    spans.flatMap((span): Span[] => {
+      const from = at;
+      at += span.text.length;
+      const before = span.text.slice(0, Math.max(0, start - from));
+      const after = span.text.slice(Math.max(0, end - from));
+      const isFirst = from <= start && start < at;
+      return [{ ...span, text: `${before}${isFirst ? text : ''}${after}` }];
     }),
   );
 }

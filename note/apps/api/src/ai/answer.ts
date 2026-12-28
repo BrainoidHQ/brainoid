@@ -1,8 +1,10 @@
-import type { ReplyProblem } from '@brainoid/contract';
+import type { PageSummary, ReplyProblem } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
 import { log } from '../log.ts';
 import { indexOwnEdits, indexPage } from '../pages/indexing.ts';
+import { getPage } from '../pages/pages.ts';
+import { AGENT_TIME_LIMIT_MS, hasWritten, noteOf, prepareAgent } from './agent-work.ts';
 import { contextLimit, gatherContext } from './context.ts';
 import { type Model, ModelError } from './model.ts';
 import { PageParticipant } from './participant.ts';
@@ -22,16 +24,18 @@ const APPEAR_INTERVAL_MS = 20_000;
 /** 返事1つにかけてよい時間。 */
 const TIME_LIMIT_MS = 5 * 60_000;
 const TURNS_MAX = 6;
-/** 質問1つに返事を書く。思わぬ失敗は例外になり、列がもう一度渡してくる。 */
+
+/** メンションの行に、AIかエージェントとして返事を書く。思わぬ失敗は例外になり、列がもう一度渡してくる。 */
 export async function answer(
   db: Database,
   model: Model,
   run: Run,
   place: Place,
 ): Promise<RunResult> {
-  const participant = await PageParticipant.join(db, run.pageId, run.id);
+  const agent = run.agentId ? await getPage(db, place.project, run.agentId) : null;
+  const participant = await PageParticipant.join(db, { ...run, agent });
   try {
-    return await new Answering(db, model, run, place, participant).complete();
+    return await new Answering(db, model, run, place, participant, agent).complete();
   } finally {
     await participant.leave().catch((err: unknown) => log.warn({ err }, '退出を知らせられません'));
     await indexPage(db, run.pageId).catch((err: unknown) =>
@@ -46,6 +50,8 @@ class Answering {
   private readonly run: Run;
   private readonly place: Place;
   private readonly participant: PageParticipant;
+  /** 頼まれたエージェントのページ。AIに聞いたのならnull。 */
+  private readonly agent: PageSummary | null;
   private readonly abort = new AbortController();
   private pending = '';
   private isStopped = false;
@@ -55,14 +61,23 @@ class Answering {
   private checkedAt = 0;
   private appearedAt = Date.now();
   private conversation: Talk | null = null;
+  private note = '';
   private readonly reads = new Set<string>();
 
-  constructor(db: Database, model: Model, run: Run, place: Place, participant: PageParticipant) {
+  constructor(
+    db: Database,
+    model: Model,
+    run: Run,
+    place: Place,
+    participant: PageParticipant,
+    agent: PageSummary | null,
+  ) {
     this.db = db;
     this.model = model;
     this.run = run;
     this.place = place;
     this.participant = participant;
+    this.agent = agent;
   }
 
   async complete(): Promise<RunResult> {
@@ -74,13 +89,18 @@ class Answering {
     if (!isReady) return { status: 'stopped', cost: 0 };
     // 前の回が書きかけて止まっている。書き直すと、間に人が書いた文字を巻き込む。
     if (participant.writer.hasStarted()) return { status: 'failed', problem: 'interrupted' };
+    if (this.agent && (await hasWritten(this.db, this.run))) {
+      await participant.sync((writer) => writer.withdraw());
+      return { status: 'failed', problem: 'interrupted' };
+    }
     await participant.appear();
 
     const ticking = setInterval(() => this.tick(), WRITE_INTERVAL_MS);
-    const timeout = setTimeout(() => this.abort.abort(new TooLong()), TIME_LIMIT_MS);
+    const limit = this.agent ? AGENT_TIME_LIMIT_MS : TIME_LIMIT_MS;
+    const timeout = setTimeout(() => this.abort.abort(new TooLong()), limit);
     let problem: ReplyProblem | null = null;
     try {
-      problem = await this.talk();
+      problem = await (this.agent ? this.workAs(this.agent) : this.talk());
     } catch (error) {
       if (this.failure) throw this.failure;
       if (error instanceof ModelError) {
@@ -113,6 +133,7 @@ class Answering {
       problem: this.isStopped ? null : problem,
       usage: this.conversation?.total() ?? NO_USAGE,
       cost: this.conversation?.cost() ?? 0,
+      note: this.note,
     };
   }
 
@@ -149,6 +170,31 @@ class Answering {
       },
     });
     return this.conversation.run();
+  }
+
+  /** エージェントとして働く。書いてよい返事かを、最後まで読んでから確かめるので、少しずつは見せない。 */
+  private async workAs(agent: PageSummary): Promise<ReplyProblem | null> {
+    const { db, model, run, participant, place } = this;
+    if (run.userId) await indexOwnEdits(db, place.project.id, run.userId);
+    const work = await prepareAgent({
+      db,
+      model,
+      run,
+      project: place.project,
+      page: agent,
+      request: { page: place.page, asked: readAsked(participant.state(), run.question, run.id) },
+      signal: this.abort.signal,
+      remember: (pageIds) => this.remember(pageIds),
+    });
+    if (!work) {
+      this.isStopped = true;
+      return null;
+    }
+    this.conversation = work.talk;
+    const problem = await work.talk.run();
+    this.pending = work.report();
+    this.note = noteOf(this.pending);
+    return problem;
   }
 
   private async remember(pageIds: readonly string[]): Promise<void> {

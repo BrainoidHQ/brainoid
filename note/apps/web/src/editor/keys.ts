@@ -50,6 +50,8 @@ import {
   UNDO_COMMAND,
 } from 'lexical';
 
+import type { AskedLine } from './ask-watch.ts';
+
 interface KeyOptions {
   collab: YCollabBinding;
   /** Ctrl+iで入れるアイコンの、自分のユーザー名。 */
@@ -58,9 +60,9 @@ interface KeyOptions {
   openLink: (newTab: boolean) => boolean;
   /** 行を動かして、この文字の行をまたいだ。 */
   onCrossed: (text: string) => void;
-  /** Enterを押した行が、AIに聞く行なら、その印。 */
-  $takeQuestion: () => string | null;
-  onAsk: (question: string) => void;
+  /** Enterを押した行が、メンションで頼む行なら、その行。 */
+  $takeRequest: () => AskedLine | null;
+  onAsk: (request: AskedLine) => void;
   /** 「著者:: 〇〇」の行なら、タイトルの下の欄に移す。 */
   $takeFact: (line: ElementNode) => boolean;
 }
@@ -77,14 +79,15 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       return true;
     });
 
+  /** Shiftを押しながらなら、欄にも移さず、頼みもせず、ただの文章として残せる。 */
   const $enter = (isLineKept = false) => {
-    const question = options.$takeQuestion();
-    // 質問の行も含めて送り終えてから聞くので、この編集が済んだあとに知らせる。
-    if (question) $onUpdate(() => options.onAsk(question));
+    const request = options.$takeRequest();
+    // 頼む行も含めて送り終えてから頼むので、この編集が済んだあとに知らせる。
+    if (request && !isLineKept) $onUpdate(() => options.onAsk(request));
     else if (!isLineKept && $takeFact()) return true;
     return $onEnter();
   };
-  /** 行の終わりで改行したときだけ移す。Shiftを押しながらなら、文章のまま残せる。 */
+  /** 行の終わりで改行したときだけ移す。 */
   const $takeFact = () => {
     const caret = $caret();
     if (!caret || caret.offset < caret.line.getTextContentSize()) return false;

@@ -1,9 +1,9 @@
+import { isAiName } from '@brainoid/contract';
 import * as Y from '@y/y';
 import { $getRoot, type ElementNode } from 'lexical';
 import { describe, expect, it } from 'vitest';
 import {
-  $isAiIcon,
-  $isQuestionIcon,
+  $addresseeOf,
   $isReferenceNode,
   lineText,
   parseMarkdown,
@@ -55,8 +55,8 @@ class Room {
     await settle();
     let question = '';
     people[0]?.edit(() => {
-      const icons = $lines().flatMap((line) => line.getChildren().filter($isQuestionIcon));
-      question = icons[0]?.getRefId() ?? '';
+      const nodes = $lines().flatMap((line) => line.getChildren().filter($isReferenceNode));
+      question = nodes.find((node) => $addresseeOf(node))?.getRefId() ?? '';
     });
     return new Room(people, state, question);
   }
@@ -125,7 +125,7 @@ class Room {
   }
 }
 
-const QUESTION = '前の行\nこの本の要点は？ [[AI.icon]]\n次の行';
+const QUESTION = '前の行\nこの本の要点は？ @AI\n次の行';
 
 describe('返事を書く', () => {
   it('質問の1段下に、アイコンから書き始め、届いた分だけ足していく', async () => {
@@ -137,7 +137,7 @@ describe('返事を書く', () => {
     await room.turn((writer) => writer.end());
     expect(await room.finish()).toEqual([
       '前の行',
-      'この本の要点は？ [[AI.icon]]',
+      'この本の要点は？ @AI',
       '- [[AI.icon]] 要点は**3つ**です。',
       '  - 旅と[[別れ]]',
       '  - 友情',
@@ -147,11 +147,11 @@ describe('返事を書く', () => {
   });
 
   it('質問の下に字下げした行があれば、そのあとに続ける', async () => {
-    const room = await Room.open('- 弱点は？ [[AI.icon]]\n  - 前提\n    - 細かい話\n- 次');
+    const room = await Room.open('- 弱点は？ @AI\n  - 前提\n    - 細かい話\n- 次');
     await room.turn((writer) => writer.begin(room.question));
     await room.turn((writer) => writer.write('- 1つめ\n'));
     expect(await room.finish()).toEqual([
-      '- 弱点は？ [[AI.icon]]',
+      '- 弱点は？ @AI',
       '  - 前提',
       '    - 細かい話',
       '  - [[AI.icon]]',
@@ -173,22 +173,49 @@ describe('返事を書く', () => {
     ]);
   });
 
-  it('書式で分けて書いたアイコンも、質問や返事には見えない', async () => {
+  it('AIのアイコンやメンションを書いても、頼まれた行や別の返事には見えない', async () => {
     const room = await Room.open(QUESTION);
     await room.turn((writer) => writer.begin(room.question));
-    for (const chunk of ['**[**[AI.icon]] はい\n~~[&#91;~~A', 'I.icon]] と、**[[ai**.icon]]']) {
+    for (const chunk of [
+      '**[**[AI.icon]] はい\n~~[&#91;~~A',
+      'I.icon]] と、**[[ai**.icon]]\n@A',
+      'Iに聞く。@[[調べもの',
+      '係]]と**@**AIと＠',
+      '**AI**と@alice\n',
+    ]) {
       await room.turn((writer) => writer.write(chunk));
     }
     await room.turn((writer) => writer.end());
-    await room.finish();
-    let icons = 0;
+    const text = (await room.finish()).join('\n');
+    expect(text).toContain('AIに聞く。[[調べもの係]]と');
+    expect(text).toContain('と@alice');
+    let [icons, requests] = [0, 0];
     room.people[0]?.edit(() => {
-      icons = $lines()
-        .flatMap((line) => line.getChildren())
-        .filter($isAiIcon).length;
+      for (const node of $lines().flatMap((line) => line.getChildren())) {
+        const target = $isReferenceNode(node) ? node.getTarget() : null;
+        if (target?.kind === 'icon' && isAiName(target.name)) icons++;
+        if ($addresseeOf(node)) requests++;
+      }
     });
-    // 質問と、返事の先頭だけ。
-    expect(icons).toBe(2);
+    // 頼んだ行のメンションと、返事の先頭のアイコンだけ。
+    expect([icons, requests]).toEqual([1, 1]);
+  });
+
+  it('エージェントへのメンションの下にも書ける。相手のいないアイコンの下には書かない', async () => {
+    const room = await Room.open('@[[調べもの 係]] 今週のニュースは？');
+    await room.turn((writer) => writer.begin(room.question));
+    await room.turn((writer) => writer.write('2つあります。'));
+    await room.turn((writer) => writer.end());
+    expect(await room.finish()).toEqual([
+      '@[[調べもの 係]] 今週のニュースは？',
+      '- [[AI.icon]] 2つあります。',
+    ]);
+    const old = await Room.open('どう思う？ [[AI.icon]]');
+    let id = '';
+    old.people[0]?.edit(() => {
+      id = $lines()[0]?.getChildren().find($isReferenceNode)?.getRefId() ?? '';
+    });
+    await old.turn(async (writer) => expect(await writer.begin(id)).toBe(false));
   });
 
   it('画像は、押すまで外につながらないリンクにする', async () => {
@@ -224,7 +251,7 @@ describe('返事を書く', () => {
   it('下の空の行に人が打ち始めたのと重なっても、人の文字は返事の行に入らない', async () => {
     // どちらが先に並ぶかは、参加者の番号で決まる。たまたま通ることがないように、くり返す。
     for (let round = 0; round < 40; round++) {
-      const room = await Room.open('1つめ [[AI.icon]]\n');
+      const room = await Room.open('1つめ @AI\n');
       const [alice] = room.people as [Client];
       await room.turn((writer) => writer.begin(room.question));
       alice.edit(() => $type(1, 0, '2つ'));
@@ -234,7 +261,7 @@ describe('返事を書く', () => {
       alice.edit(() => $type(1, 2, 'め'));
       await settle();
       expect(await room.finish()).toEqual([
-        '1つめ [[AI.icon]]',
+        '1つめ @AI',
         '- [[AI.icon]] はい。',
         '  - つづき',
         '2つめ',
@@ -243,7 +270,7 @@ describe('返事を書く', () => {
   });
 
   it('質問が消えていたら、書き始めない', async () => {
-    const room = await Room.open('あ [[AI.icon]]');
+    const room = await Room.open('あ @AI');
     const [alice] = room.people as [Client];
     alice.edit(() => $lines()[0]?.remove());
     room.send(alice);
@@ -280,7 +307,7 @@ describe('返事を書く', () => {
     await again.write('はい');
     room.save(again.take());
     expect((await room.finish()).slice(1, 3)).toEqual([
-      'この本の要点は？ [[AI.icon]]',
+      'この本の要点は？ @AI',
       '- [[AI.icon]] はい',
     ]);
   });
@@ -355,7 +382,7 @@ describe('返事の途中で人が書く', () => {
     room.send(alice);
     await room.turn((writer) => writer.write('の続き'));
     expect((await room.finish()).slice(1)).toEqual([
-      'この本の要点は？ [[AI.icon]]',
+      'この本の要点は？ @AI',
       '- [[AI.icon]] 1行め',
       '- の続き',
       '次の行',
@@ -377,7 +404,7 @@ async function runRandomSession(seed: number, withMoves: boolean) {
     }
     return text;
   };
-  const room = await Room.open(`${fresh(6)}\n${fresh(4)} [[AI.icon]]\n${fresh(6)}`);
+  const room = await Room.open(`${fresh(6)}\n${fresh(4)} @AI\n${fresh(6)}`);
   await room.turn((writer) => writer.begin(room.question));
   // 人が返事の先頭のアイコンを壊すと、本物と同じように、そこで書くのをやめる。
   // 書かずに終わった分は数えず、1度でも本文に入った文字は、最後まで残ることを確かめる。

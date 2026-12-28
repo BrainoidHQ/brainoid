@@ -1,13 +1,13 @@
 import { AI_NAME } from '@brainoid/contract';
-import { $setLineStyle, $takeCommand, iconLink, type LineStyle } from '@brainoid/document';
+import { $setLineStyle, $takeCommand, iconLink, type LineStyle, mention } from '@brainoid/document';
 import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { type Choice, ChoiceList } from './choice-list.tsx';
-import type { OpenCommand } from './page-editor.ts';
+import type { OpenTyping } from './page-editor.ts';
 
 interface CommandMenuProps {
   editor: LexicalEditor;
-  command: OpenCommand;
+  command: OpenTyping;
   username: string;
   canAsk: boolean;
   /** 「画像」を選んだ。URLを書く欄を開く。 */
@@ -81,14 +81,26 @@ function listCommands(username: string, canAsk: boolean, onImage: () => void): C
       ? [
           text(
             'AIに聞く',
-            `[[${AI_NAME}.icon]]`,
-            () => iconLink(AI_NAME),
+            mention(AI_NAME),
+            () => `${mention(AI_NAME)} `,
             'えーあい',
             'きく',
             'ask',
           ),
         ]
       : []),
+    text(
+      'メンション',
+      '@',
+      () => '@',
+      'めんしょん',
+      'mention',
+      'ひと',
+      '人',
+      'えーじぇんと',
+      'エージェント',
+      'agent',
+    ),
     text(
       '自分のアイコン',
       'Ctrl+I',

@@ -1,7 +1,7 @@
 import { GoogleAuth } from 'google-auth-library';
 import type { AskingEnv } from '../env.ts';
 import { log } from '../log.ts';
-import { isAgentRun, type Run } from './runs.ts';
+import type { Run } from './runs.ts';
 
 /** AIの仕事を、workerに渡す。同じ仕事を2回渡しても、1つになる。渡せなければ例外になる。 */
 export type Enqueue = (run: Pick<Run, 'id' | 'question'>) => Promise<void>;
@@ -16,8 +16,9 @@ export function createQueue(env: AskingEnv, auth?: Pick<GoogleAuth, 'request'>):
   const urlOf = (runId: string) => new URL(`/runs/${runId}`, worker).href;
   if (TASK_QUEUE && AGENT_TASK_QUEUE && account) {
     const google = auth ?? new GoogleAuth({ scopes: SCOPE });
+    // 予定の時刻に働く分は、人が返事を待っている分とは、別の列に並べる。
     const queueOf = (run: Pick<Run, 'question'>) =>
-      isAgentRun(run) ? AGENT_TASK_QUEUE : TASK_QUEUE;
+      run.question === '' ? AGENT_TASK_QUEUE : TASK_QUEUE;
     return throughCloudTasks(google, queueOf, account, new URL(worker).origin, urlOf);
   }
 

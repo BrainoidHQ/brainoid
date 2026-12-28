@@ -9,7 +9,7 @@ import { $createLineNode, $readLines, type Line } from './lines.ts';
 import { $isReferenceNode, $isSyntaxNode, documentNodes, SCHEMA_VERSION } from './nodes.ts';
 import { $lines } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
-import { $findReference, $isQuestionIcon, replyMark } from './replies.ts';
+import { $addresseeOf, $findReference, replyMark } from './replies.ts';
 
 export { $lines };
 
@@ -101,23 +101,27 @@ export function readFacts(state: Bytes | null): PageFacts {
 export interface AskedDocument {
   facts: PageFacts;
   lines: Line[];
-  /** 質問の行。もう消えていれば-1。 */
+  /** 頼まれた行。もう消えていれば-1。 */
   question: number;
+  /** 頼まれたエージェントの、ページのタイトル。AIに聞いたのならnull。 */
+  agent: string | null;
   /** 返事の最初の行。まだなければ-1。 */
   reply: number;
 }
 
-/** 本文と、AIへの質問の場所を読む。 */
+/** 本文と、AIやエージェントに頼んだ行の場所を読む。 */
 export function readAsked(state: Bytes, questionId: string, replyId = ''): AskedDocument {
   const facts = readFacts(state);
   return readYState(state, config, () => {
     const at = (found: { line: ElementNode } | null) =>
       found ? found.line.getIndexWithinParent() : -1;
     const question = $findReference(questionId);
+    const to = $addresseeOf(question?.node);
     return {
       facts,
       lines: $readLines(),
-      question: at(question && $isQuestionIcon(question.node) ? question : null),
+      question: at(to && question),
+      agent: to?.agent ?? null,
       reply: at($findReference(replyMark(replyId))),
     };
   });
@@ -156,9 +160,11 @@ export function $renameReferences(oldKey: string, newTitle: string): void {
     for (const reference of line.getChildren().filter($isReferenceNode)) {
       const target = reference.getTarget();
       if (target?.kind !== 'page' || pageKey(target.title) !== oldKey) continue;
+      // メンションなら、先頭に「@」がある。
       const [body, ...rest] = reference
         .getChildren()
-        .filter((node) => $isTextNode(node) && !$isSyntaxNode(node));
+        .filter((node) => $isTextNode(node) && !$isSyntaxNode(node))
+        .slice(target.isMention ? 1 : 0);
       if (!$isTextNode(body)) continue;
       body.setTextContent(newTitle);
       for (const node of rest) node.remove();

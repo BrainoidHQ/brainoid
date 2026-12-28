@@ -1,13 +1,16 @@
 import { PAGE_TITLE_MAX, pageKey } from '@brainoid/contract';
 
 /**
- * 本文の中の参照（ページ、アイコン、URL、画像）。
+ * 本文の中の参照（ページ、メンション、アイコン、URL、画像）。
  *
  * 参照は「Markdownの文字そのもの」として本文に入っていて、ここで読み取る。
  * 文字を直せば行き先が変わり、書き出せばそのままMarkdownになる。
  */
 export type ReferenceTarget =
-  | { kind: 'page'; title: string }
+  /** isMentionなら `@[[エージェント]]`。ページへのリンクでもあるので、改名にも付いていく。 */
+  | { kind: 'page'; title: string; isMention: boolean }
+  /** `@AI` か `@ユーザー名`。いない人の名前かもしれないので、色を付けるかは画面で決める。 */
+  | { kind: 'mention'; name: string }
   | { kind: 'icon'; name: string }
   | { kind: 'url'; url: string }
   | { kind: 'image'; url: string; alt: string };
@@ -31,11 +34,17 @@ export interface Reference {
 const URL_CHARACTER = String.raw`(?:[\w\-.:/?#@!$&'+,;=%]|~(?!~))`;
 const URL_BODY = String.raw`https?://(?:${URL_CHARACTER}|\(${URL_CHARACTER}*\))+`;
 
+// メールアドレスの途中の @ は、メンションにしない。日本語入力のままの「＠」でもよい。
+const AT = String.raw`(?<![\w.+\-])[@＠]`;
+// 英数字で始まる名前は、英数字の終わりまで。「@AIこれを直して」と、空白なしで続けても読める。
+const MENTIONED = String.raw`[\w\-]+|[\p{L}\p{M}\p{N}_\-]+`;
+
 const SOURCE = [
-  String.raw`\[\[(?<title>[^[\]\n]{1,${PAGE_TITLE_MAX + 100}})\]\]`,
+  String.raw`(?<at>${AT})?\[\[(?<title>[^[\]\n]{1,${PAGE_TITLE_MAX + 100}})\]\]`,
   String.raw`!\[(?<alt>[^[\]\n]*)\]\((?<image>${URL_BODY})\)`,
   String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL_BODY})\)`,
   String.raw`(?<!\w)(?<bare>${URL_BODY})`,
+  `${AT}(?<name>${MENTIONED})`,
 ].join('|');
 const PATTERN = new RegExp(SOURCE, 'gu');
 const STICKY = new RegExp(SOURCE, 'uy');
@@ -59,7 +68,7 @@ export function matchReference(text: string, index: number): Reference | null {
 }
 
 function toReference(match: RegExpExecArray): Reference | null {
-  const { title, alt, image, label, href, bare } = match.groups ?? {};
+  const { at, title, alt, image, label, href, bare, name } = match.groups ?? {};
   const start = match.index;
   const end = start + match[0].length;
   const hidden = [{ start, end, syntax: true }];
@@ -67,15 +76,19 @@ function toReference(match: RegExpExecArray): Reference | null {
   if (title !== undefined) {
     if (!title.trim()) return null;
     if (title.endsWith(ICON_SUFFIX) && title.length > ICON_SUFFIX.length) {
-      const name = title.slice(0, -ICON_SUFFIX.length).trim();
-      return { start, end, target: { kind: 'icon', name }, parts: hidden };
+      const target = { kind: 'icon', name: title.slice(0, -ICON_SUFFIX.length).trim() } as const;
+      const from = start + (at?.length ?? 0);
+      return { start: from, end, target, parts: [{ start: from, end, syntax: true }] };
     }
-    return {
-      start,
-      end,
-      target: { kind: 'page', title: title.replace(/\s+/gu, ' ').trim() },
-      parts: around(start, end, 2, 2),
-    };
+    const isMention = at !== undefined;
+    const target = { kind: 'page', title: title.replace(/\s+/gu, ' ').trim(), isMention } as const;
+    if (!isMention) return { start, end, target, parts: around(start, end, 2, 2) };
+    const mark = { start, end: start + 1, syntax: false };
+    return { start, end, target, parts: [mark, ...around(start + 1, end, 2, 2)] };
+  }
+  if (name !== undefined) {
+    const parts = [{ start, end, syntax: false }];
+    return { start, end, target: { kind: 'mention', name }, parts };
   }
   if (image !== undefined) {
     return { start, end, target: { kind: 'image', url: image, alt: alt ?? '' }, parts: hidden };
@@ -106,6 +119,8 @@ function around(start: number, end: number, before: number, after: number): Refe
 }
 
 export const pageLink = (title: string) => `[[${title}]]`;
+export const pageMention = (title: string) => `@${pageLink(title)}`;
+export const mention = (name: string) => `@${name}`;
 export const iconLink = (name: string) => `[[${name}${ICON_SUFFIX}]]`;
 
 export interface Relation {
@@ -142,7 +157,8 @@ export function renameLinks(text: string, oldKey: string, newTitle: string): str
   let from = 0;
   for (const { start, end, target } of scanReferences(text)) {
     if (target.kind !== 'page' || pageKey(target.title) !== oldKey) continue;
-    renamed += text.slice(from, start) + pageLink(newTitle);
+    const link = target.isMention ? pageMention(newTitle) : pageLink(newTitle);
+    renamed += text.slice(from, start) + link;
     from = end;
   }
   return renamed + text.slice(from);

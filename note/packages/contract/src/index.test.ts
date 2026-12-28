@@ -29,6 +29,7 @@ describe('usernameSchema', () => {
     ['見えない文字', 'alice\u200b'],
     ['見えない文字だけ', '\u3164'],
     ['AIの名前', 'ＡＩ'],
+    ['英数字のあとに日本語', 'ai太郎'],
     ['31文字', 'a'.repeat(31)],
   ])('%sは使えない', (_, name) => {
     expect(usernameSchema.safeParse(name).success).toBe(false);

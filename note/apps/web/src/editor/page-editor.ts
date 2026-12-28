@@ -1,6 +1,7 @@
 import {
   $commandBeingTyped,
   $linkBeingTyped,
+  $mentionBeingTyped,
   $takeFactLine,
   documentNodes,
   FACTS_ORIGIN,
@@ -22,7 +23,7 @@ import {
   mergeRegister,
   PASTE_TAG,
 } from 'lexical';
-import { AskWatch } from './ask-watch.ts';
+import { type AskedLine, AskWatch } from './ask-watch.ts';
 import { watchComposition } from './composition.ts';
 import { registerConversions } from './conversions.ts';
 import { registerKeys } from './keys.ts';
@@ -36,8 +37,8 @@ export interface OpenLink extends LinkBeingTyped {
   top: number;
 }
 
-/** 「/」のあとに書いた文字と、その場所。 */
-export interface OpenCommand {
+/** 「/」や「@」のあとに書いた文字と、その場所。 */
+export interface OpenTyping {
   typed: string;
   left: number;
   top: number;
@@ -50,17 +51,20 @@ interface PageEditorOptions {
   username: () => string;
   navigate(path: string): void;
   findExisting(titles: string[]): Promise<string[]>;
-  /** AIに聞けるか。falseなら、AIのアイコンも、ただのアイコンとして扱う。 */
+  /** AIやエージェントに頼めるか。 */
   canAsk: boolean;
-  onAsk(question: string): void;
-  /** 本文に、AIのアイコンが出てきた。 */
+  /** この名前の、エージェントのページがあるか。 */
+  isAgent(title: string): boolean;
+  onAsk(request: AskedLine): void;
+  /** 本文に、AIの返事か、頼んだ行が出てきた。 */
   onAiUsed(): void;
-  /** AIのアイコンを押した。 */
-  onAiIcon(refId: string, element: HTMLElement): void;
+  /** AIの返事のアイコンを押した。 */
+  onReply(replyId: string, element: HTMLElement): void;
   onStatus(status: YStatus): void;
   onCursor(cursor: unknown): void;
   onLink(link: OpenLink | null): void;
-  onCommand(command: OpenCommand | null): void;
+  onCommand(command: OpenTyping | null): void;
+  onMention(mention: OpenTyping | null): void;
   /** 本文の「著者:: 〇〇」の行を、この名前の欄に移した。 */
   onFactTaken(name: string): void;
   /** 2人が同時に動かして、この文字の行が2つになった。片付いたらnull。 */
@@ -114,11 +118,29 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
   collab.binding.undoManager?.addToScope(facts.node);
   collab.binding.undoManager?.addTrackedOrigin(FACTS_ORIGIN);
   const references = new ReferenceView(editor, root, options);
-  const stopConverting = registerConversions(editor, collab);
+  const stopConverting = registerConversions(
+    editor,
+    collab,
+    (name) => options.isAgent(name) && !references.isPerson(name),
+  );
   const repeats = new RepeatWatch(editor, options.onRepeated);
-  const asks = options.canAsk ? new AskWatch(editor, root) : null;
+  const asks = options.canAsk
+    ? new AskWatch(editor, root, ({ agent }) => agent === null || options.isAgent(agent))
+    : null;
 
-  let isCommandOpen = false;
+  /** 自分が打ったときにだけ開く。前からある「/」や「@」にカーソルを置いても、じゃまをしない。 */
+  const watchTyping = ($read: () => string | null, onChange: (open: OpenTyping | null) => void) => {
+    let isOpen = false;
+    return editor.registerUpdateListener(({ editorState, dirtyLeaves, tags }) => {
+      const isOwnTyping =
+        dirtyLeaves.size > 0 &&
+        ![COLLABORATION_TAG, HISTORIC_TAG, PASTE_TAG].some((tag) => tags.has(tag));
+      const hasFocus = root.ownerDocument.activeElement === root;
+      const typed = hasFocus && (isOpen || isOwnTyping) ? editorState.read($read) : null;
+      isOpen = typed !== null;
+      onChange(typed === null ? null : { typed, ...caretPosition(root) });
+    });
+  };
   const remove = mergeRegister(
     registerReferences(editor),
     registerRichText(editor),
@@ -127,7 +149,7 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
       username: options.username,
       openLink: (newTab) => references.openAtCaret(newTab),
       onCrossed: (text) => repeats.expect(text),
-      $takeQuestion: () => asks?.$take() ?? null,
+      $takeRequest: () => asks?.$take() ?? null,
       onAsk: options.onAsk,
       $takeFact: (line) => {
         const name = $takeFactLine(line, facts);
@@ -137,21 +159,14 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
     }),
     registerRelationMarks(editor),
     watchComposition(editor, root),
-    editor.registerUpdateListener(({ editorState, dirtyLeaves, tags }) => {
+    editor.registerUpdateListener(({ editorState }) => {
       const hasFocus = root.ownerDocument.activeElement === root;
       options.onCursor(hasFocus ? collab.getCursor() : null);
       const typed = hasFocus ? editorState.read($linkBeingTyped) : null;
       options.onLink(typed && { ...typed, ...caretPosition(root) });
-
-      // 自分が打ったときにだけ開く。前からある「/」にカーソルを置いても、じゃまをしない。
-      const isOwnTyping =
-        dirtyLeaves.size > 0 &&
-        ![COLLABORATION_TAG, HISTORIC_TAG, PASTE_TAG].some((tag) => tags.has(tag));
-      const command =
-        hasFocus && (isCommandOpen || isOwnTyping) ? editorState.read($commandBeingTyped) : null;
-      isCommandOpen = command !== null;
-      options.onCommand(command === null ? null : { typed: command, ...caretPosition(root) });
     }),
+    watchTyping($commandBeingTyped, options.onCommand),
+    watchTyping($mentionBeingTyped, options.onMention),
   );
 
   return {

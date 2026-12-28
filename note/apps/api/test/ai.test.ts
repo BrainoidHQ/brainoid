@@ -7,7 +7,7 @@ import type {
   ProjectSummary,
   Reply,
 } from '@brainoid/contract';
-import { $findReference, $isQuestionIcon, $lines } from '@brainoid/document';
+import { $findReference, $lines } from '@brainoid/document';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $type } from '../../../packages/document/test/client.ts';
 import type { Model } from '../src/ai/model.ts';
@@ -17,7 +17,7 @@ import { work as answer } from '../src/ai/work.ts';
 import { createWorker } from '../src/ai/worker.ts';
 import { appendUpdate } from '../src/pages/content.ts';
 import { indexPage } from '../src/pages/indexing.ts';
-import { scripted } from './ai-tools.ts';
+import { marksIn, scripted } from './ai-tools.ts';
 import {
   alice,
   asking,
@@ -62,24 +62,17 @@ async function write(title: string, markdown: string, at = root): Promise<PageSu
   return page;
 }
 
-/** 本文の中の、AIへの質問の印。 */
-async function questionOf(page: PageSummary): Promise<string> {
-  const participant = await PageParticipant.join(database.db, page.id, crypto.randomUUID());
-  let question = '';
-  await participant.sync(async (writer) => {
-    question = writer.look(() => {
-      const icons = $lines().flatMap((line) => line.getChildren().filter($isQuestionIcon));
-      return icons.at(-1)?.getRefId() ?? '';
-    });
-  });
-  participant.writer.dispose();
-  return question;
-}
+const join = (page: PageSummary, id: string = crypto.randomUUID()) =>
+  PageParticipant.join(database.db, { id, pageId: page.id, agent: null });
+
+/** 本文の中の、AIへのメンションの印。 */
+const questionOf = async (page: PageSummary) =>
+  (await marksIn(page)).findLast(({ text }) => text === '@AI')?.id ?? '';
 
 const repliesPath = (page: PageSummary) => `${root}/pages/${page.id}/replies`;
 const replies = (page: PageSummary) => ok(call<Reply[]>(alice, 'GET', repliesPath(page)));
 const markdown = async (page: PageSummary) => {
-  const participant = await PageParticipant.join(database.db, page.id, crypto.randomUUID());
+  const participant = await join(page);
   const { formatMarkdown } = await import('@brainoid/document');
   const { readDocument } = await import('@brainoid/document/server');
   participant.writer.dispose();
@@ -102,7 +95,7 @@ async function askAndAnswer(page: PageSummary, model: Model): Promise<Reply> {
   return (await replies(page)).find((reply) => reply.id === id) as Reply;
 }
 
-const QUESTION = 'この本の要点は？ [[AI.icon]]';
+const QUESTION = 'この本の要点は？ @AI';
 
 describe('AIに聞く', () => {
   it('質問の下に返事を書き、読んだページと費用を残す', async () => {
@@ -212,7 +205,7 @@ describe('AIが自分で調べる', () => {
     const other = await project('Secret');
     await write('秘密の計画', '賢治の別の話', other);
     const night = await write('銀河鉄道の夜', '賢治の、別れの話');
-    const page = await write('問い', '賢治について書いたのは？ [[AI.icon]]');
+    const page = await write('問い', '賢治について書いたのは？ @AI');
     const model = scripted(
       [{ tool: 'search_pages', input: { query: '賢治 別' } }],
       [
@@ -350,11 +343,13 @@ describe('聞けるかどうか', () => {
     expect(queue.runs).toEqual([first.id]);
   });
 
-  it('消えた行、AIのアイコンではない印、返事そのものには、答えない', async () => {
-    const page = await write('問い', `[[alice.icon]]\n${QUESTION}`);
+  it('消えた行、返事そのもの、前の書き方のAIのアイコンの行には、答えない', async () => {
+    const page = await write('問い', `前の質問 [[AI.icon]]\n@alice さん\n${QUESTION}`);
     const { id } = await ask(page);
     await answer(database.db, scripted(['はい']), id);
-    for (const question of ['ない', `reply:${id}`]) {
+    const marks = await marksIn(page);
+    expect(marks.map(({ text }) => text)).toEqual(['[[AI.icon]]', '@alice', '@AI', '[[AI.icon]]']);
+    for (const question of ['ない', `reply:${id}`, marks[0]?.id, marks[1]?.id]) {
       await expectError(call(alice, 'POST', repliesPath(page), { question }), 404, 'not_found');
     }
   });
@@ -409,7 +404,7 @@ describe('うまくいかないとき', () => {
     const page = await write('問い', QUESTION);
     const { id } = await ask(page);
     await claimRun(database.db, id);
-    const crashed = await PageParticipant.join(database.db, page.id, id);
+    const crashed = await join(page, id);
     const question = await questionOf(page);
     await crashed.sync((writer) => writer.begin(question));
 
@@ -429,7 +424,7 @@ describe('うまくいかないとき', () => {
     const page = await write('問い', QUESTION);
     const { id } = await ask(page);
     const question = await questionOf(page);
-    const crashed = await PageParticipant.join(database.db, page.id, id);
+    const crashed = await join(page, id);
     await crashed.sync(async (writer) => {
       await writer.begin(question);
       await writer.write('途中まで');

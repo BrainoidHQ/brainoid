@@ -6,7 +6,12 @@ import type { Database } from '../db/client.ts';
 import { pageNotFound } from '../http/errors.ts';
 import { appendUpdate, loadDocument, updatesAfter } from '../pages/content.ts';
 
-export const AI_USER: PresenceUser = { id: 'ai', name: AI_NAME, photoUrl: null };
+interface ParticipantRun {
+  id: string;
+  pageId: string;
+  /** エージェントとして加わるなら、そのページ。 */
+  agent: { id: string; title: string } | null;
+}
 
 /**
  * ページに加わったAI。人の画面と同じ決まりで本文を読み書きする。
@@ -17,23 +22,26 @@ export class PageParticipant {
   private readonly db: Database;
   private readonly pageId: string;
   private readonly runId: string;
+  private readonly user: PresenceUser;
   private readonly checker: ServerDocument;
   private seq: number;
 
-  private constructor(db: Database, pageId: string, runId: string, state: Bytes, seq: number) {
+  private constructor(db: Database, run: ParticipantRun, state: Bytes, seq: number) {
+    const { id: runId, pageId, agent } = run;
     this.db = db;
     this.pageId = pageId;
     this.runId = runId;
+    this.user = { id: agent?.id ?? 'ai', name: agent?.title ?? AI_NAME, photoUrl: null };
     this.seq = seq;
     this.checker = new ServerDocument(state);
     this.writer = new ReplyWriter(state, runId);
   }
 
-  static async join(db: Database, pageId: string, runId: string): Promise<PageParticipant> {
-    const { document, seq } = await loadDocument(db, pageId);
+  static async join(db: Database, run: ParticipantRun): Promise<PageParticipant> {
+    const { document, seq } = await loadDocument(db, run.pageId);
     const state = document.encode();
     document.destroy();
-    return new PageParticipant(db, pageId, runId, state, seq);
+    return new PageParticipant(db, run, state, seq);
   }
 
   /** いまの本文。 */
@@ -65,7 +73,7 @@ export class PageParticipant {
       from: this.runId,
       pageId: this.pageId,
       sessionId: this.runId,
-      user: AI_USER,
+      user: this.user,
       cursor: this.writer.cursor(),
     });
   }

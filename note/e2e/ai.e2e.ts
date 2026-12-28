@@ -31,14 +31,14 @@ const runs = async () => {
   return row?.count ?? 0;
 };
 
-/** 質問を打って、AIのアイコンを候補から選ぶ。Enterはまだ押さない。 */
+/** 「@」の候補からAIを選んで、質問を書く。Enterはまだ押さない。 */
 async function typeQuestion(page: Page, question: string): Promise<void> {
-  await page.keyboard.type(`${question} [[AI`);
-  await expect(page.getByRole('option', { name: 'AI.icon' })).toBeVisible();
-  await page.getByRole('option', { name: 'AI.icon' }).click();
+  await page.keyboard.type('@A');
+  await page.getByRole('option', { name: '@AI' }).click();
+  await page.keyboard.type(question);
 }
 
-test('アイコンを置いてEnterを押すと、下に返事が来て、読んだページがわかる', async ({ browser }) => {
+test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだページがわかる', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await openPage(page, '宮沢賢治');
   await body(page).click();
@@ -51,6 +51,7 @@ test('アイコンを置いてEnterを押すと、下に返事が来て、読ん
   await page.keyboard.press('Enter');
   await typeQuestion(page, 'どんな話？');
   await expect(lines(page).nth(1)).toHaveClass(/asking/);
+  await expect(lines(page).nth(1).locator('.to-ai')).toHaveText('@AI');
   await expectAccessible(page);
   await page.keyboard.press('Enter');
   await expect(page.locator('.asking')).toHaveCount(0);
@@ -91,7 +92,7 @@ test('アイコンを置いてEnterを押すと、下に返事が来て、読ん
     .toBe(
       [
         '[[宮沢賢治]]の本',
-        'どんな話？ [[AI.icon]]',
+        '@AI どんな話？',
         '- [[AI.icon]] これは代役の返事です。聞かれたことは「どんな話？」です。',
         '- 読んだページは**2つ**です。',
         '  - [[宮沢賢治]]',
@@ -217,7 +218,8 @@ test('続けて2つ聞いても、切れている間に聞いてやめても、�
 
   await sync?.stop();
   await context.setOffline(true);
-  await page.keyboard.type('切れている間の質問 [[AI.icon]]');
+  // 候補から選ばず、間を空けずに書いてもよい。
+  await page.keyboard.type('@AI切れている間の質問');
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText('AIに聞いています');
   await bar(page).getByRole('button', { name: '止める' }).click();
@@ -231,12 +233,14 @@ test('続けて2つ聞いても、切れている間に聞いてやめても、�
   expect(problems).toEqual([]);
 });
 
-test('前からある行や、写してきた行でEnterを押しても、勝手には聞かない', async ({ browser }) => {
+test('前からある行、写してきた行、アイコンだけの行、Shift+Enterでは、聞かない', async ({
+  browser,
+}) => {
   const { page, problems } = await start(browser);
   await openPage(page, '問い');
   await body(page).click();
   await typeQuestion(page, 'どう思う？');
-  await expect.poll(() => stored('問い')).toBe('どう思う？ [[AI.icon]]');
+  await expect.poll(() => stored('問い')).toBe('@AI どう思う？');
   await page.reload();
   await ready(page);
   await body(page).click();
@@ -246,14 +250,36 @@ test('前からある行や、写してきた行でEnterを押しても、勝手
   await page.keyboard.press('Enter');
   await page.keyboard.press('ControlOrMeta+v');
   await page.keyboard.press('Enter');
+  // 前の版で頼むのに使っていたアイコンは、飾りとしてだけ残る。
+  await page.keyboard.type('アイコン [[AI.icon]]');
+  await expect(page.locator('.asking')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await typeQuestion(page, '聞かずに書いておく');
+  await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('次の行');
-  await expect.poll(() => stored('問い')).toContain('次の行');
-  expect(await runs()).toBe(0);
+  await expect
+    .poll(() => stored('問い'))
+    .toBe(
+      [
+        '@AI どう思う？',
+        '@AI どう思う？',
+        'アイコン [[AI.icon]]',
+        '@AI 聞かずに書いておく',
+        '次の行',
+      ].join('\n'),
+    );
+  await lines(page).nth(2).locator('.ref-icon').click();
+  await expect(panel(page)).toHaveCount(0);
+  await expect(page.getByLabel('タイトル')).toHaveValue('問い');
   await expect(bar(page)).toHaveCount(0);
+  expect(await runs()).toBe(0);
 
-  // 聞きたくなったら、アイコンを押す。
-  await lines(page).nth(0).locator('.ref-icon').click();
-  await panel(page).getByRole('button', { name: 'この行に返事をもらう' }).click();
+  // 前からある行でも、頼み直したければ、書き直してEnterを押す。
+  await lines(page).nth(0).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' @AI');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Enter');
   await expect(lines(page).nth(1)).toContainText('これは代役の返事です');
   await expect(body(page)).toContainText('以上です。');
   await expect(lines(page).nth(1)).not.toContainText('参考');
@@ -272,15 +298,13 @@ test('AIを切ったプロジェクトでは、AIに関わるものが何も出�
 
   await openPage(page, '問い');
   await body(page).click();
-  await page.keyboard.type('どう思う？ [[AI');
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([/^AI新しいページ$/]);
-  await page.keyboard.type('.icon]]');
+  await page.keyboard.type('@A');
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([/^@alice/]);
+  await page.keyboard.type('I どう思う？');
+  await expect(page.locator('.asking')).toHaveCount(0);
   await page.keyboard.press('Enter');
   await page.keyboard.type('次の行');
-  await expect(page.locator('.asking')).toHaveCount(0);
-  await expect.poll(() => stored('問い')).toBe('どう思う？ [[AI.icon]]\n次の行');
+  await expect.poll(() => stored('問い')).toBe('@AI どう思う？\n次の行');
   expect(await runs()).toBe(0);
-  await lines(page).nth(0).locator('.ref-icon').click();
-  await expect(page.getByLabel('タイトル')).toHaveValue('AI');
   expect(problems).toEqual([]);
 });

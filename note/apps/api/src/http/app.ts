@@ -21,15 +21,10 @@ import { bodyLimit } from 'hono/body-limit';
 import { createMiddleware } from 'hono/factory';
 import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
-import { approveAgent, getAgent, runAgentNow, stopAgent } from '../ai/agents.ts';
+import { approveAgent, getAgent, listAgents, runAgentNow, stopAgent } from '../ai/agents.ts';
+import { askForReply } from '../ai/asking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
-import {
-  type AskingDependencies,
-  askForReply,
-  getUsage,
-  listReplies,
-  stopReply,
-} from '../ai/runs.ts';
+import { type AskingDependencies, getUsage, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { changeUsername } from '../auth/usernames.ts';
 import { findUser, openSession, toMe, type User } from '../auth/users.ts';
@@ -328,6 +323,7 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
     .get('/ai', async (c) => c.json(await getUsage(db, c.get('project'), asking.env)))
+    .get('/agents', async (c) => c.json(await listAgents(db, c.get('project'))))
     .get('/pages/:pageId/replies', async (c) =>
       c.json(await listReplies(db, c.get('project'), readId(c.req.param('pageId')))),
     )
