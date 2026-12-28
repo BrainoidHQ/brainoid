@@ -1,5 +1,18 @@
-import { type PageSummary, type ProjectSummary, TYPE_RELATIONS } from '@brainoid/contract';
-import { formatMarkdown, type Line, lineText, textLine } from '@brainoid/document';
+import {
+  isTypeRelation,
+  type PageFacts,
+  type PageKind,
+  type PageSummary,
+  type ProjectSummary,
+} from '@brainoid/contract';
+import {
+  formatFacts,
+  formatMarkdown,
+  type Line,
+  lineText,
+  textLine,
+  withFacts,
+} from '@brainoid/document';
 import { type AskedDocument, readDocument } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
 import { loadDocument } from '../pages/content.ts';
@@ -36,8 +49,15 @@ export interface Source {
   text: string;
 }
 
+/**
+ * クラスのページに添える印。「著者」の欄の「[[人物]]」を、そのページの著者のことだと取り違えないように。
+ * 読み方は、prompt.tsに書く。
+ */
+export const kindNote = (kind: PageKind) => (kind === 'class' ? '（クラスの定義）' : '');
+
 export interface AskedContext {
   title: string;
+  kind: PageKind;
   question: string;
   own: string;
   /** このページを指しているページの、タイトルだけの一覧。 */
@@ -48,7 +68,7 @@ export interface AskedContext {
 export async function gatherContext(
   db: Database,
   project: ProjectSummary,
-  page: { id: string; title: string },
+  page: { id: string; title: string; kind: PageKind },
   asked: AskedDocument,
   /** 渡してよい文字の数。モデルの料金で変わる。 */
   limit: number,
@@ -59,7 +79,7 @@ export async function gatherContext(
 
   const sources: Source[] = [];
   const seen = new Set([page.id]);
-  for (const { title, relation } of linksInOrder(asked.lines)) {
+  for (const { title, relation } of linksInOrder(asked.facts, asked.lines)) {
     if (left <= 0 || sources.length >= LINKED_PAGES) break;
     const target = await findPageByTitle(db, project, title);
     if (!target || seen.has(target.id)) continue;
@@ -67,11 +87,17 @@ export async function gatherContext(
     const text = await readText(db, target.id, Math.min(left, PAGE_CHARACTERS));
     if (!text.trim()) continue;
     left -= text.length;
-    sources.push({ id: target.id, title: target.title, relation, text });
+    sources.push({
+      id: target.id,
+      title: target.title,
+      relation: `${relation}${kindNote(target.kind)}`,
+      text,
+    });
   }
   const question = asked.lines[asked.question];
   return {
     title: page.title,
+    kind: page.kind,
     question: question ? lineText(question) : '',
     own,
     linkedFrom,
@@ -84,16 +110,15 @@ interface ContextLink {
   relation: string;
 }
 
-/** 本文に書かれたリンクを、AIに渡す順に並べる。 */
-export function linksInOrder(lines: readonly Line[]): ContextLink[] {
-  const links = findLinks(lines);
-  const isType = (key: string) => TYPE_RELATIONS.includes(key);
-  const rank = (key: string) => (isType(key) ? 0 : key ? 1 : 2);
+/** 欄と本文に書かれたリンクを、AIに渡す順に並べる。 */
+export function linksInOrder(facts: PageFacts, lines: readonly Line[]): ContextLink[] {
+  const links = findLinks(facts, lines);
+  const rank = (key: string) => (isTypeRelation(key) ? 0 : key ? 1 : 2);
   return links
     .toSorted((a, b) => rank(a.relationKey) - rank(b.relationKey) || a.position - b.position)
     .map(({ targetTitle: title, relationKey, relationName }) => ({
       title,
-      relation: isType(relationKey)
+      relation: isTypeRelation(relationKey)
         ? 'このページの型の説明'
         : relationName
           ? `「${relationName}」のリンク先`
@@ -104,25 +129,28 @@ export function linksInOrder(lines: readonly Line[]): ContextLink[] {
 export const REPLY_PLACE = '（ここに、あなたの返事が入ります）';
 
 /** いまのページ。返事が入る場所に印を付け、長すぎるときは、その前後を残す。 */
-function describeOwn({ lines, question, reply }: AskedDocument): string {
-  const shown = lines.map((line, index) =>
-    index === reply ? textLine(REPLY_PLACE, line.indent) : line,
-  );
-  const text = formatMarkdown(shown);
+function describeOwn({ facts, lines, question, reply }: AskedDocument): string {
+  const place = (part: readonly Line[]) =>
+    withFacts(
+      facts,
+      part.map((line, index) => (index === reply ? textLine(REPLY_PLACE, line.indent) : line)),
+    );
+  const text = formatMarkdown(place(lines));
   if (text.length <= OWN_CHARACTERS) return text;
-  const center = formatMarkdown(shown.slice(0, Math.max(question, 0))).length;
+  const center = formatMarkdown(place(lines.slice(0, Math.max(question, 0)))).length;
   // 質問は、上に書いたことについて聞いていることが多い。上を多めに残す。
   const from = Math.max(0, Math.min(center - OWN_CHARACTERS * 0.7, text.length - OWN_CHARACTERS));
   const part = text.slice(from, from + OWN_CHARACTERS);
   return `${from > 0 ? '（前略）\n' : ''}${part}${from + OWN_CHARACTERS < text.length ? '\n（後略）' : ''}`;
 }
 
-/** ページの本文を、Markdownで読む。長ければ途中まで。 */
+/** ページの欄と本文を、Markdownで読む。長ければ途中まで。 */
 export async function readText(db: Database, pageId: string, limit: number): Promise<string> {
   const { document, seq } = await loadDocument(db, pageId);
+  const facts = document.facts();
   const lines = seq > 0 ? readDocument(document.encode()) : [];
   document.destroy();
-  const text = formatMarkdown(lines);
+  const text = formatFacts(facts, lines);
   return text.length <= limit ? text : `${text.slice(0, limit)}\n（長いので、ここまで）`;
 }
 

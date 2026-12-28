@@ -1,11 +1,25 @@
-import type { Me, PageCollection, PageSummary, RelatedPages, SearchPage } from '@brainoid/contract';
-import { parseMarkdown } from '@brainoid/document';
-import { createDocument } from '@brainoid/document/server';
+import type {
+  Me,
+  PageClass,
+  PageCollection,
+  PageSummary,
+  RelatedPages,
+  SearchPage,
+} from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { appendUpdate } from '../src/pages/content.ts';
+import { appendUpdate, loadDocument } from '../src/pages/content.ts';
 import { findUnsearchable, indexPage } from '../src/pages/indexing.ts';
 import { rewriteOldLinks } from '../src/pages/pages.ts';
-import { alice, call, createBlankProject, database, expectError, ok, useApi } from './setup.ts';
+import {
+  alice,
+  call,
+  createBlankProject,
+  database,
+  documentOf,
+  expectError,
+  ok,
+  useApi,
+} from './setup.ts';
 
 useApi();
 
@@ -122,11 +136,19 @@ describe('関連ページ', () => {
       書いた人: ['共著の本', '注文の多い料理店', '銀河鉄道の夜'],
       '': ['旅のメモ'],
     });
-    const { rows } = await database.pool.query(
-      `select markdown from page_snapshots s join pages p on p.id = s.page_id
-       where title = '共著の本' order by s.seq desc limit 1`,
-    );
-    expect(rows[0].markdown).toBe('型:: [[本]]\n書いた人:: [[夏目漱石]] [[宮澤賢治]]');
+    const { document } = await loadDocument(database.db, (await find('共著の本')).id);
+    expect(document.facts()).toEqual({
+      type: '本',
+      properties: [{ name: '書いた人', values: ['[[夏目漱石]]', '[[宮澤賢治]]'] }],
+    });
+  });
+
+  it('「型」という名前のページを改名しても、書き換えは終わる', async () => {
+    await add({ こころ: '型:: [[本]]', 型: '種類のこと', 著者: '書いた人' });
+    await rename('型', '分類');
+    await rename('著者', '型');
+    expect(await rewriteOldLinks(database.db, 50)).toBe(0);
+    expect((await collection('本')).groups).toEqual([[null, ['こころ']]]);
   });
 
   it('関係名に使えない名前に改名しても、本文は壊れず、書き換えが終わらなくなることもない', async () => {
@@ -153,6 +175,7 @@ describe('型のページ', () => {
     expect(await collection('本')).toEqual({
       kind: 'type',
       by: null,
+      columns: [],
       relations: ['著者', '出版社'],
       groups: [[null, ['著者のない本', '共著の本', 'こころ', '注文の多い料理店', '銀河鉄道の夜']]],
       total: 5,
@@ -189,12 +212,82 @@ describe('型のページ', () => {
       call<PageSummary>(alice, 'POST', `${root}/pages`, { title: '坊っちゃん' }),
     );
     // 同期サーバーが保存しただけで、まだ反映していない状態。
-    const update = createDocument(parseMarkdown('type:: [[本]]\n著者:: [[夏目漱石]]'));
+    const update = documentOf('type:: [[本]]\n著者:: [[夏目漱石]]');
     await appendUpdate(database.db, page.id, update, me.id);
     expect((await collection('本', '著者')).groups).toContainEqual([
       '夏目漱石',
       ['坊っちゃん', '共著の本', 'こころ'],
     ]);
+  });
+});
+
+describe('クラス', () => {
+  const classOf = (title: string) =>
+    ok(call<PageClass | null>(alice, 'GET', path('class', { title })));
+  const makeClass = async (title: string, markdown: string) => {
+    await add({ [title]: markdown });
+    await ok(call(alice, 'PATCH', `${root}/pages/${(await find(title)).id}`, { kind: 'class' }));
+  };
+
+  it('クラスのページの欄が、プロパティの定義になる', async () => {
+    await makeClass('本', '著者:: [[人物]]\n読んだ日:: 日付');
+    expect(await classOf('本')).toEqual({
+      title: '本',
+      properties: [
+        { name: '著者', value: '[[人物]]', target: '人物' },
+        { name: '読んだ日', value: '日付', target: null },
+      ],
+    });
+    await rename('本', '書籍');
+    expect((await classOf('本'))?.title).toBe('書籍');
+    await add({ 漫画: '著者:: [[人物]]' });
+    expect(await classOf('漫画')).toBeNull();
+    expect(await classOf('まだない')).toBeNull();
+  });
+
+  it('決めたプロパティが、一覧の列になる。書いていない値は空のまま', async () => {
+    await makeClass('本', '読んだ日:: 日付\n著者:: [[人物]]');
+    await add({
+      共著の本: '型:: [[本]]\n著者:: [[夏目漱石]] [[宮沢賢治]]\n出版社:: [[新潮社]]',
+      著者のない本: '型:: [[本]]\n読んだ日:: 2024-05-01',
+    });
+    const found = await ok(
+      call<PageCollection>(alice, 'GET', path('collection', { title: '本', by: '' })),
+    );
+    expect(found.columns).toEqual(['読んだ日', '著者']);
+    expect(found.groups[0]?.pages.map(({ title, values }) => [title, values])).toEqual([
+      ['著者のない本', [['2024-05-01'], []]],
+      ['共著の本', [[], ['[[夏目漱石]]', '[[宮沢賢治]]']]],
+    ]);
+  });
+
+  it('クラスのページは、そのページの著者としては数えない', async () => {
+    await makeClass('本', '著者:: [[人物]]');
+    expect((await related('人物')).linking).toEqual({ '': ['本'] });
+    expect((await related('著者')).collected).toBe(0);
+  });
+
+  it('値の候補には、入ると決めたクラスのページを先に出す', async () => {
+    await makeClass('本', '著者:: [[人物]]');
+    await add({ 宮沢賢治: '型:: [[人物]]', 宮沢賢治記念館: '場所' });
+    const suggest = (q: string, relation: string) =>
+      ok(call<string[]>(alice, 'GET', path('titles', { q, relation })));
+    expect((await suggest('宮沢', '著者'))[0]).toBe('宮沢賢治');
+    expect((await suggest('', '型'))[0]).toBe('本');
+    // 何も書いていない欄では、関わりのあるものだけに絞れる。
+    const fitting = (relation: string) =>
+      ok(call<string[]>(alice, 'GET', path('titles', { relation, fitting: '' })));
+    expect(await fitting('著者')).toEqual(['宮沢賢治']);
+    expect(await fitting('型')).toEqual(['本', '人物']);
+    expect(await fitting('')).toEqual([]);
+  });
+
+  it('使われているプロパティの名前を、多い順に候補にする', async () => {
+    await add({ ...BOOKS, 道: '著作権:: なし' });
+    const suggest = (q: string) => ok(call<string[]>(alice, 'GET', path('properties', { q })));
+    expect(await suggest('')).toEqual(['著者', '出版社', '著作権']);
+    expect(await suggest('著')).toEqual(['著者', '著作権']);
+    expect(await suggest('%')).toEqual([]);
   });
 });
 

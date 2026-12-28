@@ -1,86 +1,32 @@
-import { AGENT_TYPES, isAiName, pageKey, TYPE_RELATIONS, WHEN_RELATIONS } from '@brainoid/contract';
-import { $createTextNode, $getRoot, $isParagraphNode } from 'lexical';
-import {
-  $createLineNode,
-  $readLines,
-  joinSpans,
-  type Line,
-  lineText,
-  type Span,
-  textLine,
-} from './lines.ts';
-import { formatMarkdown } from './markdown.ts';
-import { $lines } from './positions.ts';
-import { $relationRange, $syncReferences, maskText } from './reference-sync.ts';
-import { findRelation, pageLink, readRelation, scanReferences } from './references.ts';
+import { isAiName, type PageFacts, pageKey, WHEN_RELATIONS } from '@brainoid/contract';
+import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
+import { joinSpans, type Line, lineText, type Span } from './lines.ts';
+import { parseMarkdown } from './markdown.ts';
+import { scanReferences } from './references.ts';
 
 /** エージェントのページの読み取りと、エージェントが書いた文章の手入れ。 */
 
 export interface AgentPage {
-  /** 指示の全文。承認した版と、いまの版を見比べるのに使う。 */
+  /** 指示の全文。欄に書いたことも含む。承認した版と、いまの版を見比べるのに使う。 */
   text: string;
-  /** 「いつ:: 」に書かれている文字。なければnull。 */
+  /** 「いつ」の欄に書かれている文字。なければnull。 */
   when: string | null;
 }
 
-const isOneOf = (names: readonly string[], name: string) =>
-  names.some((one) => pageKey(one) === pageKey(name));
+/** 種類がエージェントのページの欄と本文を、指示として読む。 */
+export const readAgent = (facts: PageFacts, lines: readonly Line[]): AgentPage => ({
+  text: formatFacts(facts, lines),
+  when: whenOf(facts),
+});
 
-/** 「type:: [[エージェント]]」と書いたページなら、指示を読む。 */
-export function readAgent(lines: readonly Line[]): AgentPage | null {
-  let isAgent = false;
-  let when: string | null = null;
-  for (const line of lines) {
-    const text = maskedLine(line);
-    const relation = findRelation(text);
-    if (!relation) continue;
-    if (isOneOf(TYPE_RELATIONS, relation.name)) isAgent ||= hasAgentLink(text);
-    else if (isOneOf(WHEN_RELATIONS, relation.name)) {
-      when ??= lineText(line).slice(relation.stop).trim();
-    }
-  }
-  return isAgent ? { text: formatMarkdown(lines).trim(), when } : null;
-}
+/** 承認した指示の全文から、「いつ」を読み直す。 */
+export const readWhen = (text: string): string | null =>
+  whenOf(takeFacts(parseMarkdown(text), undefined, 'agent').facts);
 
-const hasAgentLink = (text: string) =>
-  scanReferences(text).some(
-    ({ target }) => target.kind === 'page' && isOneOf(AGENT_TYPES, target.title),
-  );
-
-/** 開いているページを読む。ふつうのページでは、行をざっと見るだけで終わる。 */
-export function $readAgent(): AgentPage | null {
-  const mayBe = $lines().some((line) => {
-    const text = line.getTextContent();
-    return text.includes('::') && isAgentName(text);
-  });
-  return mayBe ? readAgent($readLines()) : null;
-}
-const isAgentName = (text: string) => {
-  const key = pageKey(text);
-  return AGENT_TYPES.some((name) => key.includes(pageKey(name)));
-};
-
-/** 「関係名:: [[つなぐ先]]」の行を足す。すでにある名前つきリンクの続きか、なければ本文の終わりに置く。 */
-export function $addRelation(relation: string, target: string): void {
-  const text = `${relation}:: ${pageLink(target)}`;
-  const lines = $lines();
-  const last = lines.at(-1);
-  const before = lines.findLast((line) => $relationRange(line));
-  if (before) before.insertAfter($createLineNode(textLine(text)));
-  else if ($isParagraphNode(last) && !last.getTextContent()) {
-    // 空の行は、消して置き換えずに、書き足す。だれかがいま、そこに書いているかもしれない。
-    last.append($createTextNode(text));
-    $syncReferences(last);
-  } else $getRoot().append($createLineNode(textLine(text)));
-}
+const whenOf = ({ properties }: PageFacts): string | null =>
+  properties.find(({ name }) => WHEN_RELATIONS.includes(pageKey(name)))?.values.join('、') || null;
 
 // ---- エージェントが書いた文章 ----
-
-/** 書式を無視した行の文字。コードの中は隠す。参照を探すときに使う。 */
-export const maskedLine = (line: Line): string =>
-  line.kind === 'code'
-    ? ''
-    : line.spans.map((span) => maskText(span.text, span.formats.includes('code'))).join('');
 
 /**
  * 参照の書き方のうち、AIに書かせないものを外す。
@@ -168,17 +114,13 @@ export interface AgentReferences {
   urls: string[];
   /** 「[[/ほかのプロジェクト/ページ]]」のように、外を指すリンク。 */
   outside: string[];
-  isAgent: boolean;
 }
 
 /** 書かせてよいかを確かめるための、行き先の一覧。 */
 export function referencesOf(lines: readonly Line[]): AgentReferences {
-  const found: AgentReferences = { urls: [], outside: [], isAgent: false };
+  const found: AgentReferences = { urls: [], outside: [] };
   for (const line of lines) {
-    const text = maskedLine(line);
-    const relation = readRelation(text);
-    if (relation && isOneOf(TYPE_RELATIONS, relation)) found.isAgent ||= hasAgentLink(text);
-    for (const { target } of scanReferences(text)) {
+    for (const { target } of scanReferences(maskedLine(line))) {
       if (target.kind === 'url' || target.kind === 'image') found.urls.push(target.url);
       if (target.kind === 'page' && target.title.startsWith('/')) found.outside.push(target.title);
     }

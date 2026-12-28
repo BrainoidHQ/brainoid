@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { pagePath, projectPath } from '../links.ts';
 import { formatTime } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
+import { FactList } from '../parts/value-text.tsx';
 import { InProject } from './in-project.tsx';
 
 export function HistoryRoute() {
@@ -61,7 +62,7 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
                 onClick={() => setChosen(each.id)}
               >
                 {order === 0 ? '今の本文' : formatTime(each.savedAt)}
-                <small>{each.names.join('、') || 'リンク先の改名'}</small>
+                <small>{each.names.join('、') || '自動の書き換え'}</small>
               </button>
             </li>
           ))}
@@ -73,6 +74,7 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
                 この版に戻す
               </button>
             )}
+            <FactList slug={slug} facts={version.data.facts} />
             <pre>{version.data.markdown}</pre>
           </section>
         )}

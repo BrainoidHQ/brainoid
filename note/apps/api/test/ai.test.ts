@@ -7,8 +7,7 @@ import type {
   ProjectSummary,
   Reply,
 } from '@brainoid/contract';
-import { $findReference, $isQuestionIcon, $lines, parseMarkdown } from '@brainoid/document';
-import { createDocument } from '@brainoid/document/server';
+import { $findReference, $isQuestionIcon, $lines } from '@brainoid/document';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $type } from '../../../packages/document/test/client.ts';
 import type { Model } from '../src/ai/model.ts';
@@ -27,6 +26,7 @@ import {
   carol,
   createBlankProject,
   database,
+  documentOf,
   expectError,
   ok,
   type Person,
@@ -57,7 +57,7 @@ async function invite(who: Person): Promise<string> {
 /** ページを作り、本文を入れる。 */
 async function write(title: string, markdown: string, at = root): Promise<PageSummary> {
   const page = await ok(call<PageSummary>(alice, 'POST', `${at}/pages`, { title }));
-  await appendUpdate(database.db, page.id, createDocument(parseMarkdown(markdown)), aliceId);
+  await appendUpdate(database.db, page.id, documentOf(markdown), aliceId);
   await indexPage(database.db, page.id);
   return page;
 }
@@ -111,7 +111,6 @@ describe('AIに聞く', () => {
     const reply = await askAndAnswer(page, scripted(['別れの話', 'です。\n- **旅**', 'の終わり']));
 
     expect(await markdown(page)).toEqual([
-      '著者:: [[宮沢賢治]]',
       QUESTION,
       '- [[AI.icon]] 別れの話です。',
       '  - **旅**の終わり',

@@ -1,20 +1,17 @@
-import { pageKey } from '@brainoid/contract';
+import { NO_FACTS, type PageFacts, pageKey } from '@brainoid/contract';
+import { DEFAULT_ROOT_NAME } from '@lexical/y';
 import { createYWriter, editYState, readYState, seedYState } from '@lexical/y/headless';
 import { createYDoc } from '@lexical/y/server';
 import * as Y from '@y/y';
 import { $getRoot, $isTextNode, type ElementNode } from 'lexical';
+import { FACTS_ROOT, FactsStore, hasFacts } from './facts.ts';
 import { $createLineNode, $readLines, type Line } from './lines.ts';
-import {
-  $isCodeLineNode,
-  $isReferenceNode,
-  $isSyntaxNode,
-  documentNodes,
-  SCHEMA_VERSION,
-} from './nodes.ts';
-import { $lines, $textsBetween } from './positions.ts';
-import { $maskedText, $syncReferences } from './reference-sync.ts';
-import { findRelation, isRelationName } from './references.ts';
+import { $isReferenceNode, $isSyntaxNode, documentNodes, SCHEMA_VERSION } from './nodes.ts';
+import { $lines } from './positions.ts';
+import { $syncReferences } from './reference-sync.ts';
 import { $findReference, $isQuestionIcon, replyMark } from './replies.ts';
+
+export { $lines };
 
 /** サーバーで本文を扱う入口。Yjsを直接使うのは、この中だけにする。 */
 
@@ -59,6 +56,10 @@ export class ServerDocument {
     return Y.encodeStateAsUpdate(this.doc);
   }
 
+  facts(): PageFacts {
+    return new FactsStore(this.doc).read();
+  }
+
   destroy(): void {
     this.doc.destroy();
   }
@@ -76,9 +77,13 @@ const config = {
 // 1つのプロセスにつき1つ。編集のたびに作ると、書いた人の番号が本文に溜まり続ける。
 const writer = createYWriter('server');
 
-/** 行から、新しい本文を作る。同じ行からは、いつも同じものができる。 */
-export const createDocument = (lines: readonly Line[]): Bytes =>
-  seedYState(config, () => $setLines(lines)) as Bytes;
+/** 行から、新しい本文を作る。欄がなければ、同じ行からは、いつも同じものができる。 */
+export function createDocument(lines: readonly Line[], facts: PageFacts = NO_FACTS): Bytes {
+  const state = seedYState(config, () => $setLines(lines)) as Bytes;
+  if (!hasFacts(facts)) return state;
+  const update = editDocument(state, undefined, (store) => store.replace(facts));
+  return update ? Y.mergeUpdates([state, update]) : state;
+}
 
 /** まだ何も書かれていない本文は、読み書きの前に最初の空行を用意する。 */
 const prepared = (state: Bytes | null) => state ?? createDocument([]);
@@ -86,7 +91,15 @@ const prepared = (state: Bytes | null) => state ?? createDocument([]);
 export const readDocument = (state: Bytes | null): Line[] =>
   state ? readYState(state, config, $readLines) : [];
 
+export function readFacts(state: Bytes | null): PageFacts {
+  const document = new ServerDocument(state);
+  const facts = document.facts();
+  document.destroy();
+  return facts;
+}
+
 export interface AskedDocument {
+  facts: PageFacts;
   lines: Line[];
   /** 質問の行。もう消えていれば-1。 */
   question: number;
@@ -96,11 +109,13 @@ export interface AskedDocument {
 
 /** 本文と、AIへの質問の場所を読む。 */
 export function readAsked(state: Bytes, questionId: string, replyId = ''): AskedDocument {
+  const facts = readFacts(state);
   return readYState(state, config, () => {
     const at = (found: { line: ElementNode } | null) =>
       found ? found.line.getIndexWithinParent() : -1;
     const question = $findReference(questionId);
     return {
+      facts,
       lines: $readLines(),
       question: at(question && $isQuestionIcon(question.node) ? question : null),
       reply: at($findReference(replyMark(replyId))),
@@ -108,10 +123,20 @@ export function readAsked(state: Bytes, questionId: string, replyId = ''): Asked
   });
 }
 
-/** 本文を書き換え、配るべき更新を返す。何も変わらなければnull。 */
-export function editDocument(state: Bytes | null, $edit: () => void): Bytes | null {
+/** 本文を書き換え、続けて欄を書き換える。配るべき更新を返す。何も変わらなければnull。 */
+export function editDocument(
+  state: Bytes | null,
+  $edit: () => void = () => {},
+  editFacts?: (facts: FactsStore) => void,
+): Bytes | null {
   const base = prepared(state);
-  const update = editYState(base, config, $edit, { writer }).update as Bytes | null;
+  const { update } = editYState(base, config, $edit, {
+    writer,
+    ...(editFacts && {
+      allowedRoots: [DEFAULT_ROOT_NAME, FACTS_ROOT],
+      transact: (doc) => editFacts(new FactsStore(doc)),
+    }),
+  }) as { update: Bytes | null };
   if (state) return update;
   return update ? Y.mergeUpdates([base, update]) : base;
 }
@@ -123,7 +148,7 @@ export function $setLines(lines: readonly Line[]): void {
     .append(...content.map((line) => $createLineNode({ ...line, spans: [...line.spans] })));
 }
 
-/** 改名したページへのリンクと、関係名を、新しい名前に書き換える。 */
+/** 改名したページへのリンクを、新しい名前に書き換える。 */
 export function $renameReferences(oldKey: string, newTitle: string): void {
   for (const line of $lines()) {
     // 同時に書かれた直後は、リンクの印がまだ付いていないことがある。
@@ -139,15 +164,5 @@ export function $renameReferences(oldKey: string, newTitle: string): void {
       for (const node of rest) node.remove();
     }
     $syncReferences(line);
-    $renameRelation(line, oldKey, newTitle);
   }
-}
-
-function $renameRelation(line: ElementNode, oldKey: string, newName: string): void {
-  if ($isCodeLineNode(line) || !isRelationName(newName)) return;
-  const relation = findRelation($maskedText(line));
-  if (!relation || pageKey(relation.name) !== oldKey) return;
-  const [first, ...rest] = $textsBetween(line, relation.start, relation.end);
-  first?.setTextContent(newName);
-  for (const node of rest) node.remove();
 }

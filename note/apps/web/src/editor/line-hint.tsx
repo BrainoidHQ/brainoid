@@ -1,4 +1,4 @@
-import { $caret } from '@brainoid/document';
+import { $caret, $readLine, readFactLine } from '@brainoid/document';
 import {
   $getRoot,
   $getSelection,
@@ -9,15 +9,23 @@ import {
   mergeRegister,
 } from 'lexical';
 import { useEffect, useState } from 'react';
+import { caretPosition } from './page-editor.ts';
 
-/** 空の行に出る案内。「/」を知らない人も、押せば同じ一覧が開く。本文の文字ではない。 */
+/**
+ * カーソルのある行に出る案内。本文の文字ではない。
+ * 空の行では、「/」を知らない人も、押せば同じ一覧が開く。欄に移せる行では、Enterで移ることを先に伝える。
+ */
 export function LineHint({ editor }: { editor: LexicalEditor }) {
   const [top, setTop] = useState<number | null>(null);
+  const [end, setEnd] = useState<{ left: number; top: number } | null>(null);
 
   useEffect(() => {
     const root = editor.getRootElement();
     if (!root) return;
-    const refresh = () => setTop(findEmptyLine(editor, root));
+    const refresh = () => {
+      setTop(findEmptyLine(editor, root));
+      setEnd(findFactEnd(editor, root));
+    };
     refresh();
     root.addEventListener('focus', refresh);
     root.addEventListener('blur', refresh);
@@ -32,6 +40,13 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
     };
   }, [editor]);
 
+  if (end) {
+    return (
+      <span className="fact-hint" style={end}>
+        Enterで欄に移す
+      </span>
+    );
+  }
   if (top === null) return null;
   const open = () =>
     editor.focus(() =>
@@ -66,6 +81,22 @@ function findEmptyLine(editor: LexicalEditor, root: HTMLElement): number | null 
     return isPlain && !line.getTextContentSize() ? line.getKey() : null;
   });
   return key ? (editor.getElementByKey(key)?.offsetTop ?? null) : null;
+}
+
+/** 案内の幅。行の残りに収まらなければ、文字に重ねずに、出さない。 */
+const FACT_HINT_WIDTH = 140;
+
+/** 「著者:: 〇〇」の行の終わりにカーソルがあるなら、その右の場所。 */
+function findFactEnd(editor: LexicalEditor, root: HTMLElement) {
+  const hasFocus = root.ownerDocument.activeElement === root;
+  if (!hasFocus || !editor.isEditable() || editor.isComposing()) return null;
+  const isMovable = editor.getEditorState().read(() => {
+    const caret = $caret();
+    if (!caret || caret.offset < caret.line.getTextContentSize()) return false;
+    return readFactLine($readLine(caret.line)) !== null;
+  });
+  const { left, top } = caretPosition(root);
+  return isMovable && left + FACT_HINT_WIDTH < root.clientWidth ? { left, top } : null;
 }
 
 function $onlyLine(): LexicalNode | null {

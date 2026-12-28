@@ -1,4 +1,5 @@
 import {
+  type CollectedPage,
   type CollectionGroup,
   type LinkingPages,
   type PageCollection,
@@ -7,11 +8,12 @@ import {
   pageKey,
   type RelatedPages,
   type SharedTarget,
-  TYPE_RELATIONS,
 } from '@brainoid/contract';
-import { type SQL, sql } from 'drizzle-orm';
+import { and, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
-import { findPageByTitle } from './pages.ts';
+import { pageProperties } from '../db/schema.ts';
+import { readDefinitions } from './classes.ts';
+import { findPageByTitle, list, TYPES } from './pages.ts';
 
 /**
  * ページのつながり。どれも名前で引くので、まだないページのタイトルでも使える。
@@ -24,43 +26,45 @@ const SHARED_TARGETS = 20;
 const SHARED_PAGES = 5;
 const COLLECTED_PAGES = 500;
 const RELATION_CHOICES = 10;
-
-const list = (values: readonly string[]) =>
-  sql`(${sql.join(
-    values.map((value) => sql`${value}`),
-    sql`, `,
-  )})`;
-const TYPES = list(TYPE_RELATIONS);
+const COLUMNS_MAX = 12;
 
 type PageRow = {
   id: string;
   title: string;
+  kind: PageSummary['kind'];
   excerpt: string;
   updated_at: Date;
   is_provisional: boolean;
 };
 /** どの一覧でも、エージェントが書いた仮のページは後ろに置く。 */
-const COLUMNS = sql`p.id, p.title, p.excerpt, p.updated_at,
+const COLUMNS = sql`p.id, p.title, p.kind, p.excerpt, p.updated_at,
   p.provisional_run_id is not null as is_provisional`;
 const NEWEST = sql`p.provisional_run_id is not null, p.updated_at desc, p.id`;
 const toPage = (row: PageRow): PageSummary => ({
   id: row.id,
   title: row.title,
+  kind: row.kind,
   excerpt: row.excerpt,
   updatedAt: new Date(row.updated_at).toISOString(),
   isProvisional: row.is_provisional,
 });
+const toCollected = (row: PageRow): CollectedPage => ({ ...toPage(row), values: [] });
+
+/** クラスのページのプロパティの定義は、そのページのことを言っていないので、ただのリンクとして見せる。 */
+const RELATION_KEY = sql`case when is_definition then '' else relation_key end`;
+const RELATION_NAME = sql`case when is_definition then '' else relation_name end`;
 
 interface Subject {
   /** まだないページならnull。 */
   id: string | null;
+  isClass: boolean;
   /** 今の名前と、リンクの書き換えが済んでいないかもしれない前の名前。 */
   keys: SQL;
 }
 
 async function findSubject(db: Database, project: ProjectSummary, title: string): Promise<Subject> {
   const page = await findPageByTitle(db, project, title);
-  if (!page) return { id: null, keys: list([pageKey(title)]) };
+  if (!page) return { id: null, isClass: false, keys: list([pageKey(title)]) };
   const { rows } = await db.execute<{ alias_key: string }>(sql`
     select alias_key from page_aliases a
     where project_id = ${project.id} and page_id = ${page.id} and not exists (
@@ -69,7 +73,11 @@ async function findSubject(db: Database, project: ProjectSummary, title: string)
         and newer.deleted_at is null
     )
   `);
-  return { id: page.id, keys: list([pageKey(page.title), ...rows.map((row) => row.alias_key)]) };
+  return {
+    id: page.id,
+    isClass: page.kind === 'class',
+    keys: list([pageKey(page.title), ...rows.map((row) => row.alias_key)]),
+  };
 }
 
 export async function findRelated(
@@ -97,11 +105,11 @@ async function findLinking(
   type Row = PageRow & { relation_key: string; relation: string; total: string };
   const { rows } = await db.execute<Row>(sql`
     with direct as (
-      select source_id, relation_key, max(relation_name) as relation
+      select source_id, ${RELATION_KEY} as relation_key, max(${RELATION_NAME}) as relation
       from links
       where project_id = ${project.id} and target_key in ${keys}
         and source_id is distinct from ${id}::uuid
-      group by source_id, relation_key
+      group by source_id, 2
     ), ranked as (
       select d.relation_key, d.relation, ${COLUMNS},
         count(*) over (partition by d.relation_key) as total,
@@ -141,10 +149,11 @@ async function findShared(
   };
   const { rows } = await db.execute<Row>(sql`
     with mine as (
-      select distinct on (target_key) target_key, target_title, relation_key, relation_name, position
+      select distinct on (target_key) target_key, target_title, ${RELATION_KEY} as relation_key,
+        ${RELATION_NAME} as relation_name, position
       from links
       where source_id = ${id} and target_key not in ${keys} and relation_key not in ${TYPES}
-      order by target_key, relation_key = '', position
+      order by target_key, ${RELATION_KEY} = '', position
     ), target as (
       select * from mine order by relation_key = '', position limit ${SHARED_TARGETS}
     )
@@ -186,17 +195,18 @@ async function findShared(
 
 // ---- 型のページと、関係名のページ ----
 
-/** 「type:: [[本]]」と書かれたページ。 */
+/** 型に、このページを選んだページ。 */
 const byType = (project: ProjectSummary, { keys }: Subject) => sql`
   select distinct l.source_id from links l
   join pages p on p.id = l.source_id and p.deleted_at is null
   where l.project_id = ${project.id} and l.target_key in ${keys} and l.relation_key in ${TYPES}
 `;
-/** 「著者:: 」という関係名を使っているページ。 */
+/** このページの名前の欄に、リンクを書いたページ。 */
 const byRelation = (project: ProjectSummary, { keys }: Subject) => sql`
   select distinct l.source_id from links l
   join pages p on p.id = l.source_id and p.deleted_at is null
   where l.project_id = ${project.id} and l.relation_key in ${keys} and l.relation_key <> ''
+    and not l.is_definition
 `;
 
 async function countCollected(
@@ -219,9 +229,44 @@ export async function collectPages(
 ): Promise<PageCollection> {
   const subject = await findSubject(db, project, title);
   const typed = await collectFrom(db, project, byType(project, subject), pageKey(by), null);
-  if (typed.total > 0) return { kind: 'type', ...typed };
+  if (typed.total > 0) return { kind: 'type', ...(await withColumns(db, subject, typed)) };
   const related = byRelation(project, subject);
   return { kind: 'relation', ...(await collectFrom(db, project, related, null, subject.keys)) };
+}
+
+/** クラスのページなら、決めてあるプロパティを列にして、それぞれのページの値を添える。 */
+async function withColumns(
+  db: Database,
+  { id, isClass }: Subject,
+  collected: Omit<PageCollection, 'kind'>,
+): Promise<Omit<PageCollection, 'kind'>> {
+  const definitions = id && isClass ? await readDefinitions(db, id) : [];
+  const columns = definitions.map(({ name }) => name).slice(0, COLUMNS_MAX);
+  if (!columns.length) return collected;
+  const keys = columns.map(pageKey);
+  const ids = [...new Set(collected.groups.flatMap((group) => group.pages.map((page) => page.id)))];
+  const rows = await db
+    .select()
+    .from(pageProperties)
+    .where(and(inArray(pageProperties.pageId, ids), inArray(pageProperties.nameKey, keys)));
+  const values = new Map(rows.map((row) => [`${row.pageId} ${row.nameKey}`, row.values]));
+  const place = (name: string) => {
+    const index = keys.indexOf(pageKey(name));
+    return index === -1 ? keys.length : index;
+  };
+  return {
+    ...collected,
+    columns,
+    // まとめ方も、クラスで決めた順に並べる。
+    relations: collected.relations.toSorted((a, b) => place(a) - place(b)),
+    groups: collected.groups.map((group) => ({
+      ...group,
+      pages: group.pages.map((page) => ({
+        ...page,
+        values: keys.map((key) => values.get(`${page.id} ${key}`) ?? []),
+      })),
+    })),
+  };
 }
 
 /** membersに入るページを、関係名の先ごとにまとめる。byもkeysもなければ、まとめずに新しい順。 */
@@ -251,6 +296,7 @@ async function collectFrom(
         coalesce(page.title, l.target_title) as target
       from member m
       left join links l on l.source_id = m.id and l.relation_key ${grouping}
+        and not l.is_definition
       left join pages page on page.project_id = ${project.id} and page.title_key = l.target_key
         and page.deleted_at is null
       order by m.is_provisional, m.updated_at desc, m.id, l.position
@@ -264,7 +310,7 @@ async function collectFrom(
       title: row.target_key === null ? null : row.target,
       pages: [],
     };
-    group.pages.push(toPage(row));
+    group.pages.push(toCollected(row));
     groups.set(row.target_key, group);
   }
   // 多く集まったところから。まとめる先のないページは、最後に置く。
@@ -278,6 +324,7 @@ async function collectFrom(
   return {
     by: used,
     relations,
+    columns: [],
     groups: sorted,
     total: Number(rows[0]?.all_count ?? 0),
     shown: new Set(rows.map((row) => row.id)).size,
@@ -289,6 +336,7 @@ async function findRelations(db: Database, members: SQL): Promise<string[]> {
   const { rows } = await db.execute<{ name: string }>(sql`
     select max(relation_name) as name from links
     where source_id in (${members}) and relation_key <> '' and relation_key not in ${TYPES}
+      and not is_definition
     group by relation_key
     order by count(distinct source_id) desc, relation_key
     limit ${RELATION_CHOICES}

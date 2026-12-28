@@ -1,4 +1,9 @@
-import type { PageSummary, SearchResult } from '@brainoid/contract';
+import {
+  PAGE_KIND_NAMES,
+  type PageKind,
+  type PageSummary,
+  type SearchResult,
+} from '@brainoid/contract';
 import { Link } from 'react-router';
 import { pagePath } from '../links.ts';
 import { formatDate } from './format.ts';
@@ -12,6 +17,7 @@ export function PageLines(props: { slug: string; pages: readonly (PageSummary | 
           <Link className="line" to={pagePath(props.slug, page.title)}>
             <span className="body">
               {page.title}
+              <KindMark kind={page.kind} />
               {page.isProvisional && <ProvisionalMark />}
               <Preview page={page} />
             </span>
@@ -22,6 +28,14 @@ export function PageLines(props: { slug: string; pages: readonly (PageSummary | 
     </ul>
   );
 }
+
+/** ただのページではないものに付ける、種類の印。 */
+export const KindMark = ({ kind }: { kind: PageKind }) =>
+  kind === 'page' ? null : (
+    <span className="mark kind" data-kind={kind}>
+      {PAGE_KIND_NAMES[kind]}
+    </span>
+  );
 
 /** エージェントが書いて、まだだれも手を付けていないページの印。 */
 export const ProvisionalMark = () => <span className="mark">仮</span>;

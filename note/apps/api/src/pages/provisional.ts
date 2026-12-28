@@ -6,7 +6,7 @@ import {
   pageKey,
   type UndoneRun,
 } from '@brainoid/contract';
-import type { Line } from '@brainoid/document';
+import { type Line, takeFacts, withoutTaken } from '@brainoid/document';
 import { createDocument } from '@brainoid/document/server';
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { active } from '../ai/runs.ts';
@@ -25,7 +25,7 @@ import { deletePage, getPage, inProject, summaryColumns, toSummary } from './pag
 
 const LISTED = 200;
 
-/** 新しいページを、仮のページとして作る。同じタイトルのページがあれば、触らずにnullを返す。 */
+/** 新しいページを、仮のページとして作る。「著者:: …」と書かれた行は、欄に入れる。同じタイトルのページがあれば、触らずにnullを返す。 */
 export async function createProvisionalPage(
   db: Database,
   projectId: string,
@@ -33,11 +33,19 @@ export async function createProvisionalPage(
   title: string,
   lines: readonly Line[],
 ): Promise<string | null> {
-  const update = createDocument(lines);
+  const found = takeFacts(lines);
+  const update = createDocument(withoutTaken(lines, found), found.facts);
   const pageId = await db.transaction(async (tx) => {
     const [created] = await tx
       .insert(pages)
-      .values({ projectId, title, titleKey: pageKey(title), lastSeq: 1, provisionalRunId: runId })
+      .values({
+        projectId,
+        title,
+        titleKey: pageKey(title),
+        hasOldFacts: false,
+        lastSeq: 1,
+        provisionalRunId: runId,
+      })
       .onConflictDoNothing()
       .returning({ id: pages.id });
     if (!created) return null;

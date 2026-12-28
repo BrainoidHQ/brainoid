@@ -539,7 +539,7 @@ dialog p:not(.notice) {
 .title textarea {
   display: block;
   width: 100%;
-  padding: var(--line) var(--margin) calc(var(--line) / 2);
+  padding: var(--line) var(--margin) calc(var(--line) / 4);
   border: 0;
   background: none;
   color: inherit;
@@ -551,6 +551,193 @@ dialog p:not(.notice) {
 
 .title textarea:focus-visible {
   outline: none;
+}
+
+/* タイトルの下の、ページの種類。ふだんは目立たせない。 */
+/* 型とプロパティの欄。本文より控えめにし、書くことがなければ1行で済む。 */
+.facts {
+  padding: 0 var(--margin) calc(var(--line) / 2);
+}
+
+.facts,
+.fact-list {
+  font-size: 0.9375rem;
+}
+
+.facts button {
+  min-height: var(--line);
+  margin: 0;
+  padding: 0 0.375rem;
+  font-size: 0.875rem;
+}
+
+.fact-heads {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+}
+
+.facts > button,
+.fact-heads > button {
+  margin-inline-start: -0.375rem;
+}
+
+.fact-type,
+.fact-value {
+  display: inline-flex;
+  align-items: baseline;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.fact-type {
+  gap: 0.5rem;
+}
+
+.fact-name,
+.fact-name a {
+  color: var(--quiet);
+  text-decoration: none;
+}
+
+.fact-name a:hover {
+  text-decoration: underline;
+}
+
+.facts dl,
+.fact-list {
+  margin: 0;
+}
+
+.facts .fact-note {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
+.fact {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: 0 0.75rem;
+  border-radius: 0.25rem;
+}
+
+.fact dt {
+  overflow-wrap: anywhere;
+}
+
+.fact dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.25rem;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.fact-list dd {
+  display: block;
+}
+
+/* 本文から移ってきた欄を、少しの間だけ目立たせる。 */
+.fact[data-taken] {
+  animation: arrive 2s ease-out;
+}
+
+@keyframes arrive {
+  from {
+    background: color-mix(in srgb, var(--ai) 22%, transparent);
+  }
+}
+
+.facts .fact-text {
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: text;
+}
+
+/* 足す、消すボタンは、その行に触れたときだけ見せる。指で触る画面では、いつも見せる。 */
+@media (hover: hover) {
+  .fact-type:not(:hover, :focus-within) > .quiet,
+  .fact:not(:hover, :focus-within) .quiet {
+    opacity: 0;
+  }
+}
+
+.choice-field {
+  position: relative;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.choice-field > input {
+  width: calc(100% + 0.375rem);
+  height: var(--line);
+  margin-inline-start: -0.375rem;
+  padding: 0 calc(0.375rem - 1px);
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+}
+
+.choice-field > input:hover {
+  border-color: var(--rule);
+}
+
+.choice-field > .suggestions {
+  top: 100%;
+  left: 0;
+  min-width: min(14rem, 100%);
+}
+
+.fact-list {
+  margin-bottom: calc(var(--line) / 2);
+}
+
+/* 「著者:: 〇〇」と打った行の右に出る案内。 */
+.fact-hint {
+  position: absolute;
+  padding-inline-start: 1rem;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  line-height: var(--line);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateY(calc(-100% + 0.1875rem));
+}
+
+.kind {
+  color: var(--quiet);
+}
+
+.kind:not([data-kind="page"]) {
+  color: var(--ai);
+}
+
+select.kind {
+  min-height: var(--line);
+  margin-inline-start: -0.25rem;
+  padding-inline: 0.125rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: var(--paper);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+  field-sizing: content;
+}
+
+select.kind:hover {
+  border-color: var(--rule);
 }
 
 /* 高さを決めておき、出たり消えたりしても本文を動かさない。 */
@@ -874,6 +1061,10 @@ section > p code {
   white-space: nowrap;
 }
 
+.mark.kind {
+  border-color: currentColor;
+}
+
 .provisional {
   display: block;
   margin-bottom: calc(var(--line) / 2);
@@ -1039,6 +1230,45 @@ label.check input:not(.body) {
   background: var(--hover);
   color: var(--ink);
   font-weight: 600;
+}
+
+/* クラスで決めた項目を列にした表。狭い画面では、横に動かして見る。 */
+.page-table {
+  margin-top: 0.25rem;
+  overflow-x: auto;
+}
+
+.page-table table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.page-table th,
+.page-table td {
+  min-width: 7rem;
+  padding: 0.375rem 1rem 0.375rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.page-table tbody th {
+  min-width: 10rem;
+}
+
+.page-table thead button {
+  margin: 0 0 0 -0.5rem;
+}
+
+.page-table thead [aria-sort] button {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.page-table a {
+  color: var(--ink);
 }
 
 /* 帳面のように、左に見出し、右にタイトルを並べる。 */

@@ -1,4 +1,4 @@
-import { REPLY_PROBLEMS, REPLY_STATUSES, ROLES } from '@brainoid/contract';
+import { PAGE_KINDS, REPLY_PROBLEMS, REPLY_STATUSES, ROLES } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -32,6 +32,7 @@ const time = () => timestamp({ withTimezone: true, mode: 'date' });
 const createdAt = () => time().notNull().defaultNow();
 
 export const memberRole = pgEnum('member_role', ROLES);
+export const pageKind = pgEnum('page_kind', PAGE_KINDS);
 export const runStatus = pgEnum('run_status', REPLY_STATUSES);
 export const runProblem = pgEnum('run_problem', REPLY_PROBLEMS);
 export const suggestionStatus = pgEnum('suggestion_status', ['open', 'accepted', 'declined']);
@@ -131,6 +132,12 @@ export const pages = pgTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     title: text().notNull(),
     titleKey: text().notNull(),
+    kind: pageKind().notNull().default('page'),
+    /**
+     * 型やプロパティを、本文に「著者:: …」と書いていたころのページ。欄に移したらfalseになる。
+     * 入れ替えの間に、前の版のサーバーが作ったページも移せるように、何も言わなければtrueにする。
+     */
+    hasOldFacts: boolean().notNull().default(true),
     /** 一覧に出す、本文の書き出し。本文から作る写し。 */
     excerpt: text().notNull().default(''),
     /** 最後に保存した更新の通し番号。更新はこの行を押さえて、1つずつ順に足す。 */
@@ -221,7 +228,7 @@ export const pageSnapshots = pgTable(
   (table) => [uniqueIndex('page_snapshots_page_id_seq_idx').on(table.pageId, table.seq)],
 );
 
-/** 本文から読み取ったリンク。行き先は名前で持つので、まだないページも指せる。 */
+/** 型、プロパティ、本文から読み取ったリンク。行き先は名前で持つので、まだないページも指せる。 */
 export const links = pgTable(
   'links',
   {
@@ -230,13 +237,18 @@ export const links = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     targetKey: text().notNull(),
-    /** 「著者:: [[…]]」の「著者」。ただのリンクなら空。 */
+    /** プロパティの名前。型なら「型」、本文の中のリンクなら空。 */
     relationKey: text().notNull().default(''),
-    /** 本文に書かれているままの表記。ページがまだなくても、見出しに使える。 */
+    /** 書かれているままの表記。ページがまだなくても、見出しに使える。 */
     targetTitle: text().notNull().default(''),
     relationName: text().notNull().default(''),
-    /** 本文に出てくる順。 */
+    /** 欄から本文の終わりまでに、出てくる順。 */
     position: integer().notNull().default(0),
+    /**
+     * クラスのページの、著者の欄にある「[[人物]]」。著者には人物が入るという決まりであって、
+     * このページの著者が人物なのではない。一覧では、ただのリンクとして数える。
+     */
+    isDefinition: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.sourceId, table.targetKey, table.relationKey] }),
@@ -245,6 +257,22 @@ export const links = pgTable(
       .on(table.projectId, table.relationKey, table.targetKey)
       .where(sql`${table.relationKey} <> ''`),
   ],
+);
+
+/**
+ * プロパティの欄の写し。リンクでない値も入る。型は入れない。
+ * クラスのページの分は、プロパティの定義になる。
+ */
+export const pageProperties = pgTable(
+  'page_properties',
+  {
+    pageId: pageId(),
+    nameKey: text().notNull(),
+    name: text().notNull(),
+    values: text().array().notNull(),
+    position: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.pageId, table.nameKey] })],
 );
 
 /**

@@ -1,14 +1,23 @@
 export {
-  $addRelation,
-  $readAgent,
   type AgentPage,
   type AgentReferences,
   readAgent,
+  readWhen,
   referencesOf,
   tidyAgentLines,
 } from './agents.ts';
 export * from './connection.ts';
 export { type CosenseExport, type CosensePage, convertCosensePage } from './cosense.ts';
+export {
+  $takeFactLine,
+  formatFacts,
+  maskedLine,
+  readFactLine,
+  takeFacts,
+  withFacts,
+  withoutTaken,
+} from './fact-lines.ts';
+export { definitionsOf, FACTS_ORIGIN, FactsStore, toName } from './facts.ts';
 export {
   $createLineNode,
   $readLine,
@@ -30,12 +39,14 @@ export {
   ReferenceNode,
   SCHEMA_VERSION,
 } from './nodes.ts';
+export { formatPageFile, type PageFile, readPageFile } from './page-file.ts';
 export { $caret, $lineOf, $lines, $offsetOf } from './positions.ts';
 export { $relationRange, registerReferences } from './reference-sync.ts';
 export {
   findRelation,
   iconLink,
   isRelationName,
+  linkedTitles,
   pageLink,
   type Reference,
   type ReferenceTarget,

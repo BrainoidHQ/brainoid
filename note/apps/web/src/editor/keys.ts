@@ -7,10 +7,12 @@ import {
   $onEnter,
   $onSpace,
   $onTab,
+  $readLine,
   $toggleSelectedFormat,
   FORMATS,
   type Format,
   iconLink,
+  readFactLine,
 } from '@brainoid/document';
 import type { YCollabBinding } from '@lexical/y';
 import {
@@ -25,6 +27,7 @@ import {
   DELETE_CHARACTER_COMMAND,
   DRAGSTART_COMMAND,
   DROP_COMMAND,
+  type ElementNode,
   FORMAT_TEXT_COMMAND,
   INSERT_LINE_BREAK_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
@@ -56,6 +59,8 @@ interface KeyOptions {
   /** Enterを押した行が、AIに聞く行なら、その印。 */
   $takeQuestion: () => string | null;
   onAsk: (question: string) => void;
+  /** 「著者:: 〇〇」の行なら、タイトルの下の欄に移す。 */
+  $takeFact: (line: ElementNode) => boolean;
 }
 
 /** 打つ、消す、動かす、写す。ここにない操作は、Lexicalのいつもの動きに任せる。 */
@@ -70,11 +75,20 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       return true;
     });
 
-  const $enter = () => {
+  const $enter = (isLineKept = false) => {
     const question = options.$takeQuestion();
     // 質問の行も含めて送り終えてから聞くので、この編集が済んだあとに知らせる。
     if (question) $onUpdate(() => options.onAsk(question));
+    else if (!isLineKept && $takeFact()) return true;
     return $onEnter();
+  };
+  /** 行の終わりで改行したときだけ移す。Shiftを押しながらなら、文章のまま残せる。 */
+  const $takeFact = () => {
+    const caret = $caret();
+    if (!caret || caret.offset < caret.line.getTextContentSize()) return false;
+    if (!readFactLine($readLine(caret.line))) return false;
+    separate();
+    return options.$takeFact(caret.line);
   };
   /** 貼る、切り取る、書式を変える、行を動かすは、直前に打った文字とは別に、1つずつ元に戻せるようにする。 */
   const separate = () => options.collab.binding.undoManager?.stopCapturing();
@@ -107,9 +121,9 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     on(KEY_ENTER_COMMAND, (event) => {
       if (event && (event.ctrlKey || event.metaKey)) return options.openLink(false);
       event?.preventDefault();
-      return $enter();
+      return $enter(event?.shiftKey);
     }),
-    on(INSERT_PARAGRAPH_COMMAND, $enter),
+    on(INSERT_PARAGRAPH_COMMAND, () => $enter()),
     on(INSERT_LINE_BREAK_COMMAND, $onEnter),
     key(KEY_BACKSPACE_COMMAND, (event) => plain(event) && $onBackspace()),
     on(DELETE_CHARACTER_COMMAND, (isBackward) => isBackward && $onBackspace()),

@@ -10,6 +10,7 @@ import {
   formatMarkdown,
   lineText,
   parseMarkdown,
+  readPageFile,
 } from '@brainoid/document';
 
 export type ImportPage = ImportPages['pages'][number];
@@ -51,7 +52,8 @@ function readCosense(text: string): ImportPage[] {
 
 /** 1行目が見出しなら、それをタイトルにする。なければファイル名を使う。 */
 function readMarkdown(file: File, text: string): ImportPage {
-  const lines = parseMarkdown(text.replace(/^\uFEFF/, ''));
+  const { kind, facts, rest } = readPageFile(text.replace(/^\uFEFF/, ''));
+  const lines = parseMarkdown(rest);
   const [first] = lines;
   let title = file.name.replace(/\.[^.]+$/, '');
   if (first?.kind === 'heading' && first.level === 1 && lineText(first).trim()) {
@@ -64,6 +66,8 @@ function readMarkdown(file: File, text: string): ImportPage {
   }
   return {
     title: toTitle(title),
+    kind,
+    facts,
     markdown: formatMarkdown(lines),
     updatedAt: toIso(file.lastModified),
   };

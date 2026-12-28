@@ -1,3 +1,4 @@
+import type { PageKind } from '@brainoid/contract';
 import { type ConnectionOptions, PageConnection } from '@brainoid/document';
 import { createYDoc } from '@lexical/y';
 import { ApiError, api, currentIdentity } from '../api.ts';
@@ -38,9 +39,9 @@ export function connectPage(options: Omit<ConnectionOptions, 'url' | 'getToken'>
 }
 
 /** ページを作る。作れない相手なら、繰り返さないようにnullを返す。 */
-export async function createPageFor(slug: string, title: string) {
+export async function createPageFor(slug: string, title: string, kind: PageKind = 'page') {
   try {
-    return await api.createPage(slug, title);
+    return await api.createPage(slug, title, kind);
   } catch (error) {
     const permanent = ['not_found', 'bad_request', 'invite_required', 'account_disabled'];
     if (error instanceof ApiError && permanent.includes(error.code)) return null;

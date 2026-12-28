@@ -25,16 +25,16 @@ export const AGENT_TOOLS: readonly Tool[] = [
       '新しいページを1つ作る。すでにあるページには書けない。作ったページは「仮」になり、人が使うと決めたら残る。',
     input: {
       title: 'ページのタイトル。中身がわかる短い言葉。[ ] は使えない。',
-      body: '本文。Markdownで書く。Webで調べたことを書くときは、もとにしたページのURLを必ず入れる。',
+      body: '本文。Markdownで書く。型とプロパティは、先頭に「名前:: 値」の行で書く。Webで調べたことを書くときは、もとにしたページのURLを必ず入れる。',
     },
   },
   {
     name: 'suggest_link',
     description:
-      'すでにあるページに、「関係名:: [[つなぐ先]]」という1行を足すことを提案する。本文は変わらず、人が選んで足す。',
+      'すでにあるページの「関係名」のプロパティに、[[つなぐ先]] を足すことを提案する。ページは変わらず、人が選んで足す。',
     input: {
       page: '提案するページのタイトル。',
-      relation: '関係名。例：「著者」「type」',
+      relation: '関係名。例：「著者」。ページの型を提案するなら「型」',
       target: 'つなぐ先のページ名。',
     },
   },
@@ -120,8 +120,7 @@ export class AgentHands {
 
     const lines = tidyAgentLines(parseMarkdown(body), title);
     if (!lines.length) return '本文がありません。';
-    const { urls, outside, isAgent } = referencesOf(lines);
-    if (isAgent) return 'エージェントのページは作れません。';
+    const { urls, outside } = referencesOf(lines);
     if (outside.length) return 'ほかのプロジェクトのページには、リンクできません。';
     const unknown = urls.filter((url) => !this.urls.has(normalize(url)));
     if (unknown.length) {

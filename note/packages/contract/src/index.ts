@@ -188,7 +188,70 @@ export const pageTitleSchema = z
       .refine((title) => !/^\.{1,2}$/.test(title), 'このタイトルは使えません'),
   );
 
-export const pageTitleInput = z.strictObject({ title: pageTitleSchema });
+/**
+ * ページの種類。そのページが何をするか。何について書いたページか（型）とは別のこと。
+ * - page：ただのページ
+ * - agent：書いた指示のとおりに働く。動かすには、所有者の承認が要る
+ * - class：型に「本」を選んだページに、どんなプロパティを書くかを決める
+ */
+export const PAGE_KINDS = ['page', 'agent', 'class'] as const;
+export type PageKind = (typeof PAGE_KINDS)[number];
+export const PAGE_KIND_NAMES: Record<PageKind, string> = {
+  page: 'ページ',
+  agent: 'エージェント',
+  class: 'クラス',
+};
+const pageKindSchema = z.enum(PAGE_KINDS);
+
+export const createPageSchema = z.strictObject({
+  title: pageTitleSchema,
+  kind: pageKindSchema.default('page'),
+});
+export const updatePageSchema = z
+  .strictObject({ title: pageTitleSchema.optional(), kind: pageKindSchema.optional() })
+  .refine(
+    ({ title, kind }) => title !== undefined || kind !== undefined,
+    '変更する内容がありません',
+  );
+
+// ---- 型とプロパティ ----
+
+/** ページの型を表す名前。プロパティの名前には使えない。 */
+export const TYPE_RELATIONS: readonly string[] = ['type', '型'];
+export const isTypeRelation = (name: string) => TYPE_RELATIONS.includes(pageKey(name));
+
+/** プロパティの値1つの長さ。これより長いものは、本文に書いてもらう。 */
+export const PROPERTY_VALUE_MAX = 300;
+export const PROPERTIES_MAX = 100;
+export const PROPERTY_VALUES_MAX = 100;
+
+export interface PageProperty {
+  name: string;
+  /** リンクは「[[宮沢賢治]]」のように、書いたままの文字で持つ。まだ書いていなければ空。 */
+  values: string[];
+}
+
+/** タイトルの下の欄。型は1つ、同じ名前のプロパティも1つしかない。 */
+export interface PageFacts {
+  type: string | null;
+  properties: PageProperty[];
+}
+export const NO_FACTS: PageFacts = { type: null, properties: [] };
+
+/** クラスのページの「著者」の欄。このページの著者ではなく、型に選んだページに書く欄を決める。 */
+export interface PropertyDefinition {
+  name: string;
+  /** 何を書くか。「[[人物]]」や「日付」のような、書いたままの文字。決めていなければ空。 */
+  value: string;
+  /** 値がページへのリンクなら、そのページの名前。 */
+  target: string | null;
+}
+
+export interface PageClass {
+  title: string;
+  properties: PropertyDefinition[];
+}
+
 /** 開いても何もないリンクを見分ける。ページがなくても、ほかのページから指されていれば、一覧が出る。 */
 export const existingTitlesSchema = z.strictObject({
   titles: z.array(z.string().max(PAGE_TITLE_MAX * 2)).max(500),
@@ -203,6 +266,20 @@ export const importSchema = z.strictObject({
       z.strictObject({
         title: pageTitleSchema,
         markdown: z.string().max(2_000_000, '1ページが大きすぎます'),
+        kind: pageKindSchema.optional(),
+        facts: z
+          .strictObject({
+            type: pageTitleSchema.nullable(),
+            properties: z
+              .array(
+                z.strictObject({
+                  name: z.string(),
+                  values: z.array(z.string().max(PROPERTY_VALUE_MAX)).max(PROPERTY_VALUES_MAX),
+                }),
+              )
+              .max(PROPERTIES_MAX),
+          })
+          .optional(),
         createdAt: z.iso.datetime().optional(),
         updatedAt: z.iso.datetime().optional(),
       }),
@@ -221,6 +298,7 @@ export interface ImportResult {
 export interface PageSummary {
   id: string;
   title: string;
+  kind: PageKind;
   excerpt: string;
   updatedAt: string;
   /** エージェントが書いて、まだだれも触っていない「仮」のページ。 */
@@ -284,8 +362,7 @@ export interface AiUsage {
 
 // ---- エージェント ----
 
-/** 「type:: [[エージェント]]」と書いたページは、所有者が承認すると、書いたとおりに働く。 */
-export const AGENT_TYPES: readonly string[] = ['エージェント', 'agent'];
+/** 種類がエージェントのページで、いつ働くかを書くプロパティ。 */
 export const WHEN_RELATIONS: readonly string[] = ['いつ', 'when'];
 /** 1回に作れるページの数。 */
 export const AGENT_PAGES_MAX = 10;
@@ -327,7 +404,7 @@ export interface Agent {
 
 /** 承認する人が見た文章を、そのまま送る。違う文章を承認してしまわないようにするため。 */
 export const approveAgentSchema = z.strictObject({
-  text: z.string().max(200_000),
+  text: z.string().min(1, '頼みたいことを、本文に書いてください').max(200_000),
   webSearch: z.boolean(),
   timeZone: z.string().max(64).refine(isTimeZone, '時刻の地域を読み取れません'),
 });
@@ -345,7 +422,7 @@ export interface UndoneRun {
   kept: string[];
 }
 
-/** エージェントが見つけた、つながりの提案。足すと、本文に1行増える。 */
+/** エージェントが見つけた、つながりの提案。足すと、タイトルの下の欄に入る。 */
 export interface LinkSuggestion {
   id: string;
   relation: string;
@@ -355,12 +432,9 @@ export const decideSuggestionSchema = z.strictObject({ accept: z.boolean() });
 
 // ---- つながり ----
 
-/** 「type:: [[本]]」と書くと、「本」のページに並ぶ。日本語でも書ける。 */
-export const TYPE_RELATIONS: readonly string[] = ['type', '型'];
-
 /** ある関係名で、このページを指しているページ。 */
 export interface LinkingPages {
-  /** 「著者:: [[…]]」の「著者」。ただのリンクなら空。 */
+  /** プロパティの名前。本文の中のリンクなら空。 */
   relation: string;
   pages: PageSummary[];
   total: number;
@@ -378,10 +452,15 @@ export interface RelatedPages {
   collected: number;
 }
 
+export interface CollectedPage extends PageSummary {
+  /** PageCollectionのcolumnsと同じ順の、このページの欄にある値。 */
+  values: string[][];
+}
+
 export interface CollectionGroup {
   /** まとめた先のタイトル。まとめていないとき、まとめる先がないページの分はnull。 */
   title: string | null;
-  pages: PageSummary[];
+  pages: CollectedPage[];
 }
 
 /** 型のページ（その型のページの一覧）か、関係名のページ（その関係の先ごとの一覧）。 */
@@ -392,6 +471,8 @@ export interface PageCollection {
   by: string | null;
   /** まとめるのに使える関係名。多く使われている順。 */
   relations: string[];
+  /** クラスのページで決めたプロパティ。一覧の列になる。決めていなければ空。 */
+  columns: string[];
   groups: CollectionGroup[];
   total: number;
   /** 多すぎるときは、新しく書かれたこの数だけを見せる。 */
@@ -408,6 +489,7 @@ export interface SnippetPart {
 export interface SearchResult {
   id: string;
   title: string;
+  kind: PageKind;
   /** 見つかった場所の前後。タイトルだけに見つかったなら、本文の書き出し。 */
   snippet: SnippetPart[];
   updatedAt: string;
@@ -433,6 +515,7 @@ export interface PageVersion {
 }
 
 export interface PageVersionContent extends PageVersion {
+  facts: PageFacts;
   markdown: string;
 }
 export * from './schedule.ts';

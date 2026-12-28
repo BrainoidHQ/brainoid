@@ -1,22 +1,31 @@
-import { pageKey } from '@brainoid/contract';
+import { NO_FACTS, type PageFacts, type PageKind, pageKey } from '@brainoid/contract';
 import {
   formatMarkdown,
   type Line,
   lineText,
-  readRelation,
-  scanReferences,
+  linkedTitles,
+  maskedLine,
+  withFacts,
 } from '@brainoid/document';
 import { type Bytes, readDocument, takeDocumentWarnings } from '@brainoid/document/server';
 import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { links, pageSearch, pageSnapshots, pages, pageUpdates } from '../db/schema.ts';
+import {
+  links,
+  pageProperties,
+  pageSearch,
+  pageSnapshots,
+  pages,
+  pageUpdates,
+} from '../db/schema.ts';
 import { log } from '../log.ts';
 import { loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepPages } from './keeping.ts';
+import { moveOldFacts } from './old-facts.ts';
 
-/** 本文から作る写し：一覧の書き出し、リンク、検索、履歴の版。いつでも作り直せる。 */
+/** 欄と本文から作る写し：一覧の書き出し、リンク、プロパティ、検索、履歴の版。いつでも作り直せる。 */
 
 const EXCERPT_LENGTH = 120;
 /** この間の編集は、履歴では1つの版にまとめる。 */
@@ -28,19 +37,22 @@ const VERSION_WINDOW_MS = 10 * 60 * 1000;
  */
 export async function indexPage(db: Database, pageId: string): Promise<void> {
   await db.transaction(async (tx) => {
-    const [page] = await tx.select().from(pages).where(eq(pages.id, pageId)).for('update');
-    if (!page) return;
+    const [before] = await tx.select().from(pages).where(eq(pages.id, pageId)).for('update');
+    if (!before) return;
+    const page = before.hasOldFacts ? await takeOldFacts(tx, before) : before;
     const [search] = await tx
       .select({ seq: pageSearch.seq })
       .from(pageSearch)
       .where(eq(pageSearch.pageId, pageId));
     if (page.indexedSeq >= page.lastSeq && search && search.seq >= page.lastSeq) return;
 
+    let facts: PageFacts = NO_FACTS;
     let lines: Line[] = [];
     let isByHuman = false;
     if (page.lastSeq > 0) {
       const { document, seq } = await loadDocument(tx, pageId);
       const state = document.encode();
+      facts = document.facts();
       document.destroy();
       lines = readDocument(state);
       for (const warning of takeDocumentWarnings()) {
@@ -48,14 +60,47 @@ export async function indexPage(db: Database, pageId: string): Promise<void> {
       }
       isByHuman = await saveVersion(tx, pageId, seq, state, formatMarkdown(lines));
     }
-    const added = await saveLinks(tx, page, findLinks(lines));
+    const added = await saveLinks(tx, page, findLinks(facts, lines, page.kind));
+    await saveProperties(tx, page, facts);
     if (isByHuman) await keepTouched(tx, page, added);
-    await saveSearch(tx, page, page.lastSeq, bodyText(lines));
+    await saveSearch(tx, page, page.lastSeq, bodyText(withFacts(facts, lines)));
     await tx
       .update(pages)
-      .set({ excerpt: excerptOf(lines), indexedSeq: page.lastSeq })
+      .set({
+        excerpt: excerptOf(lines) || excerptOf(withFacts(facts, [])),
+        indexedSeq: page.lastSeq,
+      })
       .where(eq(pages.id, pageId));
   });
+}
+
+/** 欄に移す前の本文を、履歴の1つの版として残してから移す。 */
+async function takeOldFacts(tx: Queryable, page: PageRow): Promise<PageRow> {
+  if (page.lastSeq > 0) {
+    const { document, seq } = await loadDocument(tx, page.id);
+    const state = document.encode();
+    document.destroy();
+    await saveVersion(tx, page.id, seq, state, formatMarkdown(readDocument(state)));
+    await closeVersion(tx, page.id);
+  }
+  await moveOldFacts(tx, page);
+  const [moved] = await tx.select().from(pages).where(eq(pages.id, page.id));
+  return { ...(moved ?? page), indexedSeq: -1 };
+}
+
+/** 今の版をここで区切る。続けて書いても、10分以内だからと同じ版にまとめられない。 */
+export async function closeVersion(db: Queryable, pageId: string): Promise<void> {
+  const [latest] = await db
+    .select({ id: pageSnapshots.id })
+    .from(pageSnapshots)
+    .where(eq(pageSnapshots.pageId, pageId))
+    .orderBy(desc(pageSnapshots.seq))
+    .limit(1);
+  if (!latest) return;
+  await db
+    .update(pageSnapshots)
+    .set({ startedAt: new Date(0) })
+    .where(eq(pageSnapshots.id, latest.id));
 }
 
 /** 履歴に残す。この回に、人が書いた分があればtrue。 */
@@ -114,33 +159,41 @@ async function keepTouched(tx: Queryable, page: PageRow, added: FoundLink[]): Pr
 
 // ---- リンク ----
 
+/** 型のつながりに付ける名前。 */
+export const TYPE_NAME = '型';
+
 export interface FoundLink {
   targetKey: string;
   relationKey: string;
   targetTitle: string;
   relationName: string;
   position: number;
+  isDefinition: boolean;
 }
 
-/** 本文の中の、同じプロジェクトのページへのリンク。 */
-export function findLinks(lines: readonly Line[]): FoundLink[] {
+/** 欄と本文にある、同じプロジェクトのページへのリンク。 */
+export function findLinks(
+  { type, properties }: PageFacts,
+  lines: readonly Line[],
+  kind: PageKind = 'page',
+): FoundLink[] {
   const found = new Map<string, FoundLink>();
-  for (const line of lines) {
-    if (line.kind === 'code') continue;
-    const text = line.spans
-      .map((span) => (span.formats.includes('code') ? ' '.repeat(span.text.length) : span.text))
-      .join('');
-    const relationName = readRelation(text) ?? '';
+  const add = (titles: readonly string[], relationName: string, isDefinition = false) => {
     const relationKey = pageKey(relationName);
-    for (const { target } of scanReferences(text)) {
-      if (target.kind !== 'page' || target.title.startsWith('/')) continue;
-      const targetKey = pageKey(target.title);
+    for (const targetTitle of titles) {
+      const targetKey = pageKey(targetTitle);
       const id = JSON.stringify([targetKey, relationKey]);
       if (found.has(id)) continue;
-      const { title: targetTitle } = target;
-      found.set(id, { targetKey, relationKey, targetTitle, relationName, position: found.size });
+      const position = found.size;
+      const names = { targetKey, relationKey, targetTitle, relationName };
+      found.set(id, { ...names, position, isDefinition });
     }
+  };
+  if (type !== null) add([type], TYPE_NAME);
+  for (const { name, values } of properties) {
+    add(values.flatMap(linkedTitles), name, kind === 'class');
   }
+  for (const line of lines) add(linkedTitles(maskedLine(line)), '');
   return [...found.values()];
 }
 
@@ -154,13 +207,42 @@ async function saveLinks(tx: Queryable, page: PageRow, found: FoundLink[]): Prom
       .insert(links)
       .values(found.map((link) => ({ ...link, sourceId: page.id, projectId: page.projectId })));
   }
-  const describe = (list: readonly { targetKey: string; relationKey: string }[]) =>
-    JSON.stringify(list.map((link) => [link.targetKey, link.relationKey]).sort());
+  const describe = (list: readonly Omit<FoundLink, 'position'>[]) =>
+    JSON.stringify(
+      list.map((link) => [link.targetKey, link.relationKey, link.isDefinition]).sort(),
+    );
   if (describe(before) !== describe(found)) {
     await announceLinks(tx, page.projectId, [...before, ...found], page.titleKey);
   }
   const known = new Set(before.map((link) => link.targetKey));
   return found.filter((link) => !known.has(link.targetKey));
+}
+
+async function saveProperties(
+  tx: Queryable,
+  page: PageRow,
+  { type, properties }: PageFacts,
+): Promise<void> {
+  const rows = properties.map(({ name, values }, position) => ({
+    pageId: page.id,
+    nameKey: pageKey(name),
+    name,
+    values,
+    position,
+  }));
+  const before = await tx
+    .delete(pageProperties)
+    .where(eq(pageProperties.pageId, page.id))
+    .returning();
+  if (rows.length) await tx.insert(pageProperties).values(rows);
+  const describe = (list: readonly { position: number; name: string; values: string[] }[]) =>
+    JSON.stringify(
+      list.toSorted((a, b) => a.position - b.position).map(({ name, values }) => [name, values]),
+    );
+  if (describe(before) === describe(rows)) return;
+  // 型のページの一覧では、値が列に並ぶ。クラスのページでは、その列が決まる。
+  if (type !== null) await announceLinks(tx, page.projectId, [], pageKey(type));
+  if (page.kind === 'class') await announceLinks(tx, page.projectId, [], page.titleKey);
 }
 
 /** このページがつながっている先の、関連ページ欄を開いている人に知らせる。 */
@@ -212,11 +294,8 @@ const bodyText = (lines: readonly Line[]): string =>
     .filter(Boolean)
     .join('\n');
 
-/** 一覧に出す書き出し。「著者:: …」の行はどのページも似ているので、ほかに何もないときだけ使う。 */
-const excerptOf = (lines: readonly Line[]): string =>
-  joinExcerpt(lines.filter((line) => readRelation(lineText(line)) === null)) || joinExcerpt(lines);
-
-function joinExcerpt(lines: readonly Line[]): string {
+/** 一覧に出す書き出し。 */
+function excerptOf(lines: readonly Line[]): string {
   let excerpt = '';
   for (const line of lines) {
     // 記号、アイコン、長いURLは、一覧では読みにくいだけなので外す。
@@ -245,7 +324,7 @@ export async function findUnindexed(db: Queryable, olderThan: Date, limit = 50):
 }
 
 /**
- * 検索の写しがないか、古いページ。写しの作り方が変わったときと、
+ * 検索の写しがないか、古いページと、まだ欄に移していないページ。写しの作り方が変わったときと、
  * 入れ替えの間に前の版のサーバーが反映したページで起きる。
  */
 export async function findUnsearchable(db: Queryable, limit = 50): Promise<string[]> {
@@ -253,7 +332,7 @@ export async function findUnsearchable(db: Queryable, limit = 50): Promise<strin
     .select({ id: pages.id })
     .from(pages)
     .leftJoin(pageSearch, eq(pageSearch.pageId, pages.id))
-    .where(or(isNull(pageSearch.pageId), lt(pageSearch.seq, pages.indexedSeq)))
+    .where(or(isNull(pageSearch.pageId), lt(pageSearch.seq, pages.indexedSeq), pages.hasOldFacts))
     .limit(limit);
   return rows.map((row) => row.id);
 }

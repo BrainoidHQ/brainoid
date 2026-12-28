@@ -28,6 +28,9 @@ test.afterEach(async () => {
 const agent = (page: Page) => page.getByRole('region', { name: 'エージェント' });
 const proposals = (page: Page) => page.getByRole('region', { name: 'つながりの提案' });
 
+const facts = (page: Page) => page.locator('.facts');
+const toAgent = (page: Page) => page.getByLabel('種類').selectOption('エージェント');
+
 async function write(page: Page, title: string, text: string[]): Promise<void> {
   await openPage(page, title);
   await body(page).click();
@@ -38,17 +41,16 @@ async function write(page: Page, title: string, text: string[]): Promise<void> {
   await expect.poll(() => stored(title)).toBe(text.join('\n'));
 }
 
-const INSTRUCTIONS = [
-  'type:: [[エージェント]]',
-  'いつ:: 毎朝7時',
-  '[[読書会]]に関わるニュースをまとめる',
-];
 /** エージェントのページを書き、承認する。 */
 async function approved(browser: Browser) {
   const visitor = await start(browser);
   const { page } = visitor;
   await write(page, '読書会', ['月に1回、集まって読む']);
-  await write(page, 'ニュース係', INSTRUCTIONS);
+  await write(page, 'ニュース係', ['[[読書会]]に関わるニュースをまとめる']);
+  await toAgent(page);
+  await facts(page).getByRole('combobox', { name: 'いつ' }).fill('毎朝7時');
+  await page.keyboard.press('Enter');
+  await expect(agent(page)).toContainText('毎日7:00に働きます');
   await agent(page).getByRole('button', { name: 'この指示で動かす' }).click();
   await expect(agent(page)).toContainText('エージェントが動いています');
   return visitor;
@@ -66,22 +68,30 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await expect(proposals(page)).toHaveCount(0);
 
   await openPage(page, 'ニュース係');
+  await toAgent(page);
+  await expect(agent(page)).toContainText('頼みたいことを、このページに書いてください');
   await body(page).click();
-  await page.keyboard.type('type:: [[エージェント]]');
-  await page.keyboard.press('Enter');
+  await page.keyboard.type('[[読書会]]に関わる');
   await expect(agent(page)).toContainText('この指示を、エージェントに任せられます');
   await expect(agent(page)).toContainText('「いま動かす」を押したときだけ働きます');
   // 指示を書いている行は、下に欄が出ても動かない。
-  const before = await lines(page).nth(1).boundingBox();
-  await page.keyboard.type('いつ:: 気が向いたら');
-  await expect(agent(page)).toContainText('読み取れません');
-  await expect(agent(page).getByRole('button', { name: 'この指示で動かす' })).toBeDisabled();
-  expect((await lines(page).nth(1).boundingBox())?.y).toBe(before?.y);
-  for (let n = 0; n < 6; n++) await page.keyboard.press('Backspace');
-  await page.keyboard.type('毎朝7時');
-  await expect(agent(page)).toContainText('毎日7:00に働きます');
+  const before = await lines(page).first().boundingBox();
+  await page.keyboard.type('ニュースをまとめる');
+  await facts(page).getByRole('combobox', { name: 'いつ' }).fill('気が向いたら');
   await page.keyboard.press('Enter');
-  await page.keyboard.type('[[読書会]]に関わるニュースをまとめる');
+  await expect(agent(page)).toContainText('「いつ」の欄の「気が向いたら」を読み取れません');
+  await expect(agent(page).getByRole('button', { name: 'この指示で動かす' })).toBeDisabled();
+  expect((await lines(page).first().boundingBox())?.y).toBe(before?.y);
+  await facts(page).getByRole('button', { name: '「気が向いたら」を消す' }).click();
+  // 本文に「いつ:: 」と書いても、同じ欄に入る。
+  await body(page).click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.type('いつ:: 毎朝7時');
+  await page.keyboard.press('Enter');
+  await expect(agent(page)).toContainText('毎日7:00に働きます');
+  await page.keyboard.press('Delete');
   await expectAccessible(page);
 
   await agent(page).getByRole('button', { name: 'この指示で動かす' }).click();
@@ -142,7 +152,7 @@ test('ほかの人が指示を変えると休み、所有者が違いを見て�
 
   // 元に戻せば、承認し直さなくても、また動く。
   await guest.page.keyboard.press('Control+z');
-  await expect(lines(page)).toHaveCount(3);
+  await expect(lines(page)).toHaveCount(1);
   await expect(agent(page)).toContainText('エージェントが動いています', { timeout: 15_000 });
 
   await body(page).click();
@@ -163,7 +173,7 @@ test('ほかの人が指示を変えると休み、所有者が違いを見て�
   expect([...problems, ...guest.problems]).toEqual([]);
 });
 
-test('つながりの提案は、足すと自分の行になり、断ると消える', async ({ browser }) => {
+test('つながりの提案は、足すと欄に入り、断ると消える', async ({ browser }) => {
   const { page, problems } = await approved(browser);
   await runNow(page);
   await runNow(page);
@@ -175,13 +185,10 @@ test('つながりの提案は、足すと自分の行になり、断ると消�
     /代役のまとめ 2/,
   ]);
   await expectAccessible(page);
-  await proposals(page).getByRole('button', { name: '足す 関連:: 代役のまとめ 1' }).click();
-  await expect(lines(page)).toHaveText(['月に1回、集まって読む', '関連:: [[代役のまとめ 1]]']);
-  await proposals(page).getByRole('button', { name: 'いらない 関連:: 代役のまとめ 2' }).click();
+  await proposals(page).getByRole('button', { name: '足す 関連 代役のまとめ 1' }).click();
+  await expect(facts(page).locator('.fact')).toContainText('関連代役のまとめ 1');
+  await proposals(page).getByRole('button', { name: 'いらない 関連 代役のまとめ 2' }).click();
   await expect(proposals(page)).toHaveCount(0);
-  await expect
-    .poll(() => stored('読書会'))
-    .toBe('月に1回、集まって読む\n関連:: [[代役のまとめ 1]]');
   // 自分がつないだので、つないだ先は仮ではなくなる。
   await page.goto('/notes');
   await expect(page.locator('.lines > li')).toContainText(['代役のまとめ 1']);
@@ -212,7 +219,7 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await expect(page.getByText(/返事の上限の\d+%、エージェントの上限の\d+%まで/)).toBeVisible();
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await openPage(page, 'ニュース係');
-  await expect(lines(page)).toHaveCount(3);
+  await expect(lines(page)).toHaveCount(1);
   await page.waitForTimeout(600);
   await expect(agent(page)).toHaveCount(0);
   expect(problems).toEqual([]);

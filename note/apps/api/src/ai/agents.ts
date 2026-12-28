@@ -7,7 +7,7 @@ import {
   parseSchedule,
   SCHEDULE_EXAMPLES,
 } from '@brainoid/contract';
-import { type AgentPage, parseMarkdown, readAgent } from '@brainoid/document';
+import { type AgentPage, readAgent, readWhen } from '@brainoid/document';
 import { readDocument } from '@brainoid/document/server';
 import { and, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
@@ -23,6 +23,7 @@ import {
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { loadDocument } from '../pages/content.ts';
+import { indexPage } from '../pages/indexing.ts';
 import { getPage } from '../pages/pages.ts';
 import { requireOwner } from '../projects/projects.ts';
 import {
@@ -38,19 +39,23 @@ import {
 } from './runs.ts';
 
 /**
- * ページで定義するエージェント。指示は本文に書き、許すかどうかは所有者がここで決める。
+ * ページで定義するエージェント。指示は欄と本文に書き、許すかどうかは所有者がここで決める。
  *
- * 守る決まりは1つ。所有者が見て承認した文章と、いまの本文が1文字でも違えば、動かさない。
+ * 守る決まりは1つ。所有者が見て承認した文章と、いまの欄と本文が1文字でも違えば、動かさない。
  * 参加者や、読ませた記事が指示を書き換えても、それが命令になることはない。
  */
 
 export type ApprovedAgent = typeof agents.$inferSelect;
 
+/** 種類がエージェントでないページは、何が書かれていても指示にならない。 */
 export async function readAgentPage(db: Queryable, pageId: string): Promise<AgentPage | null> {
+  const [page] = await db.select({ kind: pages.kind }).from(pages).where(eq(pages.id, pageId));
+  if (page?.kind !== 'agent') return null;
   const { document, seq } = await loadDocument(db, pageId);
+  const facts = document.facts();
   const lines = seq > 0 ? readDocument(document.encode()) : [];
   document.destroy();
-  return readAgent(lines);
+  return readAgent(facts, lines);
 }
 
 export async function findAgent(db: Queryable, pageId: string): Promise<ApprovedAgent | null> {
@@ -169,6 +174,8 @@ export async function approveAgent(
   requireOwner(project);
   requireAi(deps, project);
   await getPage(deps.db, project, pageId);
+  // 本文に「いつ:: 」と書いていたころのページなら、先に欄へ移す。
+  await indexPage(deps.db, pageId);
   const page = await readAgentPage(deps.db, pageId);
   if (page?.text !== input.text) {
     throw new AppError(
@@ -184,7 +191,7 @@ export async function approveAgent(
     webSearch: input.webSearch,
     timeZone: input.timeZone,
     isStopped: false,
-    nextRunAt: planNext(page, input.timeZone, new Date()),
+    nextRunAt: planNext(page.when, input.timeZone, new Date()),
   };
   await deps.db
     .insert(agents)
@@ -193,14 +200,14 @@ export async function approveAgent(
   await announce(deps.db, { pageId });
 }
 
-/** 「いつ:: 」がなければ、手で動かしたときだけ働く。 */
-function planNext(page: AgentPage, timeZone: string, after: Date): Date | null {
-  if (page.when === null) return null;
-  const schedule = parseSchedule(page.when);
+/** 「いつ」の欄が空なら、手で動かしたときだけ働く。 */
+function planNext(when: string | null, timeZone: string, after: Date): Date | null {
+  if (when === null) return null;
+  const schedule = parseSchedule(when);
   if (!schedule) {
     throw new AppError(
       'bad_request',
-      `「いつ:: ${page.when}」を読み取れません。${SCHEDULE_EXAMPLES}のように書いてください`,
+      `「いつ」の「${when}」を読み取れません。${SCHEDULE_EXAMPLES}のように書いてください`,
     );
   }
   return nextRunAt(schedule, after, timeZone);
@@ -214,6 +221,11 @@ export async function stopAgent(
 ): Promise<void> {
   requireOwner(project);
   await getPage(db, project, pageId);
+  await haltAgent(db, pageId);
+}
+
+/** もう一度承認されるまで、動かさない。 */
+export async function haltAgent(db: Queryable, pageId: string): Promise<void> {
   await db
     .update(agents)
     .set({ isStopped: true, nextRunAt: null })
@@ -367,9 +379,8 @@ async function takeTurn(
       .where(and(eq(agents.pageId, pageId), lte(agents.nextRunAt, now)))
       .for('update', { skipLocked: true });
     if (!agent) return null;
-    // 承認した文章から予定を読む。いまの本文が変わっていても、予定だけは進めておく。
-    const plan = readAgent(parseMarkdown(agent.approvedText));
-    const next = plan && planNext(plan, agent.timeZone, now);
+    // 承認した文章から予定を読む。いまの指示が変わっていても、予定だけは進めておく。
+    const next = planNext(readWhen(agent.approvedText), agent.timeZone, now);
     const moveOn = () =>
       tx.update(agents).set({ nextRunAt: next }).where(eq(agents.pageId, pageId));
 

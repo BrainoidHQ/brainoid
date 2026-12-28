@@ -8,9 +8,10 @@ import {
   type ReplyProblem,
   SCHEDULE_EXAMPLES,
 } from '@brainoid/contract';
-import type { AgentPage } from '@brainoid/document';
+import { $readLines, type AgentPage, type FactsStore, readAgent } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
+import type { LexicalEditor } from 'lexical';
+import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api } from '../api.ts';
 import { pagePath } from '../links.ts';
@@ -18,17 +19,17 @@ import { formatTime } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { ProvisionalMark } from '../parts/page-lines.tsx';
 import { compareLines } from './compare-lines.ts';
+import { useReading } from './use-reading.ts';
 
 /**
- * 「type:: [[エージェント]]」と書いたページの下に出る。指示は本文に書き、ここでは動かすかどうかを決める。
- * ふつうのページには、何も出ない。
+ * 種類がエージェントのページの下に出る。指示は本文に書き、ここでは動かすかどうかを決める。
  */
 
 interface AgentPanelProps {
   slug: string;
   pageId: string | null;
-  /** いま画面に見えている指示。 */
-  agent: AgentPage;
+  editor: LexicalEditor;
+  facts: FactsStore;
   isOwner: boolean;
   /** 書いた分が保存されるのを待つ。保存できなければnull。 */
   whenSaved(): Promise<string | null>;
@@ -43,7 +44,30 @@ export const agentKey = (slug: string, pageId: string | null) => [
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-export function AgentPanel({ slug, pageId, agent, isOwner, whenSaved }: AgentPanelProps) {
+export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
+  const agent = useReading(
+    editor,
+    facts,
+    useCallback(() => readAgent(facts.read(), $readLines()), [facts]),
+  );
+  if (!agent) return null;
+  if (agent.text) return <Permission {...props} agent={agent} />;
+  return (
+    <section className="agent" aria-label="エージェント">
+      <h2>頼みたいことを、このページに書いてください</h2>
+      <p>
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻に働きます。書いただけでは動かず、所有者が承認すると動きます。
+      </p>
+    </section>
+  );
+}
+
+interface PermissionProps extends Omit<AgentPanelProps, 'editor' | 'facts'> {
+  /** いま画面に見えている指示。 */
+  agent: AgentPage;
+}
+
+function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps) {
   const queries = useQueryClient();
   const queryKey = agentKey(slug, pageId);
   const known = useQuery({
@@ -154,7 +178,8 @@ function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
       </p>
       {isUnreadable ? (
         <p className="notice">
-          「いつ:: {agent.when}」を読み取れません。{SCHEDULE_EXAMPLES}のように書いてください。
+          「いつ」の欄の「{agent.when}」を読み取れません。{SCHEDULE_EXAMPLES}
+          のように書いてください。
         </p>
       ) : schedule ? (
         <p>
@@ -163,8 +188,7 @@ function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
         </p>
       ) : (
         <p>
-          「いま動かす」を押したときだけ働きます。<code>いつ:: 毎朝7時</code>
-          の行を書くと、その時刻にも働きます。
+          「いま動かす」を押したときだけ働きます。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻にも働きます。
         </p>
       )}
       <label className="check">

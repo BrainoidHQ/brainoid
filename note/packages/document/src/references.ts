@@ -1,4 +1,4 @@
-import { PAGE_TITLE_MAX } from '@brainoid/contract';
+import { PAGE_TITLE_MAX, pageKey } from '@brainoid/contract';
 
 /**
  * 本文の中の参照（ページ、アイコン、URL、画像）。
@@ -129,3 +129,21 @@ export const readRelation = (text: string): string | null => findRelation(text)?
 
 /** 関係名として書けるか。改名した先のタイトルに使えない文字があると、書き換えられない。 */
 export const isRelationName = (name: string) => findRelation(`${name}::`)?.name === name;
+
+/** 文字の中の、同じプロジェクトのページへのリンクの行き先。 */
+export const linkedTitles = (text: string): string[] =>
+  scanReferences(text).flatMap(({ target }) =>
+    target.kind === 'page' && !target.title.startsWith('/') ? [target.title] : [],
+  );
+
+/** 改名したページへのリンクを書き換えた文字。 */
+export function renameLinks(text: string, oldKey: string, newTitle: string): string {
+  let renamed = '';
+  let from = 0;
+  for (const { start, end, target } of scanReferences(text)) {
+    if (target.kind !== 'page' || pageKey(target.title) !== oldKey) continue;
+    renamed += text.slice(from, start) + pageLink(newTitle);
+    from = end;
+  }
+  return renamed + text.slice(from);
+}

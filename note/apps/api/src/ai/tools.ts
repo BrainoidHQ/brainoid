@@ -2,7 +2,7 @@ import type { ProjectSummary } from '@brainoid/contract';
 import type { Database } from '../db/client.ts';
 import { findPageByTitle } from '../pages/pages.ts';
 import { searchPages } from '../pages/search.ts';
-import { listLinkedFrom, readText } from './context.ts';
+import { kindNote, listLinkedFrom, readText } from './context.ts';
 import type { ToolCall } from './model.ts';
 import { clean } from './prompt.ts';
 
@@ -40,7 +40,7 @@ export async function readWithTool(
       const body = page && (await readText(db, page.id, READ_CHARACTERS));
       const text = [
         page
-          ? `[[${page.title}]]${page.isProvisional ? PROVISIONAL : ''}\n${body || '（本文はまだありません）'}`
+          ? `[[${page.title}]]${kindNote(page.kind)}${page.isProvisional ? PROVISIONAL : ''}\n${body || '（本文はまだありません）'}`
           : 'まだ書かれていないページです。',
         ...linkedFrom,
       ].join('\n\n');

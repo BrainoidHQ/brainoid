@@ -1,3 +1,4 @@
+import { createYDoc } from '@lexical/y';
 import {
   $getRoot,
   $getSelection,
@@ -7,7 +8,6 @@ import {
 } from 'lexical';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  $addRelation,
   $canLinkSelection,
   $caret,
   $commandBeingTyped,
@@ -32,9 +32,11 @@ import {
   $selectedLineStyle,
   $setLineStyle,
   $takeCommand,
+  $takeFactLine,
   $toggleLineStyle,
   $toggleSelectedFormat,
   documentNodes,
+  FactsStore,
   findRelation,
   formatMarkdown,
   isRelationName,
@@ -590,29 +592,34 @@ describe('二重になった行', () => {
   });
 });
 
-describe('つながりの提案を足す', () => {
-  const add = (source: string) => {
+describe('「名前:: 値」の行を欄に移す', () => {
+  const take = (source: string) => {
     open(source);
-    run(() => $addRelation('著者', '宮沢賢治'));
-    return markdown();
+    const facts = new FactsStore(createYDoc());
+    const name = run(() => {
+      const line = $caret()?.line;
+      return line ? $takeFactLine(line, facts) : null;
+    });
+    return { name, facts: facts.read(), rest: markdown() };
   };
 
-  it('名前つきリンクが並んでいれば、その続きに足す', () => {
-    expect(add('type:: [[本]]\n舞台:: [[宇宙]]\n感想')).toBe(
-      'type:: [[本]]\n舞台:: [[宇宙]]\n著者:: [[宮沢賢治]]\n感想',
-    );
+  it('欄に入れ、行は空にして、カーソルを残す', () => {
+    expect(take('あ\n著者:: [[宮沢賢治]]|\nい')).toEqual({
+      name: '著者',
+      facts: { type: null, properties: [{ name: '著者', values: ['[[宮沢賢治]]'] }] },
+      rest: 'あ\n\nい',
+    });
+    expect(run($caret)?.offset).toBe(0);
+    expect(take('type:: 本|').facts.type).toBe('本');
   });
 
-  it('なければ本文の終わりに足し、終わりの空行に入れる', () => {
-    expect(add('感想')).toBe('感想\n著者:: [[宮沢賢治]]');
-    expect(add('感想\n')).toBe('感想\n著者:: [[宮沢賢治]]');
-    expect(add('')).toBe('著者:: [[宮沢賢治]]');
-    expect(references()).toEqual(['[[宮沢賢治]]']);
-  });
-
-  it('カーソルは動かさない', () => {
-    open('感|想');
-    run(() => $addRelation('著者', '宮沢賢治'));
-    expect(caretAt()).toBe(1);
+  it('値がまだないか、型を2つ書いた行は、そのままにする', () => {
+    for (const source of ['著者::|', '型:: [[本]] [[漫画]]|', '- 著者:: [[A]]|', 'ふつうの文|']) {
+      expect(take(source)).toEqual({
+        name: null,
+        facts: { type: null, properties: [] },
+        rest: source.replace('|', ''),
+      });
+    }
   });
 });

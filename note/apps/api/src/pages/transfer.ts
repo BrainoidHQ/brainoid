@@ -4,8 +4,8 @@ import {
   type ProjectSummary,
   pageKey,
 } from '@brainoid/contract';
-import { formatMarkdown, parseMarkdown } from '@brainoid/document';
-import { createDocument } from '@brainoid/document/server';
+import { formatPageFile, parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
+import { createDocument, readFacts } from '@brainoid/document/server';
 import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { strToU8, Zip, ZipDeflate } from 'fflate';
 import type { Database, Queryable } from '../db/client.ts';
@@ -15,7 +15,7 @@ import { getPage } from './pages.ts';
 
 /**
  * Markdownのページをまとめて入れる。すでにあるページには手を付けない。
- * 同じファイルを2回入れても、2回目は何も増えない。
+ * 同じファイルを2回入れても、2回目は何も増えない。本文に「著者:: …」と書かれた行は、欄に入れる。
  */
 export async function importPages(
   db: Database,
@@ -25,7 +25,10 @@ export async function importPages(
 ): Promise<ImportResult> {
   const result: ImportResult = { created: 0, skipped: [] };
   for (const page of input) {
-    const state = createDocument(parseMarkdown(page.markdown));
+    const kind = page.kind ?? 'page';
+    const lines = parseMarkdown(page.markdown);
+    const found = takeFacts(lines, page.facts, kind);
+    const state = createDocument(withoutTaken(lines, found), found.facts);
     const pageId = await db.transaction(async (tx) => {
       const updatedAt = page.updatedAt ? new Date(page.updatedAt) : new Date();
       const [created] = await tx
@@ -34,6 +37,8 @@ export async function importPages(
           projectId: project.id,
           title: page.title,
           titleKey: pageKey(page.title),
+          kind,
+          hasOldFacts: false,
           lastSeq: 1,
           createdAt: page.createdAt ? new Date(page.createdAt) : updatedAt,
           updatedAt,
@@ -62,20 +67,17 @@ export async function exportPage(
 ): Promise<string> {
   const page = await getPage(db, project, pageId);
   await indexPage(db, pageId);
-  return withTitle(page.title, await latestMarkdown(db, pageId));
+  return formatPageFile({ ...page, ...(await readLatest(db, pageId)) });
 }
 
-const withTitle = (title: string, markdown: string) =>
-  `${formatMarkdown([{ kind: 'heading', level: 1, indent: 0, spans: [{ text: title, formats: [] }] }])}\n\n${markdown}\n`;
-
-async function latestMarkdown(db: Queryable, pageId: string): Promise<string> {
+async function readLatest(db: Queryable, pageId: string) {
   const [row] = await db
-    .select({ markdown: pageSnapshots.markdown })
+    .select({ state: pageSnapshots.state, markdown: pageSnapshots.markdown })
     .from(pageSnapshots)
     .where(eq(pageSnapshots.pageId, pageId))
     .orderBy(desc(pageSnapshots.seq))
     .limit(1);
-  return row?.markdown ?? '';
+  return { facts: readFacts(row?.state ?? null), markdown: row?.markdown ?? '' };
 }
 
 /** 全ページを1つのzipにして、作りながら送る。ページが多くても、メモリに溜めない。 */
@@ -93,7 +95,7 @@ export function exportProject(db: Database, project: ProjectSummary): ReadableSt
     },
     async pull() {
       const batch = await db
-        .select({ id: pages.id, title: pages.title, updatedAt: pages.updatedAt })
+        .select({ id: pages.id, title: pages.title, kind: pages.kind, updatedAt: pages.updatedAt })
         .from(pages)
         .where(and(eq(pages.projectId, project.id), isNull(pages.deletedAt), gt(pages.id, after)))
         .orderBy(asc(pages.id))
@@ -103,7 +105,7 @@ export function exportProject(db: Database, project: ProjectSummary): ReadableSt
         const file = new ZipDeflate(fileName(page.title, used), { level: 6 });
         file.mtime = page.updatedAt;
         zip.add(file);
-        file.push(strToU8(withTitle(page.title, await latestMarkdown(db, page.id))), true);
+        file.push(strToU8(formatPageFile({ ...page, ...(await readLatest(db, page.id)) })), true);
         after = page.id;
       }
       if (batch.length < 50) zip.end();

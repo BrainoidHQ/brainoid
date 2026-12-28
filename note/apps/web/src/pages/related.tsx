@@ -1,10 +1,17 @@
-import type { CollectionGroup, LinkingPages, PageSummary, SharedTarget } from '@brainoid/contract';
+import type {
+  CollectedPage,
+  CollectionGroup,
+  LinkingPages,
+  PageSummary,
+  SharedTarget,
+} from '@brainoid/contract';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { connectionsKey, pagePath } from '../links.ts';
-import { PageLines, ProvisionalMark } from '../parts/page-lines.tsx';
+import { KindMark, PageLines, ProvisionalMark } from '../parts/page-lines.tsx';
+import { plainValue, ValueTexts } from '../parts/value-text.tsx';
 
 interface RelatedProps {
   slug: string;
@@ -96,7 +103,7 @@ function Shared({ slug, group }: { slug: string; group: SharedTarget }) {
 
 // ---- 型のページと、関係名のページ ----
 
-/** 「type:: [[本]]」と書いたページの一覧。まとめ方はURLに残るので、そのまま人に渡せる。 */
+/** 型に「本」を選んだページの一覧。まとめ方も並べ方もURLに残るので、そのまま人に渡せる。 */
 function Collection({ slug, title, isDraft }: RelatedProps) {
   const [params, setParams] = useSearchParams();
   const by = params.get('by') ?? '';
@@ -108,7 +115,7 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
     refetchInterval: isDraft ? 5_000 : false,
   });
   if (!collection.data) return null;
-  const { kind, relations, groups, total, shown } = collection.data;
+  const { kind, relations, columns, groups, total, shown } = collection.data;
   const groupBy = (relation: string) =>
     setParams(relation ? { by: relation } : {}, { replace: true, preventScrollReset: true });
   const isGrouped = kind === 'relation' || Boolean(by);
@@ -134,6 +141,8 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
       )}
       {isGrouped ? (
         <Groups slug={slug} by={by || title} groups={groups} />
+      ) : columns.length > 0 ? (
+        <PageTable slug={slug} columns={columns} pages={groups[0]?.pages ?? []} />
       ) : (
         <PageLines slug={slug} pages={groups[0]?.pages ?? []} />
       )}
@@ -176,9 +185,84 @@ function Titles({ slug, pages }: { slug: string; pages: PageSummary[] }) {
       {pages.map((page) => (
         <li key={page.id}>
           <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+          <KindMark kind={page.kind} />
           {page.isProvisional && <ProvisionalMark />}
         </li>
       ))}
     </ul>
   );
+}
+
+/** クラスのページで決めたプロパティを、列にして並べる。見出しを押すと、その順に並ぶ。 */
+function PageTable(props: { slug: string; columns: readonly string[]; pages: CollectedPage[] }) {
+  const { slug, columns, pages } = props;
+  const [params, setParams] = useSearchParams();
+  const sort = params.get('sort') ?? '';
+  const isDescending = params.has('desc');
+  const sortBy = (name: string) => {
+    // 同じ見出しを押すたびに、昇順、降順、もとの新しい順と変わる。
+    const next: Record<string, string> =
+      sort !== name ? { sort: name } : isDescending ? {} : { sort: name, desc: '' };
+    setParams(next, { replace: true, preventScrollReset: true });
+  };
+  const heading = (name: string) => (
+    <th
+      key={name}
+      scope="col"
+      aria-sort={sort !== name ? undefined : isDescending ? 'descending' : 'ascending'}
+    >
+      <button type="button" className="quiet" onClick={() => sortBy(name)}>
+        {name}
+        <span aria-hidden="true">{sort !== name ? '' : isDescending ? ' ↓' : ' ↑'}</span>
+      </button>
+    </th>
+  );
+  return (
+    <div className="page-table">
+      <table>
+        <thead>
+          <tr>{[TITLE, ...columns].map(heading)}</tr>
+        </thead>
+        <tbody>
+          {sortPages(pages, columns, sort, isDescending).map((page) => (
+            <tr key={page.id}>
+              <th scope="row">
+                <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+                <KindMark kind={page.kind} />
+                {page.isProvisional && <ProvisionalMark />}
+              </th>
+              {columns.map((name, index) => (
+                <td key={name}>
+                  <ValueTexts slug={slug} values={page.values[index] ?? []} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+const TITLE = 'タイトル';
+const order = new Intl.Collator('ja', { numeric: true });
+
+function sortPages(
+  pages: readonly CollectedPage[],
+  columns: readonly string[],
+  sort: string,
+  isDescending: boolean,
+): readonly CollectedPage[] {
+  const index = columns.indexOf(sort);
+  if (index === -1 && sort !== TITLE) return pages;
+  const keyOf = (page: CollectedPage) =>
+    index === -1 ? page.title : (page.values[index] ?? []).map(plainValue).join('、');
+  return pages
+    .map((page) => ({ page, key: keyOf(page) }))
+    .toSorted((a, b) => {
+      // まだ書いていないページは、どちらの順でも最後に置く。
+      if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
+      return order.compare(a.key, b.key) * (isDescending ? -1 : 1);
+    })
+    .map(({ page }) => page);
 }

@@ -45,12 +45,12 @@ export function LinkSuggestions({ slug, pageId, onAdd }: LinkSuggestionsProps) {
         {suggestions.data.map((one) => (
           <li key={one.id} className="line">
             <span className="body">
-              <span className="relation">{one.relation}::</span> {one.target}
+              <span className="relation">{one.relation}</span> {one.target}
             </span>
             <button
               type="button"
               disabled={decide.isPending}
-              aria-label={`足す ${one.relation}:: ${one.target}`}
+              aria-label={`足す ${one.relation} ${one.target}`}
               onClick={() => decide.mutate({ one, accept: true })}
             >
               足す
@@ -59,7 +59,7 @@ export function LinkSuggestions({ slug, pageId, onAdd }: LinkSuggestionsProps) {
               type="button"
               className="quiet"
               disabled={decide.isPending}
-              aria-label={`いらない ${one.relation}:: ${one.target}`}
+              aria-label={`いらない ${one.relation} ${one.target}`}
               onClick={() => decide.mutate({ one, accept: false })}
             >
               いらない

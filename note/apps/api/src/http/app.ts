@@ -1,6 +1,7 @@
 import {
   approveAgentSchema,
   askSchema,
+  createPageSchema,
   createProjectSchema,
   decideSuggestionSchema,
   type ErrorBody,
@@ -9,9 +10,9 @@ import {
   inviteTokenSchema,
   type ProjectSummary,
   type PublicConfig,
-  pageTitleInput,
   updateAccountSchema,
   updateMemberSchema,
+  updatePageSchema,
   updateProjectSchema,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
@@ -36,8 +37,10 @@ import type { Identity, VerifyToken } from '../auth/verify.ts';
 import type { Database } from '../db/client.ts';
 import type { ServerEnv } from '../env.ts';
 import { log } from '../log.ts';
+import { findClass, suggestProperties } from '../pages/classes.ts';
 import { getVersion, listVersions, restoreVersion } from '../pages/history.ts';
 import { indexOwnEdits } from '../pages/indexing.ts';
+import { changeKind } from '../pages/kinds.ts';
 import {
   createPage,
   deletePage,
@@ -248,11 +251,19 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       return c.json(await listPages(db, c.get('project'), cursor));
     })
     .post('/pages', async (c) => {
-      const { title } = await readJson(c, pageTitleInput);
-      return c.json(await createPage(db, c.get('project'), title), 201);
+      const { title, kind } = await readJson(c, createPageSchema);
+      return c.json(await createPage(db, c.get('project'), title, kind), 201);
     })
     .get('/page-by-title', async (c) =>
       c.json(await findPageByTitle(db, c.get('project'), c.req.query('title') ?? '')),
+    )
+    .get('/class', async (c) => {
+      const project = c.get('project');
+      await indexOwnEdits(db, project.id, c.get('user').id);
+      return c.json(await findClass(db, project, c.req.query('title') ?? ''));
+    })
+    .get('/properties', async (c) =>
+      c.json(await suggestProperties(db, c.get('project'), (c.req.query('q') ?? '').slice(0, 200))),
     )
     .get('/titles', async (c) =>
       c.json(
@@ -261,6 +272,7 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
           c.get('project'),
           c.req.query('q') ?? '',
           c.req.query('relation') ?? '',
+          c.req.query('fitting') !== undefined,
         ),
       ),
     )
@@ -298,9 +310,12 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       c.json(await getPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
     .patch('/pages/:pageId', async (c) => {
-      const { title } = await readJson(c, pageTitleInput);
+      const { title, kind } = await readJson(c, updatePageSchema);
+      const project = c.get('project');
       const pageId = readId(c.req.param('pageId'));
-      return c.json(await renamePage(db, c.get('project'), pageId, title));
+      if (title !== undefined) await renamePage(db, project, pageId, title);
+      if (kind !== undefined) await changeKind(db, project, pageId, kind);
+      return c.json(await getPage(db, project, pageId));
     })
     .delete('/pages/:pageId', async (c) => {
       await deletePage(db, c.get('project'), readId(c.req.param('pageId')));

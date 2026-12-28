@@ -22,6 +22,7 @@ test.afterEach(async () => {
   sync = null;
 });
 
+const facts = (page: Page) => page.locator('.facts');
 const related = (page: Page) => page.getByRole('complementary', { name: 'つながっているページ' });
 
 async function writePage(page: Page, title: string, text: readonly string[]): Promise<void> {
@@ -41,7 +42,7 @@ test('本を書いた直後に、著者別の一覧に正しく出る', async ({
 
   await writePage(page, '銀河鉄道の夜', ['type:: [[本]]', '著者:: [[宮沢賢治]]', '別れの話 ']);
   // 保存を待たずに、いま書いたリンクを押す。
-  await page.locator('.ref-page', { hasText: '宮沢賢治' }).click();
+  await facts(page).getByRole('link', { name: '宮沢賢治' }).click();
   await expect(page.getByLabel('タイトル')).toHaveValue('宮沢賢治');
   const group = related(page).locator('section').first();
   await expect(group.getByRole('heading')).toHaveText('著者');
@@ -50,8 +51,8 @@ test('本を書いた直後に、著者別の一覧に正しく出る', async ({
   await expect(group.getByRole('listitem').first()).toContainText('別れの話');
   await expectAccessible(page);
 
-  await writePage(page, 'こころ', ['type:: [[本]]', '著者:: [[夏目漱石]] ']);
-  await page.locator('.ref-page', { hasText: '本' }).click();
+  await writePage(page, 'こころ', ['type:: [[本]]', '著者:: [[夏目漱石]]', '']);
+  await facts(page).getByRole('link', { name: '本', exact: true }).click();
   await expect(related(page).getByRole('heading', { level: 2 })).toHaveText(
     '「本」のページ3ページ',
   );
@@ -68,14 +69,14 @@ test('本を書いた直後に、著者別の一覧に正しく出る', async ({
   await expect(related(page).locator('.groups > li')).toHaveCount(2);
 
   // 著者のページを作らなくても、開けば一覧が出る。まだ誰も指していない名前とは、色が違う。
-  await writePage(page, '別の本', ['著者:: [[宮沢賢治]] [[だれでもない]] ']);
+  await writePage(page, '別の本', ['著者:: [[宮沢賢治]]', '[[宮沢賢治]] と [[だれでもない]] ']);
   await expect(page.locator('.ref-page', { hasText: 'だれでもない' })).toHaveClass(/missing/);
   await expect(page.locator('.ref-page', { hasText: '宮沢賢治' })).not.toHaveClass(/missing/);
 
   // 関係名のページには、その関係の先ごとの一覧が出る。
   await openPage(page, '著者');
   await expect(related(page).getByRole('heading', { level: 2 })).toHaveText(/著者ごとのページ/);
-  await expect(related(page).locator('.groups > li')).toHaveCount(3);
+  await expect(related(page).locator('.groups > li')).toHaveCount(2);
 
   // 本のページの下には、同じ著者の別の本が出る。
   await openPage(page, '銀河鉄道の夜');
@@ -89,16 +90,14 @@ test('ほかの人が書いたつながりも、開いたままの画面に出�
   const bob = await invite(browser, alice.page);
   await writePage(alice.page, '宮沢賢治', ['詩人']);
   await openPage(bob.page, 'まだない人');
-  await writePage(alice.page, '銀河鉄道の夜', ['著者:: [[宮沢賢治]]']);
+  await writePage(alice.page, '銀河鉄道の夜', ['著者:: [[宮沢賢治]]', '']);
   await openPage(alice.page, '宮沢賢治');
   await expect(related(alice.page).getByRole('listitem')).toHaveCount(1);
 
-  await writePage(bob.page, '雨ニモマケズ', ['著者:: [[宮沢賢治]]']);
+  await writePage(bob.page, '雨ニモマケズ', ['著者:: [[宮沢賢治]]', '']);
   await expect(related(alice.page).getByRole('listitem')).toHaveCount(2, { timeout: 10_000 });
-  // 著者を直すと、消える。
-  await body(bob.page).click();
-  await bob.page.keyboard.press('Control+a');
-  await bob.page.keyboard.type('著者:: 不明');
+  // 著者を消すと、一覧からも消える。
+  await facts(bob.page).getByRole('button', { name: '「宮沢賢治」を消す' }).click();
   await expect(related(alice.page).getByRole('listitem')).toHaveCount(1, { timeout: 10_000 });
   await expect(related(alice.page).getByRole('listitem')).toContainText('銀河鉄道の夜');
   expect([...alice.problems, ...bob.problems]).toEqual([]);
@@ -136,12 +135,14 @@ test('書くのと同じ1行で、本文まで探せる', async ({ browser }) =>
 test('著者を書いているときは、前に書いた著者が先に候補に出る', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await writePage(page, '夏の予定', ['海']);
-  await writePage(page, 'こころ', ['著者:: [[夏目漱石]]']);
-  await expect.poll(() => stored('こころ')).toBe('著者:: [[夏目漱石]]');
+  await writePage(page, 'こころ', ['著者:: [[夏目漱石]]', '作家']);
+  await expect.poll(() => stored('こころ')).toBe('作家');
   await writePage(page, '坊っちゃん', ['著者:: [[夏']);
-  await expect(page.getByRole('option').first()).toHaveText('夏目漱石');
+  await expect(page.getByRole('listbox').getByRole('option').first()).toHaveText('夏目漱石');
   await page.keyboard.press('Enter');
   await expect(body(page)).toHaveText('著者:: [[夏目漱石]]');
+  await page.keyboard.press('Enter');
+  await expect(facts(page)).toContainText('夏目漱石');
   expect(problems).toEqual([]);
 });
 

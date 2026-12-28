@@ -1,10 +1,13 @@
 import {
   type DeletedPage,
+  isTypeRelation,
+  type PageKind,
   type PageList,
   type PageSummary,
   PROJECT_RETENTION_DAYS,
   type ProjectSummary,
   pageKey,
+  TYPE_RELATIONS,
 } from '@brainoid/contract';
 import { $renameReferences } from '@brainoid/document/server';
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
@@ -21,12 +24,13 @@ const PAGE_SIZE = 100;
 const SUGGESTIONS = 12;
 const DAY = 24 * 60 * 60 * 1000;
 const TITLE_CONSTRAINT = 'pages_title_key_idx';
-/** 関係名として書けるタイトル。本文のisRelationNameと同じ決まり。 */
+/** プロパティの名前に使えるタイトル。isRelationNameと同じ決まり。 */
 const RELATION_NAME = '^[^\\s:：\\[\\]]([^:：\\[\\]]{0,39}[^\\s:：\\[\\]])?$';
 
 export const summaryColumns = {
   id: pages.id,
   title: pages.title,
+  kind: pages.kind,
   excerpt: pages.excerpt,
   updatedAt: pages.updatedAt,
   isProvisional: sql<boolean>`${pages.provisionalRunId} is not null`,
@@ -39,6 +43,13 @@ export const toSummary = (row: SummaryRow): PageSummary => ({
 
 export const inProject = (project: ProjectSummary) =>
   and(eq(pages.projectId, project.id), isNull(pages.deletedAt));
+
+export const list = (values: readonly string[]) =>
+  sql`(${sql.join(
+    values.map((value) => sql`${value}`),
+    sql`, `,
+  )})`;
+export const TYPES = list(TYPE_RELATIONS);
 
 /** likeの記号として読まれる文字を、ただの文字にする。 */
 export const contains = (key: string) => `%${key.replace(/[\\%_]/g, '\\$&')}%`;
@@ -94,23 +105,27 @@ export function readCursor(value: string | undefined): PageCursor | null {
 
 /**
  * リンクを書いている途中の候補。まだページがなくても、どこかに書かれたリンクなら候補にする。
- * 「著者:: [[」と書いているなら、著者として使われた名前を先に出す。
+ * 著者の欄に書いているなら、著者として使われた名前と、著者に入ると決めたクラスのページを、
+ * 型の欄ならクラスを、先に出す。
  */
 export async function suggestTitles(
   db: Queryable,
   project: ProjectSummary,
   query: string,
   relation: string,
+  isOnlyFitting = false,
 ): Promise<string[]> {
   const key = pageKey(query);
   const pattern = contains(key);
+  const relationKey = pageKey(relation);
   const { rows } = await db.execute<{ title: string }>(sql`
     with candidate as (
-      select title, title_key as key, updated_at, provisional_run_id is not null as is_provisional
+      select id, title, title_key as key, kind::text, updated_at,
+        provisional_run_id is not null as is_provisional
       from pages
       where project_id = ${project.id} and deleted_at is null and title_key like ${pattern}
       union all
-      select min(target_title), target_key, null, false
+      select null, min(target_title), target_key, 'page', null, false
       from links l
       where project_id = ${project.id} and target_key like ${pattern}
         and not exists (
@@ -119,15 +134,24 @@ export async function suggestTitles(
         )
         and exists (select 1 from pages p where p.id = l.source_id and p.deleted_at is null)
       group by target_key
+    ), fitting as (
+      select *, ${isTypeRelation(relation)} and c.kind = 'class' as is_class,
+        ${relationKey} <> '' and (exists (
+          select 1 from links l
+          where l.project_id = ${project.id} and l.relation_key = ${relationKey}
+            and l.relation_key <> '' and l.target_key = c.key and not l.is_definition
+        ) or exists (
+          select 1 from links definition
+          join links typed on typed.project_id = definition.project_id
+            and typed.target_key = definition.target_key and typed.relation_key in ${TYPES}
+          where definition.project_id = ${project.id} and definition.relation_key = ${relationKey}
+            and definition.relation_key <> '' and definition.is_definition and typed.source_id = c.id
+        )) as is_related
+      from candidate c
     )
-    select title from candidate c
-    order by
-      ${pageKey(relation)} <> '' and exists (
-        select 1 from links l
-        where l.project_id = ${project.id} and l.relation_key = ${pageKey(relation)}
-          and l.relation_key <> '' and l.target_key = c.key
-      ) desc,
-      is_provisional, starts_with(key, ${key}) desc, updated_at desc nulls last, key
+    select title from fitting
+    where is_class or is_related or not ${isOnlyFitting}
+    order by is_class desc, is_related desc, is_provisional, starts_with(key, ${key}) desc, updated_at desc nulls last, key
     limit ${SUGGESTIONS}
   `);
   return rows.map((row) => row.title);
@@ -213,12 +237,13 @@ export async function createPage(
   db: Queryable,
   project: ProjectSummary,
   title: string,
+  kind: PageKind = 'page',
 ): Promise<PageSummary> {
   const existing = await findByCurrentTitle(db, project, title);
   if (existing) return existing;
   const [created] = await db
     .insert(pages)
-    .values({ projectId: project.id, title, titleKey: pageKey(title) })
+    .values({ projectId: project.id, title, titleKey: pageKey(title), kind, hasOldFacts: false })
     .onConflictDoNothing()
     .returning(summaryColumns);
   if (created) {
@@ -276,7 +301,7 @@ export async function renamePage(
 }
 
 /**
- * 前の名前で書かれたリンクと関係名を、今の名前に書き換える。書き換えた数を返す。
+ * 前の名前で書かれたリンクとプロパティの名前を、今の名前に書き換える。書き換えた数を返す。
  * 前の名前は別名として残っているので、終わるまでの間も、リンクの行き先は変わらない。
  */
 export async function rewriteOldLinks(db: Database, limit: number): Promise<number> {
@@ -290,7 +315,7 @@ export async function rewriteOldLinks(db: Database, limit: number): Promise<numb
       union
       select source_id from links
       where project_id = a.project_id and relation_key = a.alias_key and relation_key <> ''
-        and p.title ~ ${RELATION_NAME}
+        and relation_key not in ${TYPES} and p.title ~ ${RELATION_NAME} and p.title_key not in ${TYPES}
     ) l
     join pages source on source.id = l.source_id and source.deleted_at is null
     -- 空いた名前で新しいページが作られていたら、リンクはそちらを指している。
@@ -303,7 +328,13 @@ export async function rewriteOldLinks(db: Database, limit: number): Promise<numb
   `);
   for (const { page_id: pageId, old_key: oldKey, title } of old) {
     try {
-      await editPage(db, pageId, null, () => $renameReferences(oldKey, title));
+      await editPage(
+        db,
+        pageId,
+        null,
+        () => $renameReferences(oldKey, title),
+        (facts) => facts.rename(oldKey, title),
+      );
     } catch (err) {
       log.error({ err, pageId }, '改名したリンクを書き換えられませんでした');
     }

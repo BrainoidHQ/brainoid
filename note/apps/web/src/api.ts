@@ -12,7 +12,9 @@ import type {
   LinkSuggestion,
   Me,
   Member,
+  PageClass,
   PageCollection,
+  PageKind,
   PageList,
   PageOrigin,
   PageSummary,
@@ -131,10 +133,12 @@ export const api = {
       `${project(slug)}/page-by-title?${new URLSearchParams({ title })}`,
     ),
   getPage: (slug: string, pageId: string) => request<PageSummary>('GET', page(slug, pageId)),
-  createPage: (slug: string, title: string) =>
-    request<PageSummary>('POST', `${project(slug)}/pages`, { title }),
+  createPage: (slug: string, title: string, kind: PageKind) =>
+    request<PageSummary>('POST', `${project(slug)}/pages`, { title, kind }),
   renamePage: (slug: string, pageId: string, title: string) =>
     request<PageSummary>('PATCH', page(slug, pageId), { title }),
+  changeKind: (slug: string, pageId: string, kind: PageKind) =>
+    request<PageSummary>('PATCH', page(slug, pageId), { kind }),
   deletePage: (slug: string, pageId: string) => request<void>('DELETE', page(slug, pageId)),
   restorePage: (slug: string, pageId: string) =>
     request<PageSummary>('POST', `${page(slug, pageId)}/restore`),
@@ -146,6 +150,16 @@ export const api = {
       'GET',
       `${project(slug)}/titles?${new URLSearchParams({ q: query, relation })}`,
     ),
+  /** 何も書いていないうちに見せる候補。その項目に使われているか、決めた型のページだけにする。 */
+  suggestFitting: (slug: string, relation: string) =>
+    request<string[]>(
+      'GET',
+      `${project(slug)}/titles?${new URLSearchParams({ relation, fitting: '' })}`,
+    ),
+  findClass: (slug: string, title: string) =>
+    request<PageClass | null>('GET', `${project(slug)}/class?${new URLSearchParams({ title })}`),
+  suggestProperties: (slug: string, query: string) =>
+    request<string[]>('GET', `${project(slug)}/properties?${new URLSearchParams({ q: query })}`),
   existingTitles: (slug: string, titles: string[], from: string | null) =>
     request<string[]>('POST', `${project(slug)}/titles/existing`, { titles, from }),
 

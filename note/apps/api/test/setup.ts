@@ -1,5 +1,7 @@
 import { fileURLToPath } from 'node:url';
-import type { ProjectSummary } from '@brainoid/contract';
+import type { PageKind, ProjectSummary } from '@brainoid/contract';
+import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
+import { type Bytes, createDocument } from '@brainoid/document/server';
 import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import type { AskingDependencies } from '../src/ai/runs.ts';
@@ -142,4 +144,11 @@ export async function createBlankProject(who: Person, name: string): Promise<Pro
 
 export async function expectError(reply: Promise<Reply<unknown>>, status: number, code: string) {
   expect(await reply).toMatchObject({ status, body: { error: { code } } });
+}
+
+/** Markdownから本文を作る。「著者:: [[宮沢賢治]]」と書いた行は、画面で打ったときと同じように、欄に入れる。 */
+export function documentOf(markdown: string, kind?: PageKind): Bytes {
+  const lines = parseMarkdown(markdown);
+  const found = takeFacts(lines, undefined, kind);
+  return createDocument(withoutTaken(lines, found), found.facts);
 }

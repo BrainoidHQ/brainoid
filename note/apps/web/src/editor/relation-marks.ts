@@ -1,7 +1,7 @@
-import { $isCodeLineNode, $relationRange } from '@brainoid/document';
+import { $relationRange } from '@brainoid/document';
 import {
   $getNodeByKey,
-  $isElementNode,
+  $isParagraphNode,
   getDOMTextNode,
   type LexicalEditor,
   type NodeKey,
@@ -10,7 +10,7 @@ import {
 const NAME = 'relation';
 
 /**
- * 「著者::」を薄い色で見せる。ブラウザの塗り分けの機能を使うので、本文にもHTMLにも
+ * 欄に移せる行の「著者::」を薄い色で見せる。ブラウザの塗り分けの機能を使うので、本文にもHTMLにも
  * 何も足さない。この機能がない古いブラウザでは、ふつうの色で見える。
  */
 export function registerRelationMarks(editor: LexicalEditor): () => void {
@@ -34,8 +34,9 @@ export function registerRelationMarks(editor: LexicalEditor): () => void {
       for (const key of dirtyElements.keys()) {
         const line = $getNodeByKey(key);
         forget(key);
-        if (!$isElementNode(line) || line.getParent()?.getKey() !== 'root') continue;
-        const found = $isCodeLineNode(line) ? null : $relationRange(line);
+        // 箇条書きや引用の中のものは、欄に移さない、ただの文章。
+        if (!$isParagraphNode(line) || line.getIndent() > 0) continue;
+        const found = $relationRange(line);
         const start = found && pointOf(found.start);
         const end = found && pointOf(found.end);
         if (!start || !end) continue;

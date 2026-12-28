@@ -1,4 +1,4 @@
-import type { ProjectSummary, SearchPage } from '@brainoid/contract';
+import type { PageKind, ProjectSummary, SearchPage } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { foldText, gramsToFind, makeSnippet, searchTerms } from './folding.ts';
@@ -9,6 +9,7 @@ const RESULTS = 50;
 type Row = {
   id: string;
   title: string;
+  kind: PageKind;
   body: string;
   updated_at: Date;
   is_provisional: boolean;
@@ -37,7 +38,7 @@ export async function searchPages(
     sql` and `,
   );
   const { rows } = await db.execute<Row>(sql`
-    select p.id, p.title, s.body, p.updated_at,
+    select p.id, p.title, p.kind, s.body, p.updated_at,
       p.provisional_run_id is not null as is_provisional
     from page_search s
     join pages p on p.id = s.page_id
@@ -52,6 +53,7 @@ export async function searchPages(
     results: rows.slice(0, RESULTS).map((row) => ({
       id: row.id,
       title: row.title,
+      kind: row.kind,
       snippet: makeSnippet(row.body, terms),
       updatedAt: new Date(row.updated_at).toISOString(),
       isProvisional: row.is_provisional,

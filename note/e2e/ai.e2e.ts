@@ -47,7 +47,7 @@ test('アイコンを置いてEnterを押すと、下に返事が来て、読ん
 
   await openPage(page, '銀河鉄道の夜');
   await body(page).click();
-  await page.keyboard.type('著者:: [[宮沢賢治]]');
+  await page.keyboard.type('[[宮沢賢治]]の本');
   await page.keyboard.press('Enter');
   await typeQuestion(page, 'どんな話？');
   await expect(lines(page).nth(1)).toHaveClass(/asking/);
@@ -90,7 +90,7 @@ test('アイコンを置いてEnterを押すと、下に返事が来て、読ん
     .poll(() => stored('銀河鉄道の夜'))
     .toBe(
       [
-        '著者:: [[宮沢賢治]]',
+        '[[宮沢賢治]]の本',
         'どんな話？ [[AI.icon]]',
         '- [[AI.icon]] これは代役の返事です。聞かれたことは「どんな話？」です。',
         '- 読んだページは**2つ**です。',
@@ -273,7 +273,7 @@ test('AIを切ったプロジェクトでは、AIに関わるものが何も出�
   await openPage(page, '問い');
   await body(page).click();
   await page.keyboard.type('どう思う？ [[AI');
-  await expect(page.getByRole('option')).toHaveText([/^AIまだないページ$/]);
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([/^AIまだないページ$/]);
   await page.keyboard.type('.icon]]');
   await page.keyboard.press('Enter');
   await page.keyboard.type('次の行');

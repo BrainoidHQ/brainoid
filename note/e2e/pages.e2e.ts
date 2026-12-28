@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
 import {
   body,
@@ -53,7 +54,7 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   await page.getByRole('button', { name: '太字' }).click();
   await page.keyboard.press('End');
   await page.keyboard.press('Enter');
-  await page.keyboard.type('著者:: [[夏目漱石]]');
+  await page.keyboard.type('[[夏目漱石]]の本');
   await page.keyboard.press('Enter');
   await page.keyboard.type('- 上');
   await page.keyboard.press('Enter');
@@ -76,7 +77,7 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
     .toBe(
       [
         '**すごく**よかった。Kの話',
-        '著者:: [[夏目漱石]]',
+        '[[夏目漱石]]の本',
         '- 上',
         '  - 鎌倉の海',
         '[青空文庫](https://www.aozora.gr.jp/)で読める',
@@ -191,7 +192,7 @@ test('候補からリンクを選ぶ', async ({ browser }) => {
   await openPage(page, 'こころ');
   await body(page).click();
   await page.keyboard.type('著者は[[夏');
-  await expect(page.getByRole('option').first()).toHaveText('夏目漱石');
+  await expect(page.getByRole('listbox').getByRole('option').first()).toHaveText('夏目漱石');
   await expectAccessible(page);
   await page.keyboard.press('Enter');
   await page.keyboard.type('です');
@@ -530,11 +531,18 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
       buffer: Buffer.from(JSON.stringify(cosense)),
     },
     { name: 'メモ.md', mimeType: 'text/markdown', buffer: Buffer.from('本文だけ') },
+    {
+      name: 'こころ.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from(
+        '---\ntype: 本\n著者:\n  - "[[夏目漱石]]"\n---\n\n# こころ\n\n先生の話\n',
+      ),
+    },
     { name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{') },
   ]);
   await expect(page.getByText('読み取れないファイルがありました：broken.json')).toBeVisible();
-  await page.getByRole('button', { name: '3ページを取り込む' }).click();
-  await expect(page.getByText('3ページを取り込みました。')).toBeVisible();
+  await page.getByRole('button', { name: '4ページを取り込む' }).click();
+  await expect(page.getByText('4ページを取り込みました。')).toBeVisible();
   await expectAccessible(page);
 
   const download = page.waitForEvent('download');
@@ -543,8 +551,20 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
 
   await openPage(page, '読書［メモ］');
   await expect(lines(page)).toHaveText([/大事な本/, /\[\[夏目漱石\]\]の\[\[こころ\]\]/, /文学/]);
-  await expect(page.locator('.ref-page', { hasText: 'こころ' })).toHaveClass(/missing/);
+  await expect(page.locator('.ref-page', { hasText: '文学' })).toHaveClass(/missing/);
   await expect(page.locator('.ref-page', { hasText: '夏目漱石' })).not.toHaveClass(/missing/);
+
+  // 先頭の「---」の間に書かれたものは、欄に入り、書き出すと元の形に戻る。
+  await openPage(page, 'こころ');
+  await expect(lines(page)).toHaveText(['先生の話']);
+  await expect(page.locator('.facts')).toContainText('型本');
+  await expect(page.locator('.facts')).toContainText('著者夏目漱石');
+  await page.getByLabel('ページの操作').click();
+  const saved = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Markdownで保存' }).click();
+  expect(await readFile(await (await saved).path(), 'utf8')).toBe(
+    '---\ntype: 本\n著者: "[[夏目漱石]]"\n---\n\n# こころ\n\n先生の話\n',
+  );
   expect(problems).toEqual([]);
 });
 

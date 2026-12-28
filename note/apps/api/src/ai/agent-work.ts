@@ -40,9 +40,10 @@ export async function workAsAgent(
   if (await hasWritten(db, run)) return { status: 'failed', problem: 'interrupted' };
 
   const { document, seq } = await loadDocument(db, page.id);
+  const facts = document.facts();
   const lines = seq > 0 ? readDocument(document.encode()) : [];
   document.destroy();
-  const asked = { lines, question: -1, reply: -1 };
+  const asked = { facts, lines, question: -1, reply: -1 };
   const context = await gatherContext(db, project, page, asked, contextLimit(run.cost, model));
   const reads = new Set(context.sources.map((source) => source.id));
   await recordReads(db, run, [...reads]);

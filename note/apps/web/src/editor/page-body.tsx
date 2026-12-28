@@ -1,10 +1,15 @@
-import type { Me, Member, PageSummary } from '@brainoid/contract';
 import {
-  $addRelation,
-  type AgentPage,
+  isTypeRelation,
+  type Me,
+  type Member,
+  type PageKind,
+  type PageSummary,
+} from '@brainoid/contract';
+import {
   type ConnectionStatus,
   type PageConnection,
   type Peer,
+  pageLink,
 } from '@brainoid/document';
 import { createYDoc, type YStatus } from '@lexical/y';
 import { useQueryClient } from '@tanstack/react-query';
@@ -17,6 +22,7 @@ import { openUnsentStore } from '../sync/unsent.ts';
 import { AgentPanel, agentKey } from './agent.tsx';
 import { Carets } from './carets.ts';
 import { CommandMenu } from './command-menu.tsx';
+import { Facts, useTaken } from './facts.tsx';
 import { FormatBar } from './format-bar.tsx';
 import { LineHint } from './line-hint.tsx';
 import { LinkSuggestions, suggestionsKey } from './link-suggestions.tsx';
@@ -34,6 +40,7 @@ interface PageBodyProps {
   me: Me;
   slug: string;
   title: string;
+  kind: PageKind;
   /** まだないページならnull。書き始めたときに作られる。 */
   pageId: string | null;
   members: readonly Member[];
@@ -50,6 +57,8 @@ interface PageBodyProps {
   onPeers(peers: readonly Peer[]): void;
   /** 本文と同じ紙の上に置く、タイトル。 */
   children: ReactNode;
+  /** 型とプロパティの欄の先頭に置く、種類のプルダウン。 */
+  kindPicker: ReactNode;
 }
 
 /** ページの本文。開いている間、この部品は作り直されない。 */
@@ -70,7 +79,7 @@ export function PageBody(props: PageBodyProps) {
   const [repeated, setRepeated] = useState<string | null>(null);
   const [isAiUsed, setAiUsed] = useState(false);
   const [icon, setIcon] = useState<OpenIcon | null>(null);
-  const [agent, setAgent] = useState<AgentPage | null>(null);
+  const [taken, showTaken] = useTaken();
   const queries = useQueryClient();
   const connected = useRef<PageConnection>(null);
   const whenSaved = async () => connected.current?.whenSaved() ?? null;
@@ -105,11 +114,11 @@ export function PageBody(props: PageBodyProps) {
       onAsk: (question) => void latestReplies.current.ask(question),
       onAiUsed: () => setAiUsed(true),
       onAiIcon: (refId, element) => setIcon({ refId, ...placeBelow(element, root.current) }),
-      onAgent: setAgent,
       onStatus: setSchema,
       onCursor: (cursor) => connection?.setCursor(cursor),
       onLink: setLink,
       onCommand: setCommand,
+      onFactTaken: showTaken,
       onRepeated: setRepeated,
     });
     const carets = new Carets(page.editor, page.collab, caretLayer.current);
@@ -120,7 +129,7 @@ export function PageBody(props: PageBodyProps) {
         : {
             create: async () => {
               latest.current.onStart();
-              const created = await createPageFor(slug, latest.current.title);
+              const created = await createPageFor(slug, latest.current.title, latest.current.kind);
               if (created) latest.current.onCreated(created);
               return created?.id ?? null;
             },
@@ -152,7 +161,7 @@ export function PageBody(props: PageBodyProps) {
       carets.dispose();
       page.dispose();
     };
-  }, []);
+  }, [showTaken]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、アイコンを渡す
   useEffect(() => opened.current?.references.setMembers(props.members), [props.members, editor]);
@@ -171,6 +180,7 @@ export function PageBody(props: PageBodyProps) {
     if (!isTyping) setDismissed(false);
   }, [isTyping]);
   const close = useCallback(() => setDismissed(true), []);
+  const facts = (editor && opened.current?.facts) ?? null;
   return (
     <>
       <SaveState editor={editor} status={status} schema={schema} />
@@ -187,6 +197,9 @@ export function PageBody(props: PageBodyProps) {
       )}
       <div className="sheet">
         {props.children}
+        <Facts slug={props.slug} kind={props.kind} facts={facts} editor={editor} taken={taken}>
+          {props.kindPicker}
+        </Facts>
         <div className="paper">
           {/* biome-ignore lint/a11y/useSemanticElements: 書式とリンクを持つ本文は、textareaでは書けない */}
           <div
@@ -232,20 +245,26 @@ export function PageBody(props: PageBodyProps) {
           )}
         </div>
       </div>
-      {agent && props.canAsk && (
+      {props.kind === 'agent' && props.canAsk && editor && facts && (
         <AgentPanel
           slug={props.slug}
           pageId={props.pageId}
-          agent={agent}
+          editor={editor}
+          facts={facts}
           isOwner={props.isOwner}
           whenSaved={whenSaved}
         />
       )}
-      {props.canAsk && props.pageId && editor && !isStopped && (
+      {props.canAsk && props.pageId && facts && !isStopped && (
         <LinkSuggestions
           slug={props.slug}
           pageId={props.pageId}
-          onAdd={({ relation, target }) => editor.update(() => $addRelation(relation, target))}
+          onAdd={({ relation, target }) =>
+            facts.edit(() => {
+              if (isTypeRelation(relation)) facts.setType(target);
+              else facts.add(relation, [pageLink(target)]);
+            })
+          }
         />
       )}
       <ReplyBar replies={replies} />

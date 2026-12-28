@@ -4,14 +4,14 @@ import {
   type PageVersionContent,
   type ProjectSummary,
 } from '@brainoid/contract';
-import { parseMarkdown } from '@brainoid/document';
-import { $setLines } from '@brainoid/document/server';
+import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
+import { $setLines, readFacts } from '@brainoid/document/server';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import { pageSnapshots, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { editPage } from './edit.ts';
-import { indexPage } from './indexing.ts';
+import { closeVersion, indexPage } from './indexing.ts';
 import { getPage } from './pages.ts';
 
 const VERSIONS = 200;
@@ -49,15 +49,18 @@ export async function getVersion(
 ): Promise<PageVersionContent> {
   await getPage(db, project, pageId);
   const [row] = await db
-    .select({ ...columns, markdown: pageSnapshots.markdown })
+    .select({ ...columns, state: pageSnapshots.state, markdown: pageSnapshots.markdown })
     .from(pageSnapshots)
     .where(and(eq(pageSnapshots.pageId, pageId), eq(pageSnapshots.id, versionId)));
   if (!row) throw new AppError('not_found', 'この版は、もう残っていません');
   const [version] = await withNames(db, [row]);
-  return { ...(version as PageVersion), markdown: row.markdown };
+  return { ...(version as PageVersion), facts: readFacts(row.state), markdown: row.markdown };
 }
 
-/** 前の版の内容で、新しく書き直す。戻す前の内容も、履歴に残る。 */
+/**
+ * 前の版の内容で、新しく書き直す。戻す前の内容も、履歴に残る。
+ * 型やプロパティを本文に書いていたころの版なら、いまの欄に入れる。
+ */
 export async function restoreVersion(
   db: Database,
   project: ProjectSummary,
@@ -65,25 +68,19 @@ export async function restoreVersion(
   pageId: string,
   versionId: string,
 ): Promise<void> {
-  const { markdown } = await getVersion(db, project, pageId, versionId);
+  const { kind } = await getPage(db, project, pageId);
+  const { facts, markdown } = await getVersion(db, project, pageId, versionId);
+  const lines = parseMarkdown(markdown);
+  const found = takeFacts(lines, facts, kind);
   await indexPage(db, pageId);
   await closeVersion(db, pageId);
-  await editPage(db, pageId, userId, () => $setLines(parseMarkdown(markdown)));
-}
-
-/** 今の版をここで区切る。続けて書いても、10分以内だからと同じ版にまとめられない。 */
-async function closeVersion(db: Queryable, pageId: string): Promise<void> {
-  const [latest] = await db
-    .select({ id: pageSnapshots.id })
-    .from(pageSnapshots)
-    .where(eq(pageSnapshots.pageId, pageId))
-    .orderBy(desc(pageSnapshots.seq))
-    .limit(1);
-  if (!latest) return;
-  await db
-    .update(pageSnapshots)
-    .set({ startedAt: new Date(0) })
-    .where(eq(pageSnapshots.id, latest.id));
+  await editPage(
+    db,
+    pageId,
+    userId,
+    () => $setLines(withoutTaken(lines, found)),
+    (store) => store.replace(found.facts),
+  );
 }
 
 async function withNames(db: Queryable, rows: Row[]): Promise<PageVersion[]> {

@@ -1,9 +1,12 @@
 import { AI_NAME } from '@brainoid/contract';
 import { iconLink } from '@brainoid/document';
-import { type AskedContext, REPLY_PLACE } from './context.ts';
+import { type AskedContext, kindNote, REPLY_PLACE } from './context.ts';
 import type { Tool } from './model.ts';
 
 /** AIへの頼み方。答え方の決まりと、渡す文章の並べ方を、ここだけに書く。 */
+
+/** 欄の読み方。AIには、本文の上に「名前:: 値」の行として並べて見せる。 */
+const PROPERTIES = `- ページの先頭の「型:: 」はそのページの型、「名前:: 値」はプロパティ。「（クラスの定義）」とあるページでは意味が違い、「著者:: [[人物]]」は、そのクラスのページの「著者」に人物を書くという決まりを表す。`;
 
 export const SYSTEM = `あなたは「${AI_NAME}」です。何人かで一緒に書いている知識ノートの、書き手の1人です。
 ページの中で ${iconLink(AI_NAME)} と書いて呼ばれると、その行のすぐ下に返事を書きます。あなたの返事は、そのままページの本文になります。
@@ -18,6 +21,9 @@ export const SYSTEM = `あなたは「${AI_NAME}」です。何人かで一緒�
 書き方
 - 使えるのは、ふつうの行、「- 」の箇条書き（空白2つで字下げ）、**太字**、\`コード\`、\`\`\`で囲んだコード、URL。
 - 見出しと表は使わない。${iconLink(AI_NAME)} も書かない。
+
+読み方
+${PROPERTIES}
 
 調べ方
 - 渡されたページで足りるなら、すぐに答える。足りないときだけ、道具でノートを探して読む。
@@ -44,7 +50,7 @@ export const TOOLS: readonly Tool[] = [
 export function buildPrompt(context: AskedContext, today: Date): string {
   const parts = [
     `今日は${dayOf(today)}です。`,
-    page(context.title, 'いま開いているページ', context.own),
+    page(context.title, `いま開いているページ${kindNote(context.kind)}`, context.own),
   ];
   if (context.linkedFrom.length) {
     parts.push(`<linked_from>\n${context.linkedFrom.map(clean).join('\n')}\n</linked_from>`);
@@ -72,6 +78,10 @@ export const AGENT_SYSTEM = `あなたは、何人かで書いている知識ノ
 - Webで調べたことには、もとにしたページのURLを必ず入れる。検索結果に出てきたURLだけを使う。記事の文章は写さず、自分の言葉で短くまとめる。
 - <written> にあるものと同じ内容は、もう書かない。
 - 指示に合うものがなければ、何も作らない。数を合わせるために書かない。
+
+読み方
+${PROPERTIES}
+- 型のあるページを作るときは、本文の先頭に「型:: [[本]]」「著者:: [[宮沢賢治]]」のように、1行に1つずつ書く。その型のクラスの定義があれば、わかるプロパティだけを書く。型は1ページに1つ。
 
 終わりに
 - 何をしたか、なぜしなかったかを、1〜2文で書いて終わる。

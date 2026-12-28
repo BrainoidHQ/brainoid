@@ -8,8 +8,9 @@ import type {
   PageSummary,
   PageVersion,
   PageVersionContent,
+  SearchPage,
 } from '@brainoid/contract';
-import { lineText, parseMarkdown } from '@brainoid/document';
+import { type FactsStore, lineText, parseMarkdown, readPageFile } from '@brainoid/document';
 import { $setLines } from '@brainoid/document/server';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -53,6 +54,9 @@ const find = (title: string) =>
   );
 const write = (page: PageSummary, markdown: string) =>
   editPage(database.db, page.id, me.id, () => $setLines(parseMarkdown(markdown)));
+/** タイトルの下の欄を書き換える。 */
+const fill = (page: PageSummary, edit: (facts: FactsStore) => void) =>
+  editPage(database.db, page.id, me.id, () => {}, edit);
 const markdownOf = async (page: PageSummary) => {
   const response = await rawRequest(`/api${root}/pages/${page.id}/markdown`, {
     headers: { Authorization: `Bearer ${await signToken(alice)}` },
@@ -144,17 +148,58 @@ describe('ページ', () => {
   });
 });
 
+describe('ページの種類', () => {
+  const change = (page: PageSummary, changes: object) =>
+    call<PageSummary>(alice, 'PATCH', `${root}/pages/${page.id}`, changes);
+
+  it('何も選ばなければ、ただのページ。あとから変えられ、一覧と検索でも見分けられる', async () => {
+    const page = await create('本');
+    expect(page.kind).toBe('page');
+    await write(page, '著者:: [[人物]]');
+    expect(await ok(change(page, { kind: 'class' }))).toMatchObject({ title: '本', kind: 'class' });
+    expect(await ok(change(page, { kind: 'class' }))).toMatchObject({ kind: 'class' });
+    expect(await list()).toMatchObject([{ title: '本', kind: 'class' }]);
+    const { results } = await ok(
+      call<SearchPage>(alice, 'GET', `${root}/search?q=${encodeURIComponent('著者')}`),
+    );
+    expect(results).toMatchObject([{ title: '本', kind: 'class' }]);
+    // 本文には触らないので、履歴も増えない。
+    expect(await versions(page)).toHaveLength(1);
+    expect(await ok(change(page, { title: '書籍', kind: 'page' }))).toMatchObject({
+      title: '書籍',
+      kind: 'page',
+    });
+  });
+
+  it('作るときにも選べる。すでにあるページの種類は変えない', async () => {
+    const make = (kind: string) =>
+      call<PageSummary>(alice, 'POST', `${root}/pages`, { title: 'ニュース係', kind });
+    expect((await ok(make('agent'))).kind).toBe('agent');
+    expect((await ok(make('class'))).kind).toBe('agent');
+    await expectError(make('admin'), 400, 'bad_request');
+    const page = await create('ニュース係');
+    await expectError(change(page, { kind: 'admin' }), 400, 'bad_request');
+    await expectError(change(page, {}), 400, 'bad_request');
+  });
+});
+
 describe('本文の反映', () => {
   it('書き出し、リンク、履歴ができる', async () => {
     const page = await create('読書');
     await write(
       page,
-      '**よかった** 本 [[alice.icon]]\n著者:: [[夏目漱石]]\n`[[コード]]` [例](https://example.com)',
+      '**よかった** 本 [[alice.icon]]\n[[猫]]\n`[[コード]]` [例](https://example.com)',
     );
+    await fill(page, (facts) => facts.add('著者', ['[[夏目漱石]]']));
     const [row] = await list();
-    expect(row?.excerpt).toBe('よかった 本 コード 例');
-    const { rows } = await database.pool.query('select target_key, relation_key from links');
-    expect(rows).toEqual([{ target_key: '夏目漱石', relation_key: '著者' }]);
+    expect(row?.excerpt).toBe('よかった 本 猫 コード 例');
+    const { rows } = await database.pool.query(
+      'select target_key, relation_key from links order by position',
+    );
+    expect(rows).toEqual([
+      { target_key: '夏目漱石', relation_key: '著者' },
+      { target_key: '猫', relation_key: '' },
+    ]);
     expect(await versions(page)).toMatchObject([{ names: ['alice'] }]);
   });
 
@@ -229,6 +274,26 @@ describe('本文の反映', () => {
       }),
     );
     expect(contents).toEqual(['1つめ', '2つめ', '1つめ']);
+  });
+
+  it('欄も履歴に残り、前の版に戻せる', async () => {
+    const page = await create('本');
+    await write(page, 'あ');
+    await fill(page, (facts) => {
+      facts.setType('漫画');
+      facts.add('著者', ['A']);
+    });
+    await database.pool.query("update page_snapshots set started_at = now() - interval '1 hour'");
+    await fill(page, (facts) => {
+      facts.setType('本');
+      facts.add('出版社', ['B']);
+    });
+    const oldest = (await versions(page)).at(-1) as PageVersion;
+    const path = `${root}/pages/${page.id}/versions/${oldest.id}`;
+    const facts = { type: '漫画', properties: [{ name: '著者', values: ['A'] }] };
+    expect((await ok(call<PageVersionContent>(alice, 'GET', path))).facts).toEqual(facts);
+    await ok(call(alice, 'POST', `${path}/restore`));
+    expect(readPageFile(await markdownOf(page)).facts).toEqual(facts);
   });
 
   it('10分以内の編集は、1つの版にまとまる', async () => {
@@ -316,6 +381,29 @@ describe('取り込みと書き出し', () => {
       ['a/b_ テスト_', '', '別のページ', ''],
       ['空', '', '', ''],
     ]);
+  });
+
+  it('種類も、書き出して取り込むと戻る', async () => {
+    const page = await create('本');
+    await write(page, '紙の本も');
+    await fill(page, (facts) => {
+      facts.setType('もの');
+      facts.add('著者', ['[[人物]]', '[[団体]]']);
+    });
+    await ok(call(alice, 'PATCH', `${root}/pages/${page.id}`, { kind: 'class' }));
+    const file = await markdownOf(page);
+    expect(file).toBe(
+      '---\nkind: class\ntype: もの\n著者:\n  - "[[人物]]"\n  - "[[団体]]"\n---\n\n# 本\n\n紙の本も\n',
+    );
+    const { kind, facts } = readPageFile(file);
+    const pages = [{ title: '写し', kind, facts, markdown: '紙の本も\n出版社:: [[会社]]' }];
+    await ok(call(alice, 'POST', `${root}/import`, { pages }));
+    const copy = await find('写し');
+    expect(copy?.kind).toBe('class');
+    // 本文に書いてある「名前:: 値」の行も、欄に入る。
+    expect(copy && (await markdownOf(copy))).toBe(
+      file.replace('---\n\n# 本', '出版社: "[[会社]]"\n---\n\n# 写し'),
+    );
   });
 
   it('50件を超えても、全部入る', async () => {

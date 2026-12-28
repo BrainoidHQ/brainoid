@@ -1,9 +1,10 @@
 import {
   $commandBeingTyped,
   $linkBeingTyped,
-  $readAgent,
-  type AgentPage,
+  $takeFactLine,
   documentNodes,
+  FACTS_ORIGIN,
+  FactsStore,
   type LinkBeingTyped,
   registerReferences,
   SCHEMA_VERSION,
@@ -13,6 +14,7 @@ import { createYBinding, type createYDoc, type YCollabBinding, type YStatus } fr
 import {
   $createParagraphNode,
   $getRoot,
+  $onUpdate,
   COLLABORATION_TAG,
   createEditor,
   HISTORIC_TAG,
@@ -55,12 +57,12 @@ interface PageEditorOptions {
   onAiUsed(): void;
   /** AIのアイコンを押した。 */
   onAiIcon(refId: string, element: HTMLElement): void;
-  /** 本文がエージェントの指示になった、変わった、指示でなくなった。 */
-  onAgent(agent: AgentPage | null): void;
   onStatus(status: YStatus): void;
   onCursor(cursor: unknown): void;
   onLink(link: OpenLink | null): void;
   onCommand(command: OpenCommand | null): void;
+  /** 本文の「著者:: 〇〇」の行を、この名前の欄に移した。 */
+  onFactTaken(name: string): void;
   /** 2人が同時に動かして、この文字の行が2つになった。片付いたらnull。 */
   onRepeated(text: string | null): void;
 }
@@ -68,6 +70,8 @@ interface PageEditorOptions {
 export interface PageEditor {
   editor: LexicalEditor;
   collab: YCollabBinding;
+  /** タイトルの下の、型とプロパティ。 */
+  facts: FactsStore;
   references: ReferenceView;
   repeats: RepeatWatch;
   dispose(): void;
@@ -105,11 +109,14 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
     synced: false,
     onStatus: options.onStatus,
   });
+  const facts = new FactsStore(doc);
+  // 行を欄に移したときは、本文と欄を一緒に元に戻す。
+  collab.binding.undoManager?.addToScope(facts.node);
+  collab.binding.undoManager?.addTrackedOrigin(FACTS_ORIGIN);
   const references = new ReferenceView(editor, root, options);
   const stopConverting = registerConversions(editor, collab);
   const repeats = new RepeatWatch(editor, options.onRepeated);
   const asks = options.canAsk ? new AskWatch(editor, root) : null;
-  const stopReading = options.canAsk ? watchAgent(editor, options.onAgent) : () => {};
 
   let isCommandOpen = false;
   const remove = mergeRegister(
@@ -122,6 +129,11 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
       onCrossed: (text) => repeats.expect(text),
       $takeQuestion: () => asks?.$take() ?? null,
       onAsk: options.onAsk,
+      $takeFact: (line) => {
+        const name = $takeFactLine(line, facts);
+        if (name !== null) $onUpdate(() => options.onFactTaken(name));
+        return name !== null;
+      },
     }),
     registerRelationMarks(editor),
     watchComposition(editor, root),
@@ -145,6 +157,7 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
   return {
     editor,
     collab,
+    facts,
     references,
     repeats,
     dispose() {
@@ -154,37 +167,14 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
       references.dispose();
       repeats.dispose();
       asks?.dispose();
-      stopReading();
       collab.dispose();
       editor.setRootElement(null);
     },
   };
 }
 
-const AGENT_DELAY_MS = 300;
-
-/** 書く手が止まるたびに、エージェントの指示かどうかを見る。打つたびに見ると、長いページで重くなる。 */
-function watchAgent(editor: LexicalEditor, onAgent: PageEditorOptions['onAgent']): () => void {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let shown = '';
-  const stop = editor.registerUpdateListener(({ dirtyElements, dirtyLeaves }) => {
-    if (!dirtyElements.size && !dirtyLeaves.size) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const agent = editor.getEditorState().read($readAgent);
-      const next = JSON.stringify(agent);
-      if (next === shown) return;
-      shown = next;
-      onAgent(agent);
-    }, AGENT_DELAY_MS);
-  });
-  return () => {
-    stop();
-    clearTimeout(timer);
-  };
-}
-
-function caretPosition(root: HTMLElement): { left: number; top: number } {
+/** カーソルのすぐ下の場所。 */
+export function caretPosition(root: HTMLElement): { left: number; top: number } {
   const base = root.getBoundingClientRect();
   const selection = root.ownerDocument.getSelection();
   const rect = selection?.rangeCount ? selection.getRangeAt(0).getBoundingClientRect() : base;

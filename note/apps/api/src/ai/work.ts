@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@brainoid/contract';
+import type { PageKind, ProjectSummary } from '@brainoid/contract';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { pages, projectMembers, projects } from '../db/schema.ts';
@@ -13,7 +13,7 @@ import { claimRun, finishRun, isAgentRun, type Run, releaseRun } from './runs.ts
 
 export interface Place {
   project: ProjectSummary;
-  page: { id: string; title: string };
+  page: { id: string; title: string; kind: PageKind };
 }
 
 /**
@@ -53,7 +53,7 @@ export async function work(
 async function findPlace(db: Database, run: Run): Promise<Place | null> {
   if (!run.userId) return null;
   const [row] = await db
-    .select({ project: projects, title: pages.title, role: projectMembers.role })
+    .select({ project: projects, title: pages.title, kind: pages.kind, role: projectMembers.role })
     .from(pages)
     .innerJoin(projects, and(eq(projects.id, pages.projectId), isNull(projects.deletedAt)))
     .innerJoin(
@@ -65,6 +65,6 @@ async function findPlace(db: Database, run: Run): Promise<Place | null> {
   const { id, slug, name, aiEnabled: ai } = row.project;
   return {
     project: { id, slug, name, ai, role: row.role, memberCount: 1, purgeAt: null },
-    page: { id: run.pageId, title: row.title },
+    page: { id: run.pageId, title: row.title, kind: row.kind },
   };
 }

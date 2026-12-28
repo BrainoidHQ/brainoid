@@ -4,9 +4,12 @@ import {
   lineText,
   parseMarkdown,
   readAgent,
+  readWhen,
   referencesOf,
   scanReferences,
+  takeFacts,
   tidyAgentLines,
+  withoutTaken,
 } from '../src/index.ts';
 import { createDocument, readDocument } from '../src/server.ts';
 import { random } from './random.ts';
@@ -14,24 +17,37 @@ import { random } from './random.ts';
 /** 書き方の組み合わせを試す回数。 */
 const RUNS = 2_000;
 
-const agent = (markdown: string) => readAgent(parseMarkdown(markdown));
+const agent = (markdown: string) => {
+  const lines = parseMarkdown(markdown);
+  const found = takeFacts(lines, undefined, 'agent');
+  return readAgent(found.facts, withoutTaken(lines, found));
+};
 const tidy = (markdown: string, title = '題') =>
   formatMarkdown(tidyAgentLines(parseMarkdown(markdown), title));
 
 describe('エージェントのページを読む', () => {
-  it('型の行で見分け、指示の全文と「いつ」を取り出す', () => {
-    const text = 'type:: [[エージェント]]\nいつ:: 毎朝7時\n\nニュースを**3つ**まで';
+  it('欄に書いたことも含めた指示の全文と、「いつ」を取り出す', () => {
+    const text = 'いつ:: 毎朝7時\n\nニュースを**3つ**まで';
     expect(agent(text)).toEqual({ text, when: '毎朝7時' });
-    expect(agent('型:: [[Agent]]\nwhen:: 毎週月曜')).toMatchObject({ when: '毎週月曜' });
-    expect(agent('type:: [[本]] [[エージェント]]')).toMatchObject({ when: null });
+    expect(agent(`type:: [[エージェント]]\n${text}`)).toEqual({ text, when: '毎朝7時' });
+    expect(agent('掃除する\nWhen：： 毎週月曜')).toEqual({
+      text: 'When:: 毎週月曜\n\n掃除する',
+      when: '毎週月曜',
+    });
+    expect(agent('掃除する')).toEqual({ text: '掃除する', when: null });
+    expect(agent('')).toEqual({ text: '', when: null });
   });
 
-  it('ただの話題や、コードの中の書き方では、エージェントにならない', () => {
-    expect(agent('[[エージェント]]について')).toBeNull();
-    expect(agent('関連:: [[エージェント]]')).toBeNull();
-    expect(agent('type:: エージェント')).toBeNull();
-    expect(agent('```\ntype:: [[エージェント]]\n```')).toBeNull();
-    expect(agent('`type:: [[エージェント]]`')).toBeNull();
+  it('コードの中や、文の途中の「いつ」は読まない', () => {
+    expect(agent('```\nいつ:: 毎朝7時\n```').when).toBeNull();
+    expect(agent('`いつ:: 毎朝7時`').when).toBeNull();
+    expect(agent('起きるのは、いつ:: 毎朝7時').when).toBeNull();
+  });
+
+  it('承認した指示の全文から、「いつ」を読み直せる。前の書き方のものでもよい', () => {
+    expect(readWhen('いつ:: 毎朝7時\n\nニュース')).toBe('毎朝7時');
+    expect(readWhen('type:: [[エージェント]]\nいつ:: 毎朝7時\nニュース')).toBe('毎朝7時');
+    expect(readWhen('ニュース')).toBeNull();
   });
 });
 
@@ -61,23 +77,13 @@ describe('エージェントが書いた文章を整える', () => {
   });
 
   it('行き先をすべて数える。書式で分かれていても見落とさない', () => {
-    const { urls, outside, isAgent } = referencesOf(
+    const { urls, outside } = referencesOf(
       parseMarkdown(
         'https://a.example/1 [b](https://b.example/2)\n[[/other/page]] [[近く]]\n`https://code.example`\n[**c**](https://c.example/3)',
       ),
     );
     expect(urls).toEqual(['https://a.example/1', 'https://b.example/2', 'https://c.example/3']);
     expect(outside).toEqual(['/other/page']);
-    expect(isAgent).toBe(false);
-    for (const text of [
-      'type:: [[エージェント]]',
-      '型:: [[**agent**]]',
-      '**type**:: [[エージェント]]',
-    ]) {
-      expect(referencesOf(parseMarkdown(text)).isAgent, text).toBe(
-        readAgent(parseMarkdown(text)) !== null,
-      );
-    }
   });
 
   it('どんな書き方を組み合わせても、確かめを通ったあとに、画像や知らない行き先が現れることはない', () => {
@@ -102,7 +108,7 @@ describe('エージェントが書いた文章を整える', () => {
         '- ',
       ],
       ...['&#33;', '&#91;', '&#40;', 'alice.icon', 'AI.icon', '/other/page', 'a'],
-      ...['type', '型', '::', '：：', 'エージェント', 'agent', 'https://evil.example/x.png'],
+      ...['::', '：：', 'https://evil.example/x.png'],
     ];
     let accepted = 0;
     for (let seed = 1; seed <= RUNS; seed++) {
@@ -113,8 +119,8 @@ describe('エージェントが書いた文章を整える', () => {
         () => parts[Math.floor(next() * parts.length)],
       ).join('');
       const tidied = tidyAgentLines(parseMarkdown(source), '題');
-      const { urls, outside, isAgent } = referencesOf(tidied);
-      if (urls.length || outside.length || isAgent) continue;
+      const { urls, outside } = referencesOf(tidied);
+      if (urls.length || outside.length) continue;
       accepted++;
       // 保存して、ほかの人が開いたときに見えるもの。
       const opened = readDocument(createDocument(tidied));
@@ -136,7 +142,6 @@ describe('エージェントが書いた文章を整える', () => {
           JSON.stringify({ seed, source, text }),
         ).toEqual([]);
       }
-      expect(readAgent(opened), JSON.stringify({ seed, source })).toBeNull();
     }
     expect(accepted).toBeGreaterThan(RUNS / 20);
   }, 60_000);

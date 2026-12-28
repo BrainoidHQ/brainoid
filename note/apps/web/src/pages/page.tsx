@@ -1,5 +1,6 @@
 import {
   type Member,
+  type PageKind,
   type PageSummary,
   type ProjectSummary,
   pageKey,
@@ -12,6 +13,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-route
 import { canAsk } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
+import { KindPicker } from '../editor/kind-picker.tsx';
 import { PageBody } from '../editor/page-body.tsx';
 import { connectionsKey, historyPath, pagePath, projectPath, WANTS_NEW } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
@@ -60,7 +62,8 @@ function PageAt({ project }: { project: ProjectSummary }) {
 
   function show(next: PageSummary) {
     queries.setQueryData(pageQuery(slug, next.title), next);
-    navigate(pagePath(slug, next.title), { replace: true });
+    // 同じタイトルなら動かさない。一覧のまとめ方が、URLに残っているため。
+    if (next.title !== asked) navigate(pagePath(slug, next.title), { replace: true });
   }
   // 前のタイトルや、大文字と小文字の違うURLで開いたら、今のタイトルのURLに直す。
   // biome-ignore lint/correctness/useExhaustiveDependencies: showは、中で使う値がslugで決まる
@@ -178,6 +181,25 @@ function OpenedPage({
     if (isOpen.current) onRenamed(latest);
   }
 
+  // まだないページで選んだ種類。書き始めたときに、この種類で作る。
+  const [draftKind, setDraftKind] = useState<PageKind>('page');
+  const changeKind = useMutation({
+    mutationFn: ({ id, kind }: { id: string; kind: PageKind }) => api.changeKind(slug, id, kind),
+    onSuccess: (changed) => {
+      showLatest(changed);
+      return queries.invalidateQueries({ queryKey: connectionsKey(slug) });
+    },
+  });
+  const kind = changeKind.isPending ? changeKind.variables.kind : (page?.kind ?? draftKind);
+
+  function create(created: PageSummary) {
+    onCreated(created);
+    // 作っている間に選び直したか、ほかの人が同時に作っていた。
+    if (draftKind !== 'page' && created.kind === 'page') {
+      changeKind.mutate({ id: created.id, kind: draftKind });
+    }
+  }
+
   async function refresh() {
     if (page) showLatest(await api.getPage(slug, page.id));
   }
@@ -195,19 +217,30 @@ function OpenedPage({
         me={me}
         slug={slug}
         title={title}
+        kind={kind}
         pageId={page?.id ?? null}
         members={members.data ?? NO_MEMBERS}
         canAsk={canAsk(project)}
         isOwner={project.role === 'owner'}
         autoFocus={page === null}
         onStart={onStart}
-        onCreated={onCreated}
+        onCreated={create}
         onChanged={() => void refresh().catch(() => {})}
         onSaved={() => void queries.invalidateQueries({ queryKey: connectionsKey(slug) })}
         onPeers={setPeers}
+        kindPicker={
+          <KindPicker
+            kind={kind}
+            isPending={changeKind.isPending}
+            onChange={(next) => {
+              if (page) changeKind.mutate({ id: page.id, kind: next });
+              else setDraftKind(next);
+            }}
+          />
+        }
       >
         <Title title={title} onCommit={(next) => rename.mutate(next)} />
-        <Notice error={rename.error} />
+        <Notice error={rename.error ?? changeKind.error} />
       </PageBody>
       <Related slug={slug} title={title} isDraft={page === null} />
     </>
