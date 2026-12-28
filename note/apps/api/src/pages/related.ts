@@ -13,6 +13,7 @@ import { and, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { pageProperties } from '../db/schema.ts';
 import { readDefinitions } from './classes.ts';
+import { findCovers } from './covers.ts';
 import { findPageByTitle, list, TYPES } from './pages.ts';
 
 /**
@@ -48,7 +49,11 @@ const toPage = (row: PageRow): PageSummary => ({
   updatedAt: new Date(row.updated_at).toISOString(),
   isProvisional: row.is_provisional,
 });
-const toCollected = (row: PageRow): CollectedPage => ({ ...toPage(row), values: [] });
+const toCollected = (row: PageRow): CollectedPage => ({
+  ...toPage(row),
+  cover: null,
+  values: [],
+});
 
 /** クラスのページのプロパティの定義は、そのページのことを言っていないので、ただのリンクとして見せる。 */
 const RELATION_KEY = sql`case when is_definition then '' else relation_key end`;
@@ -234,9 +239,26 @@ export async function collectPages(
 ): Promise<PageCollection> {
   const subject = await findSubject(db, project, title);
   const typed = await collectFrom(db, project, byType(project, subject), pageKey(by), null);
-  if (typed.total > 0) return { kind: 'type', ...(await withColumns(db, subject, typed)) };
+  if (typed.total > 0) {
+    const found = await withColumns(db, subject, typed);
+    return { kind: 'type', ...found, groups: await withCovers(db, found.groups) };
+  }
   const related = byRelation(project, subject);
-  return { kind: 'relation', ...(await collectFrom(db, project, related, null, subject.keys)) };
+  const found = await collectFrom(db, project, related, null, subject.keys);
+  return { kind: 'relation', ...found, groups: await withCovers(db, found.groups) };
+}
+
+const idsOf = (groups: readonly CollectionGroup[]) => [
+  ...new Set(groups.flatMap((group) => group.pages.map((page) => page.id))),
+];
+
+/** グリッドで見るときの、カバー画像を添える。 */
+async function withCovers(db: Database, groups: CollectionGroup[]): Promise<CollectionGroup[]> {
+  const covers = await findCovers(db, idsOf(groups));
+  return groups.map((group) => ({
+    ...group,
+    pages: group.pages.map((page) => ({ ...page, cover: covers.get(page.id) ?? null })),
+  }));
 }
 
 /** クラスのページなら、決めてあるプロパティを列にして、それぞれのページの値を添える。 */
@@ -249,11 +271,15 @@ async function withColumns(
   const columns = definitions.map(({ name }) => name).slice(0, COLUMNS_MAX);
   if (!columns.length) return collected;
   const keys = columns.map(pageKey);
-  const ids = [...new Set(collected.groups.flatMap((group) => group.pages.map((page) => page.id)))];
   const rows = await db
     .select()
     .from(pageProperties)
-    .where(and(inArray(pageProperties.pageId, ids), inArray(pageProperties.nameKey, keys)));
+    .where(
+      and(
+        inArray(pageProperties.pageId, idsOf(collected.groups)),
+        inArray(pageProperties.nameKey, keys),
+      ),
+    );
   const values = new Map(rows.map((row) => [`${row.pageId} ${row.nameKey}`, row.values]));
   const place = (name: string) => {
     const index = keys.indexOf(pageKey(name));

@@ -1,4 +1,4 @@
-import type { PageList, PageSummary } from '@brainoid/contract';
+import type { PageCollection, PageList, PageSummary } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { findUnsearchable, indexPage } from '../src/pages/indexing.ts';
 import { alice, call, createBlankProject, database, ok, useApi } from './setup.ts';
@@ -48,6 +48,31 @@ describe('カバー画像', () => {
       型がない: image('photo.png'),
       画像がない: null,
     });
+  });
+
+  it('型のページの一覧にも、まとめ方に関わらず付く', async () => {
+    await add({
+      本: '表紙:: 画像\n著者:: [[人物]]',
+      画像がない: '型:: [[本]]\n著者:: [[宮沢賢治]]',
+      表紙がある: `型:: [[本]]\n表紙:: ![](${image('cover')})\n著者:: [[宮沢賢治]] [[藤原嘉藤治]]`,
+    });
+    await setKind('本', 'class');
+    const collect = async (title: string, by = '') => {
+      const query = new URLSearchParams({ title, by });
+      const found = await ok(call<PageCollection>(alice, 'GET', `${root}/collection?${query}`));
+      return found.groups.map((group) => [
+        group.title,
+        Object.fromEntries(group.pages.map((page) => [page.title, page.cover])),
+      ]);
+    };
+    const both = { 表紙がある: image('cover'), 画像がない: null };
+    const byAuthor = [
+      ['宮沢賢治', both],
+      ['藤原嘉藤治', { 表紙がある: image('cover') }],
+    ];
+    expect(await collect('本')).toEqual([[null, both]]);
+    expect(await collect('本', '著者')).toEqual(byAuthor);
+    expect(await collect('著者')).toEqual(byAuthor);
   });
 
   it('リンク、コードの中、httpの画像は、カバーにしない', async () => {

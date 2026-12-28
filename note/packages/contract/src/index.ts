@@ -469,7 +469,7 @@ export interface RelatedPages {
   collected: number;
 }
 
-export interface CollectedPage extends PageSummary {
+export interface CollectedPage extends ListedPage {
   /** PageCollectionのcolumnsと同じ順の、このページの欄にある値。 */
   values: string[][];
 }

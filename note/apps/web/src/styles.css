@@ -1390,6 +1390,18 @@ label.check input:not(.body) {
   font-weight: 600;
 }
 
+/* まとめ方は左に、一覧の形式は右に置く。 */
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
+
+.views + .grid {
+  margin-top: 0.5rem;
+}
+
 /* クラスで決めた項目を列にした表。狭い画面では、横に動かして見る。 */
 .page-table {
   margin-top: 0.25rem;
@@ -1456,6 +1468,17 @@ label.check input:not(.body) {
 
 .groups li li a {
   color: var(--ink);
+}
+
+/* グリッドでは、見出しの下にカードを並べる。 */
+.shelves > li {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+  padding-block: 0.75rem 1.25rem;
+}
+
+.related .shelves .card:hover {
+  text-decoration: none;
 }
 
 .snippet {
@@ -1802,7 +1825,7 @@ label.button > input {
   .groups > li {
     grid-template-columns: 1fr;
   }
-  .groups li li {
+  .groups:not(.shelves) li li {
     padding-inline-start: 1rem;
   }
 }

@@ -49,6 +49,20 @@ const field = (page: Page, name: string) =>
   facts(page).getByRole('combobox', { name, exact: true });
 const options = (page: Page) => page.getByRole('listbox').getByRole('option');
 
+/** クラス「本」の「表紙」に、画像を入れると決める。 */
+async function defineBook(page: Page): Promise<void> {
+  await openPage(page, '本');
+  await page.getByLabel('種類').selectOption('クラス');
+  await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
+  await page.keyboard.type('表紙');
+  await expect(options(page).first()).toContainText('表紙');
+  await page.keyboard.press('Enter');
+  await expect(field(page, '表紙')).toBeFocused();
+  await page.keyboard.type('画像');
+  await expect(options(page).first()).toHaveText('画像表紙や顔写真');
+  await page.keyboard.press('Enter');
+}
+
 test('画像のURLを貼ると画像になり、「/」の一覧からも入れられる', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await serveImages(page);
@@ -101,16 +115,7 @@ test('画像のURLを貼ると画像になり、「/」の一覧からも入れ�
 test('クラスで決めた画像の欄が、カバー画像になり、グリッドの一覧に並ぶ', async ({ browser }) => {
   const { page, problems } = await start(browser);
   const asked = await serveImages(page);
-  await openPage(page, '本');
-  await page.getByLabel('種類').selectOption('クラス');
-  await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
-  await page.keyboard.type('表紙');
-  await expect(options(page).first()).toContainText('表紙');
-  await page.keyboard.press('Enter');
-  await expect(field(page, '表紙')).toBeFocused();
-  await page.keyboard.type('画像');
-  await expect(options(page).first()).toHaveText('画像表紙や顔写真');
-  await page.keyboard.press('Enter');
+  await defineBook(page);
 
   await openPage(page, '銀河鉄道の夜');
   await facts(page).getByRole('button', { name: '型を付ける' }).click();
@@ -169,5 +174,70 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   await search(page).fill('');
   await card('銀河鉄道の夜').getByRole('link').click();
   await expect(page.getByLabel('タイトル')).toHaveValue('銀河鉄道の夜');
+  expect(problems).toEqual([]);
+});
+
+test('クラスのページの一覧も、まとめ方を選んだまま、グリッドで見られる', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const { page, problems } = await start(browser);
+  await serveImages(page);
+  await defineBook(page);
+  /** 本文に書いて、欄に移す。貼った画像も、行ごと移る。 */
+  const write = async (title: string, author: string, cover?: string) => {
+    await openPage(page, title);
+    await body(page).click();
+    await page.keyboard.type('型:: 本');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type(`著者:: [[${author}]]`);
+    await page.keyboard.press('Enter');
+    if (cover) {
+      await page.keyboard.type('表紙:: ');
+      await paste(page, cover);
+      await expect(figures(page)).toBeVisible();
+      await page.keyboard.press('Enter');
+      await expect(facts(page).getByRole('img', { name: '画像' })).toBeVisible();
+    }
+    await expect
+      .poll(() =>
+        query(`select 1 from links l join pages p on p.id = l.source_id where p.title = $1`, [
+          title,
+        ]),
+      )
+      .toHaveLength(2);
+  };
+  await write('いちばん', '宮沢賢治', `${HOST}/a.png`);
+  await write('にばん', '夏目漱石');
+  await write('さんばん', '宮沢賢治', `${HOST}/c.png`);
+
+  await openPage(page, '本');
+  const related = page.getByRole('complementary', { name: 'つながっているページ' });
+  const cards = related.locator('.card');
+  const choose = (name: string) => related.getByRole('button', { name, exact: true }).click();
+  await expect(related.getByRole('table')).toBeVisible();
+  // 表で選んだ順は、グリッドにしても変わらない。
+  await choose('タイトル');
+  await choose('グリッド');
+  await expect(related.getByRole('table')).toHaveCount(0);
+  await expect(cards).toContainText(['いちばん', 'さんばん', 'にばん']);
+  await choose('新しい順');
+  await expect(cards).toContainText(['さんばん', 'にばん', 'いちばん']);
+  await expect(cards.first().locator('img')).toHaveAttribute('src', `${HOST}/c.png`);
+
+  await choose('著者別');
+  await expect(related.getByRole('heading', { level: 3 })).toHaveText(['宮沢賢治', '夏目漱石']);
+  await expect(cards).toContainText(['さんばん', 'いちばん', 'にばん']);
+  await expectAccessible(page);
+  await page.reload();
+  await expect(cards).toContainText(['さんばん', 'いちばん', 'にばん']);
+
+  // 形式は、一覧ごとに覚える。ほかの一覧は、選ぶまでリストのまま。
+  await page.goto('/notes');
+  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(4);
+  await expect(page.locator('.card')).toHaveCount(0);
+  await openPage(page, '著者');
+  await expect(related.getByRole('heading', { level: 3 })).toHaveCount(2);
+  await expect(cards).toHaveCount(0);
+  await choose('グリッド');
+  await expect(cards).toHaveCount(3);
   expect(problems).toEqual([]);
 });

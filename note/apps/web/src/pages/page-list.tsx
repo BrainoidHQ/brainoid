@@ -9,11 +9,10 @@ import {
   type UseInfiniteQueryResult,
   useInfiniteQuery,
 } from '@tanstack/react-query';
-import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { pagePath, provisionalPath, settingsPath, WANTS_NEW } from '../links.ts';
-import { Choice, Choices } from '../parts/choice.tsx';
+import { type ListForm, ListFormChoices, useListForm } from '../parts/list-form.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { PageGrid } from '../parts/page-grid.tsx';
 import { PageLines } from '../parts/page-lines.tsx';
@@ -35,44 +34,12 @@ function PageList({ project }: { project: ProjectSummary }) {
       <nav className="bar">
         <h1>{project.name}</h1>
         {/* 探した結果は、見つかった場所の文も読めるように、いつもリストで見せる。 */}
-        {!query && (
-          <Choices label="一覧の形式">
-            <Choice isChosen={form === 'list'} onChoose={() => setForm('list')}>
-              リスト
-            </Choice>
-            <Choice isChosen={form === 'grid'} onChoose={() => setForm('grid')}>
-              グリッド
-            </Choice>
-          </Choices>
-        )}
+        {!query && <ListFormChoices form={form} onChoose={setForm} />}
         <Link to={settingsPath(slug)}>設定</Link>
       </nav>
       {query ? <Found slug={slug} query={query} /> : <Recent slug={slug} form={form} />}
     </>
   );
-}
-
-type ListForm = 'list' | 'grid';
-const LIST_FORM = 'brainoid-list-form';
-
-/** 選んだ形式は、このブラウザに覚えておく。覚えられない設定のブラウザでも、切り替えはできる。 */
-function useListForm(): [ListForm, (form: ListForm) => void] {
-  const [form, setForm] = useState<ListForm>(() => {
-    try {
-      return localStorage.getItem(LIST_FORM) === 'grid' ? 'grid' : 'list';
-    } catch {
-      return 'list';
-    }
-  });
-  const choose = (next: ListForm) => {
-    setForm(next);
-    try {
-      localStorage.setItem(LIST_FORM, next);
-    } catch {
-      // 次に開いたときに、リストに戻るだけ。
-    }
-  };
-  return [form, choose];
 }
 
 function Recent({ slug, form }: { slug: string; form: ListForm }) {
