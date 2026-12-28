@@ -21,7 +21,7 @@ export const ERROR_CODES = [
   'not_found',
   'slug_taken',
   'title_taken',
-  'icon_taken',
+  'username_taken',
   'last_owner',
   'ai_unavailable',
   'ai_busy',
@@ -88,15 +88,21 @@ export const updateProjectSchema = z
 export const updateMemberSchema = z.strictObject({ role: z.enum(ROLES) });
 export const inviteTokenSchema = z.strictObject({ token: z.string().min(1).max(200) });
 
-/** アイコンの名前。`[[名前.icon]]` と書くので、かっこと空白は使えない。 */
-export const iconNameSchema = z
+/**
+ * 本人が決める、サービス全体で1人だけの名前。重なりは `pageKey` で比べる。
+ * `[[名前.icon]]` と本文に書くので、かっこや空白は使えない。見た目が同じ名前を作れないように、見えない文字も断る。
+ */
+export const usernameSchema = z
   .string()
   .trim()
-  .min(1, 'アイコンの名前を入力してください')
-  .max(30, 'アイコンの名前は30文字までです')
-  .regex(/^[^\s[\]/.]+$/u, 'アイコンの名前に、空白と [ ] / . は使えません')
+  .min(1, 'ユーザー名を入力してください')
+  .max(30, 'ユーザー名は30文字までです')
+  .regex(
+    /^(?:(?!\p{Default_Ignorable_Code_Point})[\p{L}\p{M}\p{N}_-])+$/u,
+    'ユーザー名に使えるのは、文字、数字、「-」、「_」だけです',
+  )
   .refine((name) => !isAiName(name), 'この名前は、AIのアイコンに使っています');
-export const updateAccountSchema = z.strictObject({ iconName: iconNameSchema });
+export const updateAccountSchema = z.strictObject({ username: usernameSchema });
 
 export interface PublicConfig {
   auth: {
@@ -118,7 +124,7 @@ export interface Me {
   email: string;
   displayName: string;
   photoUrl: string | null;
-  iconName: string;
+  username: string;
 }
 
 export interface ProjectSummary {
@@ -140,7 +146,7 @@ export interface Member {
   email: string | null;
   photoUrl: string | null;
   /** 新しい順。前に使っていた名前でも、書き終えた本文のアイコンが出るように残す。 */
-  iconNames: string[];
+  usernames: string[];
   role: Role;
   joinedAt: string;
 }

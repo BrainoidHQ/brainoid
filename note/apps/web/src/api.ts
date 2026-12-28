@@ -84,7 +84,7 @@ const page = (slug: string, pageId: string) => `${project(slug)}/pages/${pageId}
 export const api = {
   config: () => request<PublicConfig>('GET', '/config'),
   openSession: () => request<Me>('POST', '/session'),
-  changeIconName: (iconName: string) => request<Me>('PATCH', '/account', { iconName }),
+  changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
 
   listProjects: () => request<ProjectSummary[]>('GET', '/projects'),
   createProject: (name: string) => request<ProjectSummary>('POST', '/projects', { name }),

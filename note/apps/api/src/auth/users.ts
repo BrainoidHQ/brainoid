@@ -4,7 +4,7 @@ import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
-import { ensureIconName } from './icons.ts';
+import { ensureUsername } from './usernames.ts';
 import type { Identity } from './verify.ts';
 
 export type User = typeof users.$inferSelect;
@@ -15,7 +15,7 @@ export async function toMe(db: Queryable, user: User): Promise<Me> {
     email: user.email,
     displayName: user.displayName,
     photoUrl: user.photoUrl,
-    iconName: await ensureIconName(db, user.id, user.displayName),
+    username: await ensureUsername(db, user.id, user.displayName),
   };
 }
 
@@ -41,7 +41,7 @@ export async function registerUser(db: Queryable, identity: Identity): Promise<U
     .onConflictDoUpdate({ target: users.authUid, set: profile })
     .returning();
   if (!user) throw new Error('利用者を登録できませんでした');
-  await ensureIconName(db, user.id, user.displayName);
+  await ensureUsername(db, user.id, user.displayName);
   return user;
 }
 

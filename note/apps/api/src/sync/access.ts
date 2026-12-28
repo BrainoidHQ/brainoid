@@ -1,6 +1,6 @@
 import type { PresenceUser } from '@brainoid/contract';
 import { and, eq, isNull } from 'drizzle-orm';
-import { iconNamesOf } from '../auth/icons.ts';
+import { usernamesOf } from '../auth/usernames.ts';
 import type { User } from '../auth/users.ts';
 import type { Queryable } from '../db/client.ts';
 import { pages, projectMembers, projects, users } from '../db/schema.ts';
@@ -25,7 +25,7 @@ export async function findOpenablePage(
 }
 
 export async function toPresenceUser(db: Queryable, user: User): Promise<PresenceUser> {
-  const names = await iconNamesOf(db, [user.id]);
+  const names = await usernamesOf(db, [user.id]);
   return {
     id: user.id,
     name: names.get(user.id)?.[0] ?? user.displayName,

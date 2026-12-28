@@ -47,7 +47,7 @@ interface PageEditorOptions {
   root: HTMLElement;
   doc: ReturnType<typeof createYDoc>;
   slug: string;
-  iconName: () => string;
+  username: () => string;
   navigate(path: string): void;
   findExisting(titles: string[]): Promise<string[]>;
   /** AIに聞けるか。falseなら、AIのアイコンも、ただのアイコンとして扱う。 */
@@ -124,7 +124,7 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
     registerRichText(editor),
     registerKeys(editor, {
       collab,
-      iconName: options.iconName,
+      username: options.username,
       openLink: (newTab) => references.openAtCaret(newTab),
       onCrossed: (text) => repeats.expect(text),
       $takeQuestion: () => asks?.$take() ?? null,

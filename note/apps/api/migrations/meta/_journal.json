@@ -43,6 +43,13 @@
       "when": 1798463946460,
       "tag": "0005_kinds_and_properties",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798468960902,
+      "tag": "0006_usernames",
+      "breakpoints": true
     }
   ]
 }

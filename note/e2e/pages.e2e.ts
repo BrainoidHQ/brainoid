@@ -575,7 +575,7 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
   expect(problems).toEqual([]);
 });
 
-test('アイコンの名前を変えても、前に書いたアイコンはそのまま', async ({ browser }) => {
+test('ユーザー名は重ならず、変えても、前に書いたアイコンはそのまま', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await openPage(page, 'サイン');
   await body(page).click();
@@ -583,7 +583,18 @@ test('アイコンの名前を変えても、前に書いたアイコンはそ�
   await expect.poll(() => stored('サイン')).toContain('[[alice.icon]]');
   await page.getByRole('link', { name: 'アカウント' }).click();
   await expectAccessible(page);
-  await page.getByLabel('アイコンの名前').fill('ありす');
+  await query(`with mei as (
+      insert into users (id, auth_uid, email, display_name)
+      values (gen_random_uuid(), 'mei', 'mei@example.com', 'mei') returning id
+    )
+    insert into usernames (name_key, name, user_id) select 'mei', 'mei', id from mei`);
+  await page.getByLabel('ユーザー名').fill('Mei');
+  await page.getByRole('button', { name: '変更を保存' }).click();
+  await expect(page.getByRole('alert')).toContainText(
+    '「Mei」は、すでに使われています。別の名前を書いてください',
+  );
+  await expectAccessible(page);
+  await page.getByLabel('ユーザー名').fill('ありす');
   await page.getByRole('button', { name: '変更を保存' }).click();
   await expect(page.getByText('保存しました')).toBeVisible();
   await openPage(page, 'サイン');

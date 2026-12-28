@@ -381,8 +381,8 @@ describe('聞けるかどうか', () => {
   });
 
   it('人は、AIという名前を使えない', async () => {
-    for (const iconName of ['AI', 'ａｉ']) {
-      await expectError(call(alice, 'PATCH', '/account', { iconName }), 400, 'bad_request');
+    for (const username of ['AI', 'ａｉ']) {
+      await expectError(call(alice, 'PATCH', '/account', { username }), 400, 'bad_request');
     }
   });
 });

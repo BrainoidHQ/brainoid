@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createProjectSchema, slugSchema, updateProjectSchema } from './index.ts';
+import { createProjectSchema, slugSchema, updateProjectSchema, usernameSchema } from './index.ts';
 
 describe('slugSchema', () => {
   it.each(['abc', 'my-notes', '2026', `a${'b'.repeat(30)}c`])('%s は使える', (slug) => {
@@ -12,6 +12,27 @@ describe('slugSchema', () => {
       expect(slugSchema.safeParse(slug).success).toBe(false);
     },
   );
+});
+
+describe('usernameSchema', () => {
+  it.each(['alice', 'Alice_2', 'ありす', '山田-太郎', '佐々木', 'スター', 'が'.normalize('NFD')])(
+    '%s は使える',
+    (name) => {
+      expect(usernameSchema.safeParse(name).success).toBe(true);
+    },
+  );
+
+  it.each([
+    ['空白', 'a b'],
+    ['かっこ', 'a]b'],
+    ['点', 'a.icon'],
+    ['見えない文字', 'alice\u200b'],
+    ['見えない文字だけ', '\u3164'],
+    ['AIの名前', 'ＡＩ'],
+    ['31文字', 'a'.repeat(31)],
+  ])('%sは使えない', (_, name) => {
+    expect(usernameSchema.safeParse(name).success).toBe(false);
+  });
 });
 
 describe('プロジェクトの入力', () => {

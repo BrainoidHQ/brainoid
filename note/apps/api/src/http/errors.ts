@@ -11,7 +11,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   not_found: 404,
   slug_taken: 409,
   title_taken: 409,
-  icon_taken: 409,
+  username_taken: 409,
   last_owner: 409,
   agent_changed: 409,
   ai_unavailable: 409,

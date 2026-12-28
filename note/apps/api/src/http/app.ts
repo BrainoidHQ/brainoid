@@ -31,7 +31,7 @@ import {
   stopReply,
 } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
-import { changeIconName } from '../auth/icons.ts';
+import { changeUsername } from '../auth/usernames.ts';
 import { findUser, openSession, toMe, type User } from '../auth/users.ts';
 import type { Identity, VerifyToken } from '../auth/verify.ts';
 import type { Database } from '../db/client.ts';
@@ -169,8 +169,8 @@ export function createApp({
     c.json(await toMe(db, await openSession(db, c.get('identity'), env))),
   );
   api.patch('/account', authenticated, registered, async (c) => {
-    const { iconName } = await readJson(c, updateAccountSchema);
-    await changeIconName(db, c.get('user').id, iconName);
+    const { username } = await readJson(c, updateAccountSchema);
+    await changeUsername(db, c.get('user').id, username);
     return c.json(await toMe(db, c.get('user')));
   });
 

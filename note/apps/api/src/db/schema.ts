@@ -107,11 +107,11 @@ export const projectInvites = pgTable(
 );
 
 /**
- * アイコンの名前と、使っている人。名前を変えても前の名前は残し、
- * 書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにする。
+ * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、
+ * ほかの人には渡さない。書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにするため。
  */
-export const iconNames = pgTable(
-  'icon_names',
+export const usernames = pgTable(
+  'usernames',
   {
     nameKey: text().primaryKey(),
     name: text().notNull(),
@@ -120,7 +120,7 @@ export const iconNames = pgTable(
       .references(() => users.id, { onDelete: 'cascade' }),
     chosenAt: createdAt(),
   },
-  (table) => [index('icon_names_user_id_idx').on(table.userId, table.chosenAt)],
+  (table) => [index('usernames_user_id_idx').on(table.userId, table.chosenAt)],
 );
 
 export const pages = pgTable(

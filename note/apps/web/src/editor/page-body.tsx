@@ -107,7 +107,7 @@ export function PageBody(props: PageBodyProps) {
       root: root.current,
       doc,
       slug,
-      iconName: () => latest.current.me.iconName,
+      username: () => latest.current.me.username,
       navigate: (path) => navigate.current(path),
       findExisting: (titles) => api.existingTitles(slug, titles, latest.current.pageId),
       canAsk,
@@ -228,7 +228,7 @@ export function PageBody(props: PageBodyProps) {
             <CommandMenu
               editor={editor}
               command={command}
-              iconName={props.me.iconName}
+              username={props.me.username}
               canAsk={props.canAsk}
               onClose={close}
             />

@@ -50,8 +50,8 @@ import {
 
 interface KeyOptions {
   collab: YCollabBinding;
-  /** Ctrl+iで入れる、自分のアイコンの名前。 */
-  iconName: () => string;
+  /** Ctrl+iで入れるアイコンの、自分のユーザー名。 */
+  username: () => string;
   /** カーソルのあるリンクを開く。 */
   openLink: (newTab: boolean) => boolean;
   /** 行を動かして、この文字の行をまたいだ。 */
@@ -106,7 +106,7 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       const isIcon = event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
       if (!isIcon || event.key.toLowerCase() !== 'i') return false;
       const selection = $getSelection();
-      if ($isRangeSelection(selection)) selection.insertText(`${iconLink(options.iconName())} `);
+      if ($isRangeSelection(selection)) selection.insertText(`${iconLink(options.username())} `);
       return true;
     }),
     key(KEY_SPACE_COMMAND, (event) => plain(event) && $onSpace()),

@@ -1,6 +1,6 @@
 import type { Member, Role } from '@brainoid/contract';
 import { and, asc, count, eq } from 'drizzle-orm';
-import { iconNamesOf } from '../auth/icons.ts';
+import { usernamesOf } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { projectMembers, projects, users } from '../db/schema.ts';
@@ -22,13 +22,13 @@ export async function listMembers(db: Queryable, userId: string, slug: string): 
     .innerJoin(users, eq(users.id, projectMembers.userId))
     .where(eq(projectMembers.projectId, project.id))
     .orderBy(asc(projectMembers.joinedAt), asc(users.id));
-  const icons = await iconNamesOf(
+  const icons = await usernamesOf(
     db,
     rows.map((row) => row.userId),
   );
   return rows.map((row) => ({
     ...row,
-    iconNames: icons.get(row.userId) ?? [],
+    usernames: icons.get(row.userId) ?? [],
     email: project.role === 'owner' || row.userId === userId ? row.email : null,
     joinedAt: row.joinedAt.toISOString(),
   }));

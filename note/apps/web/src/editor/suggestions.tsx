@@ -52,7 +52,7 @@ function choose(
   const choices: Choice[] = titles.map((name) => ({ name }));
   if (typed) {
     for (const member of members) {
-      const icon = member.iconNames[0];
+      const icon = member.usernames[0];
       if (icon && pageKey(icon).startsWith(key)) {
         choices.push({ name: `${icon}.icon`, note: 'アイコン' });
       }

@@ -89,7 +89,7 @@ export class ReferenceView {
 
   setMembers(members: readonly Member[]): void {
     this.photos = new Map(
-      members.flatMap((member) => member.iconNames.map((name) => [pageKey(name), member])),
+      members.flatMap((member) => member.usernames.map((name) => [pageKey(name), member])),
     );
     for (const key of this.keys) this.decorate(key);
   }

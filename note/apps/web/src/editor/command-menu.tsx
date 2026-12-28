@@ -8,7 +8,7 @@ import type { OpenCommand } from './page-editor.ts';
 interface CommandMenuProps {
   editor: LexicalEditor;
   command: OpenCommand;
-  iconName: string;
+  username: string;
   canAsk: boolean;
   onClose: () => void;
 }
@@ -20,7 +20,7 @@ interface Command extends Choice {
 }
 
 /** 「/」で開くメニュー。右側に記号も出して、慣れたらメニューなしで書けるようにする。 */
-export function CommandMenu({ editor, command, iconName, canAsk, onClose }: CommandMenuProps) {
+export function CommandMenu({ editor, command, username, canAsk, onClose }: CommandMenuProps) {
   const $pick = useCallback(({ $run }: Command) => {
     if ($takeCommand()) $run();
   }, []);
@@ -28,7 +28,7 @@ export function CommandMenu({ editor, command, iconName, canAsk, onClose }: Comm
     <ChoiceList
       editor={editor}
       label="入れるもの"
-      choices={find(command.typed, listCommands(iconName, canAsk))}
+      choices={find(command.typed, listCommands(username, canAsk))}
       typed={command.typed}
       left={command.left}
       top={command.top}
@@ -38,7 +38,7 @@ export function CommandMenu({ editor, command, iconName, canAsk, onClose }: Comm
   );
 }
 
-function listCommands(iconName: string, canAsk: boolean): Command[] {
+function listCommands(username: string, canAsk: boolean): Command[] {
   const line = (name: string, style: LineStyle, note: string | undefined, ...words: string[]) => ({
     name,
     note,
@@ -83,7 +83,7 @@ function listCommands(iconName: string, canAsk: boolean): Command[] {
     text(
       '自分のアイコン',
       'Ctrl+I',
-      () => `${iconLink(iconName)} `,
+      () => `${iconLink(username)} `,
       'あいこん',
       'アイコン',
       'icon',

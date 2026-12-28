@@ -418,21 +418,24 @@ describe('取り込みと書き出し', () => {
   });
 });
 
-describe('アイコンの名前', () => {
+describe('ユーザー名', () => {
   it('表示名から自動で決まり、変えても、前の名前は自分のもののまま', async () => {
-    expect(me.iconName).toBe('alice');
-    const change = (iconName: string) => call<Me>(alice, 'PATCH', '/account', { iconName });
-    expect(await ok(change('ありす'))).toMatchObject({ iconName: 'ありす' });
+    expect(me.username).toBe('alice');
+    const change = (username: string) => call<Me>(alice, 'PATCH', '/account', { username });
+    expect(await ok(change('ありす'))).toMatchObject({ username: 'ありす' });
     const members = await ok(call<Member[]>(alice, 'GET', `${root}/members`));
-    expect(members[0]?.iconNames).toEqual(['ありす', 'alice']);
-    expect(await ok(change('Alice'))).toMatchObject({ iconName: 'Alice' });
+    expect(members[0]?.usernames).toEqual(['ありす', 'alice']);
+    expect(await ok(change('Alice'))).toMatchObject({ username: 'Alice' });
 
     const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
     await ok(call(bob, 'POST', '/invites/accept', { token }));
-    await expectError(call(bob, 'PATCH', '/account', { iconName: 'ありす' }), 409, 'icon_taken');
+    // 使ったことのある名前も、大文字や全角が違うだけの名前も、ほかの人には渡さない。
+    for (const username of ['ありす', 'alice', 'ＡＬＩＣＥ']) {
+      await expectError(call(bob, 'PATCH', '/account', { username }), 409, 'username_taken');
+    }
     const namesake = { ...carol, name: 'alice' };
     const again = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
     await ok(call(namesake, 'POST', '/invites/accept', { token: again.token }));
-    expect((await ok(call<Me>(namesake, 'POST', '/session'))).iconName).toBe('alice2');
+    expect((await ok(call<Me>(namesake, 'POST', '/session'))).username).toBe('alice2');
   });
 });

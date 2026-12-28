@@ -10,7 +10,7 @@ export function AccountPage() {
   const { signOut } = useSession();
   const queries = useQueryClient();
   const save = useMutation({
-    mutationFn: api.changeIconName,
+    mutationFn: api.changeUsername,
     onSuccess: async (updated) => {
       queries.setQueriesData({ queryKey: ['session'] }, updated);
       await queries.invalidateQueries({ queryKey: ['projects'] });
@@ -19,7 +19,7 @@ export function AccountPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    save.mutate(String(new FormData(event.currentTarget).get('iconName')));
+    save.mutate(String(new FormData(event.currentTarget).get('username')));
   }
 
   return (
@@ -31,24 +31,25 @@ export function AccountPage() {
         <small>{me.email}</small>
       </p>
       <section>
-        <h2>アイコンの名前</h2>
+        <h2>ユーザー名</h2>
         <p>
-          本文でCtrl+iを押すと、<code>[[{me.iconName}.icon]]</code>
+          ほかの人と重ならない名前を、自分で決められます。本文でCtrl+iを押すと、
+          <code>[[{me.username}.icon]]</code>
           が入り、自分のアイコンになります。
         </p>
         <form className="fields" onSubmit={submit}>
           <label>
-            アイコンの名前
+            ユーザー名
             <input
-              name="iconName"
-              defaultValue={me.iconName}
+              name="username"
+              defaultValue={me.username}
               maxLength={30}
               required
               autoComplete="off"
               spellCheck={false}
-              aria-describedby="icon-help"
+              aria-describedby="username-help"
             />
-            <small id="icon-help">変えても、前の名前で書いたアイコンはそのまま出ます。</small>
+            <small id="username-help">変えても、前の名前で書いたアイコンはそのまま出ます。</small>
           </label>
           <Notice error={save.error} />
           <button type="submit" disabled={save.isPending}>
