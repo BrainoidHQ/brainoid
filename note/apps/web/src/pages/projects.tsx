@@ -58,9 +58,7 @@ function NewProjectLine({ isFirst }: { isFirst: boolean }) {
           className="body"
           name="name"
           aria-label="新しいプロジェクトの名前"
-          placeholder={
-            isFirst ? '最初のプロジェクトの名前を書く' : '新しいプロジェクトの名前を書く'
-          }
+          placeholder={isFirst ? '最初のプロジェクト' : '新しいプロジェクト'}
           maxLength={60}
           autoComplete="off"
           // biome-ignore lint/a11y/noAutofocus: 最初のプロジェクトを書く以外に、することがない画面
