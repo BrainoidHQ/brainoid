@@ -228,6 +228,12 @@ export const isTypeRelation = (name: string) => TYPE_RELATIONS.includes(pageKey(
 
 /** プロパティの値1つの長さ。これより長いものは、本文に書いてもらう。 */
 export const PROPERTY_VALUE_MAX = 300;
+/** 画像だけの値の長さ。日本語の名前の画像は、URLにすると長くなる。 */
+export const PROPERTY_IMAGE_MAX = 2_000;
+const propertyValueSchema = z
+  .string()
+  .max(PROPERTY_IMAGE_MAX)
+  .refine((value) => value.length <= PROPERTY_VALUE_MAX || value.startsWith('!['));
 export const PROPERTIES_MAX = 100;
 export const PROPERTY_VALUES_MAX = 100;
 
@@ -280,7 +286,7 @@ export const importSchema = z.strictObject({
               .array(
                 z.strictObject({
                   name: z.string(),
-                  values: z.array(z.string().max(PROPERTY_VALUE_MAX)).max(PROPERTY_VALUES_MAX),
+                  values: z.array(propertyValueSchema).max(PROPERTY_VALUES_MAX),
                 }),
               )
               .max(PROPERTIES_MAX),

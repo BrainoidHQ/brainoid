@@ -5,12 +5,11 @@ import {
   type PageFacts,
   type PageKind,
   PROPERTIES_MAX,
-  PROPERTY_VALUE_MAX,
   PROPERTY_VALUES_MAX,
   pageKey,
   pageTitleSchema,
 } from '@brainoid/contract';
-import { hasFacts, toName } from './facts.ts';
+import { hasFacts, isShortEnough, toName } from './facts.ts';
 import { formatMarkdown } from './markdown.ts';
 import { linkedTitles } from './references.ts';
 
@@ -105,9 +104,7 @@ const isStorable = ({ type, properties }: PageFacts): boolean =>
   (type === null || pageTitleSchema.safeParse(type).success) &&
   properties.length <= PROPERTIES_MAX &&
   properties.every(
-    ({ values }) =>
-      values.length <= PROPERTY_VALUES_MAX &&
-      values.every((value) => value.length <= PROPERTY_VALUE_MAX),
+    ({ values }) => values.length <= PROPERTY_VALUES_MAX && values.every(isShortEnough),
   );
 
 type Entry = { name: string; values: string[] };

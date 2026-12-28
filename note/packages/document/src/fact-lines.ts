@@ -5,13 +5,12 @@ import {
   type PageKind,
   type PageProperty,
   PROPERTIES_MAX,
-  PROPERTY_VALUE_MAX,
   PROPERTY_VALUES_MAX,
   pageKey,
   pageTitleSchema,
 } from '@brainoid/contract';
 import type { ElementNode } from 'lexical';
-import { type FactsStore, toName } from './facts.ts';
+import { type FactsStore, isShortEnough, toName } from './facts.ts';
 import { $readLine, type Line, lineText, textLine } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
 import { maskText } from './reference-sync.ts';
@@ -40,8 +39,7 @@ export function readFactLine(line: Line): PageProperty | null {
   const value = relation && text.slice(relation.stop).trim();
   if (!relation || !value) return null;
   const values = isTypeRelation(relation.name) ? typesIn(value) : splitValues(value);
-  const isShort = values.every((one) => one.length <= PROPERTY_VALUE_MAX);
-  return values.length && isShort ? { name: relation.name, values } : null;
+  return values.length && values.every(isShortEnough) ? { name: relation.name, values } : null;
 }
 
 /** 「[[A]]、[[B]]」のように、リンクだけが並んでいたら、1つずつの値に分ける。 */

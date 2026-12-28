@@ -1,12 +1,15 @@
 import type { PageFacts } from '@brainoid/contract';
-import { scanReferences } from '@brainoid/document';
+import { readImage, scanReferences } from '@brainoid/document';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import { Link } from 'react-router';
 import { linkPath, pagePath } from '../links.ts';
+import { Picture } from './picture.tsx';
 
-/** プロパティの値。中のリンクは押せる。画像は、開いただけでは読みに行かず、リンクとして見せる。 */
+/** プロパティの値。中のリンクは押せる。画像は、人が画像として入れた値だけを見せ、ほかのURLはリンクにする。 */
 export function ValueText({ slug, text }: { slug: string; text: string }) {
   return useMemo(() => {
+    const image = readImage(text);
+    if (image) return <Picture {...image} />;
     const parts: ReactNode[] = [];
     let from = 0;
     for (const { start, end, target } of scanReferences(text)) {

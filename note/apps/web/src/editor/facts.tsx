@@ -7,7 +7,15 @@ import {
   pageKey,
   pageTitleSchema,
 } from '@brainoid/contract';
-import { type FactsStore, linkedTitles, pageLink, toName } from '@brainoid/document';
+import {
+  type FactsStore,
+  imageSource,
+  imageText,
+  linkedTitles,
+  pageLink,
+  readImage,
+  toName,
+} from '@brainoid/document';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import {
@@ -91,7 +99,7 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
       </div>
       {kind === 'class' && !rows.length && (
         <p className="fact-note">
-          この型のページに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」
+          この型のページに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
         </p>
       )}
       {type !== null && typeClass === null && !rows.length && (
@@ -362,7 +370,7 @@ interface ValueProps {
 function Value({ slug, value, isEditable, onEdit, onRemove }: ValueProps) {
   const isLink = /^\[\[[^[\]]+\]\]$/.test(value);
   const isText = !linkedTitles(value).length && !/https?:\/\//.test(value);
-  const name = isLink ? linkedTitles(value)[0] : value;
+  const name = readImage(value) ? '画像' : isLink ? linkedTitles(value)[0] : value;
   return (
     <span className="fact-value">
       {isText && isEditable ? (
@@ -411,24 +419,34 @@ interface ValueFieldProps {
 
 function ValueField(props: ValueFieldProps) {
   const { slug, kind, name, definition, before, autoFocus, onPut, onEraseLast, onClose } = props;
-  const [draft, setDraft] = useState(before);
+  // 画像は、記号を見せずに、URLだけを直してもらう。
+  const imageBefore = readImage(before);
+  const original = imageBefore?.url ?? before;
+  const [draft, setDraft] = useState(original);
   const [isActive, setActive] = useState(autoFocus);
   const typed = draft.trim();
   // 文字として書いた値を直すときは、文字のままにする。
   const wasText = before !== '' && !linkedTitles(before).length;
   const isText = wasText || isPlainText(kind, definition, typed);
   const isLinked = linkedTitles(typed).length > 0;
+  const image = toImage(kind, definition, typed);
   // クラスのページでは、値の代わりに、何が入るかを選ぶ。候補はほかのクラスになる。
   const pages = usePageChoices(
     slug,
     kind === 'class' ? '型' : name,
-    isActive && !isLinked && (typed || !isText) ? draft : null,
+    isActive && !isLinked && !image && (typed || !isText) ? draft : null,
     pageLink,
   );
   const title = isText || isLinked ? null : (pageTitleSchema.safeParse(typed).data ?? null);
 
   const own: FieldChoice[] = typed
-    ? [{ name: typed, value: typed, ...(isLinked ? {} : { note: '文字のまま' }) }]
+    ? [
+        {
+          name: typed,
+          value: image ?? typed,
+          ...(isLinked ? {} : { note: image ? '画像' : '文字のまま' }),
+        },
+      ]
     : [];
   const fixed = fixedChoices(kind, definition, typed);
   const links = isText ? pages.map((page) => ({ note: 'リンク', ...page })) : pages;
@@ -438,12 +456,12 @@ function ValueField(props: ValueFieldProps) {
   function leave() {
     setActive(false);
     setDraft('');
-    if (typed !== before) onPut(title === null ? typed : pageLink(title));
+    if (typed !== original) onPut(image ?? (title === null ? typed : pageLink(title)));
     onClose();
   }
   return (
     <ChoiceField
-      label={before ? `${name}（${before}）` : name}
+      label={before ? `${name}（${imageBefore ? '画像' : before}）` : name}
       placeholder={kind === 'class' ? '例：人物、日付' : describe(definition)}
       autoFocus={autoFocus}
       draft={draft}
@@ -460,7 +478,7 @@ function ValueField(props: ValueFieldProps) {
       onFocus={() => setActive(true)}
       onLeave={leave}
       onCancel={() => {
-        setDraft(before);
+        setDraft(original);
         onClose();
       }}
     />
@@ -470,12 +488,25 @@ function ValueField(props: ValueFieldProps) {
 /** 何を書く欄か。書いてある値と見間違えない言い方にする。 */
 function describe(definition: PropertyDefinition | null): string | undefined {
   if (definition === WHEN) return WHEN.value;
+  if (isImageField(definition)) return '画像のURLを貼り付け';
   const what = definition?.target ?? definition?.value;
   return what && `${what === '数' ? '数値' : what}を入力`;
 }
 
 /** クラスのページで選べる、ページではないもの。 */
-const PLAIN_KINDS = ['日付', '数', '文字'];
+const PLAIN_KINDS = ['日付', '数', '文字', '画像'];
+
+const isImageField = (definition: PropertyDefinition | null) => definition?.value === '画像';
+
+/**
+ * 書いたURLを、画像として入れるなら、その文字。画像の欄ではどのURLも、何を入れるか決めていない欄では、
+ * 画像と分かるURLだけを画像にする。欄に初めから入っていたURLは、だれかがこの欄で入れ直すまで、画像にしない。
+ */
+function toImage(kind: PageKind, definition: PropertyDefinition | null, typed: string) {
+  if (kind === 'class' || !(isImageField(definition) || (!definition?.value && imageSource(typed))))
+    return null;
+  return imageText(typed);
+}
 
 /**
  * リンクではなく、文字として書く値か。クラスでページを入れると決めた欄は、リンクにする。
@@ -496,7 +527,7 @@ function fixedChoices(
     return PLAIN_KINDS.filter((name) => name.startsWith(typed)).map((name) => ({
       name,
       value: name,
-      note: 'リンクにしない',
+      note: name === '画像' ? '表紙や顔写真' : 'リンクにしない',
     }));
   }
   if (!typed && !definition?.target && definition?.value.includes('日付')) {

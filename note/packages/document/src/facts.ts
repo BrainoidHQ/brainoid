@@ -2,6 +2,7 @@ import {
   isTypeRelation,
   type PageFacts,
   PROPERTIES_MAX,
+  PROPERTY_IMAGE_MAX,
   PROPERTY_VALUE_MAX,
   PROPERTY_VALUES_MAX,
   type PropertyDefinition,
@@ -9,6 +10,7 @@ import {
   pageTitleSchema,
 } from '@brainoid/contract';
 import type * as Y from '@y/y';
+import { readImage } from './images.ts';
 import { isRelationName, linkedTitles, renameLinks } from './references.ts';
 
 /**
@@ -233,5 +235,10 @@ export function toName(value: string): string | null {
 
 function toValue(value: string): string | null {
   const text = value.replace(/\s+/gu, ' ').trim();
-  return text && text.length <= PROPERTY_VALUE_MAX ? text : null;
+  return text && isShortEnough(text) ? text : null;
 }
+
+/** 欄に収まる長さか。長い文は、本文に書いてもらう。 */
+export const isShortEnough = (value: string): boolean =>
+  value.length <= PROPERTY_VALUE_MAX ||
+  (value.length <= PROPERTY_IMAGE_MAX && readImage(value) !== null);

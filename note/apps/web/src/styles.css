@@ -722,6 +722,25 @@ dialog p:not(.notice) {
   }
 }
 
+/* 画像の値。欄では行の倍数の高さに収め、表では小さく見せる。 */
+.picture img {
+  display: block;
+  max-width: 100%;
+  max-height: calc(var(--line) * 6);
+  margin-block: 0.25rem;
+  border-radius: 0.25rem;
+}
+
+.page-table .picture img {
+  max-height: calc(var(--line) * 2);
+  margin-block: 0;
+}
+
+.fact dd:has(.picture),
+.fact-value:has(.picture) {
+  align-items: end;
+}
+
 .facts .fact-text {
   height: auto;
   padding: 0;
