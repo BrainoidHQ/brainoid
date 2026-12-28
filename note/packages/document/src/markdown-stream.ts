@@ -78,7 +78,8 @@ export class MarkdownStream {
     if (this.code || isUndecided(this.row)) return [];
     const { indent, text } = splitIndent(this.row);
     const line = parseLine(text, indent);
-    const body = line.kind === 'heading' ? text.replace(/^#+ +/, '') : text;
+    const mark = { heading: /^#+ +/, quote: /^> */, text: '', code: '' }[line.kind];
+    const body = text.replace(mark, '');
     const spans = parseSpans(body.slice(0, settledLength(body)));
     if (!this.shown) {
       if (!spans.length) return [];
@@ -96,7 +97,7 @@ const textStep = (spans: Span[]): StreamStep[] => (spans.length ? [{ type: 'text
 
 /** 行頭の記号だけが届いていて、まだ何の行か決まらない。 */
 const isUndecided = (row: string) =>
-  /^\s*(?:[-*+] +)?(?:[-*+#`~\\]*|#{1,6} +|(?:`{3}|~{3}).*)$/.test(row);
+  /^\s*(?:[-*+] +)?(?:[-*+#`~\\]*|> *|#{1,6} +|(?:`{3}|~{3}).*)$/.test(row);
 
 /**
  * 続きに何が来ても、読み方が変わらない部分の長さ。

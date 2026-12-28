@@ -6,6 +6,7 @@ import {
   $joinWithNext,
   $makeCode,
   $makeHeading,
+  $makeQuote,
   $moveAfter,
   $split,
   $type,
@@ -148,6 +149,7 @@ async function runRandomSession(seed: number, withMoves: boolean): Promise<Outco
           else if (action < 0.87) $bold(index, offset, offset + 1 + pick(6));
           else if (action < 0.9) $makeHeading(index);
           else if (action < 0.92) $makeCode(index);
+          else if (action < 0.94) $makeQuote(index);
           else if (withMoves) $moveAfter(index, pick(lines.length));
         });
       }

@@ -17,6 +17,10 @@ describe('Cosenseからの取り込み', () => {
     );
   });
 
+  it('引用', () => {
+    expect(convert('> 一つめ', ' >[本]')).toBe('> 一つめ\n- > [[本]]');
+  });
+
   it('URLと画像', () => {
     const id = '0123456789abcdef0123456789abcdef';
     expect(

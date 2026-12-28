@@ -590,6 +590,43 @@ dialog p:not(.notice) {
   background: var(--quiet);
 }
 
+/* 空の行に出る案内。押せるのは「＋」だけで、ほかはその下の本文に届く。 */
+.line-hint {
+  position: absolute;
+  inset-inline: var(--margin) calc(var(--margin) - 0.5rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--line);
+  color: var(--quiet);
+  pointer-events: none;
+}
+
+.line-hint > button {
+  min-height: var(--line);
+  font-size: 1rem;
+  pointer-events: auto;
+}
+
+/* 引用。続いた行の線が、1本につながって見える。 */
+.text .quote-line {
+  position: relative;
+  padding-inline-start: 1rem;
+  color: var(--quiet);
+}
+
+.text .quote-line::before,
+.text .quote-line.indented::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: 3px;
+  height: auto;
+  margin: 0 0 0 -1rem;
+  border-radius: 0;
+  background: var(--rule);
+}
+
 .text h1,
 .text h2,
 .text h3 {
@@ -1146,6 +1183,63 @@ mark {
 
 .suggestions > [aria-selected="true"] {
   box-shadow: inset 2px 0 0 var(--ai);
+}
+
+/* 文字を選ぶと出るボタン。 */
+.format-bar {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: max-content;
+  max-width: 100%;
+  padding: 0.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  box-shadow: 0 0.5rem 1.5rem rgb(18 26 35 / 14%);
+}
+
+.format-bar button {
+  min-height: 2rem;
+  padding-inline: 0.5rem;
+  border-color: transparent;
+  background: none;
+  font-size: 0.875rem;
+}
+
+.format-bar button:hover,
+.format-bar button[aria-pressed="true"] {
+  background: var(--hover);
+}
+
+.format-bar button[aria-pressed="true"] {
+  color: var(--ai);
+}
+
+.format-bar .bold {
+  font-weight: 700;
+}
+
+.format-bar .italic {
+  font-style: italic;
+}
+
+.format-bar .strikethrough {
+  text-decoration: line-through;
+}
+
+.format-bar .code {
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", "BIZ UDGothic", monospace;
+}
+
+.format-bar hr {
+  width: 1px;
+  height: 1.25rem;
+  margin: 0 0.25rem;
+  border: 0;
+  background: var(--rule);
 }
 
 /* ---- 履歴、取り込み ---- */

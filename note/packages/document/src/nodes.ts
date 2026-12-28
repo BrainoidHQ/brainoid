@@ -22,7 +22,7 @@ import { type ReferenceTarget, scanReferences } from './references.ts';
  * 読み取り専用で開く。古い画面が新しい本文を壊さないための仕組みなので、
  * リリースごとではなく、構造が変わったときだけ上げること。
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 export const MAX_INDENT = 16;
 
@@ -185,6 +185,35 @@ export const $createCodeLineNode = (language = '') => new CodeLineNode(language)
 export const $isCodeLineNode = (node: LexicalNode | null | undefined): node is CodeLineNode =>
   node instanceof CodeLineNode;
 
+/** 引用の1行。続いた行を、画面では1つの引用として見せる。リンクも書式も使える。 */
+export class QuoteLineNode extends ElementNode {
+  override $config() {
+    return this.config('quote-line', { extends: ElementNode, children: 'inline' });
+  }
+
+  override createDOM(): HTMLElement {
+    const element = $getDocument().createElement('div');
+    element.className = 'quote-line';
+    return element;
+  }
+
+  override updateDOM(): boolean {
+    return false;
+  }
+
+  override insertNewAfter(_selection: unknown, restoreSelection = true): QuoteLineNode {
+    const line = $createQuoteLineNode();
+    line.setIndent(this.getIndent());
+    this.insertAfter(line, restoreSelection);
+    return line;
+  }
+}
+
+export const $createQuoteLineNode = () => new QuoteLineNode();
+
+export const $isQuoteLineNode = (node: LexicalNode | null | undefined): node is QuoteLineNode =>
+  node instanceof QuoteLineNode;
+
 /**
  * 本文は「平らな行」の並びで、階層は各行の字下げの値だけで表す。
  *
@@ -196,6 +225,7 @@ export const documentNodes: ReadonlyArray<Klass<LexicalNode>> = [
   ParagraphNode,
   HeadingNode,
   CodeLineNode,
+  QuoteLineNode,
   TextNode,
   ReferenceNode,
   SyntaxNode,

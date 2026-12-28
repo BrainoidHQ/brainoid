@@ -47,7 +47,11 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   // 開いただけでは、ページは増えない。
   expect(await query('select 1 from pages')).toHaveLength(0);
 
-  await page.keyboard.type('**すごく**よかった。`K`の話');
+  await page.keyboard.type('すごくよかった。Kの話');
+  await page.keyboard.press('Home');
+  for (let n = 0; n < 3; n++) await page.keyboard.press('Shift+ArrowRight');
+  await page.getByRole('button', { name: '太字' }).click();
+  await page.keyboard.press('End');
   await page.keyboard.press('Enter');
   await page.keyboard.type('著者:: [[夏目漱石]]');
   await page.keyboard.press('Enter');
@@ -62,7 +66,6 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   await page.keyboard.press('Control+i');
   await page.keyboard.type('また読む');
 
-  // 記号は消えて、見た目だけが変わる。
   await expect(page.locator('.text .bold')).toHaveText('すごく');
   await expect(page.locator('.ref-icon .avatar')).toHaveText('A');
   await expect(page.locator('.ref-page')).toHaveClass(/missing/);
@@ -72,7 +75,7 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
     .poll(() => stored('こころ'))
     .toBe(
       [
-        '**すごく**よかった。`K`の話',
+        '**すごく**よかった。Kの話',
         '著者:: [[夏目漱石]]',
         '- 上',
         '  - 鎌倉の海',
@@ -181,14 +184,10 @@ test('Markdownを貼り、Markdownとして写す。元に戻せる', async ({ b
   await page.keyboard.press('Control+z');
   await expect(lines(page)).toHaveCount(6);
 
-  // 変換した直後のBackspaceは、記号を打ったところまで戻す。
+  // 打った記号は、文字のまま残る。
   await page.keyboard.press('Control+End');
   await page.keyboard.press('Enter');
-  await page.keyboard.type('**太**');
-  await expect(lines(page).last().locator('.bold')).toHaveText('太');
-  await page.keyboard.press('Backspace');
-  await expect(lines(page).last()).toHaveText('**太**');
-  await page.keyboard.type('まま');
+  await page.keyboard.type('**太**まま');
   await expect(lines(page).last()).toHaveText('**太**まま');
   // 行を入れ替える。
   await page.keyboard.press('Alt+ArrowUp');

@@ -8,9 +8,10 @@ import {
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   $addRelation,
+  $canLinkSelection,
   $caret,
+  $commandBeingTyped,
   $completeLink,
-  $convertTypedMarkup,
   $convertTypedSpace,
   $copyAsMarkdown,
   $countLines,
@@ -19,6 +20,7 @@ import {
   $isReferenceNode,
   $lines,
   $linkBeingTyped,
+  $linkSelection,
   $moveLines,
   $onBackspace,
   $onEnter,
@@ -26,7 +28,12 @@ import {
   $onTab,
   $readLines,
   $removeRepeatedLine,
-  $revertTypedMarkup,
+  $selectedFormats,
+  $selectedLineStyle,
+  $setLineStyle,
+  $takeCommand,
+  $toggleLineStyle,
+  $toggleSelectedFormat,
   documentNodes,
   findRelation,
   formatMarkdown,
@@ -266,51 +273,181 @@ describe('字下げしたコード', () => {
   });
 });
 
-describe('太字などの記号', () => {
+const select = (from: [number, number], to: [number, number]) =>
+  run(() => {
+    const [a, b] = [$lines()[from[0]], $lines()[to[0]]];
+    const selection = a?.select(0, 0);
+    if (!selection || !a || !b) return;
+    $setPoint(selection.anchor, a, from[1]);
+    $setPoint(selection.focus, b, to[1]);
+  });
+
+describe('選んだ文字の書式', () => {
+  it('打った記号は、文字のまま残る', () => {
+    open('|');
+    type('**太い** `a`');
+    expect(markdown()).toBe('\\*\\*太い\\*\\* \\`a\\`');
+  });
+
   it.each([
-    ['**太い**', '**太い**'],
-    ['*斜め*', '*斜め*'],
-    ['~~消す~~', '~~消す~~'],
-    ['`code`', '`code`'],
-    ['**[[リンク]]を含む**', '**[[リンク]]を含む**'],
-  ])('%s が書式に変わり、続きはふつうの文字になる', (typed, expected) => {
-    open('前|');
-    type(typed);
-    expect(run($convertTypedMarkup)).not.toBeNull();
-    const text = editor.getEditorState().read(() => $getRoot().getTextContent());
-    expect(text).toBe(`前${typed.replace(/\*\*|~~|[*`]/g, '')}`);
-    type('後');
-    expect(markdown()).toBe(`前${expected}後`);
+    ['bold', '前**太い**後'],
+    ['italic', '前*太い*後'],
+    ['strikethrough', '前~~太い~~後'],
+    ['code', '前`太い`後'],
+  ] as const)('%s を付けて、もう一度で外す。選んだ範囲は変わらない', (format, expected) => {
+    open('前太い後');
+    select([0, 3], [0, 1]);
+    run(() => $toggleSelectedFormat(format));
+    expect(markdown()).toBe(expected);
+    expect(run($selectedFormats)).toEqual([format]);
+    expect(run($copyAsMarkdown)).toBe(expected.slice(1, -1));
+    run(() => $toggleSelectedFormat(format));
+    expect(markdown()).toBe('前太い後');
   });
 
-  it('直後に戻すと、記号つきの文字になる', () => {
-    open('前|後');
-    type('**太い**');
-    const typed = run($convertTypedMarkup);
-    expect(run(() => typed && $revertTypedMarkup(typed))).toBe(true);
-    expect(markdown()).toBe('前\\*\\*太い\\*\\*後');
-    expect(caretAt()).toBe(7);
+  it('一部だけに付いていれば、全体に付ける。行をまたいでもよく、コードの行は変えない', () => {
+    open('**あ**い\n```\nうえ\n```\nおか');
+    select([0, 0], [2, 1]);
+    expect(run($selectedFormats)).toEqual([]);
+    run(() => $toggleSelectedFormat('bold'));
+    expect(markdown()).toBe('**あい**\n```\nうえ\n```\n**お**か');
+    select([1, 0], [1, 2]);
+    expect(run($selectedFormats)).toBeNull();
   });
 
-  it('掛け算や、開いていない記号は変えない', () => {
-    for (const text of ['2 * 3 *', '**', 'a**', '* a*', '`[[x]]']) {
-      open('|');
-      type(text);
-      expect(run($convertTypedMarkup), text).toBeNull();
+  it('リンクの一部を選んだら、リンク全体に付ける。コードにすると、リンクではなくなる', () => {
+    open('見て[[夏目漱石]]を');
+    select([0, 5], [0, 6]);
+    run(() => $toggleSelectedFormat('bold'));
+    expect(markdown()).toBe('見て**[[夏目漱石]]**を');
+    run(() => $toggleSelectedFormat('bold'));
+    select([0, 2], [0, 10]);
+    run(() => $toggleSelectedFormat('code'));
+    expect(references()).toEqual([]);
+    run(() => $toggleSelectedFormat('code'));
+    expect(references()).toEqual(['[[夏目漱石]]']);
+  });
+
+  it('太字で終わる行の次は、ふつうの文字から始まる', () => {
+    open('**太い**');
+    select([0, 2], [0, 2]);
+    run($onEnter);
+    type('次');
+    expect(markdown()).toBe('**太い**\n次');
+  });
+
+  it('選んだ文字をリンクにする。リンクを含むときと、行をまたぐときはできない', () => {
+    open('あ 夏目漱石 い');
+    select([0, 1], [0, 7]);
+    run($linkSelection);
+    expect(references()).toEqual(['[[夏目漱石]]']);
+    expect(markdown()).toBe('あ [[夏目漱石]] い');
+    expect(caretAt()).toBe(10);
+    select([0, 0], [0, 12]);
+    expect(run($canLinkSelection)).toBe(false);
+    open('あ\nい');
+    select([0, 0], [1, 1]);
+    expect(run($canLinkSelection)).toBe(false);
+  });
+});
+
+describe('行の形', () => {
+  it('選んだ行をまとめて変え、もう一度で戻す', () => {
+    open('**あ**\nい\nう');
+    select([0, 0], [1, 1]);
+    for (const [style, expected] of [
+      ['quote', '> **あ**\n> い\nう'],
+      ['bullet', '- **あ**\n- い\nう'],
+      ['heading1', '# **あ**\n# い\nう'],
+    ] as const) {
+      run(() => $toggleLineStyle(style));
+      expect(markdown()).toBe(expected);
+      expect(run($selectedLineStyle)).toBe(style);
+      expect(run($copyAsMarkdown)).toBe(expected.slice(0, -2));
+      run(() => $toggleLineStyle(style));
+      expect(markdown()).toBe('**あ**\nい\nう');
     }
+  });
+
+  it('箇条書きの中の引用は、引用だけをやめる', () => {
+    open('- a\n  - b|');
+    run(() => $toggleLineStyle('quote'));
+    expect(markdown()).toBe('- a\n  - > b');
+    run(() => $toggleLineStyle('quote'));
+    expect(markdown()).toBe('- a\n  - b');
+  });
+
+  it('コードにすると書式とリンクが外れ、戻すとリンクになる', () => {
+    open('**太**[[a]]|');
+    run(() => $setLineStyle('code'));
+    expect(markdown()).toBe('```\n太[[a]]\n```');
+    expect(references()).toEqual([]);
+    expect(caretAt()).toBe(6);
+    run(() => $setLineStyle('text'));
+    expect(markdown()).toBe('太[[a]]');
+    expect(references()).toEqual(['[[a]]']);
+  });
+});
+
+describe('引用', () => {
+  const space = () => run($onSpace) || type(' ');
+
+  it.each(['>', '＞'])('「%s」と空白で始まり、Enterで続き、空の行のEnterで終わる', (mark) => {
+    open('|');
+    type(mark);
+    space();
+    type('一[[a]]');
+    run($onEnter);
+    type('二');
+    run($onEnter);
+    run($onEnter);
+    type('外');
+    expect(markdown()).toBe('> 一[[a]]\n> 二\n外');
+    expect(references()).toEqual(['[[a]]']);
+  });
+
+  it('途中で分けても引用が続き、行頭のBackspaceで引用をやめる', () => {
+    open('> あ|い');
+    run($onEnter);
+    expect(markdown()).toBe('> あ\n> い');
+    expect(caretAt()).toBe(0);
+    expect(run($onBackspace)).toBe(true);
+    expect(markdown()).toBe('> あ\nい');
+  });
+
+  it('引用の中に貼った文は、引用になる', () => {
+    open('> |');
+    run(() => $insertMarkdown('一\n二'));
+    expect(markdown()).toBe('> 一\n> 二');
+  });
+});
+
+describe('「/」のメニュー', () => {
+  it('行頭か空白のあとの「/」だけで開く', () => {
+    for (const [source, typed] of [
+      ['/|', ''],
+      ['／いんよう|', 'いんよう'],
+      ['文 /見|', '見'],
+      ['1/2|', null],
+      ['https://a|', null],
+      ['/a b|', null],
+      ['`/a|`', null],
+    ] as const) {
+      open(source);
+      expect(run($commandBeingTyped), source).toBe(typed);
+    }
+  });
+
+  it('選ぶと「/…」が消え、残りの文字はそのまま', () => {
+    open('文 /引用|の後');
+    expect(run($takeCommand)).toBe(true);
+    run(() => $setLineStyle('quote'));
+    type('。');
+    expect(markdown()).toBe('> 文 。の後');
   });
 });
 
 describe('コピーと貼り付け', () => {
-  const select = (from: [number, number], to: [number, number]) =>
-    run(() => {
-      const [a, b] = [$lines()[from[0]], $lines()[to[0]]];
-      const selection = a?.select(0, 0);
-      if (!selection || !a || !b) return;
-      $setPoint(selection.anchor, a, from[1]);
-      $setPoint(selection.focus, b, to[1]);
-    });
-
   it('Markdownでコピーする。深い箇条書きは、浅い段に寄せる', () => {
     open('# 題\n- **太い**字\n    - 孫\n    - 孫2');
     select([0, 0], [1, 3]);
@@ -354,6 +491,7 @@ describe('あとから変える空白', () => {
       [' |', '- '],
       ['-　|', '- '],
       ['##　|', '## '],
+      ['＞　|', '> '],
     ] as const) {
       open('|');
       run(() => {

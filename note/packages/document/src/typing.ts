@@ -11,13 +11,18 @@ import {
   $createLineNode,
   $createSpanNodes,
   $readLine,
-  type Format,
   type Line,
   lineText,
   type Span,
 } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';
-import { $createCodeLineNode, $isCodeLineNode, MAX_INDENT } from './nodes.ts';
+import {
+  $createCodeLineNode,
+  $createQuoteLineNode,
+  $isCodeLineNode,
+  $isQuoteLineNode,
+  MAX_INDENT,
+} from './nodes.ts';
 import {
   $caret,
   $deleteBetween,
@@ -27,7 +32,6 @@ import {
   $placeCaret,
   $selectedLines,
   $splitAt,
-  $textsBetween,
 } from './positions.ts';
 import { $maskedText, $syncReferences } from './reference-sync.ts';
 import { readRelation } from './references.ts';
@@ -40,7 +44,7 @@ import { readRelation } from './references.ts';
 const setIndent = (line: ElementNode, indent: number) =>
   line.setIndent(Math.max(0, Math.min(MAX_INDENT, indent)));
 
-/** 行頭の空白は字下げ、「- 」は箇条書き、「# 」は見出しになる。 */
+/** 行頭の空白は字下げ、「- 」は箇条書き、「> 」は引用、「# 」は見出しになる。 */
 export function $onSpace(): boolean {
   const caret = $caret();
   if (!caret || $isCodeLineNode(caret.line)) return false;
@@ -53,6 +57,15 @@ export function $onSpace(): boolean {
   if (before === '-' && $isParagraphNode(line)) {
     $deleteBetween(line, 0, 1);
     setIndent(line, line.getIndent() + 1);
+    return true;
+  }
+  // 日本語入力のままの「＞」でもよい。
+  if (/^[>＞]$/.test(before) && $isParagraphNode(line)) {
+    $deleteBetween(line, 0, 1);
+    const quote = $createQuoteLineNode();
+    quote.setIndent(line.getIndent());
+    line.replace(quote, true);
+    $placeCaret(quote, 0);
     return true;
   }
   if (/^#{1,3}$/.test(before) && $isParagraphNode(line)) {
@@ -73,7 +86,7 @@ export function $convertTypedSpace(): boolean {
   const caret = $caret();
   if (!caret || $isCodeLineNode(caret.line)) return false;
   const { line, offset } = caret;
-  if (!/^(?:-|#{1,3})?[ \u3000]$/.test(line.getTextContent().slice(0, offset))) return false;
+  if (!/^(?:[->＞]|#{1,3})?[ \u3000]$/.test(line.getTextContent().slice(0, offset))) return false;
   $deleteBetween(line, offset - 1, offset);
   $placeCaret(line, offset - 1);
   return $onSpace();
@@ -109,6 +122,11 @@ export function $onEnter(): boolean {
     return true;
   }
 
+  // 空の引用でもう一度Enterを押したら、引用を終える。
+  if (!text && $isQuoteLineNode(line)) {
+    $toParagraph(line);
+    return true;
+  }
   // 空の箇条書きでEnterを押したら、1段戻る。
   if (!text && line.getIndent() > 0) {
     setIndent(line, line.getIndent() - 1);
@@ -126,6 +144,11 @@ function $splitLine(line: ElementNode): ElementNode | null {
   const next = line.getNextSibling();
   if (!$isElementNode(next)) return null;
   next.setIndent(line.getIndent());
+  // 太字の行の次は、ふつうの文字から始める。
+  if (!next.getTextContentSize()) {
+    if ($isParagraphNode(next)) next.setTextFormat(0);
+    selection.setFormat(0);
+  }
   return next;
 }
 
@@ -139,6 +162,7 @@ export function $onBackspace(): boolean {
   }
   if (
     $isHeadingNode(line) ||
+    $isQuoteLineNode(line) ||
     ($isCodeLineNode(line) && !$isCodeLineNode(line.getPreviousSibling()))
   ) {
     $toParagraph(line);
@@ -195,72 +219,7 @@ export function $removeRepeatedLine(text: string): void {
   if (same.length > 1) same.at(-1)?.remove();
 }
 
-// ---- **太字** などの記号 ----
-
-const MARKUP: readonly { format: Format; marker: string; pattern: RegExp }[] = [
-  { format: 'code', marker: '`', pattern: /(?<!`)`([^`]+)`$/ },
-  { format: 'bold', marker: '**', pattern: /\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/ },
-  { format: 'strikethrough', marker: '~~', pattern: /~~([^~\s](?:[^~]*[^~\s])?)~~$/ },
-  { format: 'italic', marker: '*', pattern: /(?<!\*)\*([^*\s](?:[^*]*[^*\s])?)\*$/ },
-];
-
-export interface TypedMarkup {
-  line: string;
-  start: number;
-  end: number;
-  format: Format;
-  marker: string;
-}
-
-/** 閉じる記号を打った直後に呼ぶ。書式に変えたら、元に戻すための記録を返す。 */
-export function $convertTypedMarkup(): TypedMarkup | null {
-  const caret = $caret();
-  if (!caret || $isCodeLineNode(caret.line)) return null;
-  const { line, offset } = caret;
-  const before = $maskedText(line).slice(0, offset);
-  for (const { format, marker, pattern } of MARKUP) {
-    const match = before.match(pattern);
-    if (match?.index === undefined || match[1] === undefined) continue;
-    const start = match.index;
-    const end = start + match[1].length;
-    $deleteBetween(line, offset - marker.length, offset);
-    $deleteBetween(line, start, start + marker.length);
-    $setFormat(line, start, end, format, true);
-    $syncReferences(line);
-    $placeCaret(line, end);
-    // 続きは、ふつうの文字で書けるようにする。
-    const selection = $getSelection();
-    if ($isRangeSelection(selection) && selection.hasFormat(format)) selection.toggleFormat(format);
-    return { line: line.getKey(), start, end, format, marker };
-  }
-  return null;
-}
-
-/** 変換の直後にBackspaceを押したとき、記号つきの文字に戻す。 */
-export function $revertTypedMarkup(typed: TypedMarkup): boolean {
-  const caret = $caret();
-  const { start, end, format, marker } = typed;
-  if (caret?.line.getKey() !== typed.line || caret.offset !== end) return false;
-  const { line } = caret;
-  $setFormat(line, start, end, format, false);
-  $insertText(line, end, marker);
-  $insertText(line, start, marker);
-  $syncReferences(line);
-  $placeCaret(line, end + marker.length * 2);
-  return true;
-}
-
-function $setFormat(line: ElementNode, start: number, end: number, format: Format, on: boolean) {
-  for (const text of $textsBetween(line, start, end)) {
-    if (text.hasFormat(format) !== on) text.toggleFormat(format);
-  }
-}
-
-function $insertText(line: ElementNode, offset: number, text: string): void {
-  $insertSpans(line, offset, [{ text, formats: [] }]);
-}
-
-function $insertSpans(line: ElementNode, offset: number, spans: readonly Span[]): void {
+export function $insertSpans(line: ElementNode, offset: number, spans: readonly Span[]): void {
   const nodes = $createSpanNodes(spans);
   $splitAt(line, offset);
   const next = $leaves(line).find((leaf) => leaf.start >= offset)?.node;
@@ -300,9 +259,34 @@ export function $completeLink(name: string): boolean {
   if (!open) return false;
   const { line } = caret;
   $deleteBetween(line, open.start, open.end);
-  $insertText(line, open.start, `${name}]]`);
+  $insertSpans(line, open.start, [{ text: `${name}]]`, formats: [] }]);
   $syncReferences(line);
   $placeCaret(line, open.start + name.length + 2);
+  return true;
+}
+
+// ---- 「/」のメニュー ----
+
+/** 行頭か空白のあとに打った「/」の中にカーソルがあるとき、そのあとに書いた文字。 */
+export function $commandBeingTyped(): string | null {
+  return $openCommand()?.typed ?? null;
+}
+
+function $openCommand() {
+  const caret = $caret();
+  if (!caret || $isCodeLineNode(caret.line)) return null;
+  const before = $maskedText(caret.line).slice(0, caret.offset);
+  const typed = before.match(/(?:^|[ \u3000])[/／]([^\s/／]*)$/)?.[1];
+  return typed === undefined ? null : { ...caret, typed };
+}
+
+/** 選び終えた「/…」を消す。 */
+export function $takeCommand(): boolean {
+  const open = $openCommand();
+  if (!open) return false;
+  const start = open.offset - open.typed.length - 1;
+  $deleteBetween(open.line, start, open.offset);
+  $placeCaret(open.line, start);
   return true;
 }
 
@@ -354,7 +338,10 @@ export function $insertMarkdown(markdown: string): boolean {
   const base = line.getIndent();
   const parsed = $isCodeLineNode(line)
     ? source.split('\n').map((text) => codeLine(text, line.getLanguage()))
-    : parseMarkdown(source);
+    : parseMarkdown(source).map((next) =>
+        // 引用の中に貼ったふつうの文は、続きも引用にする。
+        next.kind === 'text' && $isQuoteLineNode(line) ? { ...next, kind: 'quote' as const } : next,
+      );
   const [head, ...rest] = parsed.map((next) => ({ ...next, indent: next.indent + base }));
   const tail = rest.pop();
   if (!head) return true;
@@ -388,7 +375,10 @@ const codeLine = (text: string, language: string): Line => ({
 
 /** 空の行なら貼ったものの形（見出しやコード）ごと、そうでなければ文字だけを入れる。 */
 function $mergeInto(line: ElementNode, offset: number, pasted: Line): [ElementNode, number] {
-  if (line.getTextContentSize() > 0 || (pasted.kind === 'text' && $isParagraphNode(line))) {
+  const isSameKind =
+    (pasted.kind === 'text' && $isParagraphNode(line)) ||
+    (pasted.kind === 'quote' && $isQuoteLineNode(line));
+  if (line.getTextContentSize() > 0 || isSameKind) {
     if (line.getTextContentSize() === 0) setIndent(line, pasted.indent);
     $insertSpans(line, offset, pasted.spans);
     $syncReferences(line);

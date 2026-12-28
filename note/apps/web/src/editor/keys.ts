@@ -7,6 +7,7 @@ import {
   $onEnter,
   $onSpace,
   $onTab,
+  $toggleSelectedFormat,
   FORMATS,
   type Format,
   iconLink,
@@ -48,8 +49,6 @@ interface KeyOptions {
   collab: YCollabBinding;
   /** Ctrl+iで入れる、自分のアイコンの名前。 */
   iconName: () => string;
-  /** 変換した直後の記号を元に戻す。戻すものがなければfalse。 */
-  $revert: () => boolean;
   /** カーソルのあるリンクを開く。 */
   openLink: (newTab: boolean) => boolean;
   /** 行を動かして、この文字の行をまたいだ。 */
@@ -77,8 +76,7 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     if (question) $onUpdate(() => options.onAsk(question));
     return $onEnter();
   };
-  const $backspace = () => options.$revert() || $onBackspace();
-  /** 貼る、切り取る、行を動かすは、直前に打った文字とは別に、1つずつ元に戻せるようにする。 */
+  /** 貼る、切り取る、書式を変える、行を動かすは、直前に打った文字とは別に、1つずつ元に戻せるようにする。 */
   const separate = () => options.collab.binding.undoManager?.stopCapturing();
   const move = (direction: 'up' | 'down') => (event: KeyboardEvent) => {
     if (!event.altKey) return false;
@@ -113,8 +111,8 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     }),
     on(INSERT_PARAGRAPH_COMMAND, $enter),
     on(INSERT_LINE_BREAK_COMMAND, $onEnter),
-    key(KEY_BACKSPACE_COMMAND, (event) => plain(event) && $backspace()),
-    on(DELETE_CHARACTER_COMMAND, (isBackward) => isBackward && $backspace()),
+    key(KEY_BACKSPACE_COMMAND, (event) => plain(event) && $onBackspace()),
+    on(DELETE_CHARACTER_COMMAND, (isBackward) => isBackward && $onBackspace()),
     key(KEY_TAB_COMMAND, (event) => plain(event) && $onTab(event.shiftKey)),
     // Tabは字下げに使うので、キーボードだけで本文から出る道を残す。
     key(KEY_ESCAPE_COMMAND, () => {
@@ -124,8 +122,15 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     key(KEY_ARROW_UP_COMMAND, move('up')),
     key(KEY_ARROW_DOWN_COMMAND, move('down')),
 
-    // Markdownで表せない書式は、持たない。
-    on(FORMAT_TEXT_COMMAND, (format) => !FORMATS.includes(format as Format)),
+    on(FORMAT_TEXT_COMMAND, (format) => {
+      // Markdownで表せない書式は、持たない。
+      if (!isFormat(format)) return true;
+      // 何も選んでいなければ、次に打つ文字の書式を変える。いつもの動きに任せる。
+      if ($caret()) return false;
+      separate();
+      $toggleSelectedFormat(format);
+      return true;
+    }),
     on(UNDO_COMMAND, () => options.collab.history?.undo() ?? true),
     on(REDO_COMMAND, () => options.collab.history?.redo() ?? true),
 
@@ -158,6 +163,9 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     }),
   );
 }
+
+const isFormat = (format: string): format is Format =>
+  (FORMATS as readonly string[]).includes(format);
 
 function $copy(event: ClipboardEvent | KeyboardEvent | null): boolean {
   const data = event && 'clipboardData' in event ? event.clipboardData : null;

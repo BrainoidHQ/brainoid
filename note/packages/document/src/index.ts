@@ -23,6 +23,7 @@ export {
 export { formatMarkdown, parseMarkdown } from './markdown.ts';
 export {
   $isCodeLineNode,
+  $isQuoteLineNode,
   $isReferenceNode,
   documentNodes,
   MAX_INDENT,
@@ -53,8 +54,18 @@ export {
   replyMark,
 } from './replies.ts';
 export {
+  $canLinkSelection,
+  $linkSelection,
+  $selectedFormats,
+  $selectedLineStyle,
+  $setLineStyle,
+  $toggleLineStyle,
+  $toggleSelectedFormat,
+  type LineStyle,
+} from './styling.ts';
+export {
+  $commandBeingTyped,
   $completeLink,
-  $convertTypedMarkup,
   $convertTypedSpace,
   $copyAsMarkdown,
   $countLines,
@@ -66,7 +77,6 @@ export {
   $onSpace,
   $onTab,
   $removeRepeatedLine,
-  $revertTypedMarkup,
+  $takeCommand,
   type LinkBeingTyped,
-  type TypedMarkup,
 } from './typing.ts';

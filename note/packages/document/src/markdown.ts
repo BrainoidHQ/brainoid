@@ -56,8 +56,9 @@ function formatLine(line: Exclude<Line, { kind: 'code' }>): string {
   // 行頭にあると別の意味になる文字を、ただの文字として残す。
   const text = formatSpans(line.spans).replace(/^[ \t]/, (space) => `&#${space.charCodeAt(0)};`);
   if (line.kind === 'heading') return `${'#'.repeat(line.level)} ${text}`;
+  if (line.kind === 'quote') return `> ${text}`;
   if (FENCE.test(text)) return SEPARATOR + text;
-  return text.replace(/^(?=(?:[-+*]|#{1,6})(?: |$))/, '\\');
+  return text.replace(/^(?=(?:[-+*]|#{1,6})(?: |$)|>)/, '\\');
 }
 
 function formatCode(language: string, indent: number, texts: string[]): string[] {
@@ -209,6 +210,8 @@ export function parseLine(text: string, indent: number): Line {
     const level = Math.min(3, heading[1]?.length ?? 1) as HeadingLevel;
     return { kind: 'heading', level, indent, spans: parseSpans(heading[2] ?? '') };
   }
+  const quote = text.match(/^> *(.*)$/);
+  if (quote) return { kind: 'quote', indent, spans: parseSpans(quote[1] ?? '') };
   return text ? { kind: 'text', indent, spans: parseSpans(text) } : textLine('', indent);
 }
 

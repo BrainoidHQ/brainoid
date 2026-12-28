@@ -28,7 +28,12 @@ export function convertCosensePage(page: CosensePage): Line[] {
     i++;
     const block = row.text.match(/^(code|table):(.+)$/);
     if (!block) {
-      lines.push({ kind: 'text', indent: row.indent, spans: convertInline(row.text) });
+      const quote = row.text.match(/^> ?(.*)$/);
+      lines.push({
+        kind: quote ? 'quote' : 'text',
+        indent: row.indent,
+        spans: convertInline(quote?.[1] ?? row.text),
+      });
       continue;
     }
     const body: Row[] = [];

@@ -6,7 +6,13 @@ import {
   type ElementNode,
   type TextNode,
 } from 'lexical';
-import { $createCodeLineNode, $isCodeLineNode, MAX_INDENT } from './nodes.ts';
+import {
+  $createCodeLineNode,
+  $createQuoteLineNode,
+  $isCodeLineNode,
+  $isQuoteLineNode,
+  MAX_INDENT,
+} from './nodes.ts';
 import { $leaves, $lines } from './positions.ts';
 import { $syncReferences, maskText } from './reference-sync.ts';
 import { scanReferences } from './references.ts';
@@ -25,6 +31,7 @@ export type HeadingLevel = 1 | 2 | 3;
 
 export type Line = { indent: number; spans: Span[] } & (
   | { kind: 'text' }
+  | { kind: 'quote' }
   | { kind: 'heading'; level: HeadingLevel }
   | { kind: 'code'; language: string }
 );
@@ -101,7 +108,7 @@ export function $readLine(line: ElementNode, from = 0, to = Number.POSITIVE_INFI
   if ($isCodeLineNode(line)) {
     return { kind: 'code', language: line.getLanguage(), indent, spans };
   }
-  return { kind: 'text', indent, spans };
+  return { kind: $isQuoteLineNode(line) ? 'quote' : 'text', indent, spans };
 }
 
 export function $createSpanNodes(spans: readonly Span[]): TextNode[] {
@@ -126,6 +133,8 @@ function $createEmptyLine(line: Line): ElementNode {
       return $createHeadingNode(`h${line.level}`);
     case 'code':
       return $createCodeLineNode(line.language);
+    case 'quote':
+      return $createQuoteLineNode();
     case 'text':
       return $createParagraphNode();
   }

@@ -1,4 +1,5 @@
 import {
+  $commandBeingTyped,
   $linkBeingTyped,
   $readAgent,
   type AgentPage,
@@ -12,9 +13,12 @@ import { createYBinding, type createYDoc, type YCollabBinding, type YStatus } fr
 import {
   $createParagraphNode,
   $getRoot,
+  COLLABORATION_TAG,
   createEditor,
+  HISTORIC_TAG,
   type LexicalEditor,
   mergeRegister,
+  PASTE_TAG,
 } from 'lexical';
 import { AskWatch } from './ask-watch.ts';
 import { watchComposition } from './composition.ts';
@@ -26,6 +30,13 @@ import { RepeatWatch } from './repeat-watch.ts';
 
 /** 書きかけのリンクと、その場所。 */
 export interface OpenLink extends LinkBeingTyped {
+  left: number;
+  top: number;
+}
+
+/** 「/」のあとに書いた文字と、その場所。 */
+export interface OpenCommand {
+  typed: string;
   left: number;
   top: number;
 }
@@ -49,6 +60,7 @@ interface PageEditorOptions {
   onStatus(status: YStatus): void;
   onCursor(cursor: unknown): void;
   onLink(link: OpenLink | null): void;
+  onCommand(command: OpenCommand | null): void;
   /** 2人が同時に動かして、この文字の行が2つになった。片付いたらnull。 */
   onRepeated(text: string | null): void;
 }
@@ -94,18 +106,18 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
     onStatus: options.onStatus,
   });
   const references = new ReferenceView(editor, root, options);
-  const conversions = registerConversions(editor, collab);
+  const stopConverting = registerConversions(editor, collab);
   const repeats = new RepeatWatch(editor, options.onRepeated);
   const asks = options.canAsk ? new AskWatch(editor, root) : null;
   const stopReading = options.canAsk ? watchAgent(editor, options.onAgent) : () => {};
 
+  let isCommandOpen = false;
   const remove = mergeRegister(
     registerReferences(editor),
     registerRichText(editor),
     registerKeys(editor, {
       collab,
       iconName: options.iconName,
-      $revert: conversions.$revert,
       openLink: (newTab) => references.openAtCaret(newTab),
       onCrossed: (text) => repeats.expect(text),
       $takeQuestion: () => asks?.$take() ?? null,
@@ -113,11 +125,20 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
     }),
     registerRelationMarks(editor),
     watchComposition(editor, root),
-    editor.registerUpdateListener(({ editorState }) => {
+    editor.registerUpdateListener(({ editorState, dirtyLeaves, tags }) => {
       const hasFocus = root.ownerDocument.activeElement === root;
       options.onCursor(hasFocus ? collab.getCursor() : null);
       const typed = hasFocus ? editorState.read($linkBeingTyped) : null;
       options.onLink(typed && { ...typed, ...caretPosition(root) });
+
+      // 自分が打ったときにだけ開く。前からある「/」にカーソルを置いても、じゃまをしない。
+      const isOwnTyping =
+        dirtyLeaves.size > 0 &&
+        ![COLLABORATION_TAG, HISTORIC_TAG, PASTE_TAG].some((tag) => tags.has(tag));
+      const command =
+        hasFocus && (isCommandOpen || isOwnTyping) ? editorState.read($commandBeingTyped) : null;
+      isCommandOpen = command !== null;
+      options.onCommand(command === null ? null : { typed: command, ...caretPosition(root) });
     }),
   );
 
@@ -129,7 +150,7 @@ export function createPageEditor(options: PageEditorOptions): PageEditor {
     dispose() {
       remove();
       stopFollowing();
-      conversions.dispose();
+      stopConverting();
       references.dispose();
       repeats.dispose();
       asks?.dispose();

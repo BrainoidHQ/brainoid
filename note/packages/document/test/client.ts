@@ -18,7 +18,7 @@ import {
   registerReferences,
   SCHEMA_VERSION,
 } from '../src/index.ts';
-import { $createCodeLineNode } from '../src/nodes.ts';
+import { $createCodeLineNode, $createQuoteLineNode } from '../src/nodes.ts';
 import { $lines, $placeCaret, $textsBetween } from '../src/positions.ts';
 
 const REMOTE = 'remote';
@@ -153,6 +153,10 @@ export function $makeHeading(index: number): void {
 
 export function $makeCode(index: number): void {
   $line(index).replace($createCodeLineNode('ts'), true);
+}
+
+export function $makeQuote(index: number): void {
+  $line(index).replace($createQuoteLineNode(), true);
 }
 
 export function $bold(index: number, start: number, end: number): void {

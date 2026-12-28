@@ -16,8 +16,16 @@ import { connectPage, createPageFor } from '../sync/connect.ts';
 import { openUnsentStore } from '../sync/unsent.ts';
 import { AgentPanel, agentKey } from './agent.tsx';
 import { Carets } from './carets.ts';
+import { CommandMenu } from './command-menu.tsx';
+import { FormatBar } from './format-bar.tsx';
+import { LineHint } from './line-hint.tsx';
 import { LinkSuggestions, suggestionsKey } from './link-suggestions.tsx';
-import { createPageEditor, type OpenLink, type PageEditor } from './page-editor.ts';
+import {
+  createPageEditor,
+  type OpenCommand,
+  type OpenLink,
+  type PageEditor,
+} from './page-editor.ts';
 import { type OpenIcon, ReplyBar, ReplyPanel, useReplies } from './replies.tsx';
 import { SaveState } from './save-state.tsx';
 import { Suggestions } from './suggestions.tsx';
@@ -57,6 +65,7 @@ export function PageBody(props: PageBodyProps) {
   const [status, setStatus] = useState<ConnectionStatus>({ state: 'connecting', unsaved: false });
   const [schema, setSchema] = useState<YStatus>({ kind: 'pending' });
   const [link, setLink] = useState<OpenLink | null>(null);
+  const [command, setCommand] = useState<OpenCommand | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [repeated, setRepeated] = useState<string | null>(null);
   const [isAiUsed, setAiUsed] = useState(false);
@@ -99,10 +108,8 @@ export function PageBody(props: PageBodyProps) {
       onAgent: setAgent,
       onStatus: setSchema,
       onCursor: (cursor) => connection?.setCursor(cursor),
-      onLink: (next) => {
-        setLink(next);
-        if (!next) setDismissed(false);
-      },
+      onLink: setLink,
+      onCommand: setCommand,
       onRepeated: setRepeated,
     });
     const carets = new Carets(page.editor, page.collab, caretLayer.current);
@@ -158,6 +165,11 @@ export function PageBody(props: PageBodyProps) {
     if (isStopped) editor?.setEditable(false);
   }, [editor, isStopped]);
 
+  // Escapeで閉じた候補は、別のものを書き始めるまで出さない。
+  const isTyping = link !== null || command !== null;
+  useEffect(() => {
+    if (!isTyping) setDismissed(false);
+  }, [isTyping]);
   const close = useCallback(() => setDismissed(true), []);
   return (
     <>
@@ -188,6 +200,7 @@ export function PageBody(props: PageBodyProps) {
             aria-label="本文"
           />
           <div ref={caretLayer} className="carets" aria-hidden="true" />
+          {editor && <LineHint editor={editor} />}
           {editor && link && !dismissed && (
             <Suggestions
               editor={editor}
@@ -198,6 +211,16 @@ export function PageBody(props: PageBodyProps) {
               onClose={close}
             />
           )}
+          {editor && command && !dismissed && (
+            <CommandMenu
+              editor={editor}
+              command={command}
+              iconName={props.me.iconName}
+              canAsk={props.canAsk}
+              onClose={close}
+            />
+          )}
+          {editor && opened.current && <FormatBar editor={editor} collab={opened.current.collab} />}
           {icon && (
             <ReplyPanel
               key={icon.refId}
