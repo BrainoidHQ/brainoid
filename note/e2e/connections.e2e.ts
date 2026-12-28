@@ -60,14 +60,17 @@ test('本を書いた直後に、著者別の一覧に正しく出る', async ({
   await expect(related(page).getByRole('listitem')).toHaveText([/こころ/, /銀河鉄道/, /注文/]);
   await related(page).getByRole('button', { name: '著者別' }).click();
   await expect(page).toHaveURL(/\?by=/);
-  await expect(related(page).locator('.groups > li')).toHaveText([
-    '宮沢賢治銀河鉄道の夜注文の多い料理店',
-    '夏目漱石こころ',
+  const groups = related(page).locator('.groups > li');
+  await expect(groups.getByRole('heading')).toHaveText(['宮沢賢治', '夏目漱石']);
+  await expect(groups.first().locator('.card-title')).toHaveText([
+    '銀河鉄道の夜',
+    '注文の多い料理店',
   ]);
+  await expect(groups.last().locator('.card-title')).toHaveText(['こころ']);
   await expectAccessible(page);
   // URLを渡せば、同じまとめ方で開く。
   await page.reload();
-  await expect(related(page).locator('.groups > li')).toHaveCount(2);
+  await expect(groups).toHaveCount(2);
 
   // 著者のページを作らなくても、開けば一覧が出る。まだ誰も指していない名前とは、色が違う。
   await writePage(page, '別の本', ['著者:: [[宮沢賢治]]', '[[宮沢賢治]] と [[だれでもない]] ']);
@@ -77,7 +80,7 @@ test('本を書いた直後に、著者別の一覧に正しく出る', async ({
   // 関係名のページには、その関係の先ごとの一覧が出る。
   await openPage(page, '著者');
   await expect(related(page).getByRole('heading', { level: 2 })).toHaveText(/著者ごとのページ/);
-  await expect(related(page).locator('.groups > li')).toHaveCount(2);
+  await expect(groups).toHaveCount(2);
 
   // 本のページの下には、同じ著者の別の本が出る。
   await openPage(page, '銀河鉄道の夜');

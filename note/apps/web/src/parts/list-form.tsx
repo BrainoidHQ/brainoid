@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Choice, Choices } from './choice.tsx';
 
-/** 一覧の形式。リストは1行ずつか表で、グリッドはカバー画像とタイトルで見せる。 */
-export type ListForm = 'list' | 'grid';
+/** 一覧の形式。グリッドはカバー画像とタイトルで、リストは1行ずつか表で見せる。選ぶまでは、グリッド。 */
+export type ListForm = 'grid' | 'list';
 
 const STORED = 'brainoid-list-form';
 
@@ -18,7 +18,7 @@ export function useListForm(place = ''): [ListForm, (form: ListForm) => void] {
     try {
       localStorage.setItem(key, form);
     } catch {
-      // 次に開いたときに、リストに戻るだけ。
+      // 次に開いたときに、グリッドに戻るだけ。
     }
   };
   return [chosen?.key === key ? chosen.form : readForm(key), choose];
@@ -26,19 +26,19 @@ export function useListForm(place = ''): [ListForm, (form: ListForm) => void] {
 
 function readForm(key: string): ListForm {
   try {
-    return localStorage.getItem(key) === 'grid' ? 'grid' : 'list';
+    return localStorage.getItem(key) === 'list' ? 'list' : 'grid';
   } catch {
-    return 'list';
+    return 'grid';
   }
 }
 
 export const ListFormChoices = (props: { form: ListForm; onChoose: (form: ListForm) => void }) => (
   <Choices label="一覧の形式">
-    <Choice isChosen={props.form === 'list'} onChoose={() => props.onChoose('list')}>
-      リスト
-    </Choice>
     <Choice isChosen={props.form === 'grid'} onChoose={() => props.onChoose('grid')}>
       グリッド
+    </Choice>
+    <Choice isChosen={props.form === 'list'} onChoose={() => props.onChoose('list')}>
+      リスト
     </Choice>
   </Choices>
 );

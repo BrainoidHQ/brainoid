@@ -112,6 +112,7 @@ test('クラスのページで項目を決めると、その型のページに�
 
   await facts(page).getByRole('link', { name: '本' }).click();
   await expect(page.getByLabel('タイトル')).toHaveValue('本');
+  await related(page).getByRole('button', { name: 'リスト' }).click();
   const table = related(page).getByRole('table');
   await expect(table.getByRole('columnheader')).toHaveText(['タイトル', '著者', '読んだ日']);
   await expect(table.getByRole('row').nth(1)).toContainText('こころ');

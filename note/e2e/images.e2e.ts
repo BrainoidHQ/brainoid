@@ -147,31 +147,37 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   await page.keyboard.type('記念館に行った');
   await expect.poll(() => stored('旅のメモ')).toBe('記念館に行った');
 
-  asked.length = 0;
   await page.goto('/notes');
   const list = page.getByRole('main').getByRole('listitem');
   await expect(list).toHaveCount(3);
-  // リストのままなら、画像は読みに行かない。
-  expect(asked).toEqual([]);
+  // 選ぶまでは、グリッドで見せる。
   const form = page.getByRole('group', { name: '一覧の形式' });
-  await expect(form.getByRole('button', { name: 'リスト' })).toHaveAttribute(
+  await expect(form.getByRole('button', { name: 'グリッド' })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
-  await form.getByRole('button', { name: 'グリッド' }).click();
   const card = (name: string) => list.filter({ hasText: name });
   await expect(card('銀河鉄道の夜').locator('img')).toHaveAttribute('src', `${HOST}/cover?id=2`);
   await expect(card('旅のメモ')).toHaveText('旅のメモ記念館に行った');
   await expectAccessible(page);
 
-  // 選んだ形式は、次に開いたときも同じ。探した結果は、いつもリストで出る。
-  await page.reload();
-  await expect(card('銀河鉄道の夜').locator('img')).toBeVisible();
+  // 探した結果は、いつもリストで出る。
   await search(page).fill('銀河');
   await page.keyboard.press('Enter');
   await expect(list).toHaveCount(1);
   await expect(page.getByRole('main').locator('img')).toHaveCount(0);
   await search(page).fill('');
+  await expect(card('銀河鉄道の夜').locator('img')).toBeVisible();
+
+  // 選んだ形式は、次に開いたときも同じ。リストなら、画像は読みに行かない。
+  await form.getByRole('button', { name: 'リスト' }).click();
+  await expect(page.locator('.card')).toHaveCount(0);
+  asked.length = 0;
+  await page.reload();
+  await expect(list).toHaveCount(3);
+  await expect(page.locator('.card')).toHaveCount(0);
+  expect(asked).toEqual([]);
+  await expectAccessible(page);
   await card('銀河鉄道の夜').getByRole('link').click();
   await expect(page.getByLabel('タイトル')).toHaveValue('銀河鉄道の夜');
   expect(problems).toEqual([]);
@@ -213,6 +219,8 @@ test('クラスのページの一覧も、まとめ方を選んだまま、グ�
   const related = page.getByRole('complementary', { name: 'つながっているページ' });
   const cards = related.locator('.card');
   const choose = (name: string) => related.getByRole('button', { name, exact: true }).click();
+  await expect(cards).toHaveCount(3);
+  await choose('リスト');
   await expect(related.getByRole('table')).toBeVisible();
   // 表で選んだ順は、グリッドにしても変わらない。
   await choose('タイトル');
@@ -227,17 +235,17 @@ test('クラスのページの一覧も、まとめ方を選んだまま、グ�
   await expect(related.getByRole('heading', { level: 3 })).toHaveText(['宮沢賢治', '夏目漱石']);
   await expect(cards).toContainText(['さんばん', 'いちばん', 'にばん']);
   await expectAccessible(page);
-  await page.reload();
-  await expect(cards).toContainText(['さんばん', 'いちばん', 'にばん']);
 
-  // 形式は、一覧ごとに覚える。ほかの一覧は、選ぶまでリストのまま。
-  await page.goto('/notes');
-  await expect(page.getByRole('main').getByRole('listitem')).toHaveCount(4);
-  await expect(page.locator('.card')).toHaveCount(0);
-  await openPage(page, '著者');
+  // 形式は、一覧ごとに覚える。ほかの一覧は、選ぶまでグリッドのまま。
+  await choose('リスト');
+  await expect(cards).toHaveCount(0);
+  await page.reload();
   await expect(related.getByRole('heading', { level: 3 })).toHaveCount(2);
   await expect(cards).toHaveCount(0);
-  await choose('グリッド');
+  await page.goto('/notes');
+  await expect(page.locator('.card')).toHaveCount(4);
+  await openPage(page, '著者');
+  await expect(related.getByRole('heading', { level: 3 })).toHaveCount(2);
   await expect(cards).toHaveCount(3);
   expect(problems).toEqual([]);
 });
