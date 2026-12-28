@@ -1,8 +1,12 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query';
-import type { FormEvent } from 'react';
+import type { ProjectSummary } from '@brainoid/contract';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
+import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { useSession } from '../auth.tsx';
+import { projectPath } from '../links.ts';
+import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 
 export function AccountPage() {
@@ -58,11 +62,67 @@ export function AccountPage() {
           <span role="status">{save.isSuccess && '保存しました'}</span>
         </form>
       </section>
+      <DeletedProjects />
       <section className="leaving">
         <button type="button" className="quiet" onClick={signOut}>
           ログアウト
         </button>
       </section>
     </>
+  );
+}
+
+/** 削除したプロジェクトを、完全に消える前なら元に戻せる。所有者にだけ見える。 */
+function DeletedProjects() {
+  const projects = useQuery({ queryKey: ['projects'], queryFn: api.listProjects });
+  const [restored, setRestored] = useState<ProjectSummary | null>(null);
+  const deleted = projects.data?.filter((project) => project.purgeAt) ?? [];
+  if (!deleted.length && !restored) return null;
+  return (
+    <section>
+      <h2>削除したプロジェクト</h2>
+      <p role="status">
+        {restored && (
+          <>
+            <Link to={projectPath(restored.slug)}>{restored.name}</Link>を元に戻しました
+          </>
+        )}
+      </p>
+      <ul className="lines">
+        {deleted.map((project) => (
+          <DeletedLine key={project.id} project={project} onRestored={setRestored} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface DeletedLineProps {
+  project: ProjectSummary;
+  onRestored(project: ProjectSummary): void;
+}
+
+function DeletedLine({ project, onRestored }: DeletedLineProps) {
+  const queries = useQueryClient();
+  const restore = useMutation({
+    mutationFn: () => api.restoreProject(project.slug),
+    onSuccess: (restored) => {
+      onRestored(restored);
+      return queries.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+  return (
+    <li>
+      <div className="line">
+        <span className="body">
+          {project.name}
+          <small>{formatDate(project.purgeAt ?? '')}に完全に消えます</small>
+        </span>
+        <button type="button" disabled={restore.isPending} onClick={() => restore.mutate()}>
+          元に戻す
+        </button>
+      </div>
+      <Notice error={restore.error} />
+    </li>
   );
 }

@@ -77,9 +77,16 @@ test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => 
   await page.getByRole('button', { name: 'プロジェクトを削除' }).click();
   await expectAccessible(page);
   await page.getByRole('dialog').getByRole('button', { name: '削除' }).click();
+  await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
+  await expect(page.getByText('My Notes')).toHaveCount(0);
+
+  await page.getByRole('link', { name: 'アカウント' }).click();
   await expect(page.getByRole('heading', { name: '削除したプロジェクト' })).toBeVisible();
+  await expectAccessible(page);
   await page.getByRole('button', { name: '元に戻す' }).click();
-  await expect(page.getByRole('link', { name: /My Notes/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: '元に戻す' })).toHaveCount(0);
+  await page.getByRole('link', { name: 'My Notes' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('My Notes');
   expect(problems).toEqual([]);
 });
 

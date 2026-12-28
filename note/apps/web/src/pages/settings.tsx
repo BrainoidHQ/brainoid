@@ -342,7 +342,7 @@ function Leaving({ project }: { project: ProjectSummary }) {
       {asking === 'delete' && (
         <Confirm title={`「${project.name}」を削除しますか？`} action="削除" {...shared}>
           {project.memberCount > 1 && `参加している${project.memberCount}人全員が、`}
-          すぐに開けなくなります。30日以内なら、一覧から元に戻せます。
+          すぐに開けなくなります。30日以内なら、アカウントの画面から元に戻せます。
         </Confirm>
       )}
     </section>

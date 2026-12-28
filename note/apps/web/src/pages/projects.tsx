@@ -1,15 +1,13 @@
-import type { ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
-import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 
+/** 使っているプロジェクト。削除したものは、アカウントの画面に置く。 */
 export function ProjectsPage() {
   const projects = useQuery({ queryKey: ['projects'], queryFn: api.listProjects });
   const active = projects.data?.filter((project) => !project.purgeAt);
-  const deleted = projects.data?.filter((project) => project.purgeAt) ?? [];
 
   return (
     <>
@@ -30,16 +28,6 @@ export function ProjectsPage() {
             <NewProjectLine isFirst={active.length === 0} />
           </li>
         </ul>
-      )}
-      {deleted.length > 0 && (
-        <section>
-          <h2>削除したプロジェクト</h2>
-          <ul className="lines">
-            {deleted.map((project) => (
-              <DeletedLine key={project.id} project={project} />
-            ))}
-          </ul>
-        </section>
       )}
     </>
   );
@@ -84,27 +72,5 @@ function NewProjectLine({ isFirst }: { isFirst: boolean }) {
       </div>
       <Notice error={create.error} />
     </form>
-  );
-}
-
-function DeletedLine({ project }: { project: ProjectSummary }) {
-  const queries = useQueryClient();
-  const restore = useMutation({
-    mutationFn: () => api.restoreProject(project.slug),
-    onSuccess: () => queries.invalidateQueries({ queryKey: ['projects'] }),
-  });
-  return (
-    <li>
-      <div className="line">
-        <span className="body">
-          {project.name}
-          <small>{formatDate(project.purgeAt ?? '')}に完全に消えます</small>
-        </span>
-        <button type="button" disabled={restore.isPending} onClick={() => restore.mutate()}>
-          元に戻す
-        </button>
-      </div>
-      <Notice error={restore.error} />
-    </li>
   );
 }
