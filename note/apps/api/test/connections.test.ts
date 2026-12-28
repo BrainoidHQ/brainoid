@@ -267,6 +267,14 @@ describe('クラス', () => {
     expect((await related('著者')).collected).toBe(0);
   });
 
+  it('プロパティの定義と型は、同じ先を指しているとは数えない', async () => {
+    await makeClass('本', '著者:: [[人物]]');
+    await add({ 宮沢賢治: '型:: [[人物]]', メモ: '[[人物]]の書き方', 別のメモ: '[[人物]]' });
+    expect((await related('本')).shared).toEqual({});
+    expect((await related('宮沢賢治')).shared).toEqual({});
+    expect((await related('メモ')).shared).toEqual({ ':人物': ['別のメモ'] });
+  });
+
   it('値の候補には、入ると決めたクラスのページを先に出す', async () => {
     await makeClass('本', '著者:: [[人物]]');
     await add({ 宮沢賢治: '型:: [[人物]]', 宮沢賢治記念館: '場所' });

@@ -135,7 +135,11 @@ async function findLinking(
   return [...groups.values()];
 }
 
-/** このページと同じ先を指しているページ。同じ著者の別の本や、同じ話題のメモが見つかる。 */
+/**
+ * このページと同じ先を指しているページ。同じ著者の別の本や、同じ話題のメモが見つかる。
+ * クラスの定義の「著者:: [[人物]]」と、型の「型:: [[人物]]」は、人物の話をしているわけではないので、
+ * どちらの側でも数えない。型が同じページは、型のページの一覧で見られる。
+ */
 async function findShared(
   db: Database,
   project: ProjectSummary,
@@ -149,11 +153,11 @@ async function findShared(
   };
   const { rows } = await db.execute<Row>(sql`
     with mine as (
-      select distinct on (target_key) target_key, target_title, ${RELATION_KEY} as relation_key,
-        ${RELATION_NAME} as relation_name, position
+      select distinct on (target_key) target_key, target_title, relation_key, relation_name, position
       from links
       where source_id = ${id} and target_key not in ${keys} and relation_key not in ${TYPES}
-      order by target_key, ${RELATION_KEY} = '', position
+        and not is_definition
+      order by target_key, relation_key = '', position
     ), target as (
       select * from mine order by relation_key = '', position limit ${SHARED_TARGETS}
     )
@@ -167,6 +171,7 @@ async function findShared(
       from (
         select distinct source_id from links
         where project_id = ${project.id} and target_key = t.target_key and source_id <> ${id}
+          and relation_key not in ${TYPES} and not is_definition
       ) l
       join pages p on p.id = l.source_id and p.deleted_at is null
       -- このページを直接指しているページは、もう上に並んでいる。
