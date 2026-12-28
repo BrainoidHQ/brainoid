@@ -3,6 +3,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, matchPath, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { newPagePath, searchPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
+import { Logo } from '../parts/logo.tsx';
 import { useProject } from './in-project.tsx';
 
 /** どの画面でも上にある帯。プロジェクトの中では、探すことと新しく書くことを、いつでも始められる。 */
@@ -12,7 +13,7 @@ export function TopBar({ me }: { me: Me }) {
   return (
     <header className="top">
       <Link to="/" className="wordmark">
-        Brainoid Note
+        <Logo />
       </Link>
       {slug && !isAccount && <ProjectTools key={slug} slug={slug} />}
       <Link to="/account" aria-label="アカウント" title={me.displayName}>

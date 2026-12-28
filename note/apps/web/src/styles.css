@@ -10,6 +10,12 @@
   --on-ai: #ffffff;
   --shu: #b3361e; /* 朱。消すもの、うまくいかなかったこと */
   --missing: #a4481f; /* 開いても何もないリンク */
+  /* ロゴの行を、上から順に。5はカーソル。ほかの場所には使わない */
+  --logo-1: #2b2350;
+  --logo-2: #7a2a5c;
+  --logo-3: #c93e65;
+  --logo-4: #ea4f52;
+  --logo-5: #f09937;
   --line: 1.75rem;
   --icon: 1.75rem;
 
@@ -35,6 +41,11 @@
     --on-ai: #0f1b2b;
     --shu: #f2937e;
     --missing: #e9a27f;
+    --logo-1: #7f70c8;
+    --logo-2: #b4498f;
+    --logo-3: #dc4f79;
+    --logo-4: #f2645d;
+    --logo-5: #f6a94b;
   }
 }
 
@@ -100,10 +111,15 @@ pre {
 
 /* ここから右を、右の端に寄せる。 */
 .wordmark {
+  flex: none;
   margin-inline-end: auto;
   color: var(--ink);
-  font-weight: 600;
-  white-space: nowrap;
+}
+
+.logo {
+  display: block;
+  width: 7.89rem;
+  height: 1.75rem;
 }
 
 .page {
@@ -1613,9 +1629,12 @@ label.button > input {
 }
 
 @media (max-width: 34rem) {
-  /* 上の帯は、探す欄に場所を譲る。探している間は、名前も隠して広く使う。 */
+  /* 上の帯は、探す欄に場所を譲る。名前は印だけにして、探している間は印も隠す。 */
   .top {
     gap: 0.5rem;
+  }
+  .top:has(.find) .logo {
+    width: 1.5rem;
   }
   .top:has(.find input:focus) .wordmark {
     display: none;
