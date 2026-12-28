@@ -1,0 +1,131 @@
+import { type ChildProcess, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import AxeBuilder from '@axe-core/playwright';
+import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
+import pg from 'pg';
+import { DATABASE_URL, SYNC_ENV, SYNC_PORT } from './playwright.config.ts';
+
+export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]> {
+  const client = new pg.Client({ connectionString: DATABASE_URL });
+  await client.connect();
+  try {
+    return (await client.query(sql, values)).rows as T[];
+  } finally {
+    await client.end();
+  }
+}
+
+export async function resetDatabase(): Promise<void> {
+  await query('truncate users, projects cascade');
+}
+
+export interface Sync {
+  /** 本番の入れ替えと同じく、終わりの合図を送って、止まるのを待つ。 */
+  stop(): Promise<void>;
+}
+
+/** 本番と同じ、組み立て済みの同期サーバーを動かす。 */
+export async function startSync(): Promise<Sync> {
+  const child: ChildProcess = spawn(process.execPath, ['apps/api/dist/sync-server.js'], {
+    cwd: fileURLToPath(new URL('..', import.meta.url)),
+    env: { ...process.env, ...SYNC_ENV },
+    stdio: 'inherit',
+  });
+  // 試験が途中で落ちても、サーバーを残さない。
+  const kill = () => child.kill();
+  process.once('exit', kill);
+  await expect
+    .poll(
+      () =>
+        fetch(`http://127.0.0.1:${SYNC_PORT}/sync/health`).then(
+          (r) => r.ok,
+          () => false,
+        ),
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe(true);
+  return {
+    stop: () =>
+      new Promise((resolve) => {
+        process.off('exit', kill);
+        child.once('exit', () => resolve());
+        child.kill('SIGTERM');
+      }),
+  };
+}
+
+export interface Visitor {
+  context: BrowserContext;
+  page: Page;
+  problems: string[];
+}
+
+/** 1人分のブラウザ。画面で起きたエラーを、見落とさずに失敗にする。 */
+export async function openAs(browser: Browser): Promise<Visitor> {
+  const context = await browser.newContext({ permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await context.newPage();
+  const problems: string[] = [];
+  page.on('pageerror', (error) => problems.push(String(error)));
+  page.on('console', (message) => {
+    // 403や404、接続が切れたことは、ブラウザが必ず記録する。画面の表示は各テストで確かめる。
+    const isNetwork = /^Failed to load resource|^WebSocket connection to/.test(message.text());
+    if (message.type() === 'error' && !isNetwork) problems.push(message.text());
+  });
+  return { context, page, problems };
+}
+
+export async function signIn(page: Page, email: string): Promise<void> {
+  await page.getByLabel('開発用のメールアドレス').fill(email);
+  await page.getByRole('button', { name: 'ログイン', exact: true }).click();
+}
+
+export async function expectAccessible(page: Page): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  expect(violations.map(({ id, nodes }) => ({ id, where: nodes.map((n) => n.html) }))).toEqual([]);
+}
+
+export const body = (page: Page) => page.getByRole('textbox', { name: '本文' });
+export const ready = (page: Page) =>
+  expect(page.locator('.text[contenteditable="true"]')).toBeVisible();
+export const lines = (page: Page) => page.locator('.text > *');
+
+/** ログインして、プロジェクトを1つ作る。 */
+export async function start(browser: Browser): Promise<Visitor> {
+  const visitor = await openAs(browser);
+  const { page } = visitor;
+  await page.goto('/');
+  await signIn(page, 'alice@example.com');
+  await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/notes$/);
+  return visitor;
+}
+
+export async function openPage(page: Page, title: string): Promise<void> {
+  await page.goto(`/notes/${encodeURIComponent(title)}`);
+  await ready(page);
+}
+
+/** 友達を招待して、同じプロジェクトに入ってもらう。 */
+export async function invite(browser: Browser, host: Page): Promise<Visitor> {
+  await host.goto('/notes/-/settings');
+  await host.getByRole('button', { name: '招待リンクを作る' }).click();
+  const link = await host.getByLabel('このリンクを送ってください').inputValue();
+  const guest = await openAs(browser);
+  await guest.page.goto(link);
+  await signIn(guest.page, 'bob@example.com');
+  await guest.page.getByRole('button', { name: '参加する' }).click();
+  await expect(guest.page).toHaveURL(/\/notes$/);
+  return guest;
+}
+
+export const stored = async (title: string): Promise<string> => {
+  const [row] = await query<{ markdown: string }>(
+    `select s.markdown from page_snapshots s join pages p on p.id = s.page_id
+     where p.title = $1 order by s.seq desc limit 1`,
+    [title],
+  );
+  return row?.markdown ?? '';
+};

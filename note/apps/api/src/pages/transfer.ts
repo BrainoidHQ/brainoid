@@ -1,0 +1,123 @@
+import {
+  type ImportPages,
+  type ImportResult,
+  type ProjectSummary,
+  pageKey,
+} from '@brainoid/contract';
+import { formatMarkdown, parseMarkdown } from '@brainoid/document';
+import { createDocument } from '@brainoid/document/server';
+import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
+import { strToU8, Zip, ZipDeflate } from 'fflate';
+import type { Database, Queryable } from '../db/client.ts';
+import { pageSnapshots, pages, pageUpdates } from '../db/schema.ts';
+import { indexPage } from './indexing.ts';
+import { getPage } from './pages.ts';
+
+/**
+ * Markdownのページをまとめて入れる。すでにあるページには手を付けない。
+ * 同じファイルを2回入れても、2回目は何も増えない。
+ */
+export async function importPages(
+  db: Database,
+  project: ProjectSummary,
+  userId: string,
+  input: ImportPages['pages'],
+): Promise<ImportResult> {
+  const result: ImportResult = { created: 0, skipped: [] };
+  for (const page of input) {
+    const state = createDocument(parseMarkdown(page.markdown));
+    const pageId = await db.transaction(async (tx) => {
+      const updatedAt = page.updatedAt ? new Date(page.updatedAt) : new Date();
+      const [created] = await tx
+        .insert(pages)
+        .values({
+          projectId: project.id,
+          title: page.title,
+          titleKey: pageKey(page.title),
+          lastSeq: 1,
+          createdAt: page.createdAt ? new Date(page.createdAt) : updatedAt,
+          updatedAt,
+        })
+        .onConflictDoNothing()
+        .returning({ id: pages.id });
+      if (!created) return null;
+      await tx.insert(pageUpdates).values({ pageId: created.id, seq: 1, update: state, userId });
+      return created.id;
+    });
+    if (pageId) {
+      await indexPage(db, pageId);
+      result.created++;
+    } else {
+      result.skipped.push(page.title);
+    }
+  }
+  return result;
+}
+
+/** 1ページをMarkdownにする。1行目の見出しがタイトルになり、そのまま取り込み直せる。 */
+export async function exportPage(
+  db: Database,
+  project: ProjectSummary,
+  pageId: string,
+): Promise<string> {
+  const page = await getPage(db, project, pageId);
+  await indexPage(db, pageId);
+  return withTitle(page.title, await latestMarkdown(db, pageId));
+}
+
+const withTitle = (title: string, markdown: string) =>
+  `${formatMarkdown([{ kind: 'heading', level: 1, indent: 0, spans: [{ text: title, formats: [] }] }])}\n\n${markdown}\n`;
+
+async function latestMarkdown(db: Queryable, pageId: string): Promise<string> {
+  const [row] = await db
+    .select({ markdown: pageSnapshots.markdown })
+    .from(pageSnapshots)
+    .where(eq(pageSnapshots.pageId, pageId))
+    .orderBy(desc(pageSnapshots.seq))
+    .limit(1);
+  return row?.markdown ?? '';
+}
+
+/** 全ページを1つのzipにして、作りながら送る。ページが多くても、メモリに溜めない。 */
+export function exportProject(db: Database, project: ProjectSummary): ReadableStream<Uint8Array> {
+  const used = new Set<string>();
+  let after = '00000000-0000-0000-0000-000000000000';
+  let zip: Zip;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      zip = new Zip((error, chunk, final) => {
+        if (error) return controller.error(error);
+        controller.enqueue(chunk);
+        if (final) controller.close();
+      });
+    },
+    async pull() {
+      const batch = await db
+        .select({ id: pages.id, title: pages.title, updatedAt: pages.updatedAt })
+        .from(pages)
+        .where(and(eq(pages.projectId, project.id), isNull(pages.deletedAt), gt(pages.id, after)))
+        .orderBy(asc(pages.id))
+        .limit(50);
+      for (const page of batch) {
+        await indexPage(db, page.id);
+        const file = new ZipDeflate(fileName(page.title, used), { level: 6 });
+        file.mtime = page.updatedAt;
+        zip.add(file);
+        file.push(strToU8(withTitle(page.title, await latestMarkdown(db, page.id))), true);
+        after = page.id;
+      }
+      if (batch.length < 50) zip.end();
+    },
+  });
+}
+
+/** どのOSでも使えるファイル名にする。同じ名前になったら、番号を付ける。 */
+function fileName(title: string, used: Set<string>): string {
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: ファイル名に使えない文字を除くため
+  const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.|[. ]+$/g, '_');
+  const short = [...base].slice(0, 80).join('');
+  let name = `${short}.md`;
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${short} (${n}).md`;
+  used.add(name.toLowerCase());
+  return name;
+}

@@ -1,0 +1,129 @@
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  type CreatedInvite,
+  INVITE_VALID_DAYS,
+  type Invite,
+  type InvitePreview,
+} from '@brainoid/contract';
+import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { findUser, registerUser, type User } from '../auth/users.ts';
+import type { Identity } from '../auth/verify.ts';
+import type { Database, Queryable } from '../db/client.ts';
+import { projectInvites, projectMembers, projects, users } from '../db/schema.ts';
+import { AppError } from '../http/errors.ts';
+import { getProject, requireOwner } from './projects.ts';
+
+const hash = (token: string) => createHash('sha256').update(token).digest('hex');
+
+const usable = () =>
+  and(isNull(projectInvites.revokedAt), gt(projectInvites.expiresAt, new Date()));
+
+export async function createInvite(
+  db: Queryable,
+  user: User,
+  slug: string,
+): Promise<CreatedInvite> {
+  const project = await getProject(db, user.id, slug);
+  requireOwner(project);
+  const token = randomBytes(32).toString('base64url');
+  const expiresAt = new Date(Date.now() + INVITE_VALID_DAYS * 24 * 60 * 60 * 1000);
+  const [invite] = await db
+    .insert(projectInvites)
+    .values({ projectId: project.id, tokenHash: hash(token), createdBy: user.id, expiresAt })
+    .returning();
+  if (!invite) throw new Error('招待を作れませんでした');
+  return {
+    id: invite.id,
+    createdByName: user.displayName,
+    createdAt: invite.createdAt.toISOString(),
+    expiresAt: expiresAt.toISOString(),
+    useCount: 0,
+    token,
+  };
+}
+
+/** まだ使える招待だけを返す。 */
+export async function listInvites(db: Queryable, userId: string, slug: string): Promise<Invite[]> {
+  const project = await getProject(db, userId, slug);
+  requireOwner(project);
+  const rows = await db
+    .select({
+      id: projectInvites.id,
+      createdByName: users.displayName,
+      createdAt: projectInvites.createdAt,
+      expiresAt: projectInvites.expiresAt,
+      useCount: projectInvites.useCount,
+    })
+    .from(projectInvites)
+    .innerJoin(users, eq(users.id, projectInvites.createdBy))
+    .where(and(eq(projectInvites.projectId, project.id), usable()))
+    .orderBy(desc(projectInvites.createdAt));
+  return rows.map((row) => ({
+    ...row,
+    createdAt: row.createdAt.toISOString(),
+    expiresAt: row.expiresAt.toISOString(),
+  }));
+}
+
+export async function revokeInvite(
+  db: Queryable,
+  userId: string,
+  slug: string,
+  inviteId: string,
+): Promise<void> {
+  const project = await getProject(db, userId, slug);
+  requireOwner(project);
+  const revoked = await db
+    .update(projectInvites)
+    .set({ revokedAt: new Date() })
+    .where(and(eq(projectInvites.id, inviteId), eq(projectInvites.projectId, project.id), usable()))
+    .returning({ id: projectInvites.id });
+  if (!revoked.length) throw new AppError('not_found', 'この招待は、すでに使えなくなっています');
+}
+
+async function findUsable(db: Queryable, token: string) {
+  const [found] = await db
+    .select({ invite: projectInvites, project: projects, invitedByName: users.displayName })
+    .from(projectInvites)
+    .innerJoin(projects, and(eq(projects.id, projectInvites.projectId), isNull(projects.deletedAt)))
+    .innerJoin(users, eq(users.id, projectInvites.createdBy))
+    .where(and(eq(projectInvites.tokenHash, hash(token)), usable()));
+  if (!found) {
+    throw new AppError(
+      'invite_invalid',
+      'この招待リンクは使えません。新しいリンクを送ってもらってください',
+    );
+  }
+  return found;
+}
+
+export async function previewInvite(db: Queryable, token: string): Promise<InvitePreview> {
+  const { invite, project, invitedByName } = await findUsable(db, token);
+  return { projectName: project.name, invitedByName, expiresAt: invite.expiresAt.toISOString() };
+}
+
+/** 招待を受ける。まだ登録していない人は、ここで利用者になる。 */
+export async function acceptInvite(
+  db: Database,
+  identity: Identity,
+  token: string,
+): Promise<{ slug: string }> {
+  return db.transaction(async (tx) => {
+    const { invite, project } = await findUsable(tx, token);
+    await findUser(tx, identity); // 停止中のアカウントなら、ここで止まる
+    const user = await registerUser(tx, identity);
+    const joined = await tx
+      .insert(projectMembers)
+      .values({ projectId: project.id, userId: user.id, role: 'member' })
+      .onConflictDoNothing()
+      .returning();
+    // すでに参加している人が開き直しただけなら、人数に数えない。
+    if (joined.length) {
+      await tx
+        .update(projectInvites)
+        .set({ useCount: sql`${projectInvites.useCount} + 1` })
+        .where(eq(projectInvites.id, invite.id));
+    }
+    return { slug: project.slug };
+  });
+}

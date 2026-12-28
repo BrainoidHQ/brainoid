@@ -1,0 +1,137 @@
+import { z } from 'zod';
+
+const list = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+
+/** 1つのサーバーが使う接続の数。データベースが受けられる数を、台数で分け合う。 */
+const DB_POOL_MAX = z.coerce.number().int().positive().default(5);
+
+const databaseSchema = z.union([
+  // 手元とCI
+  z.object({ DATABASE_URL: z.url(), DB_POOL_MAX }),
+  // Cloud Run。パスワードを持たず、サービスアカウントの権限でつなぐ
+  z.object({
+    CLOUD_SQL_INSTANCE: z.string().min(1),
+    DB_USER: z.string().min(1),
+    DB_NAME: z.string().min(1),
+    DB_POOL_MAX,
+  }),
+]);
+export type DatabaseEnv = z.infer<typeof databaseSchema>;
+
+const dollars = z.coerce.number().nonnegative();
+
+/** 手元では空のままでよい。AIに関わるものは、何も出なくなる。 */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
+const queueName = z.string().regex(/^projects\/[^/]+\/locations\/[^/]+\/queues\/[^/]+$/);
+
+const askingSchema = z.object({
+  /** AIを動かすサーバー。なければ、AIは使えない。 */
+  WORKER_URL: optional(z.url()),
+  /** 仕事を渡す列（Cloud Tasks）。なければ、WORKER_URLを直接呼ぶ。 */
+  TASK_QUEUE: optional(queueName),
+  /** エージェントの仕事の列。朝に集中しても、人への返事を待たせないように分ける。 */
+  AGENT_TASK_QUEUE: optional(queueName),
+  /** 列がworkerを呼ぶときに名乗る、サービスアカウント。 */
+  TASK_ACCOUNT: optional(z.email()),
+  /** 返事1つに使ってよい上限。超えそうになったら、調べるのをやめて答える。 */
+  AI_REPLY_USD: dollars.default(0.3),
+  AI_PROJECT_MONTHLY_USD: dollars.default(5),
+  /** エージェントの上限。1回、プロジェクトの1日、プロジェクトの月。 */
+  AI_AGENT_RUN_USD: dollars.default(0.5),
+  AI_AGENT_DAILY_USD: dollars.default(1),
+  AI_AGENT_MONTHLY_USD: dollars.default(10),
+  /** 返事もエージェントも、すべてのプロジェクトを合わせた月の上限。 */
+  AI_TOTAL_MONTHLY_USD: dollars.default(50),
+});
+export type AskingEnv = z.infer<typeof askingSchema>;
+
+const serverSchema = askingSchema.extend({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(8080),
+  LOG_LEVEL: z.string().default('info'),
+  APP_VERSION: z.string().default('dev'),
+  AUTH_PROJECT_ID: z.string().min(1),
+  AUTH_API_KEY: z.string().min(1),
+  AUTH_DOMAIN: z.string().min(1),
+  AUTH_EMULATOR_URL: z.url().optional(),
+  /** 画面がつなぎに行く、同期サーバーのURL。 */
+  SYNC_URL: z.url({ protocol: /^wss?$/ }),
+  SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
+  ALLOWED_EMAILS: list.transform((emails) => emails.map((email) => email.toLowerCase())),
+  WEB_DIST: z.string().optional(),
+});
+export type ServerEnv = z.infer<typeof serverSchema>;
+
+const syncSchema = serverSchema.pick({
+  NODE_ENV: true,
+  PORT: true,
+  APP_VERSION: true,
+  AUTH_PROJECT_ID: true,
+  AUTH_EMULATOR_URL: true,
+});
+export type SyncEnv = z.infer<typeof syncSchema>;
+
+const workerSchema = askingSchema.extend({
+  NODE_ENV: serverSchema.shape.NODE_ENV,
+  PORT: serverSchema.shape.PORT,
+  APP_VERSION: serverSchema.shape.APP_VERSION,
+  /** stand-inは、手元と試験で使う代役。 */
+  AI_PROVIDER: z.enum(['google-cloud', 'stand-in']).default('stand-in'),
+  AI_MODEL: z.string().default('claude-sonnet-5-6'),
+  AI_LOCATION: z.string().default('global'),
+  AI_PROJECT_ID: z.string().default(''),
+});
+export type WorkerEnv = z.infer<typeof workerSchema>;
+
+export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
+  return databaseSchema.parse(source);
+}
+
+export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
+  return withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(source)));
+}
+
+/** 列の設定が半端だと、頼んだ仕事が、だれにも渡らないまま残る。 */
+function withWholeQueue<T extends AskingEnv>(env: T): T {
+  const parts = [env.TASK_QUEUE, env.AGENT_TASK_QUEUE, env.TASK_ACCOUNT];
+  if (parts.some(Boolean) && !(parts.every(Boolean) && env.WORKER_URL)) {
+    throw new Error(
+      'TASK_QUEUE、AGENT_TASK_QUEUE、TASK_ACCOUNT、WORKER_URL は、そろえて設定してください',
+    );
+  }
+  return env;
+}
+
+export function parseWorkerEnv(source: NodeJS.ProcessEnv): WorkerEnv {
+  const env = withWholeQueue(workerSchema.parse(source));
+  if (env.AI_PROVIDER === 'google-cloud' && !env.AI_PROJECT_ID) {
+    throw new Error('AI_PROJECT_ID に、Google CloudのプロジェクトIDを入れてください');
+  }
+  // 代役は、聞かれたことに答えない。気づかずに本番で動かさないようにする。
+  if (env.AI_PROVIDER === 'stand-in' && env.NODE_ENV === 'production') {
+    throw new Error('本番環境では、AIの代役を使えません');
+  }
+  return env;
+}
+
+export function parseSyncEnv(source: NodeJS.ProcessEnv): SyncEnv {
+  return withoutEmulatorInProduction(syncSchema.parse(source));
+}
+
+/** エミュレーターのトークンには署名がない。本番で受け付けると、誰にでもなりすませる。 */
+function withoutEmulatorInProduction<T extends SyncEnv>(env: T): T {
+  if (env.NODE_ENV === 'production' && env.AUTH_EMULATOR_URL) {
+    throw new Error('本番環境では AUTH_EMULATOR_URL を設定できません');
+  }
+  return env;
+}

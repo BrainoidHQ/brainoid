@@ -1,0 +1,504 @@
+import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { Socket } from 'node:net';
+import {
+  CLOSE,
+  type ClientMessage,
+  clientMessageSchema,
+  decodeUpdate,
+  MAX_UPDATE_BYTES,
+  type PresenceUser,
+  SYNC_PATH,
+} from '@brainoid/contract';
+import { and, inArray } from 'drizzle-orm';
+import { type RawData, type WebSocket, WebSocketServer } from 'ws';
+import { findUser } from '../auth/users.ts';
+import type { VerifyToken } from '../auth/verify.ts';
+import { type BusMessage, publish, type Subscription, subscribe } from '../bus.ts';
+import type { DatabaseHandle } from '../db/client.ts';
+import { pages } from '../db/schema.ts';
+import { AppError } from '../http/errors.ts';
+import { log } from '../log.ts';
+import { findUnindexed, findUnsearchable, indexPage } from '../pages/indexing.ts';
+import { rewriteOldLinks } from '../pages/pages.ts';
+import { findOpenablePage, toPresenceUser } from './access.ts';
+import { Room, type Session } from './room.ts';
+
+export interface SyncOptions {
+  database: DatabaseHandle;
+  verify: VerifyToken;
+  version: string;
+}
+
+/** つないでから、どのページかを名乗るまでに待つ時間。 */
+const OPEN_TIMEOUT_MS = 10_000;
+const PING_INTERVAL_MS = 30_000;
+const SWEEP_INTERVAL_MS = 60_000;
+const PRESENCE_TTL_MS = 90_000;
+/** Cloud Runは、止める合図から10秒で打ち切る。返事をしない相手は待たない。 */
+const GOODBYE_LIMIT_MS = 2_000;
+/** 受け取りが追いつかない相手に、いつまでも溜め込まない。 */
+const MAX_BUFFERED_BYTES = 16 * 1024 * 1024;
+const MAX_CURSOR_CHARS = 2_000;
+const MAX_WAITING_UPDATES = 8;
+/** 画面は1秒に10回までしか知らせてこない。これより多い相手は、画面ではない。 */
+const MAX_MESSAGES_PER_CHECK = 1_000;
+const LINK_BATCH = 50;
+const REBUILD_BATCH = 50;
+
+interface Presence {
+  sessionId: string;
+  user: PresenceUser;
+  cursor: unknown;
+  seenAt: number;
+}
+
+/**
+ * 同期サーバー。何台で動かしてもよい。
+ * 本文はすべてデータベースにあり、ここが突然止まっても、保存済みの文字は失われない。
+ */
+export class SyncServer {
+  private readonly database: DatabaseHandle;
+  private readonly verify: VerifyToken;
+  private readonly instanceId = randomUUID();
+  private readonly http: Server;
+  private readonly sockets = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_UPDATE_BYTES + 4,
+    perMessageDeflate: false,
+  });
+  private readonly rooms = new Map<string, Room>();
+  /** ほかのサーバーにつないでいる人も含めた、今いる場所。 */
+  private readonly presences = new Map<string, Map<string, Presence>>();
+  private readonly alive = new WeakSet<WebSocket>();
+  private subscription: Subscription | undefined;
+  private timers: NodeJS.Timeout[] = [];
+  private readonly telling = new Set<Promise<void>>();
+  private stopping = false;
+  private isRewriting = false;
+  private rebuilding: Promise<void> = Promise.resolve();
+
+  constructor({ database, verify, version }: SyncOptions) {
+    this.database = database;
+    this.verify = verify;
+    this.http = createServer((request, response) => {
+      const isHealth = request.url === `${SYNC_PATH}/health`;
+      response.writeHead(isHealth ? 200 : 404, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify(isHealth ? { ok: true, version } : { ok: false }));
+    });
+    this.http.on('upgrade', (request, socket, head) => {
+      if (request.url !== SYNC_PATH || this.stopping) {
+        const status = this.stopping ? '503 Service Unavailable' : '404 Not Found';
+        socket.end(`HTTP/1.1 ${status}\r\n\r\n`);
+        return;
+      }
+      this.sockets.handleUpgrade(request, socket as Socket, head, (ws) => this.accept(ws));
+    });
+  }
+
+  async start(port: number): Promise<number> {
+    this.subscription = await subscribe(
+      this.database.openClient,
+      (message) => this.hear(message),
+      () => this.checkMissed(),
+    );
+    this.timers = [
+      setInterval(() => this.pingAll(), PING_INTERVAL_MS),
+      setInterval(() => void this.sweep(), SWEEP_INTERVAL_MS),
+    ];
+    await new Promise<void>((resolve, reject) => {
+      this.http.once('error', reject);
+      this.http.listen(port, resolve);
+    });
+    this.rebuilding = this.rebuildSearch();
+    const address = this.http.address();
+    return typeof address === 'object' && address ? address.port : port;
+  }
+
+  /** つないでいる人を別のサーバーへ送り出し、受け取った更新を保存し終えてから止まる。 */
+  async stop(): Promise<void> {
+    this.stopping = true;
+    for (const timer of this.timers) clearInterval(timer);
+    this.http.close();
+    const closed = [...this.sockets.clients].map((ws) => {
+      ws.close(CLOSE.restarting);
+      return new Promise((resolve) => ws.once('close', resolve));
+    });
+    const limit = new Promise((resolve) => setTimeout(resolve, GOODBYE_LIMIT_MS).unref());
+    await Promise.race([Promise.all(closed), limit]);
+    await Promise.all([...this.rooms.values()].map((room) => room.close()));
+    await this.rebuilding;
+    await Promise.all(this.telling);
+    await this.subscription?.close();
+    this.http.closeAllConnections();
+  }
+
+  // ---- 接続 ----
+
+  private accept(ws: WebSocket): void {
+    this.alive.add(ws);
+    ws.on('pong', () => this.alive.add(ws));
+    ws.on('error', (err) => log.info({ err }, '接続が途中で切れました'));
+
+    const timeout = setTimeout(() => ws.close(CLOSE.badMessage), OPEN_TIMEOUT_MS);
+    ws.once('message', (data, isBinary) => {
+      clearTimeout(timeout);
+      const message = isBinary ? null : readMessage(data);
+      if (message?.type !== 'open') {
+        ws.close(CLOSE.badMessage);
+        return;
+      }
+      // 開く準備をしている間に届いたものを、取りこぼさない。
+      const early: [RawData, boolean][] = [];
+      const hold = (next: RawData, binary: boolean) => void early.push([next, binary]);
+      ws.on('message', hold);
+      void this.open(ws, message)
+        .then((handle) => {
+          ws.off('message', hold);
+          if (!handle) return;
+          for (const [next, binary] of early) handle(next, binary);
+          ws.on('message', handle);
+        })
+        .catch((error: unknown) => {
+          if (error instanceof AppError) {
+            ws.close(error.code === 'unauthenticated' ? CLOSE.unauthenticated : CLOSE.gone);
+            return;
+          }
+          log.error({ err: error, pageId: message.pageId }, 'ページを開けませんでした');
+          ws.close(CLOSE.tryAgain);
+        });
+    });
+    ws.once('close', () => clearTimeout(timeout));
+  }
+
+  private async open(ws: WebSocket, message: ClientMessage & { type: 'open' }) {
+    const { db } = this.database;
+    const { pageId } = message;
+    const user = await findUser(db, await this.verify(message.token));
+    const projectId = user && (await findOpenablePage(db, user.id, pageId));
+    if (!user || !projectId) {
+      ws.close(CLOSE.gone);
+      return null;
+    }
+
+    const presenceUser = await toPresenceUser(db, user);
+    if (ws.readyState !== ws.OPEN) return null;
+
+    const session: Session = {
+      id: randomUUID(),
+      user: presenceUser,
+      send: (outgoing) => this.deliver(ws, JSON.stringify(outgoing)),
+      sendFrame: (frame) => this.deliver(ws, frame),
+      askToReconnect: () => ws.close(CLOSE.tryAgain),
+      dismiss: () => ws.close(CLOSE.gone),
+    };
+    const room = this.enter(pageId, projectId);
+    ws.once('close', () => {
+      this.leave(room, session);
+      this.release(room);
+    });
+    await room.join(session, message.since);
+    if (ws.readyState !== ws.OPEN) {
+      this.leave(room, session);
+      return null;
+    }
+    this.greet(room, session);
+
+    let waiting = 0;
+    let messages = 0;
+    const counting = setInterval(() => {
+      messages = 0;
+    }, PING_INTERVAL_MS);
+    ws.once('close', () => clearInterval(counting));
+    return (data: RawData, isBinary: boolean) => {
+      if (isBinary) {
+        const bytes = toBytes(data);
+        // 画面は、返事を待ってから次を送る。溜め込んでくる相手は、画面ではない。
+        if (bytes.length <= 4 || waiting >= MAX_WAITING_UPDATES) return ws.close(CLOSE.badMessage);
+        const { id, body } = decodeUpdate(bytes);
+        waiting++;
+        void room.receive(session, id, body).finally(() => waiting--);
+        return;
+      }
+      const next = ++messages > MAX_MESSAGES_PER_CHECK ? null : readMessage(data);
+      if (next?.type === 'ping') session.send({ type: 'pong' });
+      else if (next?.type === 'presence') this.move(room, session, next.cursor ?? null);
+      else ws.close(CLOSE.badMessage);
+    };
+  }
+
+  private deliver(ws: WebSocket, data: string | Uint8Array): void {
+    if (ws.readyState !== ws.OPEN) return;
+    if (ws.bufferedAmount > MAX_BUFFERED_BYTES) ws.terminate();
+    else ws.send(data);
+  }
+
+  private enter(pageId: string, projectId: string): Room {
+    let room = this.rooms.get(pageId);
+    if (!room) {
+      room = new Room(this.database.db, pageId, projectId);
+      this.rooms.set(pageId, room);
+      this.tell({ type: 'who', from: this.instanceId, pageId });
+    }
+    room.visitors++;
+    return room;
+  }
+
+  private leave(room: Room, session: Session): void {
+    if (!room.sessions.delete(session.id)) return;
+    const { pageId } = room;
+    this.forget(pageId, session.id);
+    this.tell({ type: 'left', from: this.instanceId, pageId, sessionId: session.id });
+  }
+
+  /** 誰もいなくなった部屋を片付ける。片付けている間に、誰かが開き直したら残す。 */
+  private release(room: Room): void {
+    room.visitors--;
+    if (room.visitors > 0 || this.stopping) return;
+    void room.close().then(() => {
+      if (room.visitors > 0 || this.rooms.get(room.pageId) !== room) return;
+      this.rooms.delete(room.pageId);
+      this.presences.delete(room.pageId);
+    });
+  }
+
+  // ---- 今いる場所 ----
+
+  private greet(room: Room, session: Session): void {
+    for (const presence of this.presences.get(room.pageId)?.values() ?? []) {
+      const { sessionId, user, cursor } = presence;
+      session.send({ type: 'presence', sessionId, user, cursor });
+    }
+    this.move(room, session, null);
+  }
+
+  private move(room: Room, session: Session, cursor: unknown): void {
+    if (JSON.stringify(cursor).length > MAX_CURSOR_CHARS) return;
+    const presence = { sessionId: session.id, user: session.user, cursor };
+    this.see(room.pageId, presence);
+    this.tell({ type: 'presence', from: this.instanceId, pageId: room.pageId, ...presence });
+  }
+
+  private see(pageId: string, presence: Omit<Presence, 'seenAt'>): void {
+    const people = this.presences.get(pageId) ?? new Map<string, Presence>();
+    people.set(presence.sessionId, { ...presence, seenAt: Date.now() });
+    this.presences.set(pageId, people);
+    this.rooms.get(pageId)?.broadcast({ type: 'presence', ...presence }, presence.sessionId);
+  }
+
+  private forget(pageId: string, sessionId: string): void {
+    if (!this.presences.get(pageId)?.delete(sessionId)) return;
+    this.rooms.get(pageId)?.broadcast({ type: 'left', sessionId });
+  }
+
+  // ---- ほかのサーバーとの連絡 ----
+
+  private tell(message: BusMessage): void {
+    const told = publish(this.database.db, message)
+      .catch((err: unknown) => log.warn({ err }, 'ほかのサーバーに知らせられませんでした'))
+      .finally(() => this.telling.delete(told));
+    this.telling.add(told);
+  }
+
+  private hear(message: BusMessage): void {
+    if (message.type === 'access') {
+      for (const room of this.rooms.values()) {
+        if (room.projectId === message.projectId) void this.recheck(room);
+      }
+      return;
+    }
+    if (message.type === 'links') {
+      void this.announceLinks(message.projectId, message.keys);
+      return;
+    }
+    if ('from' in message && message.from === this.instanceId) return;
+    if (message.type === 'page') void this.rewriteLinks();
+    const room = this.rooms.get(message.pageId);
+    if (!room) return;
+    switch (message.type) {
+      case 'updates':
+        void room.catchUp(message.seq);
+        break;
+      case 'page':
+        room.broadcast({ type: 'page-changed' });
+        void this.recheck(room);
+        break;
+      case 'presence':
+        this.see(message.pageId, {
+          sessionId: message.sessionId,
+          user: message.user as PresenceUser,
+          cursor: message.cursor,
+        });
+        break;
+      case 'left':
+        this.forget(message.pageId, message.sessionId);
+        break;
+      case 'who':
+        this.repeatPresences(room);
+        break;
+      case 'replies':
+        room.broadcast({ type: 'replies-changed' });
+        break;
+    }
+  }
+
+  /** つながるページが変わったことを、そのページを開いている人にだけ伝える。 */
+  private async announceLinks(projectId: string, keys: string[]): Promise<void> {
+    const opened = [...this.rooms.values()].filter((room) => room.projectId === projectId);
+    if (!opened.length) return;
+    try {
+      const rows = await this.database.db
+        .select({ id: pages.id })
+        .from(pages)
+        .where(
+          and(
+            inArray(
+              pages.id,
+              opened.map((room) => room.pageId),
+            ),
+            inArray(pages.titleKey, keys),
+          ),
+        );
+      for (const { id } of rows) this.rooms.get(id)?.broadcast({ type: 'related-changed' });
+    } catch (err) {
+      log.warn({ err }, '関連ページが変わったことを伝えられませんでした');
+    }
+  }
+
+  private repeatPresences(room: Room): void {
+    const people = this.presences.get(room.pageId);
+    for (const session of room.sessions.values()) {
+      const cursor = people?.get(session.id)?.cursor ?? null;
+      this.tell({
+        type: 'presence',
+        from: this.instanceId,
+        pageId: room.pageId,
+        sessionId: session.id,
+        user: session.user,
+        cursor,
+      });
+    }
+  }
+
+  /** 参加者でなくなった人と、消えたページを開いている人を、その場で切る。 */
+  private async recheck(room: Room): Promise<void> {
+    for (const session of [...room.sessions.values()]) {
+      try {
+        const allowed = await findOpenablePage(this.database.db, session.user.id, room.pageId);
+        if (!allowed) session.dismiss();
+      } catch (err) {
+        log.error({ err, pageId: room.pageId }, '権限を確かめられないので、つなぎ直してもらいます');
+        session.askToReconnect();
+      }
+    }
+  }
+
+  /** 連絡が途切れていた間の、更新と権限の変更を拾う。 */
+  private checkMissed(): void {
+    void this.catchUpAll();
+    for (const room of this.rooms.values()) void this.recheck(room);
+  }
+
+  private async catchUpAll(): Promise<void> {
+    const opened = [...this.rooms.keys()];
+    if (!opened.length) return;
+    try {
+      const rows = await this.database.db
+        .select({ id: pages.id, lastSeq: pages.lastSeq })
+        .from(pages)
+        .where(inArray(pages.id, opened));
+      for (const { id, lastSeq } of rows) void this.rooms.get(id)?.catchUp(lastSeq);
+    } catch (err) {
+      log.error({ err }, 'ほかのサーバーの更新を確かめられませんでした');
+    }
+  }
+
+  // ---- 見回り ----
+
+  private pingAll(): void {
+    void this.catchUpAll();
+    for (const ws of this.sockets.clients) {
+      if (!this.alive.has(ws)) {
+        ws.terminate();
+        continue;
+      }
+      this.alive.delete(ws);
+      ws.ping();
+    }
+    for (const room of this.rooms.values()) this.repeatPresences(room);
+    const expired = Date.now() - PRESENCE_TTL_MS;
+    for (const [pageId, people] of this.presences) {
+      const own = this.rooms.get(pageId)?.sessions;
+      for (const { sessionId, seenAt } of [...people.values()]) {
+        if (seenAt < expired && !own?.has(sessionId)) this.forget(pageId, sessionId);
+      }
+    }
+  }
+
+  private async sweep(): Promise<void> {
+    const { db } = this.database;
+    const before = new Date(Date.now() - SWEEP_INTERVAL_MS);
+    const stale = await findUnindexed(db, before).catch((err: unknown) => {
+      log.error({ err }, '反映の遅れを調べられませんでした');
+      return [];
+    });
+    for (const pageId of stale) {
+      await indexPage(db, pageId).catch((err: unknown) =>
+        log.error({ err, pageId }, '反映の遅れを取り戻せませんでした'),
+      );
+    }
+    await this.rewriteLinks();
+  }
+
+  /** 写しの作り方が変わった版に入れ替わったとき、前からあるページの分を作り直す。 */
+  private async rebuildSearch(): Promise<void> {
+    const { db } = this.database;
+    const failed = new Set<string>();
+    try {
+      while (!this.stopping) {
+        const ids = await findUnsearchable(db, REBUILD_BATCH + failed.size);
+        const next = ids.filter((id) => !failed.has(id));
+        if (!next.length) return;
+        for (const pageId of next) {
+          if (this.stopping) return;
+          await indexPage(db, pageId).catch((err: unknown) => {
+            failed.add(pageId);
+            log.error({ err, pageId }, '検索の写しを作り直せませんでした');
+          });
+        }
+      }
+    } catch (err) {
+      log.error({ err }, '検索の写しを作り直す途中で止まりました');
+    }
+  }
+
+  /** 改名したページへのリンクの書き換えのうち、APIが残した分を終える。 */
+  private async rewriteLinks(): Promise<void> {
+    if (this.isRewriting) return;
+    this.isRewriting = true;
+    try {
+      while (
+        !this.stopping &&
+        (await rewriteOldLinks(this.database.db, LINK_BATCH)) === LINK_BATCH
+      );
+    } catch (err) {
+      log.error({ err }, 'リンクの書き換えを続けられませんでした');
+    } finally {
+      this.isRewriting = false;
+    }
+  }
+}
+
+function toBytes(data: RawData): Uint8Array {
+  if (Array.isArray(data)) return Buffer.concat(data);
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+}
+
+function readMessage(data: RawData): ClientMessage | null {
+  try {
+    const result = clientMessageSchema.safeParse(JSON.parse(Buffer.from(toBytes(data)).toString()));
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}

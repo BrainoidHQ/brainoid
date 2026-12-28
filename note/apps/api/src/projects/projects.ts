@@ -1,0 +1,164 @@
+import { randomInt } from 'node:crypto';
+import { PROJECT_RETENTION_DAYS, type ProjectSummary, slugSchema } from '@brainoid/contract';
+import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import { publish } from '../bus.ts';
+import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
+import { projectMembers, projects } from '../db/schema.ts';
+import { AppError, projectNotFound } from '../http/errors.ts';
+
+const DAY = 24 * 60 * 60 * 1000;
+const SLUG_CONSTRAINT = 'projects_slug_unique';
+
+const summaryColumns = {
+  id: projects.id,
+  slug: projects.slug,
+  name: projects.name,
+  ai: projects.aiEnabled,
+  deletedAt: projects.deletedAt,
+  role: projectMembers.role,
+  memberCount: sql<number>`(
+    select count(*)::int from ${projectMembers} as counted where counted.project_id = ${projects.id}
+  )`,
+};
+
+type SummaryRow = Omit<ProjectSummary, 'purgeAt'> & { deletedAt: Date | null };
+
+const toSummary = ({ deletedAt, ...row }: SummaryRow): ProjectSummary => ({
+  ...row,
+  purgeAt: deletedAt
+    ? new Date(deletedAt.getTime() + PROJECT_RETENTION_DAYS * DAY).toISOString()
+    : null,
+});
+
+/** 参加しているプロジェクト。削除済みは、元に戻せる所有者にだけ見せる。 */
+export async function listProjects(db: Queryable, userId: string): Promise<ProjectSummary[]> {
+  const rows = await db
+    .select(summaryColumns)
+    .from(projects)
+    .innerJoin(projectMembers, eq(projectMembers.projectId, projects.id))
+    .where(
+      and(
+        eq(projectMembers.userId, userId),
+        or(isNull(projects.deletedAt), eq(projectMembers.role, 'owner')),
+      ),
+    )
+    .orderBy(asc(projectMembers.joinedAt), asc(projects.id));
+  return rows.map(toSummary);
+}
+
+export interface FindOptions {
+  /** 削除済みも対象にする。元に戻すときだけ使う。 */
+  includeDeleted?: boolean;
+}
+
+/** 参加者でなければ「見つからない」になる。プロジェクトを触る処理は必ずここを通す。 */
+export async function getProject(
+  db: Queryable,
+  userId: string,
+  slug: string,
+  { includeDeleted = false }: FindOptions = {},
+): Promise<ProjectSummary> {
+  const [row] = await db
+    .select(summaryColumns)
+    .from(projects)
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
+    )
+    .where(eq(projects.slug, slug));
+  if (!row || (row.deletedAt && !(includeDeleted && row.role === 'owner'))) throw projectNotFound();
+  return toSummary(row);
+}
+
+export function requireOwner(project: ProjectSummary): void {
+  if (project.role !== 'owner') {
+    throw new AppError('forbidden', 'この操作は、プロジェクトの所有者だけができます');
+  }
+}
+
+export async function createProject(
+  db: Database,
+  userId: string,
+  name: string,
+): Promise<ProjectSummary> {
+  const [preferred, ...fallbacks] = slugCandidates(name);
+  for (const slug of [preferred, ...fallbacks]) {
+    try {
+      return await db.transaction(async (tx) => {
+        const [project] = await tx.insert(projects).values({ name, slug }).returning();
+        if (!project) throw new Error('プロジェクトを作れませんでした');
+        await tx.insert(projectMembers).values({ projectId: project.id, userId, role: 'owner' });
+        return {
+          id: project.id,
+          slug,
+          name,
+          role: 'owner',
+          memberCount: 1,
+          ai: true,
+          purgeAt: null,
+        };
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error, SLUG_CONSTRAINT)) throw error;
+    }
+  }
+  throw new Error('空いているURLの名前が見つかりませんでした');
+}
+
+/** 名前からURLの名前を作る。日本語などで作れなければ、ランダムな英数字にする。 */
+function slugCandidates(name: string): [string, ...string[]] {
+  const base = name
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-');
+  const usable = slugSchema.safeParse(base).success;
+  return usable
+    ? [base, `${base.slice(0, 25).replace(/-+$/, '')}-${randomSlug(6)}`, randomSlug(10)]
+    : [randomSlug(10), randomSlug(10), randomSlug(10)];
+}
+
+// 読み間違えやすい文字（0とo、1とlなど）を除く。
+const SLUG_CHARACTERS = 'abcdefghijkmnpqrstuvwxyz23456789';
+function randomSlug(length: number): string {
+  let slug = '';
+  for (let i = 0; i < length; i++) slug += SLUG_CHARACTERS[randomInt(SLUG_CHARACTERS.length)];
+  return slug;
+}
+
+export async function updateProject(
+  db: Queryable,
+  userId: string,
+  slug: string,
+  changes: { name?: string | undefined; slug?: string | undefined; ai?: boolean | undefined },
+): Promise<ProjectSummary> {
+  const project = await getProject(db, userId, slug);
+  requireOwner(project);
+  const { name = project.name, slug: nextSlug = project.slug, ai = project.ai } = changes;
+  try {
+    await db
+      .update(projects)
+      .set({ name, slug: nextSlug, aiEnabled: ai })
+      .where(eq(projects.id, project.id));
+  } catch (error) {
+    if (!isUniqueViolation(error, SLUG_CONSTRAINT)) throw error;
+    throw new AppError('slug_taken', 'このURLの名前は、すでに使われています');
+  }
+  return { ...project, name, slug: nextSlug, ai };
+}
+
+export async function deleteProject(db: Queryable, userId: string, slug: string): Promise<void> {
+  const project = await getProject(db, userId, slug);
+  requireOwner(project);
+  await db.update(projects).set({ deletedAt: new Date() }).where(eq(projects.id, project.id));
+  await publish(db, { type: 'access', projectId: project.id });
+}
+
+export async function restoreProject(
+  db: Queryable,
+  userId: string,
+  slug: string,
+): Promise<ProjectSummary> {
+  const project = await getProject(db, userId, slug, { includeDeleted: true });
+  await db.update(projects).set({ deletedAt: null }).where(eq(projects.id, project.id));
+  return { ...project, purgeAt: null };
+}

@@ -1,0 +1,25 @@
+output "app_url" {
+  value = local.app_url
+}
+
+output "domain_ip_address" {
+  description = "独自ドメインのAレコードに書く値"
+  value       = one(google_compute_global_address.web[*].address)
+}
+
+output "deployer" {
+  value = google_service_account.deployer.email
+}
+
+output "github_variables" {
+  description = "GitHubのEnvironmentに登録する値。どれも秘密ではない"
+  value = {
+    GCP_PROJECT_ID             = var.project_id
+    GCP_REGION                 = var.region
+    IMAGE_REPOSITORY           = "${var.region}-docker.pkg.dev/${var.project_id}/${google_artifact_registry_repository.images.repository_id}/app"
+    WORKLOAD_IDENTITY_PROVIDER = google_iam_workload_identity_pool_provider.github.name
+    DEPLOY_SERVICE_ACCOUNT     = google_service_account.deployer.email
+    APP_URL                    = local.app_url
+    SYNC_URL                   = local.sync_url
+  }
+}

@@ -1,0 +1,110 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import {
+  type Conversation,
+  type Model,
+  ModelError,
+  type ModelEvent,
+  type StartOptions,
+  type ToolCall,
+} from './model.ts';
+import { NO_USAGE } from './pricing.ts';
+
+const DELAY_MS = 60;
+const CHUNK = 7;
+
+/**
+ * 手元の開発と画面の試験で使う、AIの代役。外につながず、費用もかからない。
+ * 渡された文章をそのまま使って、本物と同じように少しずつ返す。
+ * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
+ * エージェントとして頼まれたら、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
+ */
+export function createStandIn(delay = DELAY_MS): Model {
+  return {
+    name: 'stand-in',
+    price: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1, search: 1 },
+    start(options) {
+      const { prompt, tools } = options;
+      if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
+      return {
+        async *next({ signal }): AsyncGenerator<ModelEvent> {
+          const usage = { ...NO_USAGE, input: prompt.length };
+          yield { type: 'usage', usage };
+          await sleep(delay * 5, undefined, { signal });
+          const question = questionIn(prompt);
+          if (question.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
+          const answer = answerTo(question, prompt);
+          for (let at = 0; at < answer.length; at += CHUNK) {
+            await sleep(delay, undefined, { signal });
+            yield { type: 'text', text: answer.slice(at, at + CHUNK) };
+          }
+          yield { type: 'usage', usage: { ...usage, output: answer.length } };
+          yield { type: 'end', reason: 'done', calls: [] };
+        },
+      };
+    },
+  };
+}
+
+const FOUND = 'https://example.com/news';
+
+function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversation {
+  const written = prompt.match(/<written>\n([\s\S]*?)\n<\/written>/)?.[1]?.split('\n') ?? [];
+  const [source] = titlesIn(prompt);
+  const title = `代役のまとめ ${written.length + 1}`;
+  const calls: ToolCall[] = [
+    {
+      id: 'page',
+      name: 'create_page',
+      input: {
+        title,
+        body: [
+          'これは代役が作ったページです。',
+          ...(source ? [`[[${source}]]を読みました。`] : []),
+          ...(webSearch ? [`もとにした記事：${FOUND}`] : []),
+        ].join('\n'),
+      },
+    },
+    ...(source
+      ? [
+          {
+            id: 'link',
+            name: 'suggest_link',
+            input: { page: source, relation: '関連', target: title },
+          },
+        ]
+      : []),
+  ];
+  let turn = 0;
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      const isFirst = turn++ === 0;
+      const usage = { ...NO_USAGE, input: prompt.length, searches: isFirst && webSearch ? 1 : 0 };
+      await sleep(delay * 10, undefined, { signal });
+      if (isFirst && webSearch) yield { type: 'found', urls: [FOUND], tokens: 100 };
+      if (!isFirst) yield { type: 'text', text: 'ページを1つ作りました。' };
+      yield { type: 'usage', usage };
+      yield { type: 'end', reason: isFirst ? 'tools' : 'done', calls: isFirst ? calls : [] };
+    },
+  };
+}
+
+const titlesIn = (prompt: string) =>
+  [...prompt.matchAll(/<page title="([^"]*)"/g)].map((match) => match[1] ?? '');
+
+const questionIn = (prompt: string) =>
+  (prompt.match(/<question>\n([\s\S]*?)\n<\/question>/)?.[1] ?? '').replace(
+    /\s*\[\[.*?\]\]\s*/g,
+    '',
+  );
+
+function answerTo(question: string, prompt: string): string {
+  const titles = titlesIn(prompt);
+  const more = question.includes('長く') ? 24 : 0;
+  return [
+    `これは代役の返事です。聞かれたことは「${question}」です。`,
+    `読んだページは**${titles.length}つ**です。`,
+    ...titles.slice(1).map((title) => `- [[${title}]]`),
+    ...Array.from({ length: more }, (_, n) => `- ${n + 1}行目の、長い返事の続き`),
+    '以上です。',
+  ].join('\n');
+}

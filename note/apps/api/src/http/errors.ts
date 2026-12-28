@@ -1,0 +1,48 @@
+import type { ErrorCode } from '@brainoid/contract';
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+
+const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
+  bad_request: 400,
+  unauthenticated: 401,
+  email_unverified: 403,
+  invite_required: 403,
+  account_disabled: 403,
+  forbidden: 403,
+  not_found: 404,
+  slug_taken: 409,
+  title_taken: 409,
+  icon_taken: 409,
+  last_owner: 409,
+  agent_changed: 409,
+  ai_unavailable: 409,
+  ai_busy: 429,
+  ai_limit: 429,
+  invite_invalid: 410,
+  too_large: 413,
+  internal: 500,
+};
+
+/** 利用者にそのまま見せてよいエラー。messageは画面に表示される。 */
+export class AppError extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string) {
+    super(message);
+    this.name = 'AppError';
+    this.code = code;
+  }
+
+  get status(): ContentfulStatusCode {
+    return STATUS[this.code];
+  }
+}
+
+/** 参加していない人には、あるかどうかも教えない。 */
+export const projectNotFound = () =>
+  new AppError(
+    'not_found',
+    'プロジェクトが見つかりません。URLか、参加しているかを確かめてください',
+  );
+
+export const pageNotFound = () =>
+  new AppError('not_found', 'ページが見つかりません。削除されたか、別のプロジェクトのページです');

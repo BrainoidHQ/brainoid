@@ -1,0 +1,29 @@
+{
+  "name": "@brainoid/document",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./reply-writer": "./src/reply-writer.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@brainoid/contract": "workspace:*",
+    "@lexical/extension": "0.54.0",
+    "@lexical/rich-text": "0.54.0",
+    "@lexical/y": "0.54.0",
+    "@y/y": "14.0.0-rc.29",
+    "lexical": "0.54.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

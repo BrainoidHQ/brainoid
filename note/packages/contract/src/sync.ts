@@ -1,0 +1,105 @@
+import { z } from 'zod';
+
+/**
+ * 画面と同期サーバーの約束。
+ *
+ * 文字のメッセージは操作、バイト列のメッセージは本文の更新を運ぶ。
+ * サーバーは更新を保存し終えてから、送り主にsavedを返し、ほかの人へ通し番号の順に配る。
+ */
+
+export const SYNC_PATH = '/sync';
+export const MAX_UPDATE_BYTES = 4 * 1024 * 1024;
+
+export const clientMessageSchema = z.discriminatedUnion('type', [
+  z.strictObject({
+    type: z.literal('open'),
+    token: z.string().max(8_192),
+    pageId: z.uuid(),
+    /** ここまでの更新は持っている、という通し番号。初めてならnull。 */
+    since: z.number().int().nonnegative().nullable(),
+  }),
+  z.strictObject({
+    type: z.literal('presence'),
+    /** 選んでいる範囲。画面だけが読む値なので、サーバーは大きさだけを見る。 */
+    cursor: z.unknown(),
+  }),
+  z.strictObject({ type: z.literal('ping') }),
+]);
+export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+export interface PresenceUser {
+  id: string;
+  name: string;
+  photoUrl: string | null;
+}
+
+export type ServerMessage =
+  /** 足りない分を送り終えた。ここから書き始めてよい。 */
+  | { type: 'synced'; seq: number; sessionId: string }
+  | { type: 'saved'; id: number; seq: number }
+  /** この更新は壊れていて、保存できない。送り直しても通らない。 */
+  | { type: 'rejected'; id: number }
+  | { type: 'presence'; sessionId: string; user: PresenceUser; cursor: unknown }
+  | { type: 'left'; sessionId: string }
+  /** タイトルなど、本文以外が変わった。APIから読み直す。 */
+  | { type: 'page-changed' }
+  /** このページにつながるページが変わった。関連ページ欄を読み直す。 */
+  | { type: 'related-changed' }
+  /** AIの返事の状態が変わった。 */
+  | { type: 'replies-changed' }
+  | { type: 'pong' };
+
+/** 切断の理由。画面は、これを見て「つなぎ直すか、やめるか」を決める。 */
+export const CLOSE = {
+  /** 1012と1013は、すぐつなぎ直してよい。 */
+  restarting: 1012,
+  tryAgain: 1013,
+  badMessage: 4400,
+  unauthenticated: 4401,
+  /** ページが消えたか、参加者でなくなった。つなぎ直しても開けない。 */
+  gone: 4404,
+} as const;
+
+// ---- 更新のバイト列 ----
+
+const HEADER = 9;
+export type FrameKind = 'state' | 'update';
+
+/** サーバーから画面へ：1バイトの種類、8バイトの通し番号、本文の更新。 */
+export function encodeFrame(
+  kind: FrameKind,
+  seq: number,
+  body: Uint8Array,
+): Uint8Array<ArrayBuffer> {
+  const frame = new Uint8Array(HEADER + body.length);
+  frame[0] = kind === 'state' ? 0 : 1;
+  new DataView(frame.buffer).setFloat64(1, seq);
+  frame.set(body, HEADER);
+  return frame;
+}
+
+export function decodeFrame(frame: Uint8Array): {
+  kind: FrameKind;
+  seq: number;
+  body: Uint8Array<ArrayBuffer>;
+} {
+  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength);
+  return {
+    kind: frame[0] === 0 ? 'state' : 'update',
+    seq: view.getFloat64(1),
+    body: new Uint8Array(frame.subarray(HEADER)),
+  };
+}
+
+/** 画面からサーバーへ：4バイトの受付番号、本文の更新。 */
+export function encodeUpdate(id: number, body: Uint8Array): Uint8Array<ArrayBuffer> {
+  const message = new Uint8Array(4 + body.length);
+  new DataView(message.buffer).setUint32(0, id);
+  message.set(body, 4);
+  return message;
+}
+
+export function decodeUpdate(message: Uint8Array): { id: number; body: Uint8Array<ArrayBuffer> } {
+  const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
+  return { id: view.getUint32(0), body: new Uint8Array(message.subarray(4)) };
+}

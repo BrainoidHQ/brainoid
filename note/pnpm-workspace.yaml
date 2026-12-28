@@ -1,0 +1,12 @@
+packages:
+  - apps/*
+  - packages/*
+  - e2e
+saveExact: true
+engineStrict: true
+# インストール時に任意のスクリプトを実行させない。必要なものだけ true にする。
+allowBuilds:
+  "@firebase/util": false
+  esbuild: false
+  protobufjs: false
+  re2: false

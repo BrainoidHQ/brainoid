@@ -1,0 +1,74 @@
+import { defineConfig, devices } from '@playwright/test';
+
+export const DATABASE_URL =
+  process.env.E2E_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_e2e';
+
+const AUTH_PORT = 9199;
+const PORT = 8180;
+export const SYNC_PORT = 8181;
+export const WORKER_URL = 'http://127.0.0.1:8182';
+
+const shared = {
+  DATABASE_URL,
+  AUTH_PROJECT_ID: 'demo-brainoid',
+  AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
+  LOG_LEVEL: 'warn',
+};
+/** 試験の中で同期サーバーを止めて、起こし直せるようにする。 */
+export const SYNC_ENV = { ...shared, PORT: String(SYNC_PORT) };
+
+export default defineConfig({
+  testMatch: '*.e2e.ts',
+  // 1つのデータベースと認証を共有するので、順に走らせる。
+  workers: 1,
+  forbidOnly: Boolean(process.env.CI),
+  retries: process.env.CI ? 1 : 0,
+  reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
+  use: {
+    ...devices['Desktop Chrome'],
+    baseURL: `http://127.0.0.1:${PORT}`,
+    locale: 'ja-JP',
+    timezoneId: 'Asia/Tokyo',
+    trace: 'retain-on-failure',
+    launchOptions: process.env.E2E_BROWSER ? { executablePath: process.env.E2E_BROWSER } : {},
+  },
+  // 本番と同じ、組み立て済みのファイルを動かす。先に pnpm build が必要。
+  webServer: [
+    {
+      command: `pnpm exec firebase emulators:start --only auth --project demo-brainoid --config e2e/firebase.json`,
+      cwd: '..',
+      url: `http://127.0.0.1:${AUTH_PORT}`,
+      timeout: 60_000,
+    },
+    {
+      command: 'node apps/api/dist/jobs/migrate.js && node apps/api/dist/server.js',
+      cwd: '..',
+      url: `http://127.0.0.1:${PORT}/api/ready`,
+      timeout: 30_000,
+      env: {
+        ...shared,
+        PORT: String(PORT),
+        AUTH_API_KEY: 'demo-key',
+        AUTH_DOMAIN: 'demo-brainoid.firebaseapp.com',
+        SYNC_URL: `ws://127.0.0.1:${SYNC_PORT}/sync`,
+        WORKER_URL,
+        ALLOWED_EMAILS: 'alice@example.com',
+        WEB_DIST: 'apps/web/dist',
+      },
+    },
+    {
+      // AIは代役。外にはつながない。
+      command: 'node apps/api/dist/worker.js',
+      cwd: '..',
+      url: `${WORKER_URL}/health`,
+      timeout: 30_000,
+      env: {
+        DATABASE_URL,
+        LOG_LEVEL: 'error',
+        PORT: new URL(WORKER_URL).port,
+        WORKER_URL,
+        AI_PROVIDER: 'stand-in',
+      },
+    },
+  ],
+});

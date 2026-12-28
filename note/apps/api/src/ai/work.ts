@@ -1,0 +1,70 @@
+import type { ProjectSummary } from '@brainoid/contract';
+import { and, eq, isNull } from 'drizzle-orm';
+import type { Database } from '../db/client.ts';
+import { pages, projectMembers, projects } from '../db/schema.ts';
+import { AppError } from '../http/errors.ts';
+import { log } from '../log.ts';
+import { workAsAgent } from './agent-work.ts';
+import { answer } from './answer.ts';
+import type { Model } from './model.ts';
+import { claimRun, finishRun, isAgentRun, type Run, releaseRun } from './runs.ts';
+
+/** AIの仕事を1つ受け持つ。質問への返事も、エージェントの仕事も、ここから始まる。 */
+
+export interface Place {
+  project: ProjectSummary;
+  page: { id: string; title: string };
+}
+
+/**
+ * finishedなら済んだ（失敗も含む）。takenなら、ほかのサーバーが受け持っている。
+ * 思わぬ失敗は例外になり、列がもう一度渡してくる。
+ */
+export async function work(
+  db: Database,
+  model: Model,
+  runId: string,
+): Promise<'finished' | 'taken'> {
+  const run = await claimRun(db, runId);
+  if (!run) return 'finished';
+  if (run === 'taken') return 'taken';
+  try {
+    const place = await findPlace(db, run);
+    if (!place || run.stopRequested) {
+      await finishRun(db, run, { status: 'stopped', cost: 0 });
+      return 'finished';
+    }
+    const result = await (isAgentRun(run) ? workAsAgent : answer)(db, model, run, place);
+    await finishRun(db, run, { model: model.name, ...result });
+    const { status, problem, cost, usage } = result;
+    log.info({ runId, status, problem, cost, ...usage }, 'AIが仕事を終えました');
+  } catch (error) {
+    if (!(error instanceof AppError)) {
+      await releaseRun(db, run.id).catch(() => {});
+      throw error;
+    }
+    // 働いている間に、ページが削除された。
+    await finishRun(db, run, { status: 'stopped', model: model.name });
+  }
+  return 'finished';
+}
+
+/** 頼まれてから始めるまでの間に、ページが消えたり、頼んだ人が外れたりしていないか。 */
+async function findPlace(db: Database, run: Run): Promise<Place | null> {
+  if (!run.userId) return null;
+  const [row] = await db
+    .select({ project: projects, title: pages.title, role: projectMembers.role })
+    .from(pages)
+    .innerJoin(projects, and(eq(projects.id, pages.projectId), isNull(projects.deletedAt)))
+    .innerJoin(
+      projectMembers,
+      and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, run.userId)),
+    )
+    .where(and(eq(pages.id, run.pageId), isNull(pages.deletedAt), eq(projects.aiEnabled, true)));
+  if (!row) return null;
+  const { id, slug, name, aiEnabled: ai } = row.project;
+  return {
+    project: { id, slug, name, ai, role: row.role, memberCount: 1, purgeAt: null },
+    page: { id: run.pageId, title: row.title },
+  };
+}

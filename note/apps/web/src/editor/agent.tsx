@@ -1,0 +1,295 @@
+import {
+  type AgentRun,
+  type AgentStatus,
+  describeSchedule,
+  isActiveReply,
+  nextRunAt,
+  parseSchedule,
+  type ReplyProblem,
+  SCHEDULE_EXAMPLES,
+} from '@brainoid/contract';
+import type { AgentPage } from '@brainoid/document';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link } from 'react-router';
+import { ApiError, api } from '../api.ts';
+import { pagePath } from '../links.ts';
+import { formatTime } from '../parts/format.ts';
+import { Notice } from '../parts/notice.tsx';
+import { ProvisionalMark } from '../parts/page-lines.tsx';
+import { compareLines } from './compare-lines.ts';
+
+/**
+ * 「type:: [[エージェント]]」と書いたページの下に出る。指示は本文に書き、ここでは動かすかどうかを決める。
+ * ふつうのページには、何も出ない。
+ */
+
+interface AgentPanelProps {
+  slug: string;
+  pageId: string | null;
+  /** いま画面に見えている指示。 */
+  agent: AgentPage;
+  isOwner: boolean;
+  /** 書いた分が保存されるのを待つ。保存できなければnull。 */
+  whenSaved(): Promise<string | null>;
+}
+
+export const agentKey = (slug: string, pageId: string | null) => [
+  'projects',
+  slug,
+  'agent',
+  pageId,
+];
+
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+export function AgentPanel({ slug, pageId, agent, isOwner, whenSaved }: AgentPanelProps) {
+  const queries = useQueryClient();
+  const queryKey = agentKey(slug, pageId);
+  const known = useQuery({
+    queryKey,
+    queryFn: () => api.getAgent(slug, pageId ?? ''),
+    enabled: pageId !== null,
+    staleTime: 0,
+    refetchInterval: ({ state }) => (state.data?.runs.some(isActiveReply) ? 5_000 : false),
+  });
+  const { data, refetch } = known;
+  // 承認した文章に書き戻したら、サーバーに確かめ直す。
+  const isSame = data?.approvedText === agent.text;
+  const isBack = isSame && data?.status === 'changed';
+  useEffect(() => {
+    if (!isBack) return;
+    const timer = setInterval(() => void refetch(), 1_000);
+    return () => clearInterval(timer);
+  }, [isBack, refetch]);
+
+  /** 保存を待ってから頼む。画面で見ている文章と、サーバーにある文章をそろえるため。 */
+  const change = useMutation({
+    mutationFn: async (send: (savedId: string) => Promise<void>) => {
+      const savedId = await whenSaved();
+      if (!savedId) throw new ApiError('offline', '本文を保存できていないので、変えられません');
+      await send(savedId);
+    },
+    onSettled: () => queries.invalidateQueries({ queryKey }),
+  });
+  if (!data) return pageId ? <Notice error={known.error} onRetry={() => refetch()} /> : null;
+
+  const status = data.status === 'active' && !isSame ? 'changed' : data.status;
+  const isWorking = data.runs.some(isActiveReply);
+  const stop = () => change.mutate((id) => api.stopAgent(slug, id));
+  return (
+    <section className="agent" aria-label="エージェント">
+      <h2>{STATUS[status]}</h2>
+      {status === 'changed' && <Changes before={data.approvedText ?? ''} after={agent.text} />}
+      {status === 'active' ? (
+        <>
+          <p>
+            {data.nextRunAt
+              ? `次は、${formatTime(data.nextRunAt)}に働きます。`
+              : '「いま動かす」を押したときだけ働きます。'}
+            {data.webSearch ? 'Webも調べます。' : 'Webは調べません。'}
+          </p>
+          {isOwner && (
+            <div className="choices">
+              <button
+                type="button"
+                disabled={isWorking || change.isPending}
+                onClick={() => change.mutate((id) => api.runAgent(slug, id))}
+              >
+                {isWorking ? '働いています' : 'いま動かす'}
+              </button>
+              <button type="button" className="quiet" disabled={change.isPending} onClick={stop}>
+                止める
+              </button>
+            </div>
+          )}
+        </>
+      ) : isOwner ? (
+        <Approval
+          agent={agent}
+          webSearch={data.webSearch}
+          isPending={change.isPending}
+          onApprove={(webSearch) =>
+            change.mutate((id) =>
+              api.approveAgent(slug, id, { text: agent.text, webSearch, timeZone }),
+            )
+          }
+        />
+      ) : (
+        <p>所有者が承認すると、動きます。</p>
+      )}
+      <Notice error={change.error} />
+      {data.runs.length > 0 && <Runs slug={slug} runs={data.runs} />}
+    </section>
+  );
+}
+
+const STATUS: Record<AgentStatus, string> = {
+  new: 'この指示を、エージェントに任せられます',
+  active: 'エージェントが動いています',
+  changed: '指示が変わったので、休んでいます',
+  orphaned: '承認した人が所有者でなくなったので、休んでいます',
+  stopped: '止めています',
+};
+
+interface ApprovalProps {
+  agent: AgentPage;
+  webSearch: boolean;
+  isPending: boolean;
+  onApprove(webSearch: boolean): void;
+}
+
+/** 何を許すことになるのかを、動かす前に見せる。 */
+function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
+  const schedule = agent.when === null ? null : parseSchedule(agent.when);
+  const isUnreadable = agent.when !== null && !schedule;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onApprove(new FormData(event.currentTarget).has('web'));
+  }
+  return (
+    <form onSubmit={submit}>
+      <p>
+        できるのは、このプロジェクトを読むこと、新しいページを「仮」として作ること、つながりを提案することだけです。いまあるページは書き換えません。
+      </p>
+      {isUnreadable ? (
+        <p className="notice">
+          「いつ:: {agent.when}」を読み取れません。{SCHEDULE_EXAMPLES}のように書いてください。
+        </p>
+      ) : schedule ? (
+        <p>
+          {describeSchedule(schedule)}に働きます。次は
+          {formatTime(nextRunAt(schedule, new Date(), timeZone).toISOString())}です。
+        </p>
+      ) : (
+        <p>
+          「いま動かす」を押したときだけ働きます。<code>いつ:: 毎朝7時</code>
+          の行を書くと、その時刻にも働きます。
+        </p>
+      )}
+      <label className="check">
+        <input type="checkbox" name="web" defaultChecked={webSearch} />
+        <span>
+          Webも調べる
+          <small>検索の言葉が、外の検索サービスに送られます</small>
+        </span>
+      </label>
+      <button type="submit" className="primary" disabled={isPending || isUnreadable}>
+        この指示で動かす
+      </button>
+    </form>
+  );
+}
+
+/** 承認したときからの違い。だれかが足した指示を、見落とさないようにする。 */
+function Changes({ before, after }: { before: string; after: string }) {
+  const changes = compareLines(before.split('\n'), after.split('\n'));
+  return (
+    <ul className="changes" aria-label="承認したときからの違い">
+      {changes.map(({ kind, text }, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: 同じ文字の行がありうる
+        <li key={index}>
+          {kind === 'added' ? <ins>{text || '（空の行）'}</ins> : <del>{text || '（空の行）'}</del>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const SHOWN_RUNS = 3;
+
+function Runs({ slug, runs }: { slug: string; runs: AgentRun[] }) {
+  const [isAll, setIsAll] = useState(false);
+  const shown = isAll ? runs : runs.slice(0, SHOWN_RUNS);
+  return (
+    <>
+      <h3>これまでの仕事</h3>
+      <ul className="lines">
+        {shown.map((run) => (
+          <Run key={run.id} slug={slug} run={run} />
+        ))}
+      </ul>
+      {shown.length < runs.length && (
+        <button type="button" className="quiet" onClick={() => setIsAll(true)}>
+          前の分も見る
+        </button>
+      )}
+    </>
+  );
+}
+
+const PROBLEMS: Record<ReplyProblem, string> = {
+  busy: 'AIが混み合っていて、途中で終わりました。',
+  unavailable: 'AIにつながりませんでした。続くようなら、運営に知らせてください。',
+  refused: 'AIが、この指示では働けませんでした。',
+  too_long: '1回の上限に達したので、途中で終わりました。',
+  interrupted: '途中で止まりました。',
+  limit: '費用の上限に達しているので、休みました。',
+};
+
+function describeRun({ status, problem, note }: AgentRun): string {
+  if (status === 'waiting') return '順番を待っています';
+  if (status === 'writing') return '働いています';
+  const ending = problem ? PROBLEMS[problem] : status === 'stopped' ? '途中で止めました。' : '';
+  return `${ending}${note}` || '終わりました。';
+}
+
+function Run({ slug, run }: { slug: string; run: AgentRun }) {
+  const queries = useQueryClient();
+  const undo = useMutation({
+    mutationFn: () => api.undoRun(slug, run.id),
+    onSuccess: () => queries.invalidateQueries({ queryKey: ['projects', slug] }),
+  });
+  const canUndo =
+    !isActiveReply(run) &&
+    !run.isUndone &&
+    (run.pages.some((page) => page.isProvisional) || run.suggested.length > 0);
+  return (
+    <li>
+      <div className="line">
+        <div className="body">
+          {describeRun(run)}
+          {run.pages.length > 0 && (
+            <ul className="written">
+              {run.pages.map((page) => (
+                <li key={page.id}>
+                  <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+                  {page.isProvisional && <ProvisionalMark />}
+                </li>
+              ))}
+            </ul>
+          )}
+          {run.suggested.length > 0 && (
+            <small>
+              つながりを提案したページ：
+              {run.suggested.map((page, index) => (
+                <span key={page.id}>
+                  {index > 0 && '、'}
+                  <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+                </span>
+              ))}
+            </small>
+          )}
+          {run.isUndone && <small>{describeUndone(undo.data?.kept ?? [])}</small>}
+        </div>
+        <span className="meta">{formatTime(run.startedAt)}</span>
+        {canUndo && (
+          <button
+            type="button"
+            className="quiet"
+            disabled={undo.isPending}
+            onClick={() => undo.mutate()}
+          >
+            取り消す
+          </button>
+        )}
+      </div>
+      <Notice error={undo.error} />
+    </li>
+  );
+}
+
+const describeUndone = (kept: string[]) =>
+  kept.length
+    ? `取り消しました。人が使い始めた${kept.map((title) => `「${title}」`).join('')}は残しました`
+    : '取り消しました';

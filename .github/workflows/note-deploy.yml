@@ -1,0 +1,87 @@
+name: "Note: devへ配備"
+
+# mainに入ったものを、すぐにdevで動かす。stagingとprodへは note-promote.yml で進める。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - note/**
+      - .github/workflows/note-ci.yml
+      - .github/workflows/note-deploy.yml
+  # 最初の1回と、やり直したいときのため。
+  workflow_dispatch:
+
+# 途中で止めると、表だけ新しい状態で残りうる。前の配備が終わるまで待つ。
+concurrency:
+  group: note-deploy-dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  ci:
+    uses: ./.github/workflows/note-ci.yml
+
+  dev:
+    needs: ci
+    # Google Cloudの準備ができたら、リポジトリの変数 NOTE_DEPLOY_ENABLED を true にする。
+    if: vars.NOTE_DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: note-dev
+    env:
+      IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # 版は、note/ を最後に変えたコミット。ほかの製品だけが進んでも、版は変わらない。
+      - name: 版を決める
+        run: |
+          version=$(git log -1 --format=%H -- note)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "IMAGE=$IMAGE_REPOSITORY:$version" >> "$GITHUB_ENV"
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: auth
+        with:
+          workload_identity_provider: ${{ vars.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: この版のイメージがもうあるか
+        id: existing
+        run: |
+          if docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        if: steps.existing.outputs.found != 'true'
+        with:
+          context: note
+          push: true
+          tags: ${{ env.IMAGE }}
+          build-args: APP_VERSION=${{ env.VERSION }}
+          cache-from: type=gha,scope=note
+          cache-to: type=gha,scope=note,mode=max
+      - run: note/infra/deploy.sh
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          REGION: ${{ vars.GCP_REGION }}
+          APP_URL: ${{ vars.APP_URL }}
+          SYNC_URL: ${{ vars.SYNC_URL }}
+      # 次の環境へ進められるのは、ここまで通ったイメージだけにする。
+      - name: 確かめ済みの印を付ける
+        run: |
+          verified="$IMAGE_REPOSITORY:verified-$VERSION"
+          docker buildx imagetools inspect "$verified" >/dev/null 2>&1 ||
+            docker buildx imagetools create --tag "$verified" "$IMAGE"

@@ -1,0 +1,144 @@
+variable "environment" {
+  description = "dev、staging、prodのどれか。GitHubのEnvironmentの名前は、頭に note- を付けたもの"
+  type        = string
+  validation {
+    condition     = contains(["dev", "staging", "prod"], var.environment)
+    error_message = "dev、staging、prodのどれかにしてください。"
+  }
+}
+
+variable "project_id" {
+  description = "Google CloudのプロジェクトID。環境ごとに分ける"
+  type        = string
+}
+
+variable "region" {
+  type    = string
+  default = "asia-northeast1"
+}
+
+variable "github_repository_id" {
+  description = "配備を許すリポジトリの番号。名前は、手放すと他人が取れるので使わない"
+  type        = string
+  validation {
+    condition     = can(regex("^[1-9][0-9]*$", var.github_repository_id))
+    error_message = "名前ではなく、gh api repos/<持ち主>/<リポジトリ> --jq .id で出る番号を書いてください。"
+  }
+}
+
+variable "allowed_emails" {
+  description = "招待なしで登録できる人。最初の1人は必ず書く"
+  type        = list(string)
+}
+
+variable "signup_mode" {
+  description = "invite：招待された人だけ。open：だれでも"
+  type        = string
+  default     = "invite"
+}
+
+variable "domain" {
+  description = "独自ドメイン。入れると、ロードバランサーとCDNを前に置く。nullならrun.appのURLで使う"
+  type        = string
+  default     = null
+}
+
+variable "database_tier" {
+  type = string
+}
+
+variable "database_high_availability" {
+  description = "trueにすると、別の場所に予備を置く。費用はおよそ2倍"
+  type        = bool
+  default     = false
+}
+
+variable "min_instances" {
+  description = "0なら、使われていない間は費用がかからない。その代わり、最初の1回が遅い"
+  type        = number
+  default     = 0
+}
+
+variable "max_instances" {
+  description = "想定外の費用を防ぐ上限"
+  type        = number
+  default     = 4
+}
+
+variable "max_sync_instances" {
+  description = "同期サーバーの上限。1台で1000人までつながる"
+  type        = number
+  default     = 2
+}
+
+variable "database_pool" {
+  description = <<-EOT
+    1台のサーバーが使うデータベース接続の数。
+    配備中は新旧の版が並ぶので、(max_instances + max_sync_instances + max_worker_instances) × この数 × 2 が、
+    データベースの上限（db-f1-microは25、3.75GBのメモリなら100）に収まるようにする
+  EOT
+  type        = number
+  default     = 5
+}
+
+variable "max_worker_instances" {
+  description = "AIのサーバーの上限。1台で、返事とエージェントを合わせて8つを同時に受け持つ"
+  type        = number
+  default     = 2
+  validation {
+    condition     = var.max_worker_instances >= 1
+    error_message = "AIを使わないときは、これを0にせず、ai_enabled を false にしてください。"
+  }
+}
+
+variable "ai_enabled" {
+  description = "falseにすると、AIに関わるものを画面に何も出さない"
+  type        = bool
+  default     = true
+}
+
+variable "ai_model" {
+  description = "使うClaudeのモデル。料金を apps/api/src/ai/pricing.ts に書いてあるものだけが使える"
+  type        = string
+  default     = "claude-sonnet-5-6"
+}
+
+variable "ai_location" {
+  description = "モデルを動かす場所。global：世界のどこか。us、eu：その地域の中（料金は1割増し）"
+  type        = string
+  default     = "global"
+  validation {
+    condition     = contains(["global", "us", "eu"], var.ai_location)
+    error_message = "いまのClaudeが動くのは、global、us、euのどれかです。"
+  }
+}
+
+variable "ai_limits_usd" {
+  description = <<-EOT
+    AIの費用の上限（ドル）。書かなかったものは、下の値になる
+    reply：返事1つ、project_month：プロジェクトごとの、返事の月
+    agent_run：エージェントの1回、agent_day と agent_month：プロジェクトごとの、エージェントの1日と月
+    total_month：返事もエージェントも、すべてのプロジェクトを合わせた月
+  EOT
+  type = object({
+    reply         = optional(number, 0.3)
+    project_month = optional(number, 5)
+    agent_run     = optional(number, 0.5)
+    agent_day     = optional(number, 1)
+    agent_month   = optional(number, 10)
+    total_month   = optional(number, 50)
+  })
+  default = {}
+}
+
+variable "alert_email" {
+  description = "止まったときやエラーが出たときの知らせ先。nullなら知らせない"
+  type        = string
+  default     = null
+}
+
+variable "image_readers" {
+  description = "この環境のイメージを読んでよいサービスアカウント。次の環境の配備用に渡す"
+  type        = list(string)
+  default     = []
+}

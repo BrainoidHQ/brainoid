@@ -1,0 +1,409 @@
+locals {
+  # ほとんどの時間は、AIの返事を待っているだけ。1台で何人分も受け持てる。
+  works_per_worker = 8
+  # エージェントが朝に集中しても、人への返事と、1分ごとの見回りの場所を空けておく。
+  agents_at_once  = 4
+  replies_at_once = var.max_worker_instances * local.works_per_worker - local.agents_at_once - 1
+  database_env = {
+    CLOUD_SQL_INSTANCE = google_sql_database_instance.main.connection_name
+    DB_NAME            = google_sql_database.main.name
+    DB_POOL_MAX        = tostring(var.database_pool)
+  }
+  # ロードバランサーを置いたら、それを通らない道を閉じる。
+  ingress = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  # 空のままなら、AIに関わるものは画面に何も出ない。
+  ai_env = var.ai_enabled ? {
+    WORKER_URL             = local.worker_url
+    TASK_QUEUE             = google_cloud_tasks_queue.ai.id
+    AGENT_TASK_QUEUE       = google_cloud_tasks_queue.agents.id
+    TASK_ACCOUNT           = google_service_account.tasks.email
+    AI_REPLY_USD           = tostring(var.ai_limits_usd.reply)
+    AI_PROJECT_MONTHLY_USD = tostring(var.ai_limits_usd.project_month)
+    AI_AGENT_RUN_USD       = tostring(var.ai_limits_usd.agent_run)
+    AI_AGENT_DAILY_USD     = tostring(var.ai_limits_usd.agent_day)
+    AI_AGENT_MONTHLY_USD   = tostring(var.ai_limits_usd.agent_month)
+    AI_TOTAL_MONTHLY_USD   = tostring(var.ai_limits_usd.total_month)
+  } : {}
+  # GitHub Actionsが差し替えるので、Terraformは元に戻さない。
+  jobs = {
+    migrate = {
+      account = google_service_account.migrator.email
+      env = merge(local.database_env, {
+        DB_USER      = google_sql_user.migrator.name
+        APP_DB_ROLES = join(",", [google_sql_user.api.name, google_sql_user.worker.name])
+      })
+    }
+    purge = {
+      account = google_service_account.api.email
+      env     = merge(local.database_env, { DB_USER = google_sql_user.api.name })
+    }
+  }
+}
+
+resource "google_cloud_run_v2_service" "app" {
+  project             = var.project_id
+  name                = local.service
+  location            = var.region
+  deletion_protection = var.environment == "prod"
+  ingress             = local.ingress
+  # 誰でも開ける。中身は、API自身がログインと参加者を確かめて守る。
+  invoker_iam_disabled = true
+
+  scaling {
+    min_instance_count = var.min_instances
+    max_instance_count = var.max_instances
+  }
+
+  template {
+    service_account                  = google_service_account.api.email
+    timeout                          = "30s"
+    max_instance_request_concurrency = 80
+
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = google_compute_network.main.id
+        subnetwork = google_compute_subnetwork.main.id
+      }
+    }
+
+    containers {
+      image = local.placeholder_image
+
+      dynamic "env" {
+        for_each = merge(local.database_env, local.ai_env, {
+          DB_USER         = google_sql_user.api.name
+          AUTH_PROJECT_ID = var.project_id
+          AUTH_API_KEY    = google_apikeys_key.web.key_string
+          AUTH_DOMAIN     = local.auth_domain
+          SYNC_URL        = replace(local.sync_url, "https://", "wss://")
+          SIGNUP_MODE     = var.signup_mode
+          ALLOWED_EMAILS  = join(",", var.allowed_emails)
+        })
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+        cpu_idle          = true
+        startup_cpu_boost = true
+      }
+
+      startup_probe {
+        tcp_socket {
+          port = 8080
+        }
+        period_seconds    = 1
+        failure_threshold = 60
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].containers[0].image,
+      template[0].containers[0].command,
+      template[0].containers[0].args,
+      template[0].revision,
+    ]
+  }
+
+  depends_on = [google_project_iam_member.database]
+}
+
+# 書いている人とつながり続けるサーバー。APIとは、止め時も増やし方も違うので分ける。
+resource "google_cloud_run_v2_service" "sync" {
+  project              = var.project_id
+  name                 = "${local.service}-sync"
+  location             = var.region
+  deletion_protection  = var.environment == "prod"
+  ingress              = local.ingress
+  invoker_iam_disabled = true
+
+  scaling {
+    min_instance_count = var.min_instances
+    max_instance_count = var.max_sync_instances
+  }
+
+  template {
+    service_account = google_service_account.api.email
+    # つながっていられる上限。過ぎると切れて、画面が続きからつなぎ直す。
+    timeout                          = "3600s"
+    max_instance_request_concurrency = 1000
+
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = google_compute_network.main.id
+        subnetwork = google_compute_subnetwork.main.id
+      }
+    }
+
+    containers {
+      # 起動するファイルは infra/deploy.sh が指定する。仮のイメージには入っていないため。
+      image = local.placeholder_image
+
+      dynamic "env" {
+        for_each = merge(local.database_env, {
+          DB_USER         = google_sql_user.api.name
+          AUTH_PROJECT_ID = var.project_id
+        })
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "1Gi"
+        }
+        # 届いた更新のあとに、一覧や履歴へ反映する仕事がある。その間も動かし続ける。
+        cpu_idle          = false
+        startup_cpu_boost = true
+      }
+
+      startup_probe {
+        tcp_socket {
+          port = 8080
+        }
+        period_seconds    = 1
+        failure_threshold = 60
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].containers[0].image,
+      template[0].containers[0].command,
+      template[0].containers[0].args,
+      template[0].revision,
+    ]
+  }
+
+  depends_on = [google_project_iam_member.database]
+}
+
+# AIの返事を書き、エージェントを働かせるサーバー。1回の仕事が長いので、APIとは分ける。外からは呼べない。
+resource "google_cloud_run_v2_service" "worker" {
+  project             = var.project_id
+  name                = "${local.service}-worker"
+  location            = var.region
+  deletion_protection = var.environment == "prod"
+  ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+  # 列とスケジューラーは、このURLあてだと名乗って呼ぶ。
+  custom_audiences = [local.worker_url]
+
+  scaling {
+    min_instance_count = 0
+    max_instance_count = var.max_worker_instances
+  }
+
+  template {
+    service_account = google_service_account.worker.email
+    # 1つの返事は5分、エージェントの仕事は8分で打ち切る。その片付けまで待てる長さにする。
+    timeout                          = "600s"
+    max_instance_request_concurrency = local.works_per_worker
+
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = google_compute_network.main.id
+        subnetwork = google_compute_subnetwork.main.id
+      }
+    }
+
+    containers {
+      # 起動するファイルは infra/deploy.sh が指定する。仮のイメージには入っていないため。
+      image = local.placeholder_image
+
+      dynamic "env" {
+        for_each = merge(local.database_env, local.ai_env, {
+          DB_USER       = google_sql_user.worker.name
+          AI_PROVIDER   = "google-cloud"
+          AI_PROJECT_ID = var.project_id
+          AI_MODEL      = var.ai_model
+          AI_LOCATION   = var.ai_location
+        })
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "2Gi" # とても長いページの返事が、8つ重なっても足りる大きさ
+        }
+        cpu_idle          = true
+        startup_cpu_boost = true
+      }
+
+      startup_probe {
+        tcp_socket {
+          port = 8080
+        }
+        period_seconds    = 1
+        failure_threshold = 60
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].containers[0].image,
+      template[0].containers[0].command,
+      template[0].containers[0].args,
+      template[0].revision,
+    ]
+  }
+
+  depends_on = [google_project_iam_member.database]
+}
+
+# AIの仕事の列。workerが落ちても、待ってからもう一度渡す。
+resource "google_cloud_tasks_queue" "ai" {
+  project  = var.project_id
+  location = var.region
+  name     = "brainoid-ai"
+
+  rate_limits {
+    max_concurrent_dispatches = local.replies_at_once
+    max_dispatches_per_second = 5
+  }
+  retry_config {
+    max_attempts  = 8
+    min_backoff   = "5s"
+    max_backoff   = "60s"
+    max_doublings = 4
+  }
+  depends_on = [google_project_service.this]
+}
+
+# エージェントの仕事の列。急がないので、少しずつ渡す。
+resource "google_cloud_tasks_queue" "agents" {
+  project  = var.project_id
+  location = var.region
+  name     = "brainoid-agents"
+
+  rate_limits {
+    max_concurrent_dispatches = local.agents_at_once
+    max_dispatches_per_second = 1
+  }
+  retry_config {
+    max_attempts  = 8
+    min_backoff   = "30s"
+    max_backoff   = "300s"
+    max_doublings = 4
+  }
+  depends_on = [google_project_service.this]
+}
+
+resource "google_cloud_run_v2_job" "jobs" {
+  for_each            = local.jobs
+  project             = var.project_id
+  name                = "${local.service}-${each.key}"
+  location            = var.region
+  deletion_protection = false
+
+  template {
+    template {
+      service_account = each.value.account
+      timeout         = "900s"
+      max_retries     = 0
+
+      vpc_access {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = google_compute_network.main.id
+          subnetwork = google_compute_subnetwork.main.id
+        }
+      }
+
+      containers {
+        image   = local.placeholder_image
+        command = ["node"]
+        args    = ["dist/jobs/${each.key}.js"]
+        dynamic "env" {
+          for_each = each.value.env
+          content {
+            name  = env.key
+            value = env.value
+          }
+        }
+        resources {
+          limits = {
+            cpu    = "1"
+            memory = "512Mi"
+          }
+        }
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [client, client_version, template[0].template[0].containers[0].image]
+  }
+
+  depends_on = [google_project_iam_member.database]
+}
+
+resource "google_cloud_run_v2_job_iam_member" "scheduler" {
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_job.jobs["purge"].name
+  role     = "roles/run.invoker"
+  member   = google_service_account.scheduler.member
+}
+
+resource "google_cloud_scheduler_job" "purge" {
+  project     = var.project_id
+  region      = var.region
+  name        = "brainoid-purge"
+  description = "30日の猶予が過ぎたプロジェクト、ページ、履歴を完全に消す"
+  schedule    = "20 4 * * *"
+  time_zone   = "Asia/Tokyo"
+  http_target {
+    http_method = "POST"
+    uri         = "https://run.googleapis.com/v2/${google_cloud_run_v2_job.jobs["purge"].id}:run"
+    oauth_token {
+      service_account_email = google_service_account.scheduler.email
+    }
+  }
+}
+
+# 1分ごとに、時刻の来たエージェントがいないかを見る。1回抜けても、次の回が拾う。
+resource "google_cloud_scheduler_job" "agents" {
+  project          = var.project_id
+  region           = var.region
+  name             = "brainoid-agents"
+  description      = "時刻の来たエージェントを働かせる"
+  schedule         = "* * * * *"
+  time_zone        = "Asia/Tokyo"
+  attempt_deadline = "60s"
+  paused           = !var.ai_enabled
+  http_target {
+    http_method = "POST"
+    uri         = "${local.worker_url}/tick"
+    oidc_token {
+      service_account_email = google_service_account.scheduler.email
+      audience              = local.worker_url
+    }
+  }
+  depends_on = [google_cloud_run_v2_service_iam_member.scheduler_calls_worker]
+}

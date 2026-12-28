@@ -1,0 +1,439 @@
+import { z } from 'zod';
+import { isTimeZone } from './schedule.ts';
+
+/** APIと画面が共有する約束。ここを変えると両方の型検査に効く。 */
+
+export const ROLES = ['owner', 'member'] as const;
+export type Role = (typeof ROLES)[number];
+
+/** 削除したプロジェクトを元に戻せる日数。過ぎると完全に消える。 */
+export const PROJECT_RETENTION_DAYS = 30;
+/** 招待リンクが使える日数。 */
+export const INVITE_VALID_DAYS = 7;
+
+export const ERROR_CODES = [
+  'bad_request',
+  'unauthenticated',
+  'email_unverified',
+  'invite_required',
+  'account_disabled',
+  'forbidden',
+  'not_found',
+  'slug_taken',
+  'title_taken',
+  'icon_taken',
+  'last_owner',
+  'ai_unavailable',
+  'ai_busy',
+  'ai_limit',
+  'agent_changed',
+  'invite_invalid',
+  'too_large',
+  'internal',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export interface ErrorBody {
+  error: { code: ErrorCode; message: string };
+}
+
+/** 画面や将来の機能のURLとぶつかるため、プロジェクトには使えない名前。 */
+const RESERVED_SLUGS = new Set([
+  'about',
+  'account',
+  'admin',
+  'api',
+  'assets',
+  'billing',
+  'help',
+  'invite',
+  'login',
+  'logout',
+  'new',
+  'privacy',
+  'search',
+  'settings',
+  'signup',
+  'static',
+  'sync',
+  'terms',
+]);
+
+export const projectNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'プロジェクト名を入力してください')
+  .max(60, 'プロジェクト名は60文字までです');
+
+export const slugSchema = z
+  .string()
+  .regex(
+    /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/,
+    'URLの名前は、半角の英小文字、数字、ハイフンで3〜32文字にしてください',
+  )
+  .refine((slug) => !RESERVED_SLUGS.has(slug), 'この名前は使えません');
+
+export const createProjectSchema = z.strictObject({ name: projectNameSchema });
+export const updateProjectSchema = z
+  .strictObject({
+    name: projectNameSchema.optional(),
+    slug: slugSchema.optional(),
+    /** このプロジェクトで、AIに聞けるようにするか。 */
+    ai: z.boolean().optional(),
+  })
+  .refine(
+    (value) => Object.values(value).some((change) => change !== undefined),
+    '変更する内容がありません',
+  );
+export const updateMemberSchema = z.strictObject({ role: z.enum(ROLES) });
+export const inviteTokenSchema = z.strictObject({ token: z.string().min(1).max(200) });
+
+/** アイコンの名前。`[[名前.icon]]` と書くので、かっこと空白は使えない。 */
+export const iconNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'アイコンの名前を入力してください')
+  .max(30, 'アイコンの名前は30文字までです')
+  .regex(/^[^\s[\]/.]+$/u, 'アイコンの名前に、空白と [ ] / . は使えません')
+  .refine((name) => !isAiName(name), 'この名前は、AIのアイコンに使っています');
+export const updateAccountSchema = z.strictObject({ iconName: iconNameSchema });
+
+export interface PublicConfig {
+  auth: {
+    apiKey: string;
+    authDomain: string;
+    projectId: string;
+    /** 手元の開発でだけ入る。本番のAPIは、この値があると起動しない。 */
+    emulatorUrl: string | null;
+  };
+  /** 同期サーバーのWebSocketのURL。 */
+  syncUrl: string;
+  /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */
+  ai: boolean;
+  version: string;
+}
+
+export interface Me {
+  id: string;
+  email: string;
+  displayName: string;
+  photoUrl: string | null;
+  iconName: string;
+}
+
+export interface ProjectSummary {
+  id: string;
+  slug: string;
+  name: string;
+  role: Role;
+  memberCount: number;
+  /** AIに聞けるようにしているか。所有者が切り替える。 */
+  ai: boolean;
+  /** 削除済みなら、完全に消える日時。 */
+  purgeAt: string | null;
+}
+
+export interface Member {
+  userId: string;
+  displayName: string;
+  /** 所有者と本人にだけ見せる。それ以外の人にはnull。 */
+  email: string | null;
+  photoUrl: string | null;
+  /** 新しい順。前に使っていた名前でも、書き終えた本文のアイコンが出るように残す。 */
+  iconNames: string[];
+  role: Role;
+  joinedAt: string;
+}
+
+export interface Invite {
+  id: string;
+  createdByName: string;
+  createdAt: string;
+  expiresAt: string;
+  useCount: number;
+}
+
+/** 招待を作った直後にだけ返る。tokenはサーバーにも残らない。 */
+export interface CreatedInvite extends Invite {
+  token: string;
+}
+
+export interface InvitePreview {
+  projectName: string;
+  invitedByName: string;
+  expiresAt: string;
+}
+
+// ---- ページ ----
+
+export const PAGE_TITLE_MAX = 200;
+
+/**
+ * 同じページを指すかどうかの基準。全角と半角、大文字と小文字、空白の数の違いは無視する。
+ * データベースの一意制約にも使うので、変えるときは既存の行の作り直しが要る。
+ */
+export const pageKey = (title: string) =>
+  title.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
+
+/** 改行と[ ]は、リンクの中に書けなくなるので使えない。 */
+export const pageTitleSchema = z
+  .string()
+  .transform((title) => title.replace(/\s+/gu, ' ').trim())
+  .pipe(
+    z
+      .string()
+      .min(1, 'タイトルを入力してください')
+      .max(PAGE_TITLE_MAX, `タイトルは${PAGE_TITLE_MAX}文字までです`)
+      .regex(/^[^[\]]*$/, 'タイトルに [ と ] は使えません')
+      .refine((title) => !/^\.{1,2}$/.test(title), 'このタイトルは使えません'),
+  );
+
+export const pageTitleInput = z.strictObject({ title: pageTitleSchema });
+/** 開いても何もないリンクを見分ける。ページがなくても、ほかのページから指されていれば、一覧が出る。 */
+export const existingTitlesSchema = z.strictObject({
+  titles: z.array(z.string().max(PAGE_TITLE_MAX * 2)).max(500),
+  /** リンクを書いているページ。自分が指しているだけでは、何かあることにならない。 */
+  from: z.uuid().nullable(),
+});
+
+export const IMPORT_BATCH_MAX = 100;
+export const importSchema = z.strictObject({
+  pages: z
+    .array(
+      z.strictObject({
+        title: pageTitleSchema,
+        markdown: z.string().max(2_000_000, '1ページが大きすぎます'),
+        createdAt: z.iso.datetime().optional(),
+        updatedAt: z.iso.datetime().optional(),
+      }),
+    )
+    .min(1)
+    .max(IMPORT_BATCH_MAX),
+});
+export type ImportPages = z.input<typeof importSchema>;
+
+export interface ImportResult {
+  created: number;
+  /** すでに同じタイトルのページがあったので、手を付けなかったもの。 */
+  skipped: string[];
+}
+
+export interface PageSummary {
+  id: string;
+  title: string;
+  excerpt: string;
+  updatedAt: string;
+  /** エージェントが書いて、まだだれも触っていない「仮」のページ。 */
+  isProvisional: boolean;
+}
+
+export interface PageList {
+  pages: PageSummary[];
+  /** 続きがあれば、次に渡す値。 */
+  next: string | null;
+  /** エージェントが書いた、仮のページの数。この一覧には入らない。 */
+  provisional: number;
+}
+
+// ---- AI ----
+
+/** 行に `[[AI.icon]]` と書いてEnterを押すと、下に返事が来る。人のアイコンには使えない名前。 */
+export const AI_NAME = 'AI';
+export const isAiName = (name: string) => pageKey(name) === pageKey(AI_NAME);
+
+/** 返事をもらう行。アイコンの印で指すので、行が動いても見失わない。 */
+export const askSchema = z.strictObject({ question: z.string().min(1).max(64) });
+
+export const REPLY_STATUSES = ['waiting', 'writing', 'done', 'stopped', 'failed'] as const;
+export type ReplyStatus = (typeof REPLY_STATUSES)[number];
+export const isActiveReply = ({ status }: { status: ReplyStatus }) =>
+  status === 'waiting' || status === 'writing';
+
+/** 返事が最後まで届かなかった理由。 */
+export const REPLY_PROBLEMS = [
+  /** 混み合っている。少し待てば通る。 */
+  'busy',
+  /** AIの設定が足りないか、AIのサービスが止まっている。 */
+  'unavailable',
+  'refused',
+  'too_long',
+  /** サーバーが途中で止まった。 */
+  'interrupted',
+  /** 費用の上限に達していたので、働かなかった。 */
+  'limit',
+] as const;
+export type ReplyProblem = (typeof REPLY_PROBLEMS)[number];
+
+export interface Reply {
+  id: string;
+  question: string;
+  status: ReplyStatus;
+  problem: ReplyProblem | null;
+  /** 返事のために読んだ、ほかのページ。 */
+  reads: { id: string; title: string }[];
+}
+
+export interface AiUsage {
+  /** 質問への返事で、今月の上限に対して使った割合。0から1。 */
+  used: number;
+  /** エージェントの分。人が聞く分を使い切らないように、別に数える。 */
+  usedByAgents: number;
+  /** 使った分が0に戻る日時。 */
+  resetsAt: string;
+}
+
+// ---- エージェント ----
+
+/** 「type:: [[エージェント]]」と書いたページは、所有者が承認すると、書いたとおりに働く。 */
+export const AGENT_TYPES: readonly string[] = ['エージェント', 'agent'];
+export const WHEN_RELATIONS: readonly string[] = ['いつ', 'when'];
+/** 1回に作れるページの数。 */
+export const AGENT_PAGES_MAX = 10;
+
+export type AgentStatus =
+  /** まだ1度も承認されていない。 */
+  | 'new'
+  | 'active'
+  /** 承認したあとに、指示の文章が変わった。 */
+  | 'changed'
+  /** 承認した人が、もう所有者ではない。 */
+  | 'orphaned'
+  /** 所有者が止めた。 */
+  | 'stopped';
+
+export interface AgentRun {
+  id: string;
+  startedAt: string;
+  status: ReplyStatus;
+  problem: ReplyProblem | null;
+  /** 何をしたか、しなかったかの、AIによる一言。 */
+  note: string;
+  /** 作ったページのうち、いまもあるもの。 */
+  pages: { id: string; title: string; isProvisional: boolean }[];
+  /** つながりを提案し、まだ人が決めていないページ。 */
+  suggested: { id: string; title: string }[];
+  isUndone: boolean;
+}
+
+export interface Agent {
+  status: AgentStatus;
+  /** 前に承認した指示。変わったときに、見比べるため。 */
+  approvedText: string | null;
+  webSearch: boolean;
+  /** 動いていて、予定があるときだけ入る。 */
+  nextRunAt: string | null;
+  runs: AgentRun[];
+}
+
+/** 承認する人が見た文章を、そのまま送る。違う文章を承認してしまわないようにするため。 */
+export const approveAgentSchema = z.strictObject({
+  text: z.string().max(200_000),
+  webSearch: z.boolean(),
+  timeZone: z.string().max(64).refine(isTimeZone, '時刻の地域を読み取れません'),
+});
+
+/** 仮のページが、どこから来たか。 */
+export interface PageOrigin {
+  /** 書いたエージェントのページ。もうなければnull。 */
+  agent: string | null;
+  createdAt: string;
+}
+
+export interface UndoneRun {
+  deleted: number;
+  /** 人が手を加えたので、残したページ。 */
+  kept: string[];
+}
+
+/** エージェントが見つけた、つながりの提案。足すと、本文に1行増える。 */
+export interface LinkSuggestion {
+  id: string;
+  relation: string;
+  target: string;
+}
+export const decideSuggestionSchema = z.strictObject({ accept: z.boolean() });
+
+// ---- つながり ----
+
+/** 「type:: [[本]]」と書くと、「本」のページに並ぶ。日本語でも書ける。 */
+export const TYPE_RELATIONS: readonly string[] = ['type', '型'];
+
+/** ある関係名で、このページを指しているページ。 */
+export interface LinkingPages {
+  /** 「著者:: [[…]]」の「著者」。ただのリンクなら空。 */
+  relation: string;
+  pages: PageSummary[];
+  total: number;
+}
+
+/** このページと同じ先を指している、ほかのページ。 */
+export interface SharedTarget extends LinkingPages {
+  title: string;
+}
+
+export interface RelatedPages {
+  linking: LinkingPages[];
+  shared: SharedTarget[];
+  /** 型か関係名のページなら、そこに並ぶページの数。違うページなら0。 */
+  collected: number;
+}
+
+export interface CollectionGroup {
+  /** まとめた先のタイトル。まとめていないとき、まとめる先がないページの分はnull。 */
+  title: string | null;
+  pages: PageSummary[];
+}
+
+/** 型のページ（その型のページの一覧）か、関係名のページ（その関係の先ごとの一覧）。 */
+export interface PageCollection {
+  /** 関係名のページなら、いつもその関係名でまとまっている。選べるのは型のページだけ。 */
+  kind: 'type' | 'relation';
+  /** いまのまとめ方。まとめていなければnull。 */
+  by: string | null;
+  /** まとめるのに使える関係名。多く使われている順。 */
+  relations: string[];
+  groups: CollectionGroup[];
+  total: number;
+  /** 多すぎるときは、新しく書かれたこの数だけを見せる。 */
+  shown: number;
+}
+
+// ---- 検索 ----
+
+export interface SnippetPart {
+  text: string;
+  hit: boolean;
+}
+
+export interface SearchResult {
+  id: string;
+  title: string;
+  /** 見つかった場所の前後。タイトルだけに見つかったなら、本文の書き出し。 */
+  snippet: SnippetPart[];
+  updatedAt: string;
+  isProvisional: boolean;
+}
+
+export interface SearchPage {
+  results: SearchResult[];
+  /** 続きがあれば、次に飛ばす数。 */
+  next: number | null;
+}
+
+export interface DeletedPage {
+  id: string;
+  title: string;
+  purgeAt: string;
+}
+
+export interface PageVersion {
+  id: string;
+  savedAt: string;
+  names: string[];
+}
+
+export interface PageVersionContent extends PageVersion {
+  markdown: string;
+}
+export * from './schedule.ts';
+export * from './sync.ts';

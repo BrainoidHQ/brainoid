@@ -1,0 +1,128 @@
+# Google Cloudの準備
+
+環境は `dev`、`staging`、`prod` の3つで、Google Cloudのプロジェクトを1つずつ使います。サーバーやデータベースの名前がぶつかるので、ほかのbrainoidの製品とは分けてください。
+
+環境を増やすと、データベースなどの費用も1つ分ずつ増えます。まず1〜4で `dev` だけを作り、動くことを確かめてから、5で `staging` と `prod` を足すのがおすすめです。
+
+必要なもの：
+
+- `gcloud`、Terraform 1.11以上
+- 課金を有効にしたGoogle Cloudのプロジェクトと、そのオーナー権限
+- コードを入れるGitHubのリポジトリ。`terraform.tfvars` に書く番号は、`gh api repos/<持ち主>/brainoid --jq .id` で分かる
+- リポジトリが非公開なら、GitHubの有料プラン（個人ならPro、組織ならTeam以上）。無料プランの非公開リポジトリでは、4で使う「環境」が作れない（[公式の説明](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment)）
+
+## 1. 構成を作る
+
+コマンドは、`note/` に入ってから動かします。
+
+```sh
+gcloud auth login
+gcloud auth application-default login
+infra/bootstrap.sh <プロジェクトID>
+
+cd infra/terraform/environments/dev
+cp terraform.tfvars.example terraform.tfvars   # 値を自分のものに直す
+terraform init -backend-config="bucket=<プロジェクトID>-tfstate"
+terraform apply
+```
+
+最初の `terraform apply` は、データベースを作るので時間がかかります。「API has not been used」や「it is disabled」と出て止まったら、APIが使えるようになるのを数分待って、もう一度 `terraform apply` してください。
+
+作られた `.terraform.lock.hcl` はコミットしてください。`terraform.tfvars` はメールアドレスを含むので、Gitに入りません。
+
+## 2. Googleログインを有効にする
+
+ここだけは画面で行います。秘密の値を、Terraformの状態ファイルに残さないためです。
+
+1. Google Cloudの「Google Auth Platform」で、アプリ名と連絡先を登録する。公開範囲が「テスト」の間は、登録したテストユーザーしかログインできないので、使う人が決まったら「本番」にする
+2. 「クライアント」で、種類が「ウェブ アプリケーション」のクライアントを作る。承認済みのリダイレクトURIは `https://<プロジェクトID>.firebaseapp.com/__/auth/handler`
+3. 「Identity Platform」の「プロバイダ」でGoogleを追加し、2のクライアントIDとシークレットを入れる
+4. 同じ画面の「アプリケーション設定の詳細」に出る `authDomain` が、`<プロジェクトID>.firebaseapp.com` と同じか確かめる。違っていたら、`infra/terraform/modules/environment/main.tf` の `auth_domain` と、2のURIをその値に合わせる
+
+## 3. AIのモデルを有効にする
+
+ここも画面で行います。利用規約への同意が要るためです。
+
+1. Google CloudのModel Gardenで「Claude Sonnet 5.6」を開き、「有効にする」を押す。手順は[公式の説明](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/use-claude)にある
+2. 「割り当て」で、このモデルを呼べる回数が0になっていないか確かめる。0なら、増やすように申し込む
+3. プロジェクトがGoogle Cloudの「組織」に入っているときだけ：エージェントが使うWeb検索は、最初は組織の決まりで止められている。組織のポリシー管理者に、`constraints/vertexai.allowedPartnerModelFeatures` に `publishers/anthropic:web_search` を足してもらう（[公式の説明](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search)）。個人のアカウントで作ったプロジェクトなら、何もしなくてよい
+
+モデルをOpus 5.6に替えるときは、同じ画面で、入力と出力のデータ共有への同意も求められます。同意するまでは403で断られます（[公式の説明](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed)）。
+
+費用は `ai_limits_usd` で止まります。最初の値は次のとおりです。
+
+| 何の上限か                                | 最初の値                                            |
+| ----------------------------------------- | --------------------------------------------------- |
+| 返事1つ                                   | 0.3ドル                                             |
+| プロジェクトごとの、返事の月              | 5ドル                                               |
+| エージェントの1回                         | 0.5ドル                                             |
+| プロジェクトごとの、エージェントの1日と月 | 1ドル、10ドル                                       |
+| すべてを合わせた月                        | `dev` は10ドル、`staging` は20ドル、`prod` は50ドル |
+
+毎朝ニュースを調べるエージェント1つで、1回におよそ0.2ドル、月に6ドルほどの見込みです（検索3回と、その結果を読む分。実際の額は、調べる量で変わります）。Web検索は1,000回ごとに10ドルで、上の上限に含めて数えます。念のため、Google Cloudの請求の画面でも、予算のアラートを付けておいてください。
+
+**エージェントがWebを調べると、検索の言葉は、Anthropicが選んだ外の検索サービスに送られます。** 下の地域の指定は、検索の言葉には及びません。使わせたくないときは、エージェントを承認するときに「Webも調べる」を外します。
+
+**質問に使う文章は、日本の外でも処理されます。** いまのClaudeは東京だけで動かす選び方がなく、最初の設定（`ai_location = "global"`）では、空いている地域で動きます。`us` か `eu` にすると、その地域の中に限れます（料金は1割増し）。
+
+AIを使わないなら、`environments/` にある、その環境の `main.tf` のmoduleに `ai_enabled = false` と書きます。AIに関わるものは、画面に何も出ません。
+
+## 4. GitHubとつなぐ
+
+鍵ファイルは作りません。GitHubの身分証明を、そのまま使います。
+
+1. リポジトリの Settings → Environments で `note-dev` を作る。環境はリポジトリ全体で1つの一覧なので、頭に製品の名前を付ける
+2. `terraform output github_variables` の7つの値を、その環境の Variables に登録する
+3. リポジトリの Variables に `NOTE_DEPLOY_ENABLED` = `true` を登録する
+4. mainへの直接のpushを止め、CIが通ったpull requestだけを入れられるようにする。必須の確かめには `note-changes`、`note-check`、`note-e2e`、`note-image`、`note-terraform` の5つを選ぶ。`note/` を変えないpull requestでは、`note-changes` のほかは飛ばされ、通ったものとして扱われる
+
+最初の1回は、GitHubのActionsで「Note: devへ配備」を選び、mainで動かします。そのあとは、`note/` の変更がmainに入るたびに、自動で `dev` に出ます。
+
+`terraform output app_url` のURLを開き、`allowed_emails` に書いたアカウントでログインしてください。
+
+## 5. stagingとprodを足す
+
+環境ごとに、1〜3と、4の手順1・2を繰り返します。フォルダは `environments/staging` と `environments/prod`、GitHubの環境は `note-staging` と `note-prod` です。4の手順3・4は、もう済んでいます。
+
+そのあと、1つ前の環境から版を受け取れるようにします。`staging` の1つ前は `dev`、`prod` の1つ前は `staging` です。
+
+1. 足した環境で `terraform output deployer` を見る。その値を、1つ前の環境の `terraform.tfvars` に `next_deployer` として書き、1つ前の環境で `terraform apply` する
+2. 足した環境の、GitHubの Variables に、次の2つを足す
+
+| 名前                      | 値                                        |
+| ------------------------- | ----------------------------------------- |
+| `SOURCE_APP_URL`          | 1つ前の環境の `APP_URL` と同じ値          |
+| `SOURCE_IMAGE_REPOSITORY` | 1つ前の環境の `IMAGE_REPOSITORY` と同じ値 |
+
+## 次の環境へ進める
+
+GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、行き先を選んで動かします。
+
+進むのは、1つ前の環境でいま動いている版です。作り直さず、確かめたものと同じイメージを使います。1つ前の環境で配備が最後まで通っていない版は、進めません。同じ版をもう一度進めても、困ることは起きません。
+
+版は、`note/` を最後に変えたコミットです。ほかの製品の変更がmainに入っても、版は変わりません。
+
+## 構成が増えた版に上げる
+
+新しい版の説明に「構成が増えた」とあったら、その版が入る前に、その環境で `terraform apply` をしてください。`dev` はmainに入れる前、`staging` と `prod` は進める前です。先に配備すると、まだないサーバーに出そうとして失敗します。
+
+## 独自ドメインを使う
+
+`terraform.tfvars` に `domain` を書いて `terraform apply` し、`terraform output domain_ip_address` の値をDNSのAレコードに登録します。証明書ができるまで、数十分かかることがあります。`APP_URL` と `SYNC_URL` が変わるので、GitHubの Variables も直してください。次の環境の `SOURCE_APP_URL` も同じ値にします。
+
+ロードバランサーは、使われていなくても費用がかかります。最初は `run.app` のURLで十分です。
+
+## 困ったとき
+
+- **配備に失敗した**：API、同期、AIのサーバーは、自動で前の版に戻ります。データベースの表は戻りません。
+- **「mainの中に見つかりません」と出て進めない**：1つ前の環境が応答していないか、`SOURCE_APP_URL` が違います。`<SOURCE_APP_URL>/api/ready` を開き、`version` が出るか確かめます。
+- **「イメージを写す」で止まる**：`not found` なら、1つ前の環境の配備が最後まで通っていません。そちらをやり直します。権限の失敗なら、5の手順1の `next_deployer` を確かめます。
+- **手で前の版に戻す**：`gcloud run services update-traffic brainoid --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid` を `brainoid-sync` に変えます。次の配備で、最新の版に切り替わります。
+- **「つながっていません」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
+- **AIが「つながりません」と言う**：Cloud Runの `brainoid-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。
+- **エージェントだけが「AIにつながりませんでした」になる**：`brainoid-worker` のログに400と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
+- **エージェントが時刻に働かない**：エージェントのページの下に、休んでいる理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-agents` が動いているか、`brainoid-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
+- **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。
+- **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。
+- **データを過去の時刻に戻す**：Cloud SQLの「特定の時点に復元」で、7日以内の時刻を選び、別のインスタンスとして作ります。元のものを上書きしないので、中身を確かめてから切り替えられます。
+- **構成を消す**：データベースは、設定の画面とTerraformの両方で守られています。`database.tf` の2つの `deletion_protection` を `false` にして適用してから、消してください。

@@ -1,0 +1,286 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  body,
+  expectAccessible,
+  invite,
+  lines,
+  openPage,
+  query,
+  ready,
+  resetDatabase,
+  type Sync,
+  start,
+  startSync,
+  stored,
+} from './tools.ts';
+
+let sync: Sync | null = null;
+test.beforeEach(async () => {
+  await resetDatabase();
+  sync = await startSync();
+});
+test.afterEach(async () => {
+  await sync?.stop();
+  sync = null;
+});
+
+const bar = (page: Page) => page.locator('.reply-bar');
+const panel = (page: Page) => page.getByRole('dialog', { name: /^AI/ });
+const runs = async () => {
+  const [row] = await query<{ count: number }>('select count(*)::int as count from agent_runs');
+  return row?.count ?? 0;
+};
+
+/** 質問を打って、AIのアイコンを候補から選ぶ。Enterはまだ押さない。 */
+async function typeQuestion(page: Page, question: string): Promise<void> {
+  await page.keyboard.type(`${question} [[AI`);
+  await expect(page.getByRole('option', { name: 'AI.icon' })).toBeVisible();
+  await page.getByRole('option', { name: 'AI.icon' }).click();
+}
+
+test('アイコンを置いてEnterを押すと、下に返事が来て、読んだページがわかる', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, '宮沢賢治');
+  await body(page).click();
+  await page.keyboard.type('岩手の人');
+  await expect.poll(() => stored('宮沢賢治')).toBe('岩手の人');
+
+  await openPage(page, '銀河鉄道の夜');
+  await body(page).click();
+  await page.keyboard.type('著者:: [[宮沢賢治]]');
+  await page.keyboard.press('Enter');
+  await typeQuestion(page, 'どんな話？');
+  await expect(lines(page).nth(1)).toHaveClass(/asking/);
+  await expectAccessible(page);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.asking')).toHaveCount(0);
+  await expect(bar(page)).toContainText('AIに聞いています');
+  await expect(bar(page)).toContainText('AIが書いています');
+  await expect(page.getByRole('list', { name: 'いま開いている人' })).toContainText('AI');
+
+  // 返事を待たずに、そのまま次を書ける。
+  await page.keyboard.type('返事を待つ間のメモ');
+  await expect(body(page)).toContainText('以上です。');
+  await expect(lines(page)).toHaveText([
+    /宮沢賢治/,
+    /どんな話？/,
+    /これは代役の返事です。聞かれたことは「どんな話？」です。/,
+    '読んだページは2つです。',
+    /宮沢賢治/,
+    '以上です。',
+    '返事を待つ間のメモ',
+  ]);
+  await expect(lines(page).nth(3).locator('.bold')).toHaveText('2つ');
+  await expect(bar(page)).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'いま開いている人' })).not.toContainText('AI');
+
+  // アイコンや「参考」が入っても、行の高さは罫線からずれない。
+  for (const n of [1, 2]) expect((await lines(page).nth(n).boundingBox())?.height).toBe(28);
+
+  const icon = lines(page).nth(2).locator('.ref-icon');
+  await expect(icon).toContainText('参考1ページ');
+  await icon.click();
+  await expect(panel(page)).toContainText('この返事のために読んだページ');
+  await expect(panel(page).getByRole('link')).toHaveText(['宮沢賢治']);
+  await expectAccessible(page);
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toHaveCount(0);
+
+  await expect
+    .poll(() => stored('銀河鉄道の夜'))
+    .toBe(
+      [
+        '著者:: [[宮沢賢治]]',
+        'どんな話？ [[AI.icon]]',
+        '- [[AI.icon]] これは代役の返事です。聞かれたことは「どんな話？」です。',
+        '- 読んだページは**2つ**です。',
+        '  - [[宮沢賢治]]',
+        '- 以上です。',
+        '返事を待つ間のメモ',
+      ].join('\n'),
+    );
+  // 開き直しても、読んだページは残っている。
+  await page.reload();
+  await expect(lines(page).nth(2)).toContainText('参考1ページ');
+  await lines(page).nth(2).locator('.ref-icon').click();
+  await panel(page).getByRole('link').click();
+  await expect(page.getByLabel('タイトル')).toHaveValue('宮沢賢治');
+  expect(problems).toEqual([]);
+});
+
+test('長い返事の途中で2人が書いても、どちらの文字も消えない', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const alice = await start(browser);
+  const bob = await invite(browser, alice.page);
+  await openPage(alice.page, '相談');
+  await body(alice.page).click();
+  await alice.page.keyboard.type('上の行');
+  await alice.page.keyboard.press('Enter');
+  await typeQuestion(alice.page, '長く教えて');
+  await openPage(bob.page, '相談');
+  await expect(body(bob.page)).toContainText('長く教えて');
+  await alice.page.keyboard.press('Enter');
+
+  // aliceは下の行に、bobは返事の中に、書き続ける。途中で同期サーバーも入れ替える。
+  const typed = { alice: '', bob: '' };
+  await expect(lines(bob.page).nth(3)).toContainText('読んだページ');
+  await lines(bob.page).nth(3).click();
+  await bob.page.keyboard.press('End');
+  for (let n = 0; n < 12; n++) {
+    typed.alice += `あ${n}、`;
+    typed.bob += `い${n}、`;
+    await alice.page.keyboard.type(`あ${n}、`, { delay: 15 });
+    await bob.page.keyboard.type(`い${n}、`, { delay: 15 });
+    if (n === 5) {
+      await sync?.stop();
+      sync = await startSync();
+    }
+  }
+  await expect(body(alice.page)).toContainText('以上です。', { timeout: 30_000 });
+  await expect(body(alice.page)).toContainText(typed.bob);
+  await expect(body(bob.page)).toContainText(typed.alice);
+  await expect.poll(() => stored('相談')).toContain(typed.alice);
+
+  const saved = await stored('相談');
+  expect(saved).toContain(`読んだページは**1つ**です。${typed.bob}`);
+  for (let n = 1; n <= 24; n++) expect(saved).toContain(`  - ${n}行目の、長い返事の続き\n`);
+  for (const { page, problems } of [alice, bob]) {
+    await expect.poll(async () => (await lines(page).allInnerTexts()).length).toBe(30);
+    expect(problems).toEqual([]);
+  }
+  // 聞いた人にだけ知らせを出す。もう1人の画面は、返事の文字が増えるだけ。
+  await expect(bar(bob.page)).toHaveCount(0);
+});
+
+test('止める、うまくいかない、もう一度聞く', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  // まだないページの1行目からでも聞ける。
+  await openPage(page, '新しいページ');
+  await page.keyboard.type('');
+  await typeQuestion(page, '長く教えて');
+  await page.keyboard.press('Enter');
+  await expect(lines(page).nth(1)).toContainText('代役');
+  await bar(page).getByRole('button', { name: '止める' }).click();
+  await expect(bar(page)).toHaveCount(0);
+  const count = await lines(page).count();
+  expect(count).toBeLessThan(20);
+  await page.waitForTimeout(800);
+  expect(await lines(page).count()).toBe(count);
+  await lines(page).nth(1).locator('.ref-icon').click();
+  await expect(panel(page)).toContainText('途中で止めた返事です');
+  await page.keyboard.press('Escape');
+
+  await openPage(page, '失敗するページ');
+  await typeQuestion(page, '失敗する？');
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toContainText('混み合っていて');
+  await expectAccessible(page);
+  await expect(lines(page)).toHaveCount(2);
+  await bar(page).getByRole('button', { name: 'もう一度聞く' }).click();
+  await expect(bar(page)).toContainText('AIに聞いています');
+  await expect(bar(page)).toContainText('混み合っていて');
+  await bar(page).getByRole('button', { name: '閉じる' }).click();
+  await expect(bar(page)).toHaveCount(0);
+
+  await query("update agent_runs set cost = 5000000, status = 'failed'");
+  await openPage(page, '上限のページ');
+  await typeQuestion(page, 'まだ聞ける？');
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toContainText('今月のAIの上限に達しました');
+  await page.goto('/notes/-/settings');
+  await expect(
+    page.getByText('返事の上限の100%、エージェントの上限の0%まで使いました'),
+  ).toBeVisible();
+  await expectAccessible(page);
+  expect(problems).toEqual([]);
+});
+
+test('続けて2つ聞いても、切れている間に聞いてやめても、思ったとおりになる', async ({ browser }) => {
+  const { page, context, problems } = await start(browser);
+  await openPage(page, '相談');
+  await body(page).click();
+  for (const question of ['1つめ', '2つめ']) {
+    await typeQuestion(page, question);
+    await page.keyboard.press('Enter');
+  }
+  await expect(body(page)).toContainText('聞かれたことは「1つめ」です');
+  await expect(body(page)).toContainText('聞かれたことは「2つめ」です');
+  await expect.poll(async () => (await stored('相談')).split('以上です。').length).toBe(3);
+  await expect(bar(page)).toHaveCount(0);
+  expect(await runs()).toBe(2);
+  // 返事は、それぞれの質問のすぐ下に来る。
+  const texts = await lines(page).allTextContents();
+  const at = (text: string) => texts.findIndex((line) => line.includes(text));
+  for (const question of ['1つめ', '2つめ']) {
+    expect(at(`聞かれたことは「${question}」`), texts.join('\n')).toBe(at(question) + 1);
+  }
+
+  await sync?.stop();
+  await context.setOffline(true);
+  await page.keyboard.type('切れている間の質問 [[AI.icon]]');
+  await page.keyboard.press('Enter');
+  await expect(bar(page)).toContainText('AIに聞いています');
+  await bar(page).getByRole('button', { name: '止める' }).click();
+  await expect(bar(page)).toHaveCount(0);
+  await page.keyboard.type('別のことを書く');
+  await context.setOffline(false);
+  sync = await startSync();
+  await expect.poll(() => stored('相談'), { timeout: 20_000 }).toContain('別のことを書く');
+  await page.waitForTimeout(500);
+  expect(await runs()).toBe(2);
+  expect(problems).toEqual([]);
+});
+
+test('前からある行や、写してきた行でEnterを押しても、勝手には聞かない', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, '問い');
+  await body(page).click();
+  await typeQuestion(page, 'どう思う？');
+  await expect.poll(() => stored('問い')).toBe('どう思う？ [[AI.icon]]');
+  await page.reload();
+  await ready(page);
+  await body(page).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+c');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ControlOrMeta+v');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('次の行');
+  await expect.poll(() => stored('問い')).toContain('次の行');
+  expect(await runs()).toBe(0);
+  await expect(bar(page)).toHaveCount(0);
+
+  // 聞きたくなったら、アイコンを押す。
+  await lines(page).nth(0).locator('.ref-icon').click();
+  await panel(page).getByRole('button', { name: 'この行に返事をもらう' }).click();
+  await expect(lines(page).nth(1)).toContainText('これは代役の返事です');
+  await expect(body(page)).toContainText('以上です。');
+  await expect(lines(page).nth(1)).not.toContainText('参考');
+  expect(await runs()).toBe(1);
+  expect(problems).toEqual([]);
+});
+
+test('AIを切ったプロジェクトでは、AIに関わるものが何も出ない', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await page.goto('/notes/-/settings');
+  await expect(
+    page.getByText('返事の上限の0%、エージェントの上限の0%まで使いました'),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
+  await expect(page.getByText('AIを使わない設定になっています')).toBeVisible();
+
+  await openPage(page, '問い');
+  await body(page).click();
+  await page.keyboard.type('どう思う？ [[AI');
+  await expect(page.getByRole('option')).toHaveText([/^AIまだないページ$/]);
+  await page.keyboard.type('.icon]]');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('次の行');
+  await expect(page.locator('.asking')).toHaveCount(0);
+  await expect.poll(() => stored('問い')).toBe('どう思う？ [[AI.icon]]\n次の行');
+  expect(await runs()).toBe(0);
+  await lines(page).nth(0).locator('.ref-icon').click();
+  await expect(page.getByLabel('タイトル')).toHaveValue('AI');
+  expect(problems).toEqual([]);
+});

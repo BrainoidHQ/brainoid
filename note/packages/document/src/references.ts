@@ -1,0 +1,131 @@
+import { PAGE_TITLE_MAX } from '@brainoid/contract';
+
+/**
+ * 本文の中の参照（ページ、アイコン、URL、画像）。
+ *
+ * 参照は「Markdownの文字そのもの」として本文に入っていて、ここで読み取る。
+ * 文字を直せば行き先が変わり、書き出せばそのままMarkdownになる。
+ */
+export type ReferenceTarget =
+  | { kind: 'page'; title: string }
+  | { kind: 'icon'; name: string }
+  | { kind: 'url'; url: string }
+  | { kind: 'image'; url: string; alt: string };
+
+export interface ReferencePart {
+  start: number;
+  end: number;
+  /** カーソルが外にあるとき、画面から隠す記号の部分。 */
+  syntax: boolean;
+}
+
+export interface Reference {
+  start: number;
+  end: number;
+  target: ReferenceTarget;
+  parts: ReferencePart[];
+}
+
+// URLは半角文字だけで区切る。日本語の文にそのまま続けて書いても、つながらない。
+// * と ~~ は書式の記号なので含めない。`**https://...**` の閉じる記号を飲み込まないため。
+const URL_CHARACTER = String.raw`(?:[\w\-.:/?#@!$&'+,;=%]|~(?!~))`;
+const URL_BODY = String.raw`https?://(?:${URL_CHARACTER}|\(${URL_CHARACTER}*\))+`;
+
+const SOURCE = [
+  String.raw`\[\[(?<title>[^[\]\n]{1,${PAGE_TITLE_MAX + 100}})\]\]`,
+  String.raw`!\[(?<alt>[^[\]\n]*)\]\((?<image>${URL_BODY})\)`,
+  String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL_BODY})\)`,
+  String.raw`(?<!\w)(?<bare>${URL_BODY})`,
+].join('|');
+const PATTERN = new RegExp(SOURCE, 'gu');
+const STICKY = new RegExp(SOURCE, 'uy');
+
+const ICON_SUFFIX = '.icon';
+
+export function scanReferences(text: string): Reference[] {
+  const found: Reference[] = [];
+  for (const match of text.matchAll(PATTERN)) {
+    const reference = toReference(match);
+    if (reference) found.push(reference);
+  }
+  return found;
+}
+
+/** indexの位置から始まる参照。なければnull。 */
+export function matchReference(text: string, index: number): Reference | null {
+  STICKY.lastIndex = index;
+  const match = STICKY.exec(text);
+  return match && toReference(match);
+}
+
+function toReference(match: RegExpExecArray): Reference | null {
+  const { title, alt, image, label, href, bare } = match.groups ?? {};
+  const start = match.index;
+  const end = start + match[0].length;
+  const hidden = [{ start, end, syntax: true }];
+
+  if (title !== undefined) {
+    if (!title.trim()) return null;
+    if (title.endsWith(ICON_SUFFIX) && title.length > ICON_SUFFIX.length) {
+      const name = title.slice(0, -ICON_SUFFIX.length).trim();
+      return { start, end, target: { kind: 'icon', name }, parts: hidden };
+    }
+    return {
+      start,
+      end,
+      target: { kind: 'page', title: title.replace(/\s+/gu, ' ').trim() },
+      parts: around(start, end, 2, 2),
+    };
+  }
+  if (image !== undefined) {
+    return { start, end, target: { kind: 'image', url: image, alt: alt ?? '' }, parts: hidden };
+  }
+  if (label !== undefined && href !== undefined) {
+    const target = { kind: 'url', url: href } as const;
+    return { start, end, target, parts: around(start, end, 1, href.length + 3) };
+  }
+  if (bare === undefined) return null;
+  // 文の終わりの句読点は、URLに含めない。
+  const url = bare.replace(/[.,;:!?']+$/, '');
+  if (!/^https?:\/\/./.test(url)) return null;
+  const stop = start + url.length;
+  return {
+    start,
+    end: stop,
+    target: { kind: 'url', url },
+    parts: [{ start, end: stop, syntax: false }],
+  };
+}
+
+function around(start: number, end: number, before: number, after: number): ReferencePart[] {
+  return [
+    { start, end: start + before, syntax: true },
+    { start: start + before, end: end - after, syntax: false },
+    { start: end - after, end, syntax: true },
+  ];
+}
+
+export const pageLink = (title: string) => `[[${title}]]`;
+export const iconLink = (name: string) => `[[${name}${ICON_SUFFIX}]]`;
+
+export interface Relation {
+  name: string;
+  /** 名前の範囲。 */
+  start: number;
+  end: number;
+  /** 「::」まで含めた終わり。 */
+  stop: number;
+}
+
+/** 行頭の「関係名::」。その行のリンクが、どんな関係かを表す。日本語入力のままの「：：」も読む。 */
+export function findRelation(text: string): Relation | null {
+  const match = text.match(/^(\s*)([^\s:：[\]][^:：[\]\n]{0,40}?)\s*(?:::|：：)(?=\s|\[|$)/u);
+  if (!match) return null;
+  const [whole, lead = '', name = ''] = match;
+  return { name, start: lead.length, end: lead.length + name.length, stop: whole.length };
+}
+
+export const readRelation = (text: string): string | null => findRelation(text)?.name ?? null;
+
+/** 関係名として書けるか。改名した先のタイトルに使えない文字があると、書き換えられない。 */
+export const isRelationName = (name: string) => findRelation(`${name}::`)?.name === name;

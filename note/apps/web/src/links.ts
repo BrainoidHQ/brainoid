@@ -1,0 +1,21 @@
+/** 画面のURL。「-」で始まる場所はページのタイトルではないので、ぶつからない。 */
+
+export const projectPath = (slug: string) => `/${slug}`;
+export const settingsPath = (slug: string) => `/${slug}/-/settings`;
+export const provisionalPath = (slug: string) => `/${slug}/-/provisional`;
+export const pagePath = (slug: string, title: string) => `/${slug}/${encodeURIComponent(title)}`;
+export const historyPath = (slug: string, pageId: string) => `/${slug}/-/history/${pageId}`;
+
+/** リンクの行き先。`[[/別のプロジェクト/ページ]]` と明示したときだけ、プロジェクトの外へ出る。 */
+export function linkPath(slug: string, title: string): string {
+  const outside = title.match(/^\/([^/]+)(?:\/(.+))?$/);
+  if (!outside?.[1]) return pagePath(slug, title);
+  const [, project, page] = outside;
+  return page ? pagePath(project, page) : projectPath(project);
+}
+
+/** ページを開くときに添える印。改名した別のページに着いてしまうなら、新しく書き始める。 */
+export const WANTS_NEW = 'wants-new';
+
+/** つながりに関わる問い合わせの、共通の頭。本文が保存されるたびに、まとめて読み直す。 */
+export const connectionsKey = (slug: string) => ['projects', slug, 'connections'];

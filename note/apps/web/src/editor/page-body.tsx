@@ -1,0 +1,235 @@
+import type { Me, Member, PageSummary } from '@brainoid/contract';
+import {
+  $addRelation,
+  type AgentPage,
+  type ConnectionStatus,
+  type PageConnection,
+  type Peer,
+} from '@brainoid/document';
+import { createYDoc, type YStatus } from '@lexical/y';
+import { useQueryClient } from '@tanstack/react-query';
+import type { LexicalEditor } from 'lexical';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
+import { api } from '../api.ts';
+import { connectPage, createPageFor } from '../sync/connect.ts';
+import { openUnsentStore } from '../sync/unsent.ts';
+import { AgentPanel, agentKey } from './agent.tsx';
+import { Carets } from './carets.ts';
+import { LinkSuggestions, suggestionsKey } from './link-suggestions.tsx';
+import { createPageEditor, type OpenLink, type PageEditor } from './page-editor.ts';
+import { type OpenIcon, ReplyBar, ReplyPanel, useReplies } from './replies.tsx';
+import { SaveState } from './save-state.tsx';
+import { Suggestions } from './suggestions.tsx';
+
+interface PageBodyProps {
+  me: Me;
+  slug: string;
+  title: string;
+  /** まだないページならnull。書き始めたときに作られる。 */
+  pageId: string | null;
+  members: readonly Member[];
+  /** AIに聞けるか。 */
+  canAsk: boolean;
+  isOwner: boolean;
+  autoFocus: boolean;
+  /** まだないページを、書き始めた。 */
+  onStart(): void;
+  onCreated(page: PageSummary): void;
+  onChanged(): void;
+  /** つながりが変わったかもしれない。 */
+  onSaved(): void;
+  onPeers(peers: readonly Peer[]): void;
+}
+
+/** ページの本文。開いている間、この部品は作り直されない。 */
+export function PageBody(props: PageBodyProps) {
+  const root = useRef<HTMLDivElement>(null);
+  const caretLayer = useRef<HTMLDivElement>(null);
+  const latest = useRef(props);
+  latest.current = props;
+  const navigate = useRef(useNavigate());
+
+  const opened = useRef<PageEditor>(null);
+  const [editor, setEditor] = useState<LexicalEditor | null>(null);
+  const [status, setStatus] = useState<ConnectionStatus>({ state: 'connecting', unsaved: false });
+  const [schema, setSchema] = useState<YStatus>({ kind: 'pending' });
+  const [link, setLink] = useState<OpenLink | null>(null);
+  const [dismissed, setDismissed] = useState(false);
+  const [repeated, setRepeated] = useState<string | null>(null);
+  const [isAiUsed, setAiUsed] = useState(false);
+  const [icon, setIcon] = useState<OpenIcon | null>(null);
+  const [agent, setAgent] = useState<AgentPage | null>(null);
+  const queries = useQueryClient();
+  const connected = useRef<PageConnection>(null);
+  const whenSaved = async () => connected.current?.whenSaved() ?? null;
+  const replies = useReplies({
+    slug: props.slug,
+    pageId: props.pageId,
+    isUsed: isAiUsed,
+    whenSaved,
+  });
+  const latestReplies = useRef(replies);
+  latestReplies.current = replies;
+  const refreshAi = useRef(() => {});
+  refreshAi.current = () => {
+    replies.refresh();
+    void queries.invalidateQueries({ queryKey: agentKey(props.slug, props.pageId) });
+    void queries.invalidateQueries({ queryKey: suggestionsKey(props.slug, props.pageId) });
+  };
+
+  useEffect(() => {
+    if (!root.current || !caretLayer.current) return;
+    const { me, slug, title, pageId, canAsk, autoFocus } = latest.current;
+    const doc = createYDoc();
+    let connection: PageConnection | null = null;
+    const page = createPageEditor({
+      root: root.current,
+      doc,
+      slug,
+      iconName: () => latest.current.me.iconName,
+      navigate: (path) => navigate.current(path),
+      findExisting: (titles) => api.existingTitles(slug, titles, latest.current.pageId),
+      canAsk,
+      onAsk: (question) => void latestReplies.current.ask(question),
+      onAiUsed: () => setAiUsed(true),
+      onAiIcon: (refId, element) => setIcon({ refId, ...placeBelow(element, root.current) }),
+      onAgent: setAgent,
+      onStatus: setSchema,
+      onCursor: (cursor) => connection?.setCursor(cursor),
+      onLink: (next) => {
+        setLink(next);
+        if (!next) setDismissed(false);
+      },
+      onRepeated: setRepeated,
+    });
+    const carets = new Carets(page.editor, page.collab, caretLayer.current);
+    connection = connectPage({
+      doc,
+      page: pageId
+        ? { id: pageId }
+        : {
+            create: async () => {
+              latest.current.onStart();
+              const created = await createPageFor(slug, latest.current.title);
+              if (created) latest.current.onCreated(created);
+              return created?.id ?? null;
+            },
+          },
+      store: openUnsentStore(me.id, pageId ? { slug, pageId } : { slug, title }),
+      onReady() {
+        page.collab.markSynced();
+        if (autoFocus) page.editor.focus();
+      },
+      onStatus: setStatus,
+      onPeers(peers) {
+        carets.show(peers);
+        latest.current.onPeers(peers);
+      },
+      onPageChanged: () => latest.current.onChanged(),
+      onRelatedChanged: () => latest.current.onSaved(),
+      onRepliesChanged: () => refreshAi.current(),
+    });
+    connected.current = connection;
+    // 離れたあとに保存し終えた分も、次に開いたページの関連ページ欄に入れる。
+    void connection.done.then(() => latest.current.onSaved());
+    opened.current = page;
+    setEditor(page.editor);
+    return () => {
+      setEditor(null);
+      opened.current = null;
+      connected.current = null;
+      connection?.leave();
+      carets.dispose();
+      page.dispose();
+    };
+  }, []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、アイコンを渡す
+  useEffect(() => opened.current?.references.setMembers(props.members), [props.members, editor]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、返事の状態を渡す
+  useEffect(() => opened.current?.references.setReplies(replies.list), [replies.list, editor]);
+
+  const isStopped = ['gone', 'signed-out', 'rejected'].includes(status.state);
+  useEffect(() => {
+    if (isStopped) editor?.setEditable(false);
+  }, [editor, isStopped]);
+
+  const close = useCallback(() => setDismissed(true), []);
+  return (
+    <>
+      <SaveState editor={editor} status={status} schema={schema} />
+      {repeated !== null && (
+        <div className="notice calm" role="status">
+          <span>2人が同時に動かしたので、「{shorten(repeated)}」の行が2つになりました</span>
+          <button type="button" onClick={() => opened.current?.repeats.removeOne()}>
+            片方を消す
+          </button>
+          <button type="button" onClick={() => opened.current?.repeats.keepBoth()}>
+            このままにする
+          </button>
+        </div>
+      )}
+      <div className="paper">
+        {/* biome-ignore lint/a11y/useSemanticElements: 書式とリンクを持つ本文は、textareaでは書けない */}
+        <div
+          ref={root}
+          className="text"
+          contentEditable={false}
+          suppressContentEditableWarning
+          role="textbox"
+          tabIndex={0}
+          aria-multiline="true"
+          aria-label="本文"
+        />
+        <div ref={caretLayer} className="carets" aria-hidden="true" />
+        {editor && link && !dismissed && (
+          <Suggestions
+            editor={editor}
+            slug={props.slug}
+            link={link}
+            members={props.members}
+            canAsk={props.canAsk}
+            onClose={close}
+          />
+        )}
+        {icon && (
+          <ReplyPanel
+            key={icon.refId}
+            slug={props.slug}
+            icon={icon}
+            replies={replies}
+            onClose={() => setIcon(null)}
+          />
+        )}
+      </div>
+      {agent && props.canAsk && (
+        <AgentPanel
+          slug={props.slug}
+          pageId={props.pageId}
+          agent={agent}
+          isOwner={props.isOwner}
+          whenSaved={whenSaved}
+        />
+      )}
+      {props.canAsk && props.pageId && editor && !isStopped && (
+        <LinkSuggestions
+          slug={props.slug}
+          pageId={props.pageId}
+          onAdd={({ relation, target }) => editor.update(() => $addRelation(relation, target))}
+        />
+      )}
+      <ReplyBar replies={replies} />
+    </>
+  );
+}
+
+function placeBelow(element: HTMLElement, paper: HTMLElement | null) {
+  const rect = element.getBoundingClientRect();
+  const base = paper?.getBoundingClientRect() ?? rect;
+  return { left: rect.left - base.left, top: rect.bottom - base.top + 4 };
+}
+
+const shorten = (text: string) =>
+  [...text].length > 20 ? `${[...text].slice(0, 20).join('')}…` : text;

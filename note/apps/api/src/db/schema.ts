@@ -1,0 +1,369 @@
+import { REPLY_PROBLEMS, REPLY_STATUSES, ROLES } from '@brainoid/contract';
+import { sql } from 'drizzle-orm';
+import {
+  bigint,
+  boolean,
+  check,
+  customType,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { v7 as uuidv7 } from 'uuid';
+
+const bytes = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>({
+  dataType: () => 'bytea',
+  toDriver: (value) => Buffer.from(value.buffer, value.byteOffset, value.byteLength),
+  fromDriver: (value) => new Uint8Array(value),
+});
+const sequence = () => bigint({ mode: 'number' });
+
+const id = () =>
+  uuid()
+    .primaryKey()
+    .$defaultFn(() => uuidv7());
+const time = () => timestamp({ withTimezone: true, mode: 'date' });
+const createdAt = () => time().notNull().defaultNow();
+
+export const memberRole = pgEnum('member_role', ROLES);
+export const runStatus = pgEnum('run_status', REPLY_STATUSES);
+export const runProblem = pgEnum('run_problem', REPLY_PROBLEMS);
+export const suggestionStatus = pgEnum('suggestion_status', ['open', 'accepted', 'declined']);
+
+export const users = pgTable('users', {
+  id: id(),
+  /** Identity Platformが発行する、変わらない利用者番号。 */
+  authUid: text().notNull().unique('users_auth_uid_unique'),
+  email: text().notNull(),
+  displayName: text().notNull(),
+  photoUrl: text(),
+  createdAt: createdAt(),
+  disabledAt: time(),
+});
+
+export const projects = pgTable(
+  'projects',
+  {
+    id: id(),
+    slug: text().notNull().unique('projects_slug_unique'),
+    name: text().notNull(),
+    aiEnabled: boolean().notNull().default(true),
+    createdAt: createdAt(),
+    /** 入っていれば削除済み。猶予が過ぎるとpurgeジョブが行ごと消す。 */
+    deletedAt: time(),
+  },
+  (table) => [
+    index('projects_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
+    check('projects_slug_format', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'`),
+  ],
+);
+
+export const projectMembers = pgTable(
+  'project_members',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: memberRole().notNull(),
+    joinedAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.userId] }),
+    index('project_members_user_id_idx').on(table.userId),
+  ],
+);
+
+export const projectInvites = pgTable(
+  'project_invites',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** トークンそのものは残さない。データベースが漏れても招待は使えない。 */
+    tokenHash: text().notNull(),
+    createdBy: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    expiresAt: time().notNull(),
+    revokedAt: time(),
+    useCount: integer().notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex('project_invites_token_hash_idx').on(table.tokenHash),
+    index('project_invites_project_id_idx').on(table.projectId),
+  ],
+);
+
+/**
+ * アイコンの名前と、使っている人。名前を変えても前の名前は残し、
+ * 書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにする。
+ */
+export const iconNames = pgTable(
+  'icon_names',
+  {
+    nameKey: text().primaryKey(),
+    name: text().notNull(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    chosenAt: createdAt(),
+  },
+  (table) => [index('icon_names_user_id_idx').on(table.userId, table.chosenAt)],
+);
+
+export const pages = pgTable(
+  'pages',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    titleKey: text().notNull(),
+    /** 一覧に出す、本文の書き出し。本文から作る写し。 */
+    excerpt: text().notNull().default(''),
+    /** 最後に保存した更新の通し番号。更新はこの行を押さえて、1つずつ順に足す。 */
+    lastSeq: sequence().notNull().default(0),
+    /** この番号までを、excerpt、links、page_snapshotsに反映した。 */
+    indexedSeq: sequence().notNull().default(0),
+    /**
+     * 入っていれば「仮」のページ。作ったときの agent_runs の番号。
+     * 人が編集するか、ほかのページからリンクすると、空になって通常のページになる。
+     */
+    provisionalRunId: uuid(),
+    createdAt: createdAt(),
+    updatedAt: createdAt(),
+    deletedAt: time(),
+  },
+  (table) => [
+    uniqueIndex('pages_title_key_idx')
+      .on(table.projectId, table.titleKey)
+      .where(sql`${table.deletedAt} is null`),
+    index('pages_recent_idx')
+      .on(table.projectId, table.updatedAt.desc(), table.id.desc())
+      .where(sql`${table.deletedAt} is null`),
+    index('pages_provisional_idx')
+      .on(table.projectId, table.updatedAt.desc())
+      .where(sql`${table.provisionalRunId} is not null and ${table.deletedAt} is null`),
+    index('pages_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
+    index('pages_unindexed_idx')
+      .on(table.updatedAt)
+      .where(sql`${table.lastSeq} > ${table.indexedSeq}`),
+  ],
+);
+
+const pageId = () =>
+  uuid()
+    .notNull()
+    .references(() => pages.id, { onDelete: 'cascade' });
+
+/** 改名する前のタイトル。古い名前のリンクやURLから、今のページに着くため。 */
+export const pageAliases = pgTable(
+  'page_aliases',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    aliasKey: text().notNull(),
+    pageId: pageId(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.aliasKey] }),
+    index('page_aliases_page_id_idx').on(table.pageId),
+  ],
+);
+
+/** 本文の更新の記録。足すだけで、書き換えない。これが本文の唯一の正。 */
+export const pageUpdates = pgTable(
+  'page_updates',
+  {
+    pageId: pageId(),
+    seq: sequence().notNull(),
+    update: bytes().notNull(),
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** AIが書いた分なら、そのときの agent_runs の番号。 */
+    runId: uuid(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.pageId, table.seq] }),
+    index('page_updates_created_at_idx').on(table.createdAt),
+  ],
+);
+
+/** ある番号までの更新をまとめた本文。早く開くためと、履歴のため。 */
+export const pageSnapshots = pgTable(
+  'page_snapshots',
+  {
+    id: id(),
+    pageId: pageId(),
+    seq: sequence().notNull(),
+    state: bytes().notNull(),
+    markdown: text().notNull(),
+    userIds: uuid().array().notNull(),
+    /** AIが書いた分を含む。 */
+    withAi: boolean().notNull().default(false),
+    /** この版に入る最初の編集の時刻。10分以内の編集は、同じ版にまとめる。 */
+    startedAt: createdAt(),
+    savedAt: createdAt(),
+  },
+  (table) => [uniqueIndex('page_snapshots_page_id_seq_idx').on(table.pageId, table.seq)],
+);
+
+/** 本文から読み取ったリンク。行き先は名前で持つので、まだないページも指せる。 */
+export const links = pgTable(
+  'links',
+  {
+    sourceId: pageId(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    targetKey: text().notNull(),
+    /** 「著者:: [[…]]」の「著者」。ただのリンクなら空。 */
+    relationKey: text().notNull().default(''),
+    /** 本文に書かれているままの表記。ページがまだなくても、見出しに使える。 */
+    targetTitle: text().notNull().default(''),
+    relationName: text().notNull().default(''),
+    /** 本文に出てくる順。 */
+    position: integer().notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sourceId, table.targetKey, table.relationKey] }),
+    index('links_target_idx').on(table.projectId, table.targetKey),
+    index('links_relation_idx')
+      .on(table.projectId, table.relationKey, table.targetKey)
+      .where(sql`${table.relationKey} <> ''`),
+  ],
+);
+
+/**
+ * 検索のための写し。日本語は単語で区切れないので、2文字ずつに分けて探す。
+ * 拡張機能を使わないので、手元のPostgreSQLでもCloud SQLでも同じに動く。
+ */
+export const pageSearch = pgTable(
+  'page_search',
+  {
+    pageId: pageId().primaryKey(),
+    /** この番号までの本文を反映した。 */
+    seq: sequence().notNull(),
+    /** 見せるための、記号を外した本文。 */
+    body: text().notNull(),
+    /** 探すための、タイトルと本文。全角と半角、大文字と小文字の違いをなくしてある。 */
+    folded: text().notNull(),
+    /** foldedに出てくる1文字と2文字。プロジェクトごとに違う数にして、混ざらないようにする。 */
+    grams: integer().array().notNull(),
+  },
+  (table) => [index('page_search_grams_idx').using('gin', table.grams)],
+);
+
+/**
+ * AIが1回働いた記録。本文は書き写さず、何を読み、いくらかかったかだけを残す。
+ * 費用の上限も、この表の合計で決まる。
+ */
+export const agentRuns = pgTable(
+  'agent_runs',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    pageId: pageId(),
+    /** 聞いた人。 */
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** 質問の行にある、アイコンの印。エージェントが働いた記録なら空。 */
+    question: text().notNull(),
+    status: runStatus().notNull().default('waiting'),
+    problem: runProblem(),
+    /** 読んだページ。いま開いているページは入れない。 */
+    reads: uuid().array().notNull().default([]),
+    /** エージェントが作ったページ。通常のページになったあとも残す。 */
+    writes: uuid().array().notNull().default([]),
+    /** 何をしたかの、エージェントによる一言。 */
+    note: text().notNull().default(''),
+    /** まとめて取り消した日時。 */
+    undoneAt: time(),
+    model: text(),
+    inputTokens: integer().notNull().default(0),
+    outputTokens: integer().notNull().default(0),
+    searches: integer().notNull().default(0),
+    /** 100万分の1ドル単位の費用。働いている間は、1回の上限を先に取っておく。 */
+    cost: bigint({ mode: 'number' }).notNull(),
+    stopRequested: boolean().notNull().default(false),
+    attempts: integer().notNull().default(0),
+    createdAt: createdAt(),
+    /** この時刻までは、受け持ったサーバーが生きているとみなす。 */
+    leaseUntil: createdAt(),
+    finishedAt: time(),
+  },
+  (table) => [
+    index('agent_runs_page_idx').on(table.pageId, table.createdAt),
+    index('agent_runs_project_idx').on(table.projectId, table.createdAt),
+    index('agent_runs_created_at_idx').on(table.createdAt),
+    // 同じ質問に、同時に2つの返事は書かない。
+    uniqueIndex('agent_runs_active_idx')
+      .on(table.pageId, table.question)
+      .where(sql`${table.status} in ('waiting', 'writing')`),
+  ],
+);
+
+/**
+ * 承認されたエージェント。指示は本文に、権限はここに置く。
+ * 本文を編集できる人が、AIに許すことまで変えられないようにするため。
+ */
+export const agents = pgTable(
+  'agents',
+  {
+    pageId: pageId().primaryKey(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** 承認した所有者。所有者でなくなったら、エージェントも止まる。 */
+    approvedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: createdAt(),
+    /** 承認した指示の全文。いまの本文と1文字でも違えば、動かさない。 */
+    approvedText: text().notNull(),
+    webSearch: boolean().notNull(),
+    timeZone: text().notNull(),
+    isStopped: boolean().notNull().default(false),
+    /** 次に働く時刻。予定がないか、止めていれば空。 */
+    nextRunAt: time(),
+  },
+  (table) => [
+    index('agents_next_run_at_idx').on(table.nextRunAt).where(sql`${table.nextRunAt} is not null`),
+  ],
+);
+
+/** エージェントが見つけた、つながりの提案。人が足すまで、本文にも一覧にも出ない。 */
+export const linkSuggestions = pgTable(
+  'link_suggestions',
+  {
+    id: id(),
+    pageId: pageId(),
+    runId: uuid()
+      .notNull()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+    relationKey: text().notNull(),
+    relationName: text().notNull(),
+    targetKey: text().notNull(),
+    targetTitle: text().notNull(),
+    status: suggestionStatus().notNull().default('open'),
+    decidedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // 断られた提案を、次の回にもう一度出さない。
+    uniqueIndex('link_suggestions_once_idx').on(table.pageId, table.relationKey, table.targetKey),
+    index('link_suggestions_run_idx').on(table.runId),
+  ],
+);

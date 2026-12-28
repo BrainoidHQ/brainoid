@@ -1,0 +1,137 @@
+import { fileURLToPath } from 'node:url';
+import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
+import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
+import type { AskingDependencies } from '../src/ai/runs.ts';
+import { createVerifier } from '../src/auth/verify.ts';
+import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
+import { runMigrations } from '../src/db/migrate.ts';
+import { parseServerEnv } from '../src/env.ts';
+import { createApp } from '../src/http/app.ts';
+
+export const DATABASE_URL =
+  process.env.TEST_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_test';
+export const PROJECT_ID = 'test-project';
+const MIGRATIONS = fileURLToPath(new URL('../migrations', import.meta.url));
+
+const signing = await generateKeyPair('RS256');
+export const otherKey = (await generateKeyPair('RS256')).privateKey;
+export const publicJwk = await exportJWK(signing.publicKey);
+const keys: JWTVerifyGetKey = async () => signing.publicKey;
+
+export interface Person {
+  uid: string;
+  name: string;
+  email: string;
+}
+const person = (name: string): Person => ({
+  uid: `uid-${name}`,
+  name,
+  email: `${name}@example.com`,
+});
+/** aliceだけが許可リストに入っている。ほかの人は招待が要る。 */
+export const alice = person('alice');
+export const bob = person('bob');
+export const carol = person('carol');
+
+export function signToken(
+  who: Person,
+  overrides: Record<string, unknown> = {},
+  key = signing.privateKey,
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({
+    sub: who.uid,
+    email: who.email,
+    email_verified: true,
+    name: who.name,
+    iss: `https://securetoken.google.com/${PROJECT_ID}`,
+    aud: PROJECT_ID,
+    iat: now - 10,
+    exp: now + 3600,
+    ...overrides,
+  })
+    .setProtectedHeader({ alg: 'RS256', kid: 'test' })
+    .sign(key);
+}
+
+export const verify = createVerifier({ projectId: PROJECT_ID, keys });
+
+export let database: DatabaseHandle;
+/** AIに渡された仕事。failsをtrueにすると、渡せなくなる。 */
+export const queue = { runs: [] as string[], fails: false };
+let app: ReturnType<typeof createApp>;
+/** APIと同じ設定。時刻の見回りや、AIのサーバーを、試験から直接動かすときに使う。 */
+export let asking: AskingDependencies;
+
+export function useApi(): void {
+  beforeAll(async () => {
+    database = await openDatabase({ DATABASE_URL, DB_POOL_MAX: 5 });
+    await runMigrations(database.pool, MIGRATIONS);
+    const env = parseServerEnv({
+      NODE_ENV: 'test',
+      AUTH_PROJECT_ID: PROJECT_ID,
+      AUTH_API_KEY: 'key',
+      AUTH_DOMAIN: `${PROJECT_ID}.firebaseapp.com`,
+      ALLOWED_EMAILS: ' Alice@Example.com , ',
+      SYNC_URL: 'ws://localhost:3001/sync',
+    });
+    asking = {
+      db: database.db,
+      env,
+      async enqueue({ id }) {
+        if (queue.fails) throw new Error('列に入れられません');
+        queue.runs.push(id);
+      },
+    };
+    app = createApp({ ...asking, env, verify });
+  });
+  beforeEach(async () => {
+    Object.assign(queue, { runs: [], fails: false });
+    await database.pool.query('truncate users, projects cascade');
+  });
+  afterAll(() => database.close());
+}
+
+export interface Reply<T> {
+  status: number;
+  body: T;
+}
+
+/** APIを1回呼ぶ。whoがnullならログインしていない人として呼ぶ。 */
+export async function call<T = { error: { code: string; message: string } }>(
+  who: Person | null,
+  method: string,
+  path: string,
+  body?: unknown,
+): Promise<Reply<T>> {
+  const headers = new Headers();
+  if (who) headers.set('Authorization', `Bearer ${await signToken(who)}`);
+  if (body !== undefined) headers.set('Content-Type', 'application/json');
+  const response = await app.request(`/api${path}`, {
+    method,
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  const text = await response.text();
+  return { status: response.status, body: (text ? JSON.parse(text) : null) as T };
+}
+
+export async function callWithToken(token: string, path = '/session', method = 'POST') {
+  const response = await app.request(`/api${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  return { status: response.status, body: (await response.json()) as { error?: { code: string } } };
+}
+
+export const rawRequest = (path: string, init?: RequestInit) => app.request(path, init);
+
+export async function ok<T>(reply: Promise<Reply<T>>): Promise<T> {
+  const { status, body } = await reply;
+  expect(status, JSON.stringify(body)).toBeLessThan(300);
+  return body;
+}
+
+export async function expectError(reply: Promise<Reply<unknown>>, status: number, code: string) {
+  expect(await reply).toMatchObject({ status, body: { error: { code } } });
+}

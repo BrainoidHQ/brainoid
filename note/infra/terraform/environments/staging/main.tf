@@ -1,0 +1,85 @@
+terraform {
+  required_version = ">= 1.11"
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 8.12"
+    }
+  }
+  # バケットは infra/bootstrap.sh が作る。
+  # terraform init -backend-config="bucket=<プロジェクトID>-tfstate"
+  backend "gcs" {
+    prefix = "brainoid"
+  }
+}
+
+provider "google" {
+  project               = var.project_id
+  region                = "asia-northeast1"
+  billing_project       = var.project_id
+  user_project_override = true
+}
+
+variable "project_id" {
+  type = string
+}
+
+variable "github_repository_id" {
+  type = string
+}
+
+variable "allowed_emails" {
+  type = list(string)
+}
+
+variable "domain" {
+  type    = string
+  default = null
+}
+
+variable "alert_email" {
+  type    = string
+  default = null
+}
+
+variable "next_deployer" {
+  description = "次の環境（prod）の配備用サービスアカウント。ここで確かめたイメージを写すために、読むことだけを許す"
+  type        = string
+  default     = null
+}
+
+module "environment" {
+  source               = "../../modules/environment"
+  environment          = "staging"
+  project_id           = var.project_id
+  github_repository_id = var.github_repository_id
+  allowed_emails       = var.allowed_emails
+  domain               = var.domain
+  alert_email          = var.alert_email
+  image_readers        = compact([var.next_deployer])
+
+  database_tier = "db-f1-micro"
+  max_instances = 2
+  # db-f1-microは、25個までしかつながらない。
+  max_sync_instances   = 1
+  max_worker_instances = 1
+  database_pool        = 2
+  # 本番に出す前に確かめるのに足りるだけにする。
+  ai_limits_usd = { total_month = 20 }
+}
+
+output "app_url" {
+  value = module.environment.app_url
+}
+
+output "domain_ip_address" {
+  value = module.environment.domain_ip_address
+}
+
+output "github_variables" {
+  value = module.environment.github_variables
+}
+
+output "deployer" {
+  value = module.environment.deployer
+}

@@ -1,0 +1,446 @@
+import {
+  approveAgentSchema,
+  askSchema,
+  createProjectSchema,
+  decideSuggestionSchema,
+  type ErrorBody,
+  existingTitlesSchema,
+  importSchema,
+  inviteTokenSchema,
+  type ProjectSummary,
+  type PublicConfig,
+  pageTitleInput,
+  updateAccountSchema,
+  updateMemberSchema,
+  updateProjectSchema,
+} from '@brainoid/contract';
+import { sql } from 'drizzle-orm';
+import { type Context, Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
+import { createMiddleware } from 'hono/factory';
+import { secureHeaders } from 'hono/secure-headers';
+import { z } from 'zod';
+import { approveAgent, getAgent, runAgentNow, stopAgent } from '../ai/agents.ts';
+import { createQueue, type Enqueue } from '../ai/queue.ts';
+import {
+  type AskingDependencies,
+  askForReply,
+  getUsage,
+  listReplies,
+  stopReply,
+} from '../ai/runs.ts';
+import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
+import { changeIconName } from '../auth/icons.ts';
+import { findUser, openSession, toMe, type User } from '../auth/users.ts';
+import type { Identity, VerifyToken } from '../auth/verify.ts';
+import type { Database } from '../db/client.ts';
+import type { ServerEnv } from '../env.ts';
+import { log } from '../log.ts';
+import { getVersion, listVersions, restoreVersion } from '../pages/history.ts';
+import { indexOwnEdits } from '../pages/indexing.ts';
+import {
+  createPage,
+  deletePage,
+  existingTitles,
+  findPageByTitle,
+  getPage,
+  listDeletedPages,
+  listPages,
+  readCursor,
+  renamePage,
+  restorePage,
+  suggestTitles,
+} from '../pages/pages.ts';
+import { getOrigin, keepPage, listProvisional, undoRun } from '../pages/provisional.ts';
+import { collectPages, findRelated } from '../pages/related.ts';
+import { searchPages } from '../pages/search.ts';
+import { exportPage, exportProject, importPages } from '../pages/transfer.ts';
+import {
+  acceptInvite,
+  createInvite,
+  listInvites,
+  previewInvite,
+  revokeInvite,
+} from '../projects/invites.ts';
+import { changeRole, listMembers, removeMember } from '../projects/members.ts';
+import {
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  restoreProject,
+  updateProject,
+} from '../projects/projects.ts';
+import { AppError } from './errors.ts';
+import { serveWeb } from './web.ts';
+
+export interface AppDependencies {
+  db: Database;
+  verify: VerifyToken;
+  env: ServerEnv;
+  /** AIの仕事の渡し先。省くと、設定から決める。 */
+  enqueue?: Enqueue | null;
+}
+
+type Env = { Variables: { identity: Identity; user: User } };
+
+const MAX_BODY_BYTES = 64 * 1024;
+// Cloud Runが受け取れるのは32MBまで。
+const MAX_IMPORT_BYTES = 24 * 1024 * 1024;
+
+export function createApp({
+  db,
+  verify,
+  env,
+  enqueue = createQueue(env),
+}: AppDependencies): Hono<Env> {
+  const app = new Hono<Env>();
+
+  app.use(secureHeaders(securityHeaders(env)));
+  app.onError((error, c) => respondWithError(c, error));
+
+  const api = new Hono<Env>();
+
+  api.use(async (c, next) => {
+    c.header('Cache-Control', 'no-store');
+    await next();
+  });
+  const limitBody = (maxSize: number) =>
+    bodyLimit({
+      maxSize,
+      onError: () => {
+        throw new AppError('too_large', '送られた内容が大きすぎます');
+      },
+    });
+  const small = limitBody(MAX_BODY_BYTES);
+  const large = limitBody(MAX_IMPORT_BYTES);
+  api.use((c, next) => (c.req.path.endsWith('/import') ? large : small)(c, next));
+
+  /** 本人確認だけを済ませる。招待を受ける前の人も通る。 */
+  const authenticated = createMiddleware<Env>(async (c, next) => {
+    const token = readBearer(c.req.header('Authorization'));
+    if (!token) throw new AppError('unauthenticated', 'ログインしてください');
+    c.set('identity', await verify(token));
+    await next();
+  });
+
+  /** Brainoid Noteの利用者であることを確かめる。 */
+  const registered = createMiddleware<Env>(async (c, next) => {
+    const user = await findUser(db, c.get('identity'));
+    if (!user) throw new AppError('invite_required', 'いまは招待された人だけが使えます');
+    c.set('user', user);
+    await next();
+  });
+
+  api.get('/health', (c) => c.json({ ok: true, version: env.APP_VERSION }));
+  api.get('/ready', async (c) => {
+    await db.execute(sql`select 1`);
+    return c.json({ ok: true, version: env.APP_VERSION });
+  });
+  api.get('/config', (c) =>
+    c.json({
+      auth: {
+        apiKey: env.AUTH_API_KEY,
+        authDomain: env.AUTH_DOMAIN,
+        projectId: env.AUTH_PROJECT_ID,
+        emulatorUrl: env.AUTH_EMULATOR_URL ?? null,
+      },
+      syncUrl: env.SYNC_URL,
+      ai: enqueue !== null,
+      version: env.APP_VERSION,
+    } satisfies PublicConfig),
+  );
+
+  // 招待のトークンはURLに載せない。URLはアクセスログに残るため、本文で受け取る。
+  api.post('/invites/preview', async (c) => {
+    const { token } = await readJson(c, inviteTokenSchema);
+    return c.json(await previewInvite(db, token));
+  });
+  api.post('/invites/accept', authenticated, async (c) => {
+    const { token } = await readJson(c, inviteTokenSchema);
+    return c.json(await acceptInvite(db, c.get('identity'), token));
+  });
+
+  api.post('/session', authenticated, async (c) =>
+    c.json(await toMe(db, await openSession(db, c.get('identity'), env))),
+  );
+  api.patch('/account', authenticated, registered, async (c) => {
+    const { iconName } = await readJson(c, updateAccountSchema);
+    await changeIconName(db, c.get('user').id, iconName);
+    return c.json(await toMe(db, c.get('user')));
+  });
+
+  const projects = new Hono<Env>()
+    .use(authenticated, registered)
+    .get('/', async (c) => c.json(await listProjects(db, c.get('user').id)))
+    .post('/', async (c) => {
+      const { name } = await readJson(c, createProjectSchema);
+      return c.json(await createProject(db, c.get('user').id, name), 201);
+    })
+    .get('/:slug', async (c) => c.json(await getProject(db, c.get('user').id, c.req.param('slug'))))
+    .patch('/:slug', async (c) => {
+      const changes = await readJson(c, updateProjectSchema);
+      return c.json(await updateProject(db, c.get('user').id, c.req.param('slug'), changes));
+    })
+    .delete('/:slug', async (c) => {
+      await deleteProject(db, c.get('user').id, c.req.param('slug'));
+      return c.body(null, 204);
+    })
+    .post('/:slug/restore', async (c) =>
+      c.json(await restoreProject(db, c.get('user').id, c.req.param('slug'))),
+    )
+    .get('/:slug/members', async (c) =>
+      c.json(await listMembers(db, c.get('user').id, c.req.param('slug'))),
+    )
+    .patch('/:slug/members/:userId', async (c) => {
+      const { role } = await readJson(c, updateMemberSchema);
+      const target = readId(c.req.param('userId'));
+      await changeRole(db, c.get('user').id, c.req.param('slug'), target, role);
+      return c.body(null, 204);
+    })
+    .delete('/:slug/members/:userId', async (c) => {
+      const target = readId(c.req.param('userId'));
+      await removeMember(db, c.get('user').id, c.req.param('slug'), target);
+      return c.body(null, 204);
+    })
+    .get('/:slug/invites', async (c) =>
+      c.json(await listInvites(db, c.get('user').id, c.req.param('slug'))),
+    )
+    .post('/:slug/invites', async (c) =>
+      c.json(await createInvite(db, c.get('user'), c.req.param('slug')), 201),
+    )
+    .delete('/:slug/invites/:inviteId', async (c) => {
+      const inviteId = readId(c.req.param('inviteId'));
+      await revokeInvite(db, c.get('user').id, c.req.param('slug'), inviteId);
+      return c.body(null, 204);
+    });
+  projects.route('/:slug', pageRoutes({ db, env, enqueue }));
+  api.route('/projects', projects);
+
+  api.all('*', () => {
+    throw new AppError('not_found', 'このAPIはありません');
+  });
+
+  app.route('/api', api);
+  if (env.WEB_DIST) serveWeb(app, env.WEB_DIST);
+  return app;
+}
+
+const readBearer = (header: string | undefined) => header?.match(/^Bearer (\S+)$/)?.[1];
+
+type PageEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
+
+/** ページの操作。ログインの確認は、つなぎ先のprojectsが済ませている。 */
+function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
+  const { db } = asking;
+  const routes = new Hono<PageEnv>();
+  routes.use(async (c, next) => {
+    c.set('project', await getProject(db, c.get('user').id, c.req.param('slug') ?? ''));
+    await next();
+  });
+
+  return routes
+    .get('/pages', async (c) => {
+      const cursor = readCursor(c.req.query('after'));
+      return c.json(await listPages(db, c.get('project'), cursor));
+    })
+    .post('/pages', async (c) => {
+      const { title } = await readJson(c, pageTitleInput);
+      return c.json(await createPage(db, c.get('project'), title), 201);
+    })
+    .get('/page-by-title', async (c) =>
+      c.json(await findPageByTitle(db, c.get('project'), c.req.query('title') ?? '')),
+    )
+    .get('/titles', async (c) =>
+      c.json(
+        await suggestTitles(
+          db,
+          c.get('project'),
+          c.req.query('q') ?? '',
+          c.req.query('relation') ?? '',
+        ),
+      ),
+    )
+    .get('/related', async (c) => {
+      const project = c.get('project');
+      await indexOwnEdits(db, project.id, c.get('user').id);
+      const isAll = c.req.query('all') === '1';
+      return c.json(await findRelated(db, project, c.req.query('title') ?? '', isAll));
+    })
+    .get('/collection', async (c) => {
+      const project = c.get('project');
+      await indexOwnEdits(db, project.id, c.get('user').id);
+      const by = c.req.query('by') ?? '';
+      return c.json(await collectPages(db, project, c.req.query('title') ?? '', by));
+    })
+    .get('/search', async (c) => {
+      const project = c.get('project');
+      await indexOwnEdits(db, project.id, c.get('user').id);
+      const skip = z.coerce.number().int().min(0).max(10_000).catch(0).parse(c.req.query('skip'));
+      return c.json(await searchPages(db, project, c.req.query('q') ?? '', skip));
+    })
+    .post('/titles/existing', async (c) => {
+      const { titles, from } = await readJson(c, existingTitlesSchema);
+      return c.json(await existingTitles(db, c.get('project'), titles, from));
+    })
+    .get('/deleted-pages', async (c) => c.json(await listDeletedPages(db, c.get('project'))))
+    .post('/import', async (c) => {
+      const { pages } = await readJson(c, importSchema);
+      return c.json(await importPages(db, c.get('project'), c.get('user').id, pages));
+    })
+    .get('/export', (c) =>
+      c.body(exportProject(db, c.get('project')), 200, { 'Content-Type': 'application/zip' }),
+    )
+    .get('/pages/:pageId', async (c) =>
+      c.json(await getPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .patch('/pages/:pageId', async (c) => {
+      const { title } = await readJson(c, pageTitleInput);
+      const pageId = readId(c.req.param('pageId'));
+      return c.json(await renamePage(db, c.get('project'), pageId, title));
+    })
+    .delete('/pages/:pageId', async (c) => {
+      await deletePage(db, c.get('project'), readId(c.req.param('pageId')));
+      return c.body(null, 204);
+    })
+    .post('/pages/:pageId/restore', async (c) =>
+      c.json(await restorePage(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .get('/pages/:pageId/markdown', async (c) =>
+      c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .get('/ai', async (c) => c.json(await getUsage(db, c.get('project'), asking.env)))
+    .get('/pages/:pageId/replies', async (c) =>
+      c.json(await listReplies(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .post('/pages/:pageId/replies', async (c) => {
+      const { question } = await readJson(c, askSchema);
+      const pageId = readId(c.req.param('pageId'));
+      const userId = c.get('user').id;
+      return c.json(await askForReply(asking, c.get('project'), userId, pageId, question), 202);
+    })
+    .post('/pages/:pageId/replies/:replyId/stop', async (c) => {
+      const pageId = readId(c.req.param('pageId'));
+      await stopReply(db, c.get('project'), pageId, readId(c.req.param('replyId')));
+      return c.body(null, 204);
+    })
+    .get('/pages/:pageId/agent', async (c) =>
+      c.json(await getAgent(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .post('/pages/:pageId/agent/approve', async (c) => {
+      const input = await readJson(c, approveAgentSchema);
+      const pageId = readId(c.req.param('pageId'));
+      await approveAgent(asking, c.get('project'), c.get('user').id, pageId, input);
+      return c.body(null, 204);
+    })
+    .post('/pages/:pageId/agent/stop', async (c) => {
+      await stopAgent(db, c.get('project'), readId(c.req.param('pageId')));
+      return c.body(null, 204);
+    })
+    .post('/pages/:pageId/agent/run', async (c) => {
+      const pageId = readId(c.req.param('pageId'));
+      await runAgentNow(asking, c.get('project'), c.get('user').id, pageId);
+      return c.body(null, 204);
+    })
+    .post('/runs/:runId/undo', async (c) =>
+      c.json(await undoRun(db, c.get('project'), readId(c.req.param('runId')))),
+    )
+    .get('/provisional-pages', async (c) => c.json(await listProvisional(db, c.get('project'))))
+    .get('/pages/:pageId/origin', async (c) =>
+      c.json(await getOrigin(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .post('/pages/:pageId/keep', async (c) =>
+      c.json(await keepPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .get('/pages/:pageId/suggestions', async (c) =>
+      c.json(await listSuggestions(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .post('/pages/:pageId/suggestions/:suggestionId', async (c) => {
+      const { accept } = await readJson(c, decideSuggestionSchema);
+      const pageId = readId(c.req.param('pageId'));
+      const suggestionId = readId(c.req.param('suggestionId'));
+      await decideSuggestion(db, c.get('project'), c.get('user').id, pageId, suggestionId, accept);
+      return c.body(null, 204);
+    })
+    .get('/pages/:pageId/versions', async (c) =>
+      c.json(await listVersions(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .get('/pages/:pageId/versions/:versionId', async (c) => {
+      const pageId = readId(c.req.param('pageId'));
+      const versionId = readId(c.req.param('versionId'));
+      return c.json(await getVersion(db, c.get('project'), pageId, versionId));
+    })
+    .post('/pages/:pageId/versions/:versionId/restore', async (c) => {
+      const pageId = readId(c.req.param('pageId'));
+      const versionId = readId(c.req.param('versionId'));
+      await restoreVersion(db, c.get('project'), c.get('user').id, pageId, versionId);
+      return c.body(null, 204);
+    });
+}
+
+async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
+  const value: unknown = await c.req.json().catch((error: unknown) => {
+    if (error instanceof AppError) throw error;
+    throw new AppError('bad_request', '送られた内容を読み取れません');
+  });
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  throw new AppError('bad_request', result.error.issues[0]?.message ?? '入力を確かめてください');
+}
+
+function readId(value: string): string {
+  const result = z.uuid().safeParse(value);
+  if (!result.success) throw new AppError('not_found', '見つかりません');
+  return result.data;
+}
+
+function respondWithError(c: Context, error: unknown): Response {
+  const known = error instanceof AppError;
+  if (!known) {
+    log.error(
+      { err: error, method: c.req.method, path: c.req.path, trace: c.req.header('traceparent') },
+      '処理に失敗しました',
+    );
+  }
+  const shown = known
+    ? error
+    : new AppError(
+        'internal',
+        'サーバーで問題が起きました。少し待ってから、もう一度試してください',
+      );
+  const body: ErrorBody = { error: { code: shown.code, message: shown.message } };
+  return c.json(body, shown.status);
+}
+
+function securityHeaders(env: ServerEnv) {
+  const authOrigin = `https://${env.AUTH_DOMAIN}`;
+  const local = env.AUTH_EMULATOR_URL ? [env.AUTH_EMULATOR_URL] : [];
+  return {
+    contentSecurityPolicy: {
+      defaultSrc: ["'none'"],
+      baseUri: ["'none'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+      scriptSrc: ["'self'", 'https://apis.google.com'],
+      styleSrc: ["'self'"],
+      // 本文に貼られた画像は、どこにあるか決められない。httpsだけを許す。
+      imgSrc: ["'self'", 'data:', 'https:'],
+      fontSrc: ["'self'"],
+      manifestSrc: ["'self'"],
+      connectSrc: [
+        "'self'",
+        'https://identitytoolkit.googleapis.com',
+        'https://securetoken.googleapis.com',
+        new URL(env.SYNC_URL).origin,
+        ...local,
+      ],
+      frameSrc: [authOrigin, ...local],
+    },
+    // ログインの小窓と話せるようにしつつ、ほかのサイトからは切り離す。
+    crossOriginOpenerPolicy: 'same-origin-allow-popups',
+    referrerPolicy: 'strict-origin-when-cross-origin',
+    strictTransportSecurity:
+      env.NODE_ENV === 'production' ? 'max-age=31536000; includeSubDomains' : false,
+    xFrameOptions: 'DENY',
+  } satisfies Parameters<typeof secureHeaders>[0];
+}

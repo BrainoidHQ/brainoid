@@ -1,0 +1,184 @@
+import { expect, type Page, test } from '@playwright/test';
+import {
+  body,
+  expectAccessible,
+  invite,
+  lines,
+  openPage,
+  resetDatabase,
+  type Sync,
+  start,
+  startSync,
+  stored,
+} from './tools.ts';
+
+let sync: Sync | null = null;
+test.beforeEach(async () => {
+  await resetDatabase();
+  sync = await startSync();
+});
+test.afterEach(async () => {
+  await sync?.stop();
+  sync = null;
+});
+
+const related = (page: Page) => page.getByRole('complementary', { name: 'つながっているページ' });
+
+async function writePage(page: Page, title: string, text: readonly string[]): Promise<void> {
+  await openPage(page, title);
+  await body(page).click();
+  for (const [n, line] of text.entries()) {
+    if (n) await page.keyboard.press('Enter');
+    await page.keyboard.type(line);
+  }
+}
+
+test('本を書いた直後に、著者別の一覧に正しく出る', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await writePage(page, '注文の多い料理店', ['type:: [[本]]', '著者:: [[宮沢賢治]]', '山猫の話']);
+  // つながりのないページには、何も足さない。
+  await expect(related(page)).toHaveCount(0);
+
+  await writePage(page, '銀河鉄道の夜', ['type:: [[本]]', '著者:: [[宮沢賢治]]', '別れの話 ']);
+  // 保存を待たずに、いま書いたリンクを押す。
+  await page.locator('.ref-page', { hasText: '宮沢賢治' }).click();
+  await expect(page.getByLabel('タイトル')).toHaveValue('宮沢賢治');
+  const group = related(page).locator('section').first();
+  await expect(group.getByRole('heading')).toHaveText('著者');
+  await expect(group.getByRole('listitem')).toHaveCount(2);
+  await expect(group.getByRole('listitem').first()).toContainText('銀河鉄道の夜');
+  await expect(group.getByRole('listitem').first()).toContainText('別れの話');
+  await expectAccessible(page);
+
+  await writePage(page, 'こころ', ['type:: [[本]]', '著者:: [[夏目漱石]] ']);
+  await page.locator('.ref-page', { hasText: '本' }).click();
+  await expect(related(page).getByRole('heading', { level: 2 })).toHaveText(
+    '「本」のページ3ページ',
+  );
+  await expect(related(page).getByRole('listitem')).toHaveText([/こころ/, /銀河鉄道/, /注文/]);
+  await related(page).getByRole('button', { name: '著者別' }).click();
+  await expect(page).toHaveURL(/\?by=/);
+  await expect(related(page).locator('.groups > li')).toHaveText([
+    '宮沢賢治銀河鉄道の夜注文の多い料理店',
+    '夏目漱石こころ',
+  ]);
+  await expectAccessible(page);
+  // URLを渡せば、同じまとめ方で開く。
+  await page.reload();
+  await expect(related(page).locator('.groups > li')).toHaveCount(2);
+
+  // 著者のページを作らなくても、開けば一覧が出る。まだ誰も指していない名前とは、色が違う。
+  await writePage(page, '別の本', ['著者:: [[宮沢賢治]] [[だれでもない]] ']);
+  await expect(page.locator('.ref-page', { hasText: 'だれでもない' })).toHaveClass(/missing/);
+  await expect(page.locator('.ref-page', { hasText: '宮沢賢治' })).not.toHaveClass(/missing/);
+
+  // 関係名のページには、その関係の先ごとの一覧が出る。
+  await openPage(page, '著者');
+  await expect(related(page).getByRole('heading', { level: 2 })).toHaveText(/著者ごとのページ/);
+  await expect(related(page).locator('.groups > li')).toHaveCount(3);
+
+  // 本のページの下には、同じ著者の別の本が出る。
+  await openPage(page, '銀河鉄道の夜');
+  await expect(related(page).getByRole('heading', { level: 2 })).toHaveText('宮沢賢治著者が同じ');
+  await expect(related(page).getByRole('listitem')).toHaveText([/別の本/, /注文の多い料理店/]);
+  expect(problems).toEqual([]);
+});
+
+test('ほかの人が書いたつながりも、開いたままの画面に出る', async ({ browser }) => {
+  const alice = await start(browser);
+  const bob = await invite(browser, alice.page);
+  await writePage(alice.page, '宮沢賢治', ['詩人']);
+  await openPage(bob.page, 'まだない人');
+  await writePage(alice.page, '銀河鉄道の夜', ['著者:: [[宮沢賢治]]']);
+  await openPage(alice.page, '宮沢賢治');
+  await expect(related(alice.page).getByRole('listitem')).toHaveCount(1);
+
+  await writePage(bob.page, '雨ニモマケズ', ['著者:: [[宮沢賢治]]']);
+  await expect(related(alice.page).getByRole('listitem')).toHaveCount(2, { timeout: 10_000 });
+  // 著者を直すと、消える。
+  await body(bob.page).click();
+  await bob.page.keyboard.press('Control+a');
+  await bob.page.keyboard.type('著者:: 不明');
+  await expect(related(alice.page).getByRole('listitem')).toHaveCount(1, { timeout: 10_000 });
+  await expect(related(alice.page).getByRole('listitem')).toContainText('銀河鉄道の夜');
+  expect([...alice.problems, ...bob.problems]).toEqual([]);
+});
+
+test('書くのと同じ1行で、本文まで探せる', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await writePage(page, '日記', ['朝は雨', '吾輩の猫を見た']);
+  await writePage(page, '猫', ['好きな動物']);
+  await expect.poll(() => stored('猫')).toBe('好きな動物');
+
+  await page.keyboard.press('Control+k');
+  const field = page.getByLabel('タイトルを書いて開く、言葉で探す');
+  await expect(field).toBeFocused();
+  await page.keyboard.type('猫');
+  await expect(page.getByRole('listitem')).toHaveText([/^猫/, /^日記/]);
+  await expect(page.getByRole('listitem').last().locator('mark')).toHaveText('猫');
+  await expect(page.getByRole('listitem').last()).toContainText('吾輩の猫を見た');
+  await expectAccessible(page);
+
+  await page.getByRole('link', { name: /日記/ }).click();
+  await expect(body(page)).toContainText('朝は雨');
+  await page.goBack();
+  await expect(field).toHaveValue('猫');
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+
+  await field.fill('どこにもない言葉');
+  await expect(page.getByText('「どこにもない言葉」を含むページはまだありません')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('タイトル')).toHaveValue('どこにもない言葉');
+  await expect(body(page)).toBeFocused();
+  expect(problems).toEqual([]);
+});
+
+test('著者を書いているときは、前に書いた著者が先に候補に出る', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await writePage(page, '夏の予定', ['海']);
+  await writePage(page, 'こころ', ['著者:: [[夏目漱石]]']);
+  await expect.poll(() => stored('こころ')).toBe('著者:: [[夏目漱石]]');
+  await writePage(page, '坊っちゃん', ['著者:: [[夏']);
+  await expect(page.getByRole('option').first()).toHaveText('夏目漱石');
+  await page.keyboard.press('Enter');
+  await expect(body(page)).toHaveText('著者:: [[夏目漱石]]');
+  expect(problems).toEqual([]);
+});
+
+test('2人が同時に同じ行を動かしたら、二重になったことを知らせ、片方だけ消せる', async ({
+  browser,
+}) => {
+  const alice = await start(browser);
+  const bob = await invite(browser, alice.page);
+  await writePage(alice.page, '順番', ['いちばん', 'にばん', 'さんばん']);
+  await expect.poll(() => stored('順番')).toBe('いちばん\nにばん\nさんばん');
+  await openPage(bob.page, '順番');
+  await expect(lines(bob.page)).toHaveCount(3);
+  await body(alice.page).click();
+  await body(bob.page).click();
+
+  // 互いの変更が届かないうちに、同じ行をまたがせる。
+  await sync?.stop();
+  for (const { page } of [alice, bob]) {
+    await page.keyboard.press('Control+Home');
+    await page.keyboard.press('Alt+ArrowDown');
+    await expect(lines(page)).toHaveText(['にばん', 'いちばん', 'さんばん']);
+  }
+  sync = await startSync();
+  for (const { page } of [alice, bob]) {
+    await expect(page.getByText('「にばん」の行が2つになりました')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(lines(page)).toHaveCount(4);
+  }
+  await expectAccessible(alice.page);
+  // 2人が同時に押しても、1つは残る。
+  await Promise.all(
+    [alice, bob].map(({ page }) => page.getByRole('button', { name: '片方を消す' }).click()),
+  );
+  for (const { page } of [alice, bob]) {
+    await expect(lines(page)).toHaveText(['にばん', 'いちばん', 'さんばん']);
+    await expect(page.getByText('2つになりました')).toHaveCount(0);
+  }
+  expect([...alice.problems, ...bob.problems]).toEqual([]);
+});

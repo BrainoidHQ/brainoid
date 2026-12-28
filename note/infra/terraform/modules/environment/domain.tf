@@ -1,0 +1,135 @@
+# 独自ドメインを使うときだけ作る。CDNは、APIが付けたCache-Controlに従う。
+locals {
+  with_domain = var.domain == null ? 0 : 1
+}
+
+resource "google_compute_global_address" "web" {
+  count      = local.with_domain
+  project    = var.project_id
+  name       = "brainoid-web"
+  depends_on = [google_project_service.this]
+}
+
+resource "google_compute_region_network_endpoint_group" "app" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "brainoid"
+  region                = var.region
+  network_endpoint_type = "SERVERLESS"
+  cloud_run {
+    service = google_cloud_run_v2_service.app.name
+  }
+}
+
+resource "google_compute_backend_service" "app" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "brainoid"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  enable_cdn            = true
+  cdn_policy {
+    cache_mode = "USE_ORIGIN_HEADERS"
+    cache_key_policy {
+      include_host         = true
+      include_protocol     = true
+      include_query_string = true
+    }
+  }
+  backend {
+    group = google_compute_region_network_endpoint_group.app[0].id
+  }
+}
+
+resource "google_compute_region_network_endpoint_group" "sync" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "brainoid-sync"
+  region                = var.region
+  network_endpoint_type = "SERVERLESS"
+  cloud_run {
+    service = google_cloud_run_v2_service.sync.name
+  }
+}
+
+resource "google_compute_backend_service" "sync" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "brainoid-sync"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  backend {
+    group = google_compute_region_network_endpoint_group.sync[0].id
+  }
+}
+
+resource "google_compute_url_map" "app" {
+  count           = local.with_domain
+  project         = var.project_id
+  name            = "brainoid"
+  default_service = google_compute_backend_service.app[0].id
+  host_rule {
+    hosts        = [var.domain]
+    path_matcher = "app"
+  }
+  path_matcher {
+    name            = "app"
+    default_service = google_compute_backend_service.app[0].id
+    path_rule {
+      paths   = ["/sync", "/sync/*"]
+      service = google_compute_backend_service.sync[0].id
+    }
+  }
+}
+
+resource "google_compute_managed_ssl_certificate" "app" {
+  count   = local.with_domain
+  project = var.project_id
+  name    = "brainoid"
+  managed {
+    domains = [var.domain]
+  }
+}
+
+resource "google_compute_target_https_proxy" "app" {
+  count            = local.with_domain
+  project          = var.project_id
+  name             = "brainoid"
+  url_map          = google_compute_url_map.app[0].id
+  ssl_certificates = [google_compute_managed_ssl_certificate.app[0].id]
+}
+
+resource "google_compute_global_forwarding_rule" "https" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "brainoid-https"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  target                = google_compute_target_https_proxy.app[0].id
+  ip_address            = google_compute_global_address.web[0].id
+  port_range            = "443"
+}
+
+resource "google_compute_url_map" "redirect" {
+  count   = local.with_domain
+  project = var.project_id
+  name    = "brainoid-redirect"
+  default_url_redirect {
+    https_redirect = true
+    strip_query    = false
+  }
+}
+
+resource "google_compute_target_http_proxy" "redirect" {
+  count   = local.with_domain
+  project = var.project_id
+  name    = "brainoid-redirect"
+  url_map = google_compute_url_map.redirect[0].id
+}
+
+resource "google_compute_global_forwarding_rule" "http" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "brainoid-http"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  target                = google_compute_target_http_proxy.redirect[0].id
+  ip_address            = google_compute_global_address.web[0].id
+  port_range            = "80"
+}

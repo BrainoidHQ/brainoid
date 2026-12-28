@@ -1,0 +1,49 @@
+import { serve } from '@hono/node-server';
+import { createClaude } from './ai/claude.ts';
+import { createQueue } from './ai/queue.ts';
+import { createStandIn } from './ai/stand-in.ts';
+import { createWorker } from './ai/worker.ts';
+import { openDatabase } from './db/client.ts';
+import { parseDatabaseEnv, parseWorkerEnv } from './env.ts';
+import { log, run } from './log.ts';
+
+const TICK_MS = 60_000;
+
+run(async () => {
+  const env = parseWorkerEnv(process.env);
+  const model =
+    env.AI_PROVIDER === 'stand-in'
+      ? createStandIn()
+      : createClaude({
+          model: env.AI_MODEL,
+          projectId: env.AI_PROJECT_ID,
+          location: env.AI_LOCATION,
+        });
+  const database = await openDatabase(parseDatabaseEnv(process.env));
+  const enqueue = createQueue(env);
+  const app = createWorker({
+    db: database.db,
+    env,
+    enqueue,
+    model,
+    version: env.APP_VERSION,
+  });
+  const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) =>
+    log.info({ port, version: env.APP_VERSION, model: model.name }, 'AIのサーバーが起動しました'),
+  );
+
+  // 本番では、Cloud Schedulerが1分ごとに呼ぶ。手元では、自分で時計を見る。
+  const ticking =
+    enqueue && !env.TASK_QUEUE
+      ? setInterval(() => void app.request('/tick', { method: 'POST' }), TICK_MS)
+      : undefined;
+
+  // 書いている途中の返事を、終わらせてから止まる。間に合わなければ、列が別のサーバーに渡し直す。
+  process.once('SIGTERM', () => {
+    log.info('停止します');
+    clearInterval(ticking);
+    server.close(() => {
+      void database.close().finally(() => process.exit(0));
+    });
+  });
+});

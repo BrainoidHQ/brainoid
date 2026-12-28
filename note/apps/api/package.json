@@ -1,0 +1,49 @@
+{
+  "name": "@brainoid/api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "files": [
+    "dist",
+    "migrations"
+  ],
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
+    "dev:sync": "PORT=8081 tsx watch --env-file-if-exists=../../.env src/sync-server.ts",
+    "dev:worker": "PORT=8082 tsx watch --env-file-if-exists=../../.env src/worker.ts",
+    "build": "node build.mjs",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx --env-file-if-exists=../../.env src/jobs/migrate.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@anthropic-ai/vertex-sdk": "1.2.3",
+    "@brainoid/contract": "workspace:*",
+    "@brainoid/document": "workspace:*",
+    "@google-cloud/cloud-sql-connector": "1.13.2",
+    "@hono/node-server": "2.2.0",
+    "drizzle-orm": "0.45.4",
+    "fflate": "0.8.4",
+    "google-auth-library": "10.9.1",
+    "hono": "5.0.6",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "uuid": "14.0.3",
+    "ws": "8.23.4",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/ws": "8.18.2",
+    "drizzle-kit": "0.31.11",
+    "esbuild": "0.28.2",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

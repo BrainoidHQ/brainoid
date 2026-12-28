@@ -1,0 +1,70 @@
+import type { Me } from '@brainoid/contract';
+import { eq } from 'drizzle-orm';
+import type { Queryable } from '../db/client.ts';
+import { users } from '../db/schema.ts';
+import type { ServerEnv } from '../env.ts';
+import { AppError } from '../http/errors.ts';
+import { ensureIconName } from './icons.ts';
+import type { Identity } from './verify.ts';
+
+export type User = typeof users.$inferSelect;
+
+export async function toMe(db: Queryable, user: User): Promise<Me> {
+  return {
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    photoUrl: user.photoUrl,
+    iconName: await ensureIconName(db, user.id, user.displayName),
+  };
+}
+
+export async function findUser(db: Queryable, identity: Identity): Promise<User | undefined> {
+  const [user] = await db.select().from(users).where(eq(users.authUid, identity.uid));
+  if (user?.disabledAt) {
+    throw new AppError('account_disabled', 'このアカウントは停止されています');
+  }
+  return user;
+}
+
+/** 招待を受けたか、許可リストにあることを確かめたあとに呼ぶこと。 */
+export async function registerUser(db: Queryable, identity: Identity): Promise<User> {
+  const profile = {
+    email: identity.email,
+    displayName: identity.displayName,
+    photoUrl: identity.photoUrl,
+  };
+  const [user] = await db
+    .insert(users)
+    .values({ authUid: identity.uid, ...profile })
+    // 2つのタブから同時に来ても、登録は1つにまとまる。
+    .onConflictDoUpdate({ target: users.authUid, set: profile })
+    .returning();
+  if (!user) throw new Error('利用者を登録できませんでした');
+  await ensureIconName(db, user.id, user.displayName);
+  return user;
+}
+
+export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'>;
+
+/** ログイン直後に呼ぶ。登録済みならGoogle側の名前や写真の変更を取り込む。 */
+export async function openSession(
+  db: Queryable,
+  identity: Identity,
+  policy: SignupPolicy,
+): Promise<User> {
+  const user = await findUser(db, identity);
+  const mayJoin =
+    user || policy.SIGNUP_MODE === 'open' || policy.ALLOWED_EMAILS.includes(identity.email);
+  if (!mayJoin) {
+    throw new AppError(
+      'invite_required',
+      'いまは招待された人だけが使えます。招待リンクを開いてください',
+    );
+  }
+  const changed =
+    user?.email !== identity.email ||
+    user.displayName !== identity.displayName ||
+    user.photoUrl !== identity.photoUrl;
+  return user && !changed ? user : registerUser(db, identity);
+}

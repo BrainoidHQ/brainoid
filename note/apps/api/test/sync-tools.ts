@@ -1,0 +1,164 @@
+import { connect as connectTcp, createServer, type Server, type Socket } from 'node:net';
+import {
+  type ConnectionPage,
+  type ConnectionState,
+  type ConnectionStatus,
+  PageConnection,
+  type Peer,
+  type UnsentStore,
+} from '@brainoid/document';
+import type { Bytes } from '@brainoid/document/server';
+import { Client } from '../../../packages/document/test/client.ts';
+import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
+import { SyncServer } from '../src/sync/server.ts';
+import { DATABASE_URL, type Person, signToken, verify } from './setup.ts';
+
+/** 1台の同期サーバーと、その手前の回線。サーバーを入れ替えても、回線を切っても、URLは変わらない。 */
+export class Line {
+  private server: SyncServer | null = null;
+  private database: DatabaseHandle | null = null;
+  private target = 0;
+  private readonly sockets = new Set<Socket>();
+  private readonly tcp: Server;
+  /** falseの間は、つなぎに来ても切る。 */
+  up = true;
+
+  constructor() {
+    this.tcp = createServer((near) => {
+      if (!this.up || !this.target) {
+        near.destroy();
+        return;
+      }
+      const far = connectTcp(this.target, '127.0.0.1');
+      for (const socket of [near, far]) {
+        this.sockets.add(socket);
+        socket.on('error', () => {});
+        socket.on('close', () => {
+          this.sockets.delete(socket);
+          near.destroy();
+          far.destroy();
+        });
+      }
+      near.pipe(far);
+      far.pipe(near);
+    });
+  }
+
+  async start(): Promise<void> {
+    if (!this.tcp.listening) {
+      await new Promise<void>((resolve) => this.tcp.listen(0, '127.0.0.1', resolve));
+    }
+    this.database = await openDatabase({ DATABASE_URL, DB_POOL_MAX: 4 });
+    this.server = new SyncServer({ database: this.database, verify, version: 'test' });
+    this.target = await this.server.start(0);
+  }
+
+  async stop(): Promise<void> {
+    this.target = 0;
+    await this.server?.stop();
+    await this.database?.close();
+    this.server = null;
+  }
+
+  async restart(): Promise<void> {
+    await this.stop();
+    await this.start();
+  }
+
+  /** 電波が切れたときのように、何も告げずに切る。 */
+  cut(): void {
+    for (const socket of this.sockets) socket.destroy();
+  }
+
+  async close(): Promise<void> {
+    await this.stop();
+    this.cut();
+    this.tcp.close();
+  }
+
+  get url(): string {
+    const address = this.tcp.address();
+    if (typeof address !== 'object' || !address) throw new Error('まだ始まっていません');
+    return `ws://127.0.0.1:${address.port}/sync`;
+  }
+}
+
+/** ブラウザの中の控えの代わり。画面を閉じても残る。 */
+export class MemoryStore implements UnsentStore {
+  readonly items = new Map<number, Bytes>();
+  private next = 1;
+
+  async load() {
+    return [...this.items].map(([key, update]) => ({ key, update }));
+  }
+  async add(update: Bytes) {
+    this.items.set(this.next, update);
+    return this.next++;
+  }
+  async remove(keys: readonly number[]) {
+    for (const key of keys) this.items.delete(key);
+  }
+}
+
+/** 画面のない、1人分の編集画面。本物と同じ同期の仕組みでつなぐ。 */
+export class Writer extends Client {
+  readonly connection: PageConnection;
+  readonly store: MemoryStore;
+  status: ConnectionStatus = { state: 'connecting', unsaved: false };
+  peers: readonly Peer[] = [];
+  ready = false;
+  pageChanges = 0;
+  relatedChanges = 0;
+  replyChanges = 0;
+
+  constructor(line: Line, page: ConnectionPage, who: Person, store = new MemoryStore()) {
+    super();
+    this.store = store;
+    this.connection = new PageConnection({
+      url: line.url,
+      page,
+      doc: this.doc,
+      store,
+      getToken: () => signToken(who),
+      onReady: () => {
+        this.markSynced();
+        this.ready = true;
+      },
+      onStatus: (status) => {
+        this.status = status;
+      },
+      onPeers: (peers) => {
+        this.peers = peers;
+      },
+      onPageChanged: () => this.pageChanges++,
+      onRelatedChanged: () => this.relatedChanges++,
+      onRepliesChanged: () => this.replyChanges++,
+    });
+  }
+
+  reaches(state: ConnectionState): Promise<void> {
+    return until(() => this.status.state === state, `状態が${state}になる`);
+  }
+
+  opened(): Promise<void> {
+    return until(() => this.ready && this.status.state === 'online', '開く');
+  }
+
+  saved(): Promise<void> {
+    return until(() => this.status.state === 'online' && !this.status.unsaved, '保存し終える');
+  }
+}
+
+export async function until(
+  condition: () => boolean | Promise<boolean>,
+  what: string,
+  limit = 20_000,
+): Promise<void> {
+  const deadline = Date.now() + limit;
+  while (!(await condition())) {
+    if (Date.now() > deadline) throw new Error(`待っても、こうなりません: ${what}`);
+    await sleep(10);
+  }
+}
+
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));

@@ -1,0 +1,80 @@
+resource "google_sql_database_instance" "main" {
+  project             = var.project_id
+  name                = "brainoid"
+  region              = var.region
+  database_version    = "POSTGRES_17"
+  deletion_protection = true
+
+  settings {
+    edition                     = "ENTERPRISE"
+    tier                        = var.database_tier
+    availability_type           = var.database_high_availability ? "REGIONAL" : "ZONAL"
+    disk_autoresize             = true
+    disk_autoresize_limit       = 100
+    deletion_protection_enabled = true
+
+    ip_configuration {
+      ipv4_enabled    = false
+      private_network = google_compute_network.main.id
+      ssl_mode        = "ENCRYPTED_ONLY"
+    }
+
+    # 毎日の控えに加えて、7日以内なら好きな時刻に戻せる。
+    backup_configuration {
+      enabled                        = true
+      start_time                     = "18:00" # 日本時間の午前3時
+      point_in_time_recovery_enabled = true
+      transaction_log_retention_days = 7
+      backup_retention_settings {
+        retained_backups = 30
+      }
+    }
+
+    maintenance_window {
+      day  = 7
+      hour = 18
+    }
+
+    insights_config {
+      query_insights_enabled = true
+    }
+
+    # パスワードを使わず、サービスアカウントの権限でつなぐ。
+    database_flags {
+      name  = "cloudsql.iam_authentication"
+      value = "on"
+    }
+  }
+
+  depends_on = [google_service_networking_connection.database]
+}
+
+resource "google_sql_database" "main" {
+  project  = var.project_id
+  instance = google_sql_database_instance.main.name
+  name     = local.database
+}
+
+# 表を作り変えられるのは移行ジョブだけ。
+resource "google_sql_user" "migrator" {
+  project        = var.project_id
+  instance       = google_sql_database_instance.main.name
+  name           = trimsuffix(google_service_account.migrator.email, ".gserviceaccount.com")
+  type           = "CLOUD_IAM_SERVICE_ACCOUNT"
+  database_roles = ["cloudsqlsuperuser"]
+}
+
+# APIとworkerには、移行ジョブが行の読み書きだけを許す。
+resource "google_sql_user" "api" {
+  project  = var.project_id
+  instance = google_sql_database_instance.main.name
+  name     = trimsuffix(google_service_account.api.email, ".gserviceaccount.com")
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+
+resource "google_sql_user" "worker" {
+  project  = var.project_id
+  instance = google_sql_database_instance.main.name
+  name     = trimsuffix(google_service_account.worker.email, ".gserviceaccount.com")
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}

@@ -1,0 +1,95 @@
+import type { Me } from '@brainoid/contract';
+import { useQuery } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect } from 'react';
+import { Link, Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router';
+import { ApiError, api } from './api.ts';
+import { useSession } from './auth.tsx';
+import { AccountPage } from './pages/account.tsx';
+import { HistoryRoute } from './pages/history.tsx';
+import { InvitePage } from './pages/invite.tsx';
+import { PageListRoute } from './pages/page-list.tsx';
+import { ProjectsPage } from './pages/projects.tsx';
+import { ProvisionalRoute } from './pages/provisional.tsx';
+import { InviteRequired, SignIn } from './pages/sign-in.tsx';
+import { Avatar } from './parts/avatar.tsx';
+import { Notice } from './parts/notice.tsx';
+
+// 編集画面は大きいので、一覧を先に出してから読み込む。
+const loadPage = () => import('./pages/page.tsx');
+const PageRoute = lazy(async () => ({ default: (await loadPage()).PageRoute }));
+const SettingsRoute = lazy(async () => ({
+  default: (await import('./pages/settings.tsx')).SettingsRoute,
+}));
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/invite" element={<InvitePage />} />
+      <Route element={<Members />}>
+        <Route index element={<ProjectsPage />} />
+        <Route path="/account" element={<AccountPage />} />
+        <Route path="/:slug" element={<PageListRoute />} />
+        <Route path="/:slug/-/settings" element={<SettingsRoute />} />
+        <Route path="/:slug/-/provisional" element={<ProvisionalRoute />} />
+        <Route path="/:slug/-/history/:pageId" element={<HistoryRoute />} />
+        <Route path="/:slug/:title" element={<PageRoute />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
+export const useMe = () => useOutletContext<Me>();
+
+/** ログインと登録が済んだ人だけを中へ通す。 */
+function Members() {
+  const { account, signOut } = useSession();
+  const session = useQuery({
+    queryKey: ['session', account?.uid],
+    queryFn: api.openSession,
+    enabled: Boolean(account),
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+
+  const userId = session.data?.id;
+  useEffect(() => {
+    if (!userId) return;
+    void loadPage();
+    void import('./sync/connect.ts').then(({ sendLeftovers }) => sendLeftovers(userId));
+  }, [userId]);
+
+  if (account === undefined) return null;
+  if (account === null) return <SignIn />;
+  if (session.error instanceof ApiError && session.error.code === 'invite_required') {
+    return <InviteRequired />;
+  }
+  if (session.error) {
+    return (
+      <main className="page">
+        <Notice error={session.error} onRetry={() => session.refetch()} />
+        <button type="button" className="quiet" onClick={signOut}>
+          ログアウト
+        </button>
+      </main>
+    );
+  }
+  if (!session.data) return null;
+
+  return (
+    <>
+      <header className="top">
+        <Link to="/" className="wordmark">
+          Brainoid Note
+        </Link>
+        <Link to="/account" aria-label="アカウント" title={session.data.displayName}>
+          <Avatar name={session.data.displayName} photoUrl={session.data.photoUrl} />
+        </Link>
+      </header>
+      <main className="page">
+        <Suspense>
+          <Outlet context={session.data} />
+        </Suspense>
+      </main>
+    </>
+  );
+}
