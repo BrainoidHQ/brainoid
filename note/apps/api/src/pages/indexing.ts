@@ -5,6 +5,8 @@ import {
   lineText,
   linkedTitles,
   maskedLine,
+  readImage,
+  scanReferences,
   withFacts,
 } from '@brainoid/document';
 import { type Bytes, readDocument, takeDocumentWarnings } from '@brainoid/document/server';
@@ -63,11 +65,12 @@ export async function indexPage(db: Database, pageId: string): Promise<void> {
     const added = await saveLinks(tx, page, findLinks(facts, lines, page.kind));
     await saveProperties(tx, page, facts);
     if (isByHuman) await keepTouched(tx, page, added);
-    await saveSearch(tx, page, page.lastSeq, bodyText(withFacts(facts, lines)));
+    await saveSearch(tx, page, page.lastSeq, bodyText(withFacts(withoutImages(facts), lines)));
     await tx
       .update(pages)
       .set({
-        excerpt: excerptOf(lines) || excerptOf(withFacts(facts, [])),
+        excerpt: excerptOf(lines) || excerptOf(withFacts(withoutImages(facts), [])),
+        image: firstImage(lines),
         indexedSeq: page.lastSeq,
       })
       .where(eq(pages.id, pageId));
@@ -308,6 +311,21 @@ function excerptOf(lines: readonly Line[]): string {
     if (excerpt.length >= EXCERPT_LENGTH) break;
   }
   return [...excerpt].slice(0, EXCERPT_LENGTH).join('');
+}
+
+/** 画像だけの欄は、一覧に出しても読めないので、書き出しにも検索にも入れない。 */
+const withoutImages = ({ type, properties }: PageFacts): PageFacts => ({
+  type,
+  properties: properties.filter(({ values }) => !values.length || !values.every(readImage)),
+});
+
+function firstImage(lines: readonly Line[]): string | null {
+  for (const line of lines) {
+    for (const { target } of scanReferences(maskedLine(line))) {
+      if (target.kind === 'image' && target.url.startsWith('https://')) return target.url;
+    }
+  }
+  return null;
 }
 
 // ---- 遅れを取り戻す ----

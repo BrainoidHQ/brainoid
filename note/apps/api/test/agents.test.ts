@@ -434,6 +434,40 @@ describe('書いたもの', () => {
     expect(titles).toEqual(['Lexical', 'Lexical 1.0']);
   });
 
+  it('画像を書いても、本文でも欄でもリンクになり、カバー画像にもならない', async () => {
+    const url = 'https://example.com/cover.png';
+    await write('本', '表紙:: 画像', root, 'class');
+    const page = await approved();
+    const model = scripted(
+      ['調べます', { found: [url] }, { end: 'paused' }],
+      [
+        create('欄', `型:: [[本]]\n表紙:: ![](${url})\n帯:: ![帯](${url})\n![](${url})`),
+        create('崩した欄', `型:: [[本]]\n表紙:: !**[]**(${url})\n帯:: ![![](${url})](${url})`),
+      ],
+      ['済み'],
+    );
+    await run(page, model);
+    const written = await Promise.all(
+      ['欄', '崩した欄'].map(async (title) => (await find(title)) as PageSummary),
+    );
+    expect(await read(written[0] as PageSummary)).toBe(
+      `型:: [[本]]\n表紙:: ${url}\n帯:: [帯](${url})\n\n${url}`,
+    );
+    for (const one of written) {
+      expect(await read(one)).not.toMatch(/!\[[^\]]*\]\(/);
+      await ok(call(alice, 'POST', `${root}/pages/${one.id}/keep`));
+    }
+    const { pages } = await ok(call<PageList>(alice, 'GET', `${root}/pages`));
+    expect(pages.map(({ title, cover }) => [title, cover]).toSorted()).toEqual(
+      [
+        ['ニュース係', null],
+        ['崩した欄', null],
+        ['本', null],
+        ['欄', null],
+      ].toSorted(),
+    );
+  });
+
   it('次の回には、前に書いたもののタイトルを渡す', async () => {
     const page = await approved();
     await run(page, scripted([create('月曜の話', 'あ')], ['済み']));

@@ -317,8 +317,13 @@ export interface PageSummary {
   isProvisional: boolean;
 }
 
+export interface ListedPage extends PageSummary {
+  /** カバー画像のURL。なければnull。 */
+  cover: string | null;
+}
+
 export interface PageList {
-  pages: PageSummary[];
+  pages: ListedPage[];
   /** 続きがあれば、次に渡す値。 */
   next: string | null;
   /** エージェントが書いた、仮のページの数。この一覧には入らない。 */

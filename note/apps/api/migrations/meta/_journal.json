@@ -50,6 +50,13 @@
       "when": 1798468960902,
       "tag": "0006_usernames",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798473728270,
+      "tag": "0007_covers",
+      "breakpoints": true
     }
   ]
 }

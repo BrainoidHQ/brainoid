@@ -492,6 +492,10 @@ dialog p:not(.notice) {
   text-decoration: underline;
 }
 
+.bar > .choices {
+  margin: 0;
+}
+
 .peers {
   display: flex;
   gap: 0.25rem;
@@ -555,6 +559,59 @@ dialog p:not(.notice) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* カバー画像とタイトルの札。本の表紙も人の顔も切れないように、画像は札に収まる大きさで見せる。 */
+.grid {
+  display: grid;
+  /* いちばん狭い画面でも、2列は並べる。 */
+  grid-template-columns: repeat(auto-fill, minmax(min(9.5rem, 50% - 0.375rem), 1fr));
+  gap: 0.75rem;
+  list-style: none;
+}
+
+.card {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  aspect-ratio: 4 / 5;
+  padding: 0.625rem 0.75rem 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+}
+
+.card:hover {
+  border-color: var(--quiet);
+}
+
+.card-title,
+.card small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+
+.card-title {
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  -webkit-line-clamp: 3;
+}
+
+.card small {
+  -webkit-line-clamp: 6;
+}
+
+.card img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border-radius: 0.125rem;
+  object-fit: contain;
 }
 
 .empty {
@@ -1747,5 +1804,17 @@ label.button > input {
   }
   .groups li li {
     padding-inline-start: 1rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  /* プロジェクトの名前が細長くならないように、一覧の形式を次の行に回す。 */
+  .bar:has(> .choices) {
+    flex-wrap: wrap;
+  }
+  .bar > .choices {
+    order: 1;
+    width: 100%;
+    margin-inline-start: -0.5rem;
   }
 }

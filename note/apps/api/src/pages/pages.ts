@@ -17,6 +17,7 @@ import { type Database, isUniqueViolation, type Queryable } from '../db/client.t
 import { pageAliases, pageSearch, pages } from '../db/schema.ts';
 import { AppError, pageNotFound } from '../http/errors.ts';
 import { log } from '../log.ts';
+import { findCovers } from './covers.ts';
 import { editPage } from './edit.ts';
 import { announcePage, saveSearch } from './indexing.ts';
 
@@ -77,8 +78,15 @@ export async function listPages(
     .limit(PAGE_SIZE + 1);
   const shown = rows.slice(0, PAGE_SIZE);
   const last = shown.at(-1);
+  const covers = await findCovers(
+    db,
+    shown.map((row) => row.id),
+  );
   return {
-    pages: shown.map(({ exactTime: _, ...row }) => toSummary(row)),
+    pages: shown.map(({ exactTime: _, ...row }) => ({
+      ...toSummary(row),
+      cover: covers.get(row.id) ?? null,
+    })),
     next: rows.length > PAGE_SIZE && last ? `${last.exactTime}/${last.id}` : null,
     provisional: await countProvisional(db, project),
   };

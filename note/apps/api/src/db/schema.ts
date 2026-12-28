@@ -140,9 +140,11 @@ export const pages = pgTable(
     hasOldFacts: boolean().notNull().default(true),
     /** 一覧に出す、本文の書き出し。本文から作る写し。 */
     excerpt: text().notNull().default(''),
+    /** 本文の最初の画像。カバー画像になるプロパティがないときに使う。本文から作る写し。 */
+    image: text(),
     /** 最後に保存した更新の通し番号。更新はこの行を押さえて、1つずつ順に足す。 */
     lastSeq: sequence().notNull().default(0),
-    /** この番号までを、excerpt、links、page_snapshotsに反映した。 */
+    /** この番号までを、excerpt、image、links、page_snapshotsに反映した。 */
     indexedSeq: sequence().notNull().default(0),
     /**
      * 入っていれば「仮」のページ。作ったときの agent_runs の番号。

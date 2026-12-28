@@ -6,10 +6,11 @@ import type {
   SharedTarget,
 } from '@brainoid/contract';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { type ReactNode, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { connectionsKey, pagePath } from '../links.ts';
+import { Choice, Choices } from '../parts/choice.tsx';
 import { KindMark, PageLines, ProvisionalMark } from '../parts/page-lines.tsx';
 import { plainValue, ValueTexts } from '../parts/value-text.tsx';
 
@@ -127,8 +128,7 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
         <span className="meta">{total}ページ</span>
       </h2>
       {relations.length > 0 && (
-        // biome-ignore lint/a11y/useSemanticElements: 入力ではなく、見せ方の切り替え
-        <div className="choices" role="group" aria-label="まとめ方">
+        <Choices label="まとめ方">
           <Choice isChosen={!by} onChoose={() => groupBy('')}>
             新しい順
           </Choice>
@@ -137,7 +137,7 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
               {relation}別
             </Choice>
           ))}
-        </div>
+        </Choices>
       )}
       {isGrouped ? (
         <Groups slug={slug} by={by || title} groups={groups} />
@@ -148,14 +148,6 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
       )}
       {shown < total && <p>新しく書かれた{shown}ページを並べています。</p>}
     </section>
-  );
-}
-
-function Choice(props: { isChosen: boolean; onChoose: () => void; children: ReactNode }) {
-  return (
-    <button type="button" className="quiet" aria-pressed={props.isChosen} onClick={props.onChoose}>
-      {props.children}
-    </button>
   );
 }
 
