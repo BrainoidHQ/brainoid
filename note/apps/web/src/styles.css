@@ -420,6 +420,11 @@ label input {
   margin: 0;
 }
 
+.door .logo {
+  width: 11.27rem;
+  height: 2.5rem;
+}
+
 .door p:not(.notice) {
   color: var(--quiet);
 }

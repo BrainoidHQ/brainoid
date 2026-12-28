@@ -1,10 +1,13 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { describeSignInError, useSession } from '../auth.tsx';
+import { Logo } from '../parts/logo.tsx';
 
 export function SignIn() {
   return (
     <main className="door">
-      <h1>Brainoid Note</h1>
+      <h1>
+        <Logo />
+      </h1>
       <p>書いて、つなげて、話せるノート。</p>
       <SignInButton />
     </main>
