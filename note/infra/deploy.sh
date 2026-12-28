@@ -7,6 +7,8 @@
 set -euo pipefail
 : "${PROJECT:?}" "${REGION:?}" "${IMAGE:?}" "${APP_URL:?}" "${SYNC_URL:?}" "${VERSION:?}"
 
+# Terraformの local.name と同じ。
+name=brainoid-note
 flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
 # answers <URL>：いま出した版が応答するか
@@ -43,11 +45,11 @@ release() {
 }
 
 for job in migrate purge; do
-  gcloud run jobs update "brainoid-$job" --image "$IMAGE" "${flags[@]}"
+  gcloud run jobs update "$name-$job" --image "$IMAGE" "${flags[@]}"
 done
-gcloud run jobs execute brainoid-migrate --wait "${flags[@]}"
+gcloud run jobs execute "$name-migrate" --wait "${flags[@]}"
 
-release brainoid-sync dist/sync-server.js "$SYNC_URL/health"
-release brainoid-worker dist/worker.js
-release brainoid dist/server.js "$APP_URL/api/ready"
+release "$name-sync" dist/sync-server.js "$SYNC_URL/health"
+release "$name-worker" dist/worker.js
+release "$name" dist/server.js "$APP_URL/api/ready"
 echo "配備しました: $APP_URL ($VERSION)"

@@ -1,8 +1,13 @@
 # Google Cloudの準備
 
-環境は `dev`、`staging`、`prod` の3つで、Google Cloudのプロジェクトを1つずつ使います。サーバーやデータベースの名前がぶつかるので、ほかのbrainoidの製品とは分けてください。
+環境は `dev`、`staging`、`prod` の3つで、環境ごとにGoogle Cloudのプロジェクトを1つ使います。
 
-環境を増やすと、データベースなどの費用も1つ分ずつ増えます。まず1〜4で `dev` だけを作り、動くことを確かめてから、5で `staging` と `prod` を足すのがおすすめです。
+プロジェクトは、ほかのbrainoidの製品と共用できます。Noteが作るものの名前は、すべて `brainoid-note` で始まります。配備とデータベースの権限も、Noteのものだけに絞ってあります。共用になるのは、次の2つです。
+
+- **ログイン**：利用者の一覧と、ログインの画面に出るアプリ名。使ってよい人かどうかは、Noteが自分で確かめる
+- **AIのモデルの割り当て**：ほかの製品がたくさん呼ぶと、Noteの返事が待たされることがある
+
+データベースは、製品と環境ごとに1つずつ作ります。環境を増やすと、その分の費用も増えます。まず1〜4で `dev` だけを作り、動くことを確かめてから、5で `staging` と `prod` を足すのがおすすめです。
 
 必要なもの：
 
@@ -32,12 +37,13 @@ terraform apply
 
 ## 2. Googleログインを有効にする
 
-ここだけは画面で行います。秘密の値を、Terraformの状態ファイルに残さないためです。
+ここは画面で行います。ログインの設定はプロジェクトに1つしかなく、ほかの製品と共用するためです。もう済んでいる手順は飛ばしてください。**すでにあるドメインやクライアントは、ほかの製品が使っているので、消さないでください。**
 
-1. Google Cloudの「Google Auth Platform」で、アプリ名と連絡先を登録する。公開範囲が「テスト」の間は、登録したテストユーザーしかログインできないので、使う人が決まったら「本番」にする
+1. Google Cloudの「Google Auth Platform」で、アプリ名と連絡先を登録する。アプリ名は、どの製品のログインにも出るので「Brainoid」のようにする。公開範囲が「テスト」の間は、登録したテストユーザーしかログインできないので、使う人が決まったら「本番」にする
 2. 「クライアント」で、種類が「ウェブ アプリケーション」のクライアントを作る。承認済みのリダイレクトURIは `https://<プロジェクトID>.firebaseapp.com/__/auth/handler`
-3. 「Identity Platform」の「プロバイダ」でGoogleを追加し、2のクライアントIDとシークレットを入れる
-4. 同じ画面の「アプリケーション設定の詳細」に出る `authDomain` が、`<プロジェクトID>.firebaseapp.com` と同じか確かめる。違っていたら、`infra/terraform/modules/environment/main.tf` の `auth_domain` と、2のURIをその値に合わせる
+3. 「Identity Platform」を開き、まだなら有効にする。「プロバイダ」でGoogleを追加し、2のクライアントIDとシークレットを入れる
+4. 「Identity Platform」の「設定」→「セキュリティ」の「承認済みドメイン」に、Noteのドメインを足す。`terraform output app_url` に出るURLから `https://` を除いたもの
+5. 「プロバイダ」の画面の「アプリケーション設定の詳細」に出る `authDomain` が、`<プロジェクトID>.firebaseapp.com` と同じか確かめる。違っていたら、`infra/terraform/modules/environment/main.tf` の `auth_domain` と、2のURIをその値に合わせる
 
 ## 3. AIのモデルを有効にする
 
@@ -59,7 +65,7 @@ terraform apply
 | プロジェクトごとの、エージェントの1日と月 | 1ドル、10ドル                                       |
 | すべてを合わせた月                        | `dev` は10ドル、`staging` は20ドル、`prod` は50ドル |
 
-毎朝ニュースを調べるエージェント1つで、1回におよそ0.2ドル、月に6ドルほどの見込みです（検索3回と、その結果を読む分。実際の額は、調べる量で変わります）。Web検索は1,000回ごとに10ドルで、上の上限に含めて数えます。念のため、Google Cloudの請求の画面でも、予算のアラートを付けておいてください。
+毎朝ニュースを調べるエージェント1つで、1回におよそ0.2ドル、月に6ドルほどの見込みです（検索3回と、その結果を読む分。実際の額は、調べる量で変わります）。Web検索は1,000回ごとに10ドルで、上の上限に含めて数えます。念のため、Google Cloudの請求の画面でも、予算のアラートを付けておいてください。ほかの製品と費用を分けて見るには、ラベルの `product` を `brainoid-note` で絞ります。
 
 **エージェントがWebを調べると、検索の言葉は、Anthropicが選んだ外の検索サービスに送られます。** 下の地域の指定は、検索の言葉には及びません。使わせたくないときは、エージェントを承認するときに「Webも調べる」を外します。
 
@@ -108,7 +114,7 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 
 ## 独自ドメインを使う
 
-`terraform.tfvars` に `domain` を書いて `terraform apply` し、`terraform output domain_ip_address` の値をDNSのAレコードに登録します。証明書ができるまで、数十分かかることがあります。`APP_URL` と `SYNC_URL` が変わるので、GitHubの Variables も直してください。次の環境の `SOURCE_APP_URL` も同じ値にします。
+`terraform.tfvars` に `domain` を書いて `terraform apply` し、`terraform output domain_ip_address` の値をDNSのAレコードに登録します。証明書ができるまで、数十分かかることがあります。ログインできるように、2の手順4の「承認済みドメイン」にも足します。`APP_URL` と `SYNC_URL` が変わるので、GitHubの Variables も直してください。次の環境の `SOURCE_APP_URL` も同じ値にします。
 
 ロードバランサーは、使われていなくても費用がかかります。最初は `run.app` のURLで十分です。
 
@@ -117,11 +123,12 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **配備に失敗した**：API、同期、AIのサーバーは、自動で前の版に戻ります。データベースの表は戻りません。
 - **「mainの中に見つかりません」と出て進めない**：1つ前の環境が応答していないか、`SOURCE_APP_URL` が違います。`<SOURCE_APP_URL>/api/ready` を開き、`version` が出るか確かめます。
 - **「イメージを写す」で止まる**：`not found` なら、1つ前の環境の配備が最後まで通っていません。そちらをやり直します。権限の失敗なら、5の手順1の `next_deployer` を確かめます。
-- **手で前の版に戻す**：`gcloud run services update-traffic brainoid --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid` を `brainoid-sync` に変えます。次の配備で、最新の版に切り替わります。
-- **「つながっていません」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
-- **AIが「つながりません」と言う**：Cloud Runの `brainoid-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。
-- **エージェントだけが「AIにつながりませんでした」になる**：`brainoid-worker` のログに400と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
-- **エージェントが時刻に働かない**：エージェントのページの下に、休んでいる理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-agents` が動いているか、`brainoid-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
+- **ログインの小窓が開いてすぐ「ログインできませんでした」と出る**：2の手順4の「承認済みドメイン」に、Noteのドメインが入っているか確かめます。
+- **手で前の版に戻す**：`gcloud run services update-traffic brainoid-note --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-note` を `brainoid-note-sync` に変えます。次の配備で、最新の版に切り替わります。
+- **「つながっていません」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-note-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
+- **AIが「つながりません」と言う**：Cloud Runの `brainoid-note-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。
+- **エージェントだけが「AIにつながりませんでした」になる**：`brainoid-note-worker` のログに400と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
+- **エージェントが時刻に働かない**：エージェントのページの下に、休んでいる理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-note-agents` が動いているか、`brainoid-note-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
 - **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。
 - **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。
 - **データを過去の時刻に戻す**：Cloud SQLの「特定の時点に復元」で、7日以内の時刻を選び、別のインスタンスとして作ります。元のものを上書きしないので、中身を確かめてから切り替えられます。

@@ -1,8 +1,8 @@
 # cp terraform.tfvars.example terraform.tfvars で使う。terraform.tfvarsはGitに入れない。
-project_id = "my-brainoid-note-dev"
+project_id = "my-brainoid-dev"
 # gh api repos/<持ち主>/brainoid --jq .id で出る番号
 github_repository_id = "123456789"
 allowed_emails       = ["you@example.com"]
 alert_email          = "you@example.com"
 # domain = "dev.example.com"
-# next_deployer = "brainoid-deployer@my-brainoid-note-staging.iam.gserviceaccount.com"
+# next_deployer = "brainoid-note-deployer@my-brainoid-staging.iam.gserviceaccount.com"

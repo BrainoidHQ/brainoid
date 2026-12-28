@@ -6,14 +6,14 @@ locals {
 resource "google_compute_global_address" "web" {
   count      = local.with_domain
   project    = var.project_id
-  name       = "brainoid-web"
+  name       = "${local.name}-web"
   depends_on = [google_project_service.this]
 }
 
 resource "google_compute_region_network_endpoint_group" "app" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "brainoid"
+  name                  = local.name
   region                = var.region
   network_endpoint_type = "SERVERLESS"
   cloud_run {
@@ -24,7 +24,7 @@ resource "google_compute_region_network_endpoint_group" "app" {
 resource "google_compute_backend_service" "app" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "brainoid"
+  name                  = local.name
   load_balancing_scheme = "EXTERNAL_MANAGED"
   enable_cdn            = true
   cdn_policy {
@@ -43,7 +43,7 @@ resource "google_compute_backend_service" "app" {
 resource "google_compute_region_network_endpoint_group" "sync" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "brainoid-sync"
+  name                  = "${local.name}-sync"
   region                = var.region
   network_endpoint_type = "SERVERLESS"
   cloud_run {
@@ -54,7 +54,7 @@ resource "google_compute_region_network_endpoint_group" "sync" {
 resource "google_compute_backend_service" "sync" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "brainoid-sync"
+  name                  = "${local.name}-sync"
   load_balancing_scheme = "EXTERNAL_MANAGED"
   backend {
     group = google_compute_region_network_endpoint_group.sync[0].id
@@ -64,7 +64,7 @@ resource "google_compute_backend_service" "sync" {
 resource "google_compute_url_map" "app" {
   count           = local.with_domain
   project         = var.project_id
-  name            = "brainoid"
+  name            = local.name
   default_service = google_compute_backend_service.app[0].id
   host_rule {
     hosts        = [var.domain]
@@ -83,7 +83,7 @@ resource "google_compute_url_map" "app" {
 resource "google_compute_managed_ssl_certificate" "app" {
   count   = local.with_domain
   project = var.project_id
-  name    = "brainoid"
+  name    = local.name
   managed {
     domains = [var.domain]
   }
@@ -92,7 +92,7 @@ resource "google_compute_managed_ssl_certificate" "app" {
 resource "google_compute_target_https_proxy" "app" {
   count            = local.with_domain
   project          = var.project_id
-  name             = "brainoid"
+  name             = local.name
   url_map          = google_compute_url_map.app[0].id
   ssl_certificates = [google_compute_managed_ssl_certificate.app[0].id]
 }
@@ -100,7 +100,7 @@ resource "google_compute_target_https_proxy" "app" {
 resource "google_compute_global_forwarding_rule" "https" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "brainoid-https"
+  name                  = "${local.name}-https"
   load_balancing_scheme = "EXTERNAL_MANAGED"
   target                = google_compute_target_https_proxy.app[0].id
   ip_address            = google_compute_global_address.web[0].id
@@ -110,7 +110,7 @@ resource "google_compute_global_forwarding_rule" "https" {
 resource "google_compute_url_map" "redirect" {
   count   = local.with_domain
   project = var.project_id
-  name    = "brainoid-redirect"
+  name    = "${local.name}-redirect"
   default_url_redirect {
     https_redirect = true
     strip_query    = false
@@ -120,14 +120,14 @@ resource "google_compute_url_map" "redirect" {
 resource "google_compute_target_http_proxy" "redirect" {
   count   = local.with_domain
   project = var.project_id
-  name    = "brainoid-redirect"
+  name    = "${local.name}-redirect"
   url_map = google_compute_url_map.redirect[0].id
 }
 
 resource "google_compute_global_forwarding_rule" "http" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "brainoid-http"
+  name                  = "${local.name}-http"
   load_balancing_scheme = "EXTERNAL_MANAGED"
   target                = google_compute_target_http_proxy.redirect[0].id
   ip_address            = google_compute_global_address.web[0].id

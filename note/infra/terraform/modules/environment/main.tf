@@ -3,14 +3,15 @@ data "google_project" "this" {
 }
 
 locals {
-  service  = "brainoid"
-  database = "brainoid"
+  # Google Cloudの中の名前は、すべてこれで始める。ほかのbrainoidの製品と、同じプロジェクトに置けるようにするため。
+  name     = "brainoid-note"
+  database = "brainoid_note"
   # Cloud RunのURLはプロジェクト番号から決まるので、作る前から分かる。
   run_suffix  = "${data.google_project.this.number}.${var.region}.run.app"
-  run_url     = "https://${local.service}-${local.run_suffix}"
+  run_url     = "https://${local.name}-${local.run_suffix}"
   app_url     = var.domain == null ? local.run_url : "https://${var.domain}"
-  worker_url  = "https://${local.service}-worker-${local.run_suffix}"
-  sync_url    = var.domain == null ? "https://${local.service}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"
+  worker_url  = "https://${local.name}-worker-${local.run_suffix}"
+  sync_url    = var.domain == null ? "https://${local.name}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"
   auth_domain = "${var.project_id}.firebaseapp.com"
   # 最初の1回だけ使う仮のイメージ。以後はGitHub Actionsが差し替える。
   placeholder_image = "us-docker.pkg.dev/cloudrun/container/hello"
@@ -43,7 +44,7 @@ resource "google_project_service" "this" {
 resource "google_artifact_registry_repository" "images" {
   project       = var.project_id
   location      = var.region
-  repository_id = "brainoid"
+  repository_id = local.name
   format        = "DOCKER"
   docker_config {
     immutable_tags = true
@@ -69,14 +70,14 @@ resource "google_artifact_registry_repository" "images" {
 
 resource "google_compute_network" "main" {
   project                 = var.project_id
-  name                    = "brainoid"
+  name                    = local.name
   auto_create_subnetworks = false
   depends_on              = [google_project_service.this]
 }
 
 resource "google_compute_subnetwork" "main" {
   project                  = var.project_id
-  name                     = "brainoid"
+  name                     = local.name
   region                   = var.region
   network                  = google_compute_network.main.id
   ip_cidr_range            = "10.10.0.0/24"
@@ -85,7 +86,7 @@ resource "google_compute_subnetwork" "main" {
 
 resource "google_compute_global_address" "database" {
   project       = var.project_id
-  name          = "brainoid-database"
+  name          = "${local.name}-database"
   purpose       = "VPC_PEERING"
   address_type  = "INTERNAL"
   address       = "10.20.0.0"

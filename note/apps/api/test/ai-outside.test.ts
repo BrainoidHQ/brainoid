@@ -293,8 +293,8 @@ describe('仕事の渡し方', () => {
     AUTH_DOMAIN: 'd',
     SYNC_URL: 'wss://example.com/sync',
   };
-  const QUEUE = 'projects/p/locations/asia-northeast1/queues/brainoid-ai';
-  const AGENT_QUEUE = 'projects/p/locations/asia-northeast1/queues/brainoid-agents';
+  const QUEUE = 'projects/p/locations/asia-northeast1/queues/brainoid-note-ai';
+  const AGENT_QUEUE = 'projects/p/locations/asia-northeast1/queues/brainoid-note-agents';
   const RUN = '0190b6a0-0000-7000-8000-000000000001';
 
   it('Cloud Tasksに、workerだけが受け付ける形で入れる', async () => {

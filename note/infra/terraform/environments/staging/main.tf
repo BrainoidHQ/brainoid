@@ -9,7 +9,7 @@ terraform {
   # バケットは infra/bootstrap.sh が作る。
   # terraform init -backend-config="bucket=<プロジェクトID>-tfstate"
   backend "gcs" {
-    prefix = "brainoid"
+    prefix = "brainoid-note"
   }
 }
 
@@ -18,6 +18,8 @@ provider "google" {
   region                = "asia-northeast1"
   billing_project       = var.project_id
   user_project_override = true
+  # ほかの製品と同じプロジェクトでも、請求の画面で費用を分けて見られるようにする。
+  default_labels = { product = "brainoid-note" }
 }
 
 variable "project_id" {

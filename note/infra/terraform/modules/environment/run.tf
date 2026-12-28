@@ -42,7 +42,7 @@ locals {
 
 resource "google_cloud_run_v2_service" "app" {
   project             = var.project_id
-  name                = local.service
+  name                = local.name
   location            = var.region
   deletion_protection = var.environment == "prod"
   ingress             = local.ingress
@@ -116,13 +116,13 @@ resource "google_cloud_run_v2_service" "app" {
     ]
   }
 
-  depends_on = [google_project_iam_member.database]
+  depends_on = [google_project_iam_member.database_connect, google_project_iam_member.database_login]
 }
 
 # 書いている人とつながり続けるサーバー。APIとは、止め時も増やし方も違うので分ける。
 resource "google_cloud_run_v2_service" "sync" {
   project              = var.project_id
-  name                 = "${local.service}-sync"
+  name                 = "${local.name}-sync"
   location             = var.region
   deletion_protection  = var.environment == "prod"
   ingress              = local.ingress
@@ -193,13 +193,13 @@ resource "google_cloud_run_v2_service" "sync" {
     ]
   }
 
-  depends_on = [google_project_iam_member.database]
+  depends_on = [google_project_iam_member.database_connect, google_project_iam_member.database_login]
 }
 
 # AIの返事を書き、エージェントを働かせるサーバー。1回の仕事が長いので、APIとは分ける。外からは呼べない。
 resource "google_cloud_run_v2_service" "worker" {
   project             = var.project_id
-  name                = "${local.service}-worker"
+  name                = "${local.name}-worker"
   location            = var.region
   deletion_protection = var.environment == "prod"
   ingress             = "INGRESS_TRAFFIC_INTERNAL_ONLY"
@@ -273,14 +273,14 @@ resource "google_cloud_run_v2_service" "worker" {
     ]
   }
 
-  depends_on = [google_project_iam_member.database]
+  depends_on = [google_project_iam_member.database_connect, google_project_iam_member.database_login]
 }
 
 # AIの仕事の列。workerが落ちても、待ってからもう一度渡す。
 resource "google_cloud_tasks_queue" "ai" {
   project  = var.project_id
   location = var.region
-  name     = "brainoid-ai"
+  name     = "${local.name}-ai"
 
   rate_limits {
     max_concurrent_dispatches = local.replies_at_once
@@ -299,7 +299,7 @@ resource "google_cloud_tasks_queue" "ai" {
 resource "google_cloud_tasks_queue" "agents" {
   project  = var.project_id
   location = var.region
-  name     = "brainoid-agents"
+  name     = "${local.name}-agents"
 
   rate_limits {
     max_concurrent_dispatches = local.agents_at_once
@@ -317,7 +317,7 @@ resource "google_cloud_tasks_queue" "agents" {
 resource "google_cloud_run_v2_job" "jobs" {
   for_each            = local.jobs
   project             = var.project_id
-  name                = "${local.service}-${each.key}"
+  name                = "${local.name}-${each.key}"
   location            = var.region
   deletion_protection = false
 
@@ -360,7 +360,7 @@ resource "google_cloud_run_v2_job" "jobs" {
     ignore_changes = [client, client_version, template[0].template[0].containers[0].image]
   }
 
-  depends_on = [google_project_iam_member.database]
+  depends_on = [google_project_iam_member.database_connect, google_project_iam_member.database_login]
 }
 
 resource "google_cloud_run_v2_job_iam_member" "scheduler" {
@@ -374,7 +374,7 @@ resource "google_cloud_run_v2_job_iam_member" "scheduler" {
 resource "google_cloud_scheduler_job" "purge" {
   project     = var.project_id
   region      = var.region
-  name        = "brainoid-purge"
+  name        = "${local.name}-purge"
   description = "30日の猶予が過ぎたプロジェクト、ページ、履歴を完全に消す"
   schedule    = "20 4 * * *"
   time_zone   = "Asia/Tokyo"
@@ -391,7 +391,7 @@ resource "google_cloud_scheduler_job" "purge" {
 resource "google_cloud_scheduler_job" "agents" {
   project          = var.project_id
   region           = var.region
-  name             = "brainoid-agents"
+  name             = "${local.name}-agents"
   description      = "時刻の来たエージェントを働かせる"
   schedule         = "* * * * *"
   time_zone        = "Asia/Tokyo"

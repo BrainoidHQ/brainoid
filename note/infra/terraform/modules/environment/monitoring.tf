@@ -1,6 +1,9 @@
 locals {
   # 知らせのメールで、どの環境のことかが分かるようにする。
   watched_name = var.environment == "prod" ? "Brainoid Note" : "Brainoid Note（${var.environment}）"
+  # 同じプロジェクトにある、ほかの製品のエラーでは知らせない。
+  own_services = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker] : service.name])
+  own_jobs     = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
   with_alerts  = var.alert_email == null ? 0 : 1
   watched = var.alert_email == null ? {} : {
     api  = { name = local.watched_name, url = "${local.app_url}/api/ready" }
@@ -70,7 +73,10 @@ resource "google_monitoring_alert_policy" "errors" {
   conditions {
     display_name = "API、同期、AIのサーバー、ジョブのどれかがERRORを記録"
     condition_matched_log {
-      filter = "resource.type = (\"cloud_run_revision\" OR \"cloud_run_job\") AND severity >= ERROR"
+      filter = join(" OR ", [
+        "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\"))",
+        "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"${local.own_jobs}\"))",
+      ])
     }
   }
   alert_strategy {

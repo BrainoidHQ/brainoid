@@ -1,51 +1,64 @@
 resource "google_service_account" "api" {
   project      = var.project_id
-  account_id   = "brainoid-api"
+  account_id   = "${local.name}-api"
   display_name = "APIと定期ジョブ"
 }
 
 resource "google_service_account" "worker" {
   project      = var.project_id
-  account_id   = "brainoid-worker"
+  account_id   = "${local.name}-worker"
   display_name = "AIの返事を書くサーバー"
 }
 
 resource "google_service_account" "tasks" {
   project      = var.project_id
-  account_id   = "brainoid-tasks"
+  account_id   = "${local.name}-tasks"
   display_name = "AIの仕事を渡す列"
 }
 
 resource "google_service_account" "migrator" {
   project      = var.project_id
-  account_id   = "brainoid-migrator"
+  account_id   = "${local.name}-migrator"
   display_name = "データベースの移行"
 }
 
 resource "google_service_account" "scheduler" {
   project      = var.project_id
-  account_id   = "brainoid-scheduler"
+  account_id   = "${local.name}-scheduler"
   display_name = "定期ジョブの起動"
 }
 
 resource "google_service_account" "deployer" {
   project      = var.project_id
-  account_id   = "brainoid-deployer"
+  account_id   = "${local.name}-deployer"
   display_name = "GitHub Actionsからの配備"
 }
 
-resource "google_project_iam_member" "database" {
-  for_each = {
-    for pair in setproduct(["api", "migrator", "worker"], ["roles/cloudsql.client", "roles/cloudsql.instanceUser"]) :
-    "${pair[0]} ${pair[1]}" => { account = pair[0], role = pair[1] }
-  }
-  project = var.project_id
-  role    = each.value.role
-  member = {
+locals {
+  database_users = {
     api      = google_service_account.api.member
     migrator = google_service_account.migrator.member
     worker   = google_service_account.worker.member
-  }[each.value.account]
+  }
+}
+
+# つなげるのは、Noteのデータベースだけ。同じプロジェクトにある、ほかの製品のものにはつなげない。
+resource "google_project_iam_member" "database_connect" {
+  for_each = local.database_users
+  project  = var.project_id
+  role     = "roles/cloudsql.client"
+  member   = each.value
+  condition {
+    title      = "${local.name}-database"
+    expression = "resource.name == 'projects/${var.project_id}/instances/${google_sql_database_instance.main.name}' && resource.type == 'sqladmin.googleapis.com/Instance'"
+  }
+}
+
+resource "google_project_iam_member" "database_login" {
+  for_each = local.database_users
+  project  = var.project_id
+  role     = "roles/cloudsql.instanceUser"
+  member   = each.value
 }
 
 # ---- AI。モデルを呼べるのはworkerだけ、workerを呼べるのは列とスケジューラーだけにする ----
@@ -109,7 +122,7 @@ resource "google_cloud_run_v2_service_iam_member" "scheduler_calls_worker" {
 
 resource "google_iam_workload_identity_pool" "github" {
   project                   = var.project_id
-  workload_identity_pool_id = "github"
+  workload_identity_pool_id = "${local.name}-github"
   depends_on                = [google_project_service.this]
 }
 
@@ -139,10 +152,27 @@ resource "google_service_account_iam_member" "github_deploys" {
   member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository_id/${var.github_repository_id}"
 }
 
-resource "google_project_iam_member" "deployer_run" {
-  project = var.project_id
-  role    = "roles/run.developer"
-  member  = google_service_account.deployer.member
+# 差し替えられるのは、Noteのサービスとジョブだけ。
+resource "google_cloud_run_v2_service_iam_member" "deployer" {
+  for_each = {
+    app    = google_cloud_run_v2_service.app.name
+    sync   = google_cloud_run_v2_service.sync.name
+    worker = google_cloud_run_v2_service.worker.name
+  }
+  project  = var.project_id
+  location = var.region
+  name     = each.value
+  role     = "roles/run.developer"
+  member   = google_service_account.deployer.member
+}
+
+resource "google_cloud_run_v2_job_iam_member" "deployer" {
+  for_each = local.jobs
+  project  = var.project_id
+  location = var.region
+  name     = google_cloud_run_v2_job.jobs[each.key].name
+  role     = "roles/run.developer"
+  member   = google_service_account.deployer.member
 }
 
 resource "google_service_account_iam_member" "deployer_acts_as" {

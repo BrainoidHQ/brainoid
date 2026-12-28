@@ -12,16 +12,23 @@ brainoidシリーズの製品を、1つのリポジトリにまとめていま�
 
 GitHubの設定はリポジトリ全体で共有されるので、名前の頭に製品の名前を付けて分けます。
 
-| 何を                             | どう置くか                                    | Noteの例               |
-| -------------------------------- | --------------------------------------------- | ---------------------- |
-| コード、依存、手順書             | 製品のフォルダの中                            | `note/`                |
-| GitHub Actions                   | `.github/workflows/<製品>-*.yml`              | `note-ci.yml`          |
-| 必須にする確かめ（jobの `name`） | `<製品>-*`                                    | `note-check`           |
-| GitHubの環境                     | `<製品>-dev`、`<製品>-staging`、`<製品>-prod` | `note-dev`             |
-| GitHubの、共有の変数             | `<製品>_*`                                    | `NOTE_DEPLOY_ENABLED`  |
-| Google Cloudのプロジェクト       | 製品と環境ごとに1つ                           | `my-brainoid-note-dev` |
+| 何を                             | どう置くか                                    | Noteの例              |
+| -------------------------------- | --------------------------------------------- | --------------------- |
+| コード、依存、手順書             | 製品のフォルダの中                            | `note/`               |
+| GitHub Actions                   | `.github/workflows/<製品>-*.yml`              | `note-ci.yml`         |
+| 必須にする確かめ（jobの `name`） | `<製品>-*`                                    | `note-check`          |
+| GitHubの環境                     | `<製品>-dev`、`<製品>-staging`、`<製品>-prod` | `note-dev`            |
+| GitHubの、共有の変数             | `<製品>_*`                                    | `NOTE_DEPLOY_ENABLED` |
+| Google Cloudのプロジェクト       | 環境ごとに1つ。製品では分けない               | `my-brainoid-dev`     |
+| Google Cloudの中の名前           | `brainoid-<製品>` で始める                    | `brainoid-note-sync`  |
 
-動かすのは、その製品が変わったときだけにします。`note-ci.yml`、`note-deploy.yml`、`note-promote.yml` をまねてください。pull requestの確かめを `on.pull_request.paths` で絞ると、ほかの製品だけを変えたときに「待ち」のまま残り、マージできなくなります。
+Google Cloudのプロジェクトは、製品で共用します。ほかの製品を壊さないように、次の3つを守ります。
+
+- プロジェクトに1つしかない設定（ログインなど）は、Terraformに書かず、画面から足す。書くと、ほかの製品の設定を消してしまう
+- 権限は、その製品のサービスとデータベースだけに絞る。AIを呼ぶ権限のように絞れないものだけ、プロジェクト全体に付ける
+- ログインは共通なので、ログインできた人でも、その製品を使ってよいかは製品ごとに確かめる
+
+GitHub Actionsを動かすのは、その製品が変わったときだけにします。`note-ci.yml`、`note-deploy.yml`、`note-promote.yml` をまねてください。pull requestの確かめを `on.pull_request.paths` で絞ると、ほかの製品だけを変えたときに「待ち」のまま残り、マージできなくなります。
 
 ## ライセンス
 

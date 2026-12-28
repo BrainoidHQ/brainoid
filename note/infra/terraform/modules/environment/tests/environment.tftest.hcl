@@ -14,19 +14,19 @@ mock_provider "google" {
   }
   mock_resource "google_compute_network" {
     defaults = {
-      id = "projects/test-project/global/networks/brainoid"
+      id = "projects/test-project/global/networks/brainoid-note"
     }
   }
 }
 
 override_resource {
   target = google_cloud_tasks_queue.ai
-  values = { id = "projects/test-project/locations/asia-northeast1/queues/brainoid-ai" }
+  values = { id = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-ai" }
 }
 
 override_resource {
   target = google_cloud_tasks_queue.agents
-  values = { id = "projects/test-project/locations/asia-northeast1/queues/brainoid-agents" }
+  values = { id = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-agents" }
 }
 
 variables {
@@ -41,7 +41,7 @@ run "without_domain" {
   command = plan
 
   assert {
-    condition     = output.app_url == "https://brainoid-123456789.asia-northeast1.run.app"
+    condition     = output.app_url == "https://brainoid-note-123456789.asia-northeast1.run.app"
     error_message = "独自ドメインがなければ、run.appのURLで使えること"
   }
   assert {
@@ -49,7 +49,7 @@ run "without_domain" {
     error_message = "ロードバランサーなしで直接開けること"
   }
   assert {
-    condition     = { for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value }["SYNC_URL"] == "wss://brainoid-sync-123456789.asia-northeast1.run.app/sync"
+    condition     = { for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value }["SYNC_URL"] == "wss://brainoid-note-sync-123456789.asia-northeast1.run.app/sync"
     error_message = "画面に、同期サーバーのURLが渡ること"
   }
   assert {
@@ -62,6 +62,21 @@ run "without_domain" {
       contains(keys(google_project_service.this), target.service)
     ])
     error_message = "画面が使うAPIを、すべて有効にすること。漏れると、1時間後にログインが切れる"
+  }
+  # ここから2つは、同じプロジェクトにある、ほかのbrainoidの製品に触れないための決まり。
+  assert {
+    condition = alltrue([
+      for grant in google_project_iam_member.database_connect :
+      grant.condition[0].expression == "resource.name == 'projects/test-project/instances/brainoid-note' && resource.type == 'sqladmin.googleapis.com/Instance'"
+    ])
+    error_message = "つなげるデータベースを、Noteのものだけにすること"
+  }
+  assert {
+    condition = toset(concat(
+      [for grant in google_cloud_run_v2_service_iam_member.deployer : grant.name],
+      [for grant in google_cloud_run_v2_job_iam_member.deployer : grant.name],
+    )) == toset(["brainoid-note", "brainoid-note-sync", "brainoid-note-worker", "brainoid-note-migrate", "brainoid-note-purge"])
+    error_message = "配備で差し替えられるものを、Noteのサービスとジョブだけにすること"
   }
   assert {
     condition     = !google_sql_database_instance.main.settings[0].ip_configuration[0].ipv4_enabled
@@ -118,9 +133,9 @@ run "ai" {
   assert {
     condition = alltrue([
       for name, value in {
-        WORKER_URL             = "https://brainoid-worker-123456789.asia-northeast1.run.app"
-        TASK_QUEUE             = "projects/test-project/locations/asia-northeast1/queues/brainoid-ai"
-        AGENT_TASK_QUEUE       = "projects/test-project/locations/asia-northeast1/queues/brainoid-agents"
+        WORKER_URL             = "https://brainoid-note-worker-123456789.asia-northeast1.run.app"
+        TASK_QUEUE             = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-ai"
+        AGENT_TASK_QUEUE       = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-agents"
         AI_PROJECT_MONTHLY_USD = "5"
         AI_AGENT_DAILY_USD     = "1"
         } : alltrue([
@@ -135,7 +150,7 @@ run "ai" {
     error_message = "2つの列が目いっぱい渡しても、時刻の見回りが入る余地があること"
   }
   assert {
-    condition     = google_cloud_scheduler_job.agents.http_target[0].uri == "https://brainoid-worker-123456789.asia-northeast1.run.app/tick" && google_cloud_scheduler_job.agents.http_target[0].oidc_token[0].audience == one(google_cloud_run_v2_service.worker.custom_audiences) && !google_cloud_scheduler_job.agents.paused
+    condition     = google_cloud_scheduler_job.agents.http_target[0].uri == "https://brainoid-note-worker-123456789.asia-northeast1.run.app/tick" && google_cloud_scheduler_job.agents.http_target[0].oidc_token[0].audience == one(google_cloud_run_v2_service.worker.custom_audiences) && !google_cloud_scheduler_job.agents.paused
     error_message = "1分ごとに、AIのサーバーが受け付ける名乗り方で呼ぶこと"
   }
   assert {
@@ -200,12 +215,15 @@ run "with_domain" {
     error_message = "同期の道が、同期サーバーに向かうこと"
   }
   assert {
-    condition     = contains(google_identity_platform_config.main.authorized_domains, "note.example.com")
-    error_message = "独自ドメインからログインできること"
-  }
-  assert {
     condition     = google_monitoring_uptime_check_config.ready["api"].monitored_resource[0].labels.host == "note.example.com" && google_monitoring_uptime_check_config.ready["sync"].http_check[0].path == "/sync/health"
     error_message = "利用者と同じURLを見張ること"
+  }
+  assert {
+    condition = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == join(" OR ", [
+      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-note\" OR \"brainoid-note-sync\" OR \"brainoid-note-worker\"))",
+      "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-note-migrate\" OR \"brainoid-note-purge\"))",
+    ])
+    error_message = "ほかの製品のエラーでは知らせないこと"
   }
   assert {
     condition     = google_monitoring_alert_policy.errors[0].display_name == "Brainoid Note（staging）でエラーが起きた"

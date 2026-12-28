@@ -1,6 +1,6 @@
 resource "google_sql_database_instance" "main" {
   project             = var.project_id
-  name                = "brainoid"
+  name                = local.name
   region              = var.region
   database_version    = "POSTGRES_17"
   deletion_protection = true
@@ -8,6 +8,7 @@ resource "google_sql_database_instance" "main" {
   settings {
     edition                     = "ENTERPRISE"
     tier                        = var.database_tier
+    user_labels                 = { product = local.name }
     availability_type           = var.database_high_availability ? "REGIONAL" : "ZONAL"
     disk_autoresize             = true
     disk_autoresize_limit       = 100

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Terraformを動かす前の準備。環境ごとに1回だけ動かす。何度動かしても害はない。
+# Terraformを動かす前の準備。何度動かしても害はない。
+# バケットは、ほかのbrainoidの製品と共用する。中の置き場所は、製品ごとに分かれている。
 #   infra/bootstrap.sh <プロジェクトID>
 set -euo pipefail
 
