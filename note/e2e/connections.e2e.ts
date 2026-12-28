@@ -148,6 +148,8 @@ test('著者を書いているときは、前に書いた著者が先に候補�
 test('2人が同時に同じ行を動かしたら、二重になったことを知らせ、片方だけ消せる', async ({
   browser,
 }) => {
+  // 同期サーバーを2回止めて、つなぎ直すのを待つ。
+  test.setTimeout(60_000);
   const alice = await start(browser);
   const bob = await invite(browser, alice.page);
   await writePage(alice.page, '順番', ['いちばん', 'にばん', 'さんばん']);
@@ -172,13 +174,24 @@ test('2人が同時に同じ行を動かしたら、二重になったことを�
     await expect(lines(page)).toHaveCount(4);
   }
   await expectAccessible(alice.page);
-  // 2人が同時に押しても、1つは残る。
-  await Promise.all(
-    [alice, bob].map(({ page }) => page.getByRole('button', { name: '片方を消す' }).click()),
-  );
+  // 2人が同時に押しても、1つは残る。先に届いたほうがボタンを消してしまわないよう、切ってから押す。
+  await sync.stop();
   for (const { page } of [alice, bob]) {
+    await page.getByRole('button', { name: '片方を消す' }).click();
     await expect(lines(page)).toHaveText(['にばん', 'いちばん', 'さんばん']);
     await expect(page.getByText('2つになりました')).toHaveCount(0);
+  }
+  sync = await startSync();
+  // 消した後に書いた文字が相手に届けば、消したことも届いている。
+  let last = 'さんばん';
+  for (const writer of [alice, bob]) {
+    await body(writer.page).click();
+    await writer.page.keyboard.press('Control+End');
+    await writer.page.keyboard.type('。');
+    last += '。';
+    for (const { page } of [alice, bob]) {
+      await expect(lines(page)).toHaveText(['にばん', 'いちばん', last], { timeout: 20_000 });
+    }
   }
   expect([...alice.problems, ...bob.problems]).toEqual([]);
 });
