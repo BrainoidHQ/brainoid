@@ -17,6 +17,11 @@ Differences from upstream:
 In this repository, give the scripts `--scope note`. Without a scope, the audit
 also reviews the scripts of this skill. Write all output outside the repository.
 
+Codex finds the skill through `.agents/skills/security-audit/SKILL.md`, a short
+file that points to this directory. Do not replace that file with a symbolic
+link: `advise.cjs`, `plan-units.cjs`, and `scan-deps.cjs` stop (exit status 11)
+when git tracks one.
+
 To update the copy, replace the directory with a newer upstream commit, apply
 the differences above again, and change the commit. Read the changes of the
 scripts first: an agent runs them on this repository.
