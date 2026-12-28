@@ -1,6 +1,9 @@
 /** 画面のURL。「-」で始まる場所はページのタイトルではないので、ぶつからない。 */
 
 export const projectPath = (slug: string) => `/${slug}`;
+export const searchPath = (slug: string, words: string) =>
+  words ? `/${slug}?${new URLSearchParams({ q: words })}` : projectPath(slug);
+export const newPagePath = (slug: string) => `/${slug}/-/new`;
 export const settingsPath = (slug: string) => `/${slug}/-/settings`;
 export const provisionalPath = (slug: string) => `/${slug}/-/provisional`;
 export const pagePath = (slug: string, title: string) => `/${slug}/${encodeURIComponent(title)}`;

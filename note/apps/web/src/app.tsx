@@ -1,17 +1,18 @@
 import type { Me } from '@brainoid/contract';
 import { useQuery } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
-import { Link, Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router';
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
 import { AccountPage } from './pages/account.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
+import { NewPageRoute } from './pages/new-page.tsx';
 import { PageListRoute } from './pages/page-list.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
 import { InviteRequired, SignIn } from './pages/sign-in.tsx';
-import { Avatar } from './parts/avatar.tsx';
+import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
 
 // 編集画面は大きいので、一覧を先に出してから読み込む。
@@ -29,6 +30,7 @@ export function App() {
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/:slug" element={<PageListRoute />} />
+        <Route path="/:slug/-/new" element={<NewPageRoute />} />
         <Route path="/:slug/-/settings" element={<SettingsRoute />} />
         <Route path="/:slug/-/provisional" element={<ProvisionalRoute />} />
         <Route path="/:slug/-/history/:pageId" element={<HistoryRoute />} />
@@ -77,14 +79,7 @@ function Members() {
 
   return (
     <>
-      <header className="top">
-        <Link to="/" className="wordmark">
-          Brainoid Note
-        </Link>
-        <Link to="/account" aria-label="アカウント" title={session.data.displayName}>
-          <Avatar name={session.data.displayName} photoUrl={session.data.photoUrl} />
-        </Link>
-      </header>
+      <TopBar me={session.data} />
       <main className="page">
         <Suspense>
           <Outlet context={session.data} />

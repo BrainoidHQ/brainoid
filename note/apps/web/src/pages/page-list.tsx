@@ -1,11 +1,15 @@
-import { type ProjectSummary, pageTitleSchema } from '@brainoid/contract';
+import {
+  type ProjectSummary,
+  pageKey,
+  pageTitleSchema,
+  type SearchResult,
+} from '@brainoid/contract';
 import {
   keepPreviousData,
   type UseInfiniteQueryResult,
   useInfiniteQuery,
 } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { pagePath, provisionalPath, settingsPath, WANTS_NEW } from '../links.ts';
 import { Notice } from '../parts/notice.tsx';
@@ -16,37 +20,11 @@ export function PageListRoute() {
   return <InProject>{(project) => <PageList key={project.id} project={project} />}</InProject>;
 }
 
-const SEARCH_DELAY_MS = 150;
-
-/** 書くのも探すのも、同じ1行から始める。書いている間は、合うページが下に出る。 */
+/** ふだんは最近のページ。上の帯で言葉を探すと、同じ場所に結果が出る。 */
 function PageList({ project }: { project: ProjectSummary }) {
   const { slug } = project;
-  const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
-  const [typed, setTyped] = useState(params.get('q') ?? '');
-  const [query, setQuery] = useState(typed.trim());
-  const [problem, setProblem] = useState<string | null>(null);
-
-  // 探した言葉はURLに残す。結果を開いてから戻ったときに、続きから見られる。
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 文字が変わったときだけ動かす
-  useEffect(() => {
-    const next = typed.trim();
-    if (next === query) return;
-    const timer = setTimeout(() => {
-      setQuery(next);
-      setParams(next ? { q: next } : {}, { replace: true });
-    }, SEARCH_DELAY_MS);
-    return () => clearTimeout(timer);
-  }, [typed]);
-
-  function open(event: FormEvent) {
-    event.preventDefault();
-    const title = pageTitleSchema.safeParse(typed);
-    if (!typed.trim()) return;
-    if (title.success) navigate(pagePath(slug, title.data), { state: WANTS_NEW });
-    else setProblem(title.error.issues[0]?.message ?? null);
-  }
-
+  const [params] = useSearchParams();
+  const query = (params.get('q') ?? '').trim();
   return (
     <>
       <title>{`${project.name} | Brainoid Note`}</title>
@@ -54,32 +32,6 @@ function PageList({ project }: { project: ProjectSummary }) {
         <h1>{project.name}</h1>
         <Link to={settingsPath(slug)}>設定</Link>
       </nav>
-      <form onSubmit={open}>
-        <div className="line first-line">
-          <input
-            className="body"
-            aria-label="タイトルを書いて開く、言葉で探す"
-            placeholder="タイトルを書く、探す"
-            value={typed}
-            onChange={(event) => {
-              setTyped(event.currentTarget.value);
-              setProblem(null);
-            }}
-            autoComplete="off"
-            enterKeyHint="go"
-            // biome-ignore lint/a11y/noAutofocus: 開いたらすぐに、書くか探すかを始められるようにする
-            autoFocus
-          />
-          <button type="submit" disabled={!typed.trim()}>
-            開く
-          </button>
-        </div>
-        {problem && (
-          <p className="notice" role="alert">
-            {problem}
-          </p>
-        )}
-      </form>
       {query ? <Found slug={slug} query={query} /> : <Recent slug={slug} />}
     </>
   );
@@ -105,9 +57,7 @@ function Recent({ slug }: { slug: string }) {
       )}
       <PageLines slug={slug} pages={pages} />
       {list.isSuccess && pages.length === 0 && provisional === 0 && (
-        <p className="empty">
-          まだページがありません。上の行にタイトルを書いて、Enterを押してください。
-        </p>
+        <p className="empty">まだページがありません。上の「＋」を押すと、書き始められます。</p>
       )}
       <More list={list} />
     </>
@@ -117,24 +67,47 @@ function Recent({ slug }: { slug: string }) {
 function Found({ slug, query }: { slug: string; query: string }) {
   const list = useInfiniteQuery({
     queryKey: ['projects', slug, 'search', query],
-    queryFn: ({ pageParam }) => api.search(slug, query, pageParam),
+    queryFn: async ({ pageParam }) => ({ query, ...(await api.search(slug, query, pageParam)) }),
     initialPageParam: 0,
     getNextPageParam: (last) => last.next,
     placeholderData: keepPreviousData,
     staleTime: 0,
   });
   const results = list.data?.pages.flatMap((each) => each.results) ?? [];
-  const isEmpty = list.isSuccess && !list.isPlaceholderData && results.length === 0;
+  // 次の結果を待つ間は、前の言葉の結果が見えている。文もその言葉のままにして、結果と食い違わせない。
+  const shown = list.data?.pages[0]?.query;
   return (
     <>
+      {shown && <Create slug={slug} words={shown} results={results} />}
       <PageLines slug={slug} pages={results} />
-      <p className={isEmpty ? 'empty' : 'unseen'} role="status">
-        {isEmpty
-          ? `「${query}」を含むページはまだありません。開くと、新しく書けます。`
-          : `${results.length}ページ見つかりました`}
-      </p>
+      {shown && (
+        <p className={results.length ? 'unseen' : 'empty'} role="status">
+          {results.length
+            ? `${results.length}ページ見つかりました`
+            : `「${shown}」を含むページはまだありません`}
+        </p>
+      )}
       <More list={list} />
     </>
+  );
+}
+
+interface CreateProps {
+  slug: string;
+  words: string;
+  results: readonly SearchResult[];
+}
+
+/** 探した言葉を、そのままタイトルにして書き始める。同じタイトルのページがもうあれば、結果から開ける。 */
+function Create({ slug, words, results }: CreateProps) {
+  const title = pageTitleSchema.safeParse(words);
+  if (!title.success || results.some((each) => pageKey(each.title) === pageKey(title.data))) {
+    return null;
+  }
+  return (
+    <Link className="provisional" to={pagePath(slug, title.data)} state={WANTS_NEW}>
+      「{title.data}」というページを作る
+    </Link>
   );
 }
 

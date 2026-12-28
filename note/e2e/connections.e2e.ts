@@ -7,6 +7,7 @@ import {
   openPage,
   resetDatabase,
   type Sync,
+  search,
   start,
   startSync,
   stored,
@@ -103,16 +104,21 @@ test('ほかの人が書いたつながりも、開いたままの画面に出�
   expect([...alice.problems, ...bob.problems]).toEqual([]);
 });
 
-test('書くのと同じ1行で、本文まで探せる', async ({ browser }) => {
+test('上の帯から、本文まで探せる', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await writePage(page, '日記', ['朝は雨', '吾輩の猫を見た']);
   await writePage(page, '猫', ['好きな動物']);
   await expect.poll(() => stored('猫')).toBe('好きな動物');
 
+  // 書いている途中のページからは、Enterを押すまで動かない。
   await page.keyboard.press('Control+k');
-  const field = page.getByLabel('タイトルを書いて開く、言葉で探す');
+  const field = search(page);
   await expect(field).toBeFocused();
   await page.keyboard.type('猫');
+  await expect(page.getByLabel('タイトル')).toHaveValue('猫');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/notes?q=${encodeURIComponent('猫')}`);
+  await expect(field).toBeFocused();
   await expect(page.getByRole('listitem')).toHaveText([/^猫/, /^日記/]);
   await expect(page.getByRole('listitem').last().locator('mark')).toHaveText('猫');
   await expect(page.getByRole('listitem').last()).toContainText('吾輩の猫を見た');
@@ -120,13 +126,25 @@ test('書くのと同じ1行で、本文まで探せる', async ({ browser }) =>
 
   await page.getByRole('link', { name: /日記/ }).click();
   await expect(body(page)).toContainText('朝は雨');
+  await expect(field).toHaveValue('');
   await page.goBack();
   await expect(field).toHaveValue('猫');
+  await expect(page.getByRole('listitem')).toHaveCount(2);
+  // 同じタイトルのページがもうあるので、作る行は出ない。
+  await expect(page.getByRole('link', { name: 'というページを作る' })).toHaveCount(0);
+
+  // 一覧では、書いている間に結果が変わる。
+  await field.fill('の猫');
+  await expect(page.getByRole('listitem')).toHaveText([/^日記/]);
+  await expect(page.getByRole('link', { name: '「の猫」というページを作る' })).toBeVisible();
+  await expectAccessible(page);
+  await field.fill('');
+  await expect(page).toHaveURL(/\/notes$/);
   await expect(page.getByRole('listitem')).toHaveCount(2);
 
   await field.fill('どこにもない言葉');
   await expect(page.getByText('「どこにもない言葉」を含むページはまだありません')).toBeVisible();
-  await page.keyboard.press('Enter');
+  await page.getByRole('link', { name: '「どこにもない言葉」というページを作る' }).click();
   await expect(page.getByLabel('タイトル')).toHaveValue('どこにもない言葉');
   await expect(body(page)).toBeFocused();
   expect(problems).toEqual([]);

@@ -8,7 +8,7 @@ import {
 } from '@brainoid/contract';
 import type { Peer } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canAsk } from '../ai.ts';
 import { api } from '../api.ts';
@@ -21,6 +21,7 @@ import { Confirm } from '../parts/confirm.tsx';
 import { saveFile } from '../parts/download.ts';
 import { Menu } from '../parts/menu.tsx';
 import { Notice } from '../parts/notice.tsx';
+import { TitleField } from '../parts/title-field.tsx';
 import { InProject } from './in-project.tsx';
 import { Provisional } from './provisional.tsx';
 import { Related } from './related.tsx';
@@ -53,7 +54,7 @@ function PageAt({ project }: { project: ProjectSummary }) {
     // まだないページを開いて待っている間に、ほかの人が書き始めたら、それを見せる。
     refetchInterval: ({ state }) => (state.data === null ? 5_000 : false),
   });
-  // 一覧でタイトルを書いて開いたときは、そのタイトルのページがほしい。改名した別のページではない。
+  // 新しいページとしてタイトルを書いたときは、そのタイトルのページがほしい。改名した別のページではない。
   const isOldName = page.data && pageKey(page.data.title) !== pageKey(title);
   const current = isOldName && location.state === WANTS_NEW ? null : page.data;
   // 「まだない」という古い答えで開くと、その後に書かれた本文が見えない。確かめ直すまで待つ。
@@ -272,14 +273,6 @@ function Title({ title, onCommit }: { title: string; onCommit(title: string): vo
     setDraft(title);
   }
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 文字が変わるたびに、高さを合わせ直す
-  useEffect(() => {
-    const element = field.current;
-    if (!element) return;
-    element.style.height = '0';
-    element.style.height = `${element.scrollHeight}px`;
-  }, [draft]);
-
   function commit() {
     const next = pageTitleSchema.safeParse(draft);
     if (!draft.trim()) setDraft(title);
@@ -288,39 +281,19 @@ function Title({ title, onCommit }: { title: string; onCommit(title: string): vo
     else setDraft(title);
   }
 
-  function handleKey(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.nativeEvent.isComposing) return;
-    if (event.key === 'Escape') setDraft(title);
-    const atEnd = event.currentTarget.selectionStart === draft.length;
-    if (event.key === 'Enter' || (event.key === 'ArrowDown' && atEnd)) {
-      event.preventDefault();
-      document.querySelector<HTMLElement>('.text')?.focus();
-    }
-  }
-
   return (
-    <>
-      <h1 className="title">
-        <textarea
-          ref={field}
-          rows={1}
-          aria-label="タイトル"
-          aria-invalid={problem !== null}
-          value={draft}
-          onChange={(event) => {
-            setDraft(event.currentTarget.value.replace(/\n/g, ''));
-            setProblem(null);
-          }}
-          onBlur={commit}
-          onKeyDown={handleKey}
-        />
-      </h1>
-      {problem && (
-        <p className="notice" role="alert">
-          {problem}
-        </p>
-      )}
-    </>
+    <TitleField
+      field={field}
+      draft={draft}
+      problem={problem}
+      onDraft={(next) => {
+        setDraft(next);
+        setProblem(null);
+      }}
+      onNext={() => document.querySelector<HTMLElement>('.text')?.focus()}
+      onBlur={commit}
+      onCancel={() => setDraft(title)}
+    />
   );
 }
 

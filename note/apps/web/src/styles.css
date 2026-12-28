@@ -57,7 +57,7 @@ pre {
 
 .top,
 .page {
-  max-width: 44rem;
+  max-width: 62.5rem;
   margin-inline: auto;
   padding-inline: 1.25rem;
 }
@@ -65,14 +65,45 @@ pre {
 .top {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 0.75rem;
   height: calc(var(--line) * 2);
 }
 
+.top a {
+  text-decoration: none;
+}
+
+.top > .find {
+  flex: 0 1 25rem;
+  min-width: 0;
+}
+
+.find input {
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  font-size: 0.9375rem;
+}
+
+.find input:focus-visible {
+  outline: none;
+  border-color: var(--ai);
+  box-shadow: 0 0 0 1px var(--ai);
+}
+
+.find input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* ここから右を、右の端に寄せる。 */
 .wordmark {
+  margin-inline-end: auto;
   color: var(--ink);
   font-weight: 600;
-  text-decoration: none;
+  white-space: nowrap;
 }
 
 .page {
@@ -177,7 +208,8 @@ input {
   color: inherit;
 }
 
-input::placeholder {
+input::placeholder,
+textarea::placeholder {
   color: var(--quiet);
   opacity: 1;
 }
@@ -516,7 +548,7 @@ dialog p:not(.notice) {
 
 /* 白い紙の上は、どこを押しても書ける。余白も、書くところの内側に取る。 */
 .sheet {
-  --margin: clamp(1rem, 5vw, 2rem);
+  --margin: clamp(1rem, 5vw, 3rem);
 
   border: 1px solid var(--rule);
   border-radius: 0.5rem;
@@ -553,7 +585,25 @@ dialog p:not(.notice) {
   outline: none;
 }
 
-/* タイトルの下の、ページの種類。ふだんは目立たせない。 */
+/* まだタイトルのない紙の、本文になるところ。案内は、本文の1行目と同じ高さに出す。 */
+.sheet > .blank {
+  display: grid;
+  align-content: start;
+  width: 100%;
+  min-height: calc(50vh + var(--line) * 1.5);
+  margin: 0;
+  padding: calc(var(--line) * 1.5) var(--margin) calc(var(--line) * 2);
+  border: 0;
+  border-radius: 0 0 0.5rem 0.5rem;
+  background: none;
+  color: var(--quiet);
+  font-size: 1rem;
+  line-height: var(--line);
+  text-align: start;
+  white-space: normal;
+  cursor: text;
+}
+
 /* 型とプロパティの欄。本文より控えめにし、書くことがなければ1行で済む。 */
 .facts {
   padding: 0 var(--margin) calc(var(--line) / 2);
@@ -1557,6 +1607,28 @@ label.button > input {
 }
 
 @media (max-width: 34rem) {
+  /* 上の帯は、探す欄に場所を譲る。探している間は、名前も隠して広く使う。 */
+  .top {
+    gap: 0.5rem;
+  }
+  .top:has(.find input:focus) .wordmark {
+    display: none;
+  }
+  .top > .find {
+    flex-grow: 1;
+  }
+  /* 16pxより小さいと、iPhoneでは押したときに画面が拡大される。 */
+  .find input {
+    padding-inline: 0.5rem;
+    font-size: 1rem;
+  }
+  .new-page > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
   /* 狭い画面では、操作を名前の下の行に回す。 */
   .line:has(.quiet) {
     flex-wrap: wrap;

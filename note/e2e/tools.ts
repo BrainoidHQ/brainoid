@@ -89,6 +89,9 @@ export async function expectAccessible(page: Page): Promise<void> {
 export const body = (page: Page) => page.getByRole('textbox', { name: '本文' });
 export const ready = (page: Page) =>
   expect(page.locator('.text[contenteditable="true"]')).toBeVisible();
+/** 上の帯の、ページを探す欄。 */
+export const search = (page: Page) =>
+  page.getByRole('searchbox', { name: 'このプロジェクトのページを探す' });
 export const lines = (page: Page) => page.locator('.text > *');
 
 /** ログインして、プロジェクトを1つ作る。 */

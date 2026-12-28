@@ -41,9 +41,15 @@ async function openIme({ context, page }: Visitor) {
 
 test('タイトルを書いて開き、すぐに本文を書ける', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await expect(page.getByLabel('タイトルを書いて開く、言葉で探す')).toBeFocused();
+  await page.getByRole('button', { name: '＋ 新しいページ' }).click();
+  await expect(page.getByLabel('タイトル')).toBeFocused();
+  await expectAccessible(page);
+  // タイトルがないうちは、本文のところを押してもタイトルに戻る。
+  await page.getByRole('button', { name: 'タイトルを書くと、本文を書けます' }).click();
+  await expect(page.getByLabel('タイトル')).toBeFocused();
   await page.keyboard.type('こころ');
   await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(`/notes/${encodeURIComponent('こころ')}`);
   await expect(body(page)).toBeFocused();
   // 開いただけでは、ページは増えない。
   expect(await query('select 1 from pages')).toHaveLength(0);
@@ -130,7 +136,8 @@ test('リンクを押して新しいページを書き、改名してもつな�
 
   // 空いた名前を書いて開けば、新しいページになる。
   await page.getByRole('link', { name: 'Notes', exact: true }).click();
-  await page.getByLabel('タイトルを書いて開く、言葉で探す').fill('100%/A?B#C');
+  await page.getByRole('button', { name: '＋ 新しいページ' }).click();
+  await page.getByLabel('タイトル').fill('100%/A?B#C');
   await page.keyboard.press('Enter');
   await expect(body(page)).toBeFocused();
   await page.keyboard.type('別の本文');
