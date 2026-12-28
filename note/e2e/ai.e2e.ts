@@ -273,7 +273,7 @@ test('AIを切ったプロジェクトでは、AIに関わるものが何も出�
   await openPage(page, '問い');
   await body(page).click();
   await page.keyboard.type('どう思う？ [[AI');
-  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([/^AIまだないページ$/]);
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([/^AI新しいページ$/]);
   await page.keyboard.type('.icon]]');
   await page.keyboard.press('Enter');
   await page.keyboard.type('次の行');

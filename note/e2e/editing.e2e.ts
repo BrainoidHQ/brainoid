@@ -124,7 +124,7 @@ test('空の行の「＋」からも、同じ一覧が開く', async ({ browser 
   const { page, problems } = await start(browser);
   await openPage(page, '案内');
   const add = page.getByRole('button', { name: '見出しや引用などを入れる' });
-  await expect(page.getByText('文字を書く。「/」で見出しや引用')).toBeVisible();
+  await expect(page.getByText('入力するか、「/」で見出しや引用を追加')).toBeVisible();
   await expectAccessible(page);
   await add.click();
   await expect(menu(page)).toBeVisible();

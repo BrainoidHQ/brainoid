@@ -64,7 +64,7 @@ function choose(
   }
   const isNew = !choices.some((choice) => pageKey(choice.name) === key);
   if (isNew && pageTitleSchema.safeParse(typed).success) {
-    choices.push({ name: typed, note: 'まだないページ' });
+    choices.push({ name: typed, note: '新しいページ' });
   }
   return choices;
 }

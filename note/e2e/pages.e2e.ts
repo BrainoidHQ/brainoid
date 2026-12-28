@@ -45,7 +45,7 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   await expect(page.getByLabel('タイトル')).toBeFocused();
   await expectAccessible(page);
   // タイトルがないうちは、本文のところを押してもタイトルに戻る。
-  await page.getByRole('button', { name: 'タイトルを書くと、本文を書けます' }).click();
+  await page.getByRole('button', { name: 'タイトルを入力すると、本文を書けます' }).click();
   await expect(page.getByLabel('タイトル')).toBeFocused();
   await page.keyboard.type('こころ');
   await page.keyboard.press('Enter');
@@ -454,7 +454,7 @@ test('切れている間に書いて閉じても、次に開いたときに保�
   await sync?.stop();
   sync = null;
   await page.keyboard.type('トンネルで書いた。');
-  await expect(page.getByText('書いた分はこの端末に残っていて')).toBeVisible();
+  await expect(page.getByText('オフラインです。変更はこの端末に残り、')).toBeVisible();
   await expectAccessible(page);
   await page.close();
   expect(await stored('電車')).toBe('駅で書いた。');

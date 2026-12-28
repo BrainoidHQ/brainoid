@@ -839,6 +839,12 @@ select.kind:hover {
   pointer-events: none;
 }
 
+.line-hint > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .line-hint > button {
   min-height: var(--line);
   font-size: 1rem;
@@ -1628,6 +1634,10 @@ label.button > input {
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+  /* 折り返すと、いま書いている行とずれる。 */
+  .line-hint {
+    font-size: 0.8125rem;
   }
   /* 狭い画面では、操作を名前の下の行に回す。 */
   .line:has(.quiet) {

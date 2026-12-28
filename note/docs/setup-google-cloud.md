@@ -125,10 +125,10 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **「イメージを写す」で止まる**：`not found` なら、1つ前の環境の配備が最後まで通っていません。そちらをやり直します。権限の失敗なら、5の手順1の `next_deployer` を確かめます。
 - **ログインの小窓が開いてすぐ「ログインできませんでした」と出る**：2の手順4の「承認済みドメイン」に、Noteのドメインが入っているか確かめます。
 - **手で前の版に戻す**：`gcloud run services update-traffic brainoid-note --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-note` を `brainoid-note-sync` に変えます。次の配備で、最新の版に切り替わります。
-- **「つながっていません」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-note-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
+- **「オフラインです」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-note-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
 - **AIが「つながりません」と言う**：Cloud Runの `brainoid-note-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。
 - **エージェントだけが「AIにつながりませんでした」になる**：`brainoid-note-worker` のログに400と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
-- **エージェントが時刻に働かない**：エージェントのページの下に、休んでいる理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-note-agents` が動いているか、`brainoid-note-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
+- **エージェントが時刻に働かない**：エージェントのページの下に、停止している理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-note-agents` が動いているか、`brainoid-note-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
 - **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。
 - **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。
 - **データを過去の時刻に戻す**：Cloud SQLの「特定の時点に復元」で、7日以内の時刻を選び、別のインスタンスとして作ります。元のものを上書きしないので、中身を確かめてから切り替えられます。

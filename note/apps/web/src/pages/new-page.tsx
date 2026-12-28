@@ -46,7 +46,7 @@ function NewPage({ project: { slug, name } }: { project: ProjectSummary }) {
           field={field}
           draft={draft}
           problem={problem}
-          placeholder="タイトルを書く"
+          placeholder="タイトル"
           onDraft={(next) => {
             setDraft(next);
             setProblem(null);
@@ -54,9 +54,7 @@ function NewPage({ project: { slug, name } }: { project: ProjectSummary }) {
           onNext={start}
         />
         <button type="button" className="blank" onClick={start}>
-          {draft.trim()
-            ? 'Enterか、ここを押すと、本文を書けます'
-            : 'タイトルを書くと、本文を書けます'}
+          {draft.trim() ? 'Enterキーで本文へ進みます' : 'タイトルを入力すると、本文を書けます'}
         </button>
       </div>
     </>

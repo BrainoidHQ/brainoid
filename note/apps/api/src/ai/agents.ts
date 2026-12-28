@@ -260,10 +260,7 @@ export async function runAgentNow(
       throw new AppError('ai_limit', 'エージェントに使える費用の上限に達しています');
     }
     if (budget === 'wait') {
-      throw new AppError(
-        'ai_busy',
-        'いま働いているエージェントが終わってから、もう一度試してください',
-      );
+      throw new AppError('ai_busy', '実行中のエージェントが終わってから、もう一度試してください');
     }
     return startRun(tx, agent, userId, deps.env.AI_AGENT_RUN_USD * DOLLAR);
   });

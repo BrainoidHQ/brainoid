@@ -50,19 +50,19 @@ export function LinkSuggestions({ slug, pageId, onAdd }: LinkSuggestionsProps) {
             <button
               type="button"
               disabled={decide.isPending}
-              aria-label={`足す ${one.relation} ${one.target}`}
+              aria-label={`追加 ${one.relation} ${one.target}`}
               onClick={() => decide.mutate({ one, accept: true })}
             >
-              足す
+              追加
             </button>
             <button
               type="button"
               className="quiet"
               disabled={decide.isPending}
-              aria-label={`いらない ${one.relation} ${one.target}`}
+              aria-label={`追加しない ${one.relation} ${one.target}`}
               onClick={() => decide.mutate({ one, accept: false })}
             >
-              いらない
+              追加しない
             </button>
           </li>
         ))}

@@ -43,8 +43,8 @@ export function SaveState({ editor, status, schema }: SaveStateProps) {
 function describe({ state, unsaved }: ConnectionStatus): string | null {
   if (state === 'offline') {
     return unsaved
-      ? 'つながっていません。書いた分はこの端末に残っていて、つながると保存されます'
-      : 'つながっていません。このまま書き続けられます';
+      ? 'オフラインです。変更はこの端末に残り、つながると保存されます'
+      : 'オフラインです。このまま書き続けられます';
   }
   if (state === 'connecting') return '開いています';
   return unsaved ? '保存しています' : null;
@@ -64,7 +64,7 @@ function describeProblem(
       return { message: 'ログインの期限が切れました。もう一度ログインしてください', rescue: false };
     case 'rejected':
       return {
-        message: '最後に書いた分を保存できませんでした。本文を写してから、開き直してください',
+        message: '最後に書いた分を保存できませんでした。本文をコピーしてから、開き直してください',
         rescue: true,
       };
   }
@@ -87,7 +87,7 @@ function CopyAll({ editor }: { editor: LexicalEditor }) {
   }
   return (
     <button type="button" onClick={copy}>
-      {copied ? '写しました' : '本文を写す'}
+      {copied ? 'コピーしました' : '本文をコピー'}
     </button>
   );
 }

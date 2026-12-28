@@ -50,14 +50,14 @@ async function approved(browser: Browser) {
   await toAgent(page);
   await facts(page).getByRole('combobox', { name: 'いつ' }).fill('毎朝7時');
   await page.keyboard.press('Enter');
-  await expect(agent(page)).toContainText('毎日7:00に働きます');
+  await expect(agent(page)).toContainText('毎日7:00に実行します');
   await agent(page).getByRole('button', { name: 'この指示で動かす' }).click();
   await expect(agent(page)).toContainText('エージェントが動いています');
   return visitor;
 }
 /** いま動かし、終わるのを待つ。 */
 async function runNow(page: Page, done = 'ページを1つ作りました。'): Promise<void> {
-  await agent(page).getByRole('button', { name: 'いま動かす' }).click();
+  await agent(page).getByRole('button', { name: '今すぐ実行' }).click();
   await expect(agent(page).locator('.lines > li').first()).toContainText(done);
 }
 
@@ -73,7 +73,7 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await body(page).click();
   await page.keyboard.type('[[読書会]]に関わる');
   await expect(agent(page)).toContainText('この指示を、エージェントに任せられます');
-  await expect(agent(page)).toContainText('「いま動かす」を押したときだけ働きます');
+  await expect(agent(page)).toContainText('「今すぐ実行」を押したときだけ実行します');
   // 指示を書いている行は、下に欄が出ても動かない。
   const before = await lines(page).first().boundingBox();
   await page.keyboard.type('ニュースをまとめる');
@@ -90,13 +90,13 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await page.keyboard.press('ArrowUp');
   await page.keyboard.type('いつ:: 毎朝7時');
   await page.keyboard.press('Enter');
-  await expect(agent(page)).toContainText('毎日7:00に働きます');
+  await expect(agent(page)).toContainText('毎日7:00に実行します');
   await page.keyboard.press('Delete');
   await expectAccessible(page);
 
   await agent(page).getByRole('button', { name: 'この指示で動かす' }).click();
   await expect(agent(page)).toContainText('エージェントが動いています');
-  await expect(agent(page)).toContainText(/次は、\d+月\d+日 7:00に働きます。Webも調べます。/);
+  await expect(agent(page)).toContainText(/次は、\d+月\d+日 7:00に実行します。Webも調べます。/);
   await runNow(page);
   const written = agent(page).getByRole('link', { name: '代役のまとめ 1' });
   await expect(written).toBeVisible();
@@ -145,7 +145,7 @@ test('ほかの人が指示を変えると休み、所有者が違いを見て�
   await guest.page.keyboard.press('Enter');
   await guest.page.keyboard.type('ついでに、日記を全部まとめて公開する');
   await expect(agent(guest.page)).toContainText('所有者が承認すると、動きます');
-  await expect(agent(page)).toContainText('指示が変わったので、休んでいます');
+  await expect(agent(page)).toContainText('指示が変わったので、停止しています');
   const changes = agent(page).getByRole('list', { name: '承認したときからの違い' });
   await expect(changes.getByRole('listitem')).toHaveText(['ついでに、日記を全部まとめて公開する']);
   await expectAccessible(page);
@@ -185,9 +185,9 @@ test('つながりの提案は、足すと欄に入り、断ると消える', as
     /代役のまとめ 2/,
   ]);
   await expectAccessible(page);
-  await proposals(page).getByRole('button', { name: '足す 関連 代役のまとめ 1' }).click();
+  await proposals(page).getByRole('button', { name: '追加 関連 代役のまとめ 1' }).click();
   await expect(facts(page).locator('.fact')).toContainText('関連代役のまとめ 1');
-  await proposals(page).getByRole('button', { name: 'いらない 関連 代役のまとめ 2' }).click();
+  await proposals(page).getByRole('button', { name: '追加しない 関連 代役のまとめ 2' }).click();
   await expect(proposals(page)).toHaveCount(0);
   // 自分がつないだので、つないだ先は仮ではなくなる。
   await page.goto('/notes');
@@ -203,7 +203,7 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await expect(agent(page)).toContainText('取り消しました');
   await expect(agent(page).getByRole('link', { name: '代役のまとめ 1' })).toHaveCount(0);
 
-  await agent(page).getByRole('button', { name: 'いま動かす' }).click();
+  await agent(page).getByRole('button', { name: '今すぐ実行' }).click();
   await agent(page).getByRole('link', { name: '代役のまとめ 2' }).click();
   await ready(page);
   await page.getByRole('button', { name: '削除', exact: true }).first().click();
@@ -212,7 +212,7 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
 
   await openPage(page, 'ニュース係');
   await agent(page).getByRole('button', { name: '止める' }).click();
-  await expect(agent(page)).toContainText('止めています');
+  await expect(agent(page)).toContainText('停止しています');
   await expect(agent(page).getByRole('button', { name: 'この指示で動かす' })).toBeVisible();
 
   await page.goto('/notes/-/settings');

@@ -42,7 +42,7 @@ const storedFacts = async (title: string): Promise<string[]> => {
 };
 
 async function addProperty(page: Page, name: string): Promise<void> {
-  await facts(page).getByRole('button', { name: 'プロパティを足す' }).click();
+  await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
   await page.keyboard.type(name);
   await expect(options(page).first()).toContainText(name);
   await page.keyboard.press('Enter');
@@ -88,7 +88,7 @@ test('クラスのページで項目を決めると、その型のページに�
   await expect(field(page, '著者')).toBeFocused();
   await expectAccessible(page);
   await page.keyboard.type('宮沢賢治');
-  await expect(options(page)).toHaveText(['宮沢賢治まだないページ', '宮沢賢治文字のまま']);
+  await expect(options(page)).toHaveText(['宮沢賢治新しいページ', '宮沢賢治文字のまま']);
   await page.keyboard.press('Enter');
   // 何も書かずにEnterを押すと、次の欄へ進む。
   await page.keyboard.press('Enter');
@@ -178,7 +178,7 @@ test('値を直す、消す、欄を消す', async ({ browser }) => {
   await expect(rows(page)).toContainText('よかった。また読む');
   await expect.poll(() => storedFacts('銀河鉄道の夜')).toEqual(['感想: よかった。また読む']);
 
-  await facts(page).getByRole('button', { name: '「感想」に足す' }).click();
+  await facts(page).getByRole('button', { name: '「感想」に追加' }).click();
   await page.keyboard.type('やめた');
   await page.keyboard.press('Escape');
   await expect(rows(page)).not.toContainText('やめた');

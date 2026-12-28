@@ -56,7 +56,7 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
     <section className="agent" aria-label="エージェント">
       <h2>頼みたいことを、このページに書いてください</h2>
       <p>
-        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻に働きます。書いただけでは動かず、所有者が承認すると動きます。
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻に実行します。書いただけでは動かず、所有者が承認すると動きます。
       </p>
     </section>
   );
@@ -109,8 +109,8 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
         <>
           <p>
             {data.nextRunAt
-              ? `次は、${formatTime(data.nextRunAt)}に働きます。`
-              : '「いま動かす」を押したときだけ働きます。'}
+              ? `次は、${formatTime(data.nextRunAt)}に実行します。`
+              : '「今すぐ実行」を押したときだけ実行します。'}
             {data.webSearch ? 'Webも調べます。' : 'Webは調べません。'}
           </p>
           {isOwner && (
@@ -120,7 +120,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
                 disabled={isWorking || change.isPending}
                 onClick={() => change.mutate((id) => api.runAgent(slug, id))}
               >
-                {isWorking ? '働いています' : 'いま動かす'}
+                {isWorking ? '実行中です' : '今すぐ実行'}
               </button>
               <button type="button" className="quiet" disabled={change.isPending} onClick={stop}>
                 止める
@@ -151,9 +151,9 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
 const STATUS: Record<AgentStatus, string> = {
   new: 'この指示を、エージェントに任せられます',
   active: 'エージェントが動いています',
-  changed: '指示が変わったので、休んでいます',
-  orphaned: '承認した人が所有者でなくなったので、休んでいます',
-  stopped: '止めています',
+  changed: '指示が変わったので、停止しています',
+  orphaned: '承認した人が所有者でなくなったので、停止しています',
+  stopped: '停止しています',
 };
 
 interface ApprovalProps {
@@ -183,12 +183,12 @@ function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
         </p>
       ) : schedule ? (
         <p>
-          {describeSchedule(schedule)}に働きます。次は
+          {describeSchedule(schedule)}に実行します。次は
           {formatTime(nextRunAt(schedule, new Date(), timeZone).toISOString())}です。
         </p>
       ) : (
         <p>
-          「いま動かす」を押したときだけ働きます。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻にも働きます。
+          「今すぐ実行」を押したときだけ実行します。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻にも実行します。
         </p>
       )}
       <label className="check">
@@ -227,7 +227,7 @@ function Runs({ slug, runs }: { slug: string; runs: AgentRun[] }) {
   const shown = isAll ? runs : runs.slice(0, SHOWN_RUNS);
   return (
     <>
-      <h3>これまでの仕事</h3>
+      <h3>実行履歴</h3>
       <ul className="lines">
         {shown.map((run) => (
           <Run key={run.id} slug={slug} run={run} />
@@ -245,15 +245,15 @@ function Runs({ slug, runs }: { slug: string; runs: AgentRun[] }) {
 const PROBLEMS: Record<ReplyProblem, string> = {
   busy: 'AIが混み合っていて、途中で終わりました。',
   unavailable: 'AIにつながりませんでした。続くようなら、運営に知らせてください。',
-  refused: 'AIが、この指示では働けませんでした。',
+  refused: 'AIが、この指示では実行できませんでした。',
   too_long: '1回の上限に達したので、途中で終わりました。',
   interrupted: '途中で止まりました。',
-  limit: '費用の上限に達しているので、休みました。',
+  limit: '費用の上限に達しているので、実行しませんでした。',
 };
 
 function describeRun({ status, problem, note }: AgentRun): string {
   if (status === 'waiting') return '順番を待っています';
-  if (status === 'writing') return '働いています';
+  if (status === 'writing') return '実行中です';
   const ending = problem ? PROBLEMS[problem] : status === 'stopped' ? '途中で止めました。' : '';
   return `${ending}${note}` || '終わりました。';
 }

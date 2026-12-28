@@ -57,7 +57,7 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
     );
   return (
     <div className="line-hint" style={{ top }}>
-      <span aria-hidden="true">文字を書く。「/」で見出しや引用</span>
+      <span aria-hidden="true">入力するか、「/」で見出しや引用を追加</span>
       <button
         type="button"
         className="quiet"

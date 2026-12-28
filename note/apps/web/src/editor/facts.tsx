@@ -244,7 +244,7 @@ function usePageChoices(
   const choices: FieldChoice[] = names.map((name) => ({ name, value: toValue(name) }));
   const title = pageTitleSchema.safeParse(typed).data;
   if (title && !names.some((name) => pageKey(name) === pageKey(title))) {
-    choices.push({ name: title, value: toValue(title), note: 'まだないページ' });
+    choices.push({ name: title, value: toValue(title), note: '新しいページ' });
   }
   return choices;
 }
@@ -333,7 +333,7 @@ function Property(props: PropertyProps) {
           <button
             type="button"
             className="quiet"
-            aria-label={`「${name}」に足す`}
+            aria-label={`「${name}」に追加`}
             onClick={() => setEditing('')}
           >
             ＋
@@ -471,7 +471,7 @@ function ValueField(props: ValueFieldProps) {
 function describe(definition: PropertyDefinition | null): string | undefined {
   if (definition === WHEN) return WHEN.value;
   const what = definition?.target ?? definition?.value;
-  return what && `${what}を書く`;
+  return what && `${what === '数' ? '数値' : what}を入力`;
 }
 
 /** クラスのページで選べる、ページではないもの。 */
@@ -534,7 +534,7 @@ function AddProperty({ slug, known, onAdd }: AddPropertyProps) {
   if (draft === null) {
     return (
       <button type="button" className="quiet" onClick={() => setDraft('')}>
-        ＋ プロパティを足す
+        ＋ プロパティを追加
       </button>
     );
   }
@@ -547,7 +547,7 @@ function AddProperty({ slug, known, onAdd }: AddPropertyProps) {
   }
   return (
     <ChoiceField
-      label="足すプロパティの名前"
+      label="追加するプロパティの名前"
       placeholder="例：著者、読んだ日"
       autoFocus
       draft={draft}
