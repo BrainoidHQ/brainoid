@@ -7,6 +7,7 @@ import {
   $isRangeSelection,
   type ElementNode,
 } from 'lexical';
+import { imageSource, imageText } from './images.ts';
 import {
   $createLineNode,
   $createSpanNodes,
@@ -34,7 +35,7 @@ import {
   $splitAt,
 } from './positions.ts';
 import { $maskedText, $syncReferences } from './reference-sync.ts';
-import { readRelation } from './references.ts';
+import { readRelation, scanReferences } from './references.ts';
 
 /**
  * 打っている最中の決まり。画面に依存しないので、そのままテストできる。
@@ -288,6 +289,41 @@ export function $takeCommand(): boolean {
   $deleteBetween(open.line, start, open.offset);
   $placeCaret(open.line, start);
   return true;
+}
+
+// ---- 画像 ----
+
+/** カーソルの場所に、画像を入れる。 */
+export function $insertImage(url: string): boolean {
+  const text = imageText(url);
+  const caret = $caret();
+  if (!text || !caret || $isCodeLineNode(caret.line)) return false;
+  const { line, offset } = caret;
+  $insertSpans(line, offset, [{ text, formats: [] }]);
+  $syncReferences(line);
+  $placeCaret(line, offset + text.length);
+  // カーソルが画像に触れている間は、記号も見える。画像だけの行なら、続きを書く次の行へ進む。
+  if (line.getTextContent() !== text) return true;
+  const next = line.getNextSibling();
+  if ($isParagraphNode(next) && !next.getTextContentSize()) $placeCaret(next, 0);
+  else $splitLine(line);
+  return true;
+}
+
+/** カーソルのすぐ前に貼ったURLを、画像に変える。「[名前](」に続けて貼ったURLは、リンクの行き先なので変えない。 */
+export function $turnIntoImage(url: string): boolean {
+  const caret = $caret();
+  if (!caret || !imageSource(url)) return false;
+  const { line, offset } = caret;
+  const start = offset - url.length;
+  const text = $isCodeLineNode(line) ? '' : $maskedText(line);
+  const isPlainUrl = scanReferences(text).some(
+    (found) => found.target.kind === 'url' && found.start === start && found.end === offset,
+  );
+  if (!isPlainUrl || text.slice(0, start).endsWith('](')) return false;
+  $deleteBetween(line, start, offset);
+  $placeCaret(line, start);
+  return $insertImage(url);
 }
 
 // ---- コピーと貼り付け ----

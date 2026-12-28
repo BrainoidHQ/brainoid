@@ -16,6 +16,7 @@ import {
   $copyAsMarkdown,
   $countLines,
   $createLineNode,
+  $insertImage,
   $insertMarkdown,
   $isReferenceNode,
   $lines,
@@ -35,6 +36,7 @@ import {
   $takeFactLine,
   $toggleLineStyle,
   $toggleSelectedFormat,
+  $turnIntoImage,
   documentNodes,
   FactsStore,
   findRelation,
@@ -446,6 +448,62 @@ describe('「/」のメニュー', () => {
     run(() => $setLineStyle('quote'));
     type('。');
     expect(markdown()).toBe('> 文 。の後');
+  });
+});
+
+describe('画像', () => {
+  const url = 'https://e.com/a.png';
+  const paste = (text = url) => {
+    run(() => $insertMarkdown(text));
+    return run(() => $turnIntoImage(text));
+  };
+
+  it('空の行に画像のURLを貼ると画像になり、次の行から続きを書ける', () => {
+    open('|');
+    expect(paste()).toBe(true);
+    type('続き');
+    expect(markdown()).toBe(`![](${url})\n続き`);
+    expect(references()).toEqual([`![](${url})`]);
+  });
+
+  it('下に空の行があれば、行を増やさずにそこへ進む', () => {
+    open('- |\n- \n末尾');
+    expect(paste()).toBe(true);
+    type('続き');
+    expect(markdown()).toBe(`- ![](${url})\n- 続き\n末尾`);
+  });
+
+  it('文の途中に貼ると、同じ行に入る', () => {
+    open('表紙:: |');
+    expect(paste()).toBe(true);
+    expect(markdown()).toBe(`表紙:: ![](${url})`);
+    type('、');
+    expect(markdown()).toBe(`表紙:: ![](${url})、`);
+  });
+
+  it.each([
+    ['[公式](|', url],
+    ['![](|)', url],
+    ['|', 'https://e.com/page'],
+    ['|abc', url],
+  ])('%s に %s を貼っても、画像に変えない', (source, text) => {
+    open(source);
+    expect(paste(text)).toBe(false);
+    expect(markdown()).toBe(source.replace('|', text));
+  });
+
+  it('コードの中では、画像にしない', () => {
+    open('```\n|\n```');
+    expect(paste()).toBe(false);
+    expect(run(() => $insertImage(url))).toBe(false);
+    expect(markdown()).toBe(`\`\`\`\n${url}\n\`\`\``);
+  });
+
+  it('URLを渡して入れるときは、画像と分からないURLでも画像にする', () => {
+    open('|');
+    expect(run(() => $insertImage('https://e.com/cover?id=1'))).toBe(true);
+    expect(markdown()).toBe('![](https://e.com/cover?id=1)\n');
+    expect(run(() => $insertImage('表紙'))).toBe(false);
   });
 });
 

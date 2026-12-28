@@ -1,6 +1,6 @@
 import { AI_NAME } from '@brainoid/contract';
 import { $setLineStyle, $takeCommand, iconLink, type LineStyle } from '@brainoid/document';
-import { $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
+import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { type Choice, ChoiceList } from './choice-list.tsx';
 import type { OpenCommand } from './page-editor.ts';
@@ -10,6 +10,8 @@ interface CommandMenuProps {
   command: OpenCommand;
   username: string;
   canAsk: boolean;
+  /** 「画像」を選んだ。URLを書く欄を開く。 */
+  onImage: () => void;
   onClose: () => void;
 }
 
@@ -20,7 +22,8 @@ interface Command extends Choice {
 }
 
 /** 「/」で開くメニュー。右側に記号も出して、慣れたらメニューなしで書けるようにする。 */
-export function CommandMenu({ editor, command, username, canAsk, onClose }: CommandMenuProps) {
+export function CommandMenu(props: CommandMenuProps) {
+  const { editor, command, username, canAsk, onImage, onClose } = props;
   const $pick = useCallback(({ $run }: Command) => {
     if ($takeCommand()) $run();
   }, []);
@@ -28,7 +31,7 @@ export function CommandMenu({ editor, command, username, canAsk, onClose }: Comm
     <ChoiceList
       editor={editor}
       label="入れるもの"
-      choices={find(command.typed, listCommands(username, canAsk))}
+      choices={find(command.typed, listCommands(username, canAsk, onImage))}
       typed={command.typed}
       left={command.left}
       top={command.top}
@@ -38,7 +41,7 @@ export function CommandMenu({ editor, command, username, canAsk, onClose }: Comm
   );
 }
 
-function listCommands(username: string, canAsk: boolean): Command[] {
+function listCommands(username: string, canAsk: boolean, onImage: () => void): Command[] {
   const line = (name: string, style: LineStyle, note: string | undefined, ...words: string[]) => ({
     name,
     note,
@@ -68,6 +71,12 @@ function listCommands(username: string, canAsk: boolean): Command[] {
     line('コードブロック', 'code', '``` とEnter', 'こーど', 'code'),
     line('ふつうの行', 'text', undefined, 'ふつう', 'futsuu', 'text'),
     text('ページへのリンク', '[[', () => '[[', 'りんく', 'リンク', 'link', 'page'),
+    {
+      name: '画像',
+      note: 'URLを貼り付け',
+      words: ['がぞう', 'gazou', 'しゃしん', '写真', 'image', 'img', 'photo'],
+      $run: () => $onUpdate(onImage),
+    },
     ...(canAsk
       ? [
           text(

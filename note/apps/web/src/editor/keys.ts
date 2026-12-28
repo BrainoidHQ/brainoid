@@ -9,9 +9,11 @@ import {
   $onTab,
   $readLine,
   $toggleSelectedFormat,
+  $turnIntoImage,
   FORMATS,
   type Format,
   iconLink,
+  imageSource,
   readFactLine,
 } from '@brainoid/document';
 import type { YCollabBinding } from '@lexical/y';
@@ -99,6 +101,26 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     if (crossed) options.onCrossed(crossed);
     return crossed !== null;
   };
+  /** 画像のURLは、画像にする。元に戻すと、まず画像だけが戻り、貼ったURLがリンクとして残る。 */
+  const $paste = (text: string) => {
+    $addUpdateTag(PASTE_TAG);
+    const url = text.trim();
+    if (!imageSource(url)) {
+      $insertMarkdown(text);
+      return;
+    }
+    $insertMarkdown(url);
+    $onUpdate(() => {
+      separate();
+      editor.update(
+        () => {
+          $addUpdateTag(PASTE_TAG);
+          $turnIntoImage(url);
+        },
+        { discrete: true },
+      );
+    });
+  };
   const plain = (event: KeyboardEvent) => !event.ctrlKey && !event.metaKey && !event.altKey;
 
   return mergeRegister(
@@ -113,8 +135,7 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     on(CONTROLLED_TEXT_INSERTION_COMMAND, (input) => {
       if (typeof input === 'string' || !input.dataTransfer) return false;
       // ブラウザのメニューからの貼り付けや、つづりの修正。
-      $addUpdateTag(PASTE_TAG);
-      $insertMarkdown(input.dataTransfer.getData('text/plain') || (input.data ?? ''));
+      $paste(input.dataTransfer.getData('text/plain') || (input.data ?? ''));
       return true;
     }),
 
@@ -162,8 +183,7 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       event.preventDefault();
       const text = data.getData('text/plain');
       separate();
-      $addUpdateTag(PASTE_TAG);
-      if (text) $insertMarkdown(text);
+      if (text) $paste(text);
       return true;
     }),
     // つかんで動かすと、ほかの人の入力と重なったときに文字が迷子になる。

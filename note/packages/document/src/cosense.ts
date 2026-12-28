@@ -1,3 +1,4 @@
+import { imageSource, imageText } from './images.ts';
 import { type Format, joinSpans, type Line, type Span, textLine } from './lines.ts';
 import { iconLink, pageLink } from './references.ts';
 
@@ -168,13 +169,8 @@ function bracket(body: string, formats: readonly Format[]): Span[] {
 const add = (formats: readonly Format[], format: Format): readonly Format[] =>
   formats.includes(format) ? formats : [...formats, format];
 
-const GYAZO = /^https?:\/\/(?:i\.)?gyazo\.com\/([0-9a-f]{32})(?:\/raw)?$/;
-const IMAGE = /\.(?:png|jpe?g|gif|svg|webp)(?:\?.*)?$/i;
-
 function external(url: string, label: string | undefined): string {
-  const gyazo = url.match(GYAZO)?.[1];
-  const image = gyazo ? `https://gyazo.com/${gyazo}/raw` : IMAGE.test(url) ? url : null;
-  if (image && !label) return `![](${image})`;
+  if (!label && imageSource(url)) return imageText(url) ?? url;
   if (label && /^https?:\/\//.test(label)) return external(label, undefined);
   return label ? `[${label.replace(/[[\]]/g, '')}](${url})` : url;
 }

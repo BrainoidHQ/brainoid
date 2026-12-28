@@ -8,6 +8,7 @@ import {
 } from '@brainoid/contract';
 import {
   $isReferenceNode,
+  imageSource,
   ReferenceNode,
   type ReferenceTarget,
   replyIdOf,
@@ -25,6 +26,7 @@ import {
   type NodeKey,
 } from 'lexical';
 import { linkPath } from '../links.ts';
+import { BROKEN_IMAGE } from '../parts/picture.tsx';
 
 interface ReferenceViewOptions {
   slug: string;
@@ -270,6 +272,8 @@ function showFigure(
   if (figure.dataset.shown === shown) return;
   figure.dataset.shown = shown;
   figure.replaceChildren();
+  // 貼ったばかりの画像は、カーソルが触れたままでも見せる。打っている途中のURLは、読みに行かない。
+  figure.classList.toggle('kept', target?.kind === 'image' && imageSource(target.url) !== null);
   if (target?.kind !== 'icon' && target?.kind !== 'image') return;
 
   const document = figure.ownerDocument;
@@ -279,7 +283,10 @@ function showFigure(
     image.alt = label;
     image.referrerPolicy = 'no-referrer';
     if (target.kind === 'icon') image.className = 'avatar';
-    else image.loading = 'lazy';
+    else {
+      image.loading = 'lazy';
+      image.addEventListener('error', () => image.replaceWith(BROKEN_IMAGE));
+    }
     figure.append(image);
   } else {
     const letter = document.createElement('span');

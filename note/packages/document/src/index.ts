@@ -18,6 +18,7 @@ export {
   withoutTaken,
 } from './fact-lines.ts';
 export { definitionsOf, FACTS_ORIGIN, FactsStore, toName } from './facts.ts';
+export { imageSource, imageText, readImage } from './images.ts';
 export {
   $createLineNode,
   $readLine,
@@ -80,6 +81,7 @@ export {
   $convertTypedSpace,
   $copyAsMarkdown,
   $countLines,
+  $insertImage,
   $insertMarkdown,
   $linkBeingTyped,
   $moveLines,
@@ -89,5 +91,6 @@ export {
   $onTab,
   $removeRepeatedLine,
   $takeCommand,
+  $turnIntoImage,
   type LinkBeingTyped,
 } from './typing.ts';

@@ -24,6 +24,7 @@ import { Carets } from './carets.ts';
 import { CommandMenu } from './command-menu.tsx';
 import { Facts, useTaken } from './facts.tsx';
 import { FormatBar } from './format-bar.tsx';
+import { ImageField } from './image-field.tsx';
 import { LineHint } from './line-hint.tsx';
 import { LinkSuggestions, suggestionsKey } from './link-suggestions.tsx';
 import {
@@ -76,6 +77,7 @@ export function PageBody(props: PageBodyProps) {
   const [link, setLink] = useState<OpenLink | null>(null);
   const [command, setCommand] = useState<OpenCommand | null>(null);
   const [dismissed, setDismissed] = useState(false);
+  const [imagePlace, setImagePlace] = useState<{ left: number; top: number } | null>(null);
   const [repeated, setRepeated] = useState<string | null>(null);
   const [isAiUsed, setAiUsed] = useState(false);
   const [icon, setIcon] = useState<OpenIcon | null>(null);
@@ -230,8 +232,12 @@ export function PageBody(props: PageBodyProps) {
               command={command}
               username={props.me.username}
               canAsk={props.canAsk}
+              onImage={() => setImagePlace({ left: command.left, top: command.top })}
               onClose={close}
             />
+          )}
+          {editor && imagePlace && (
+            <ImageField editor={editor} {...imagePlace} onClose={() => setImagePlace(null)} />
           )}
           {editor && opened.current && <FormatBar editor={editor} collab={opened.current.collab} />}
           {icon && (
