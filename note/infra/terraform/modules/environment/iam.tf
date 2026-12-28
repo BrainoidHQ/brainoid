@@ -2,36 +2,42 @@ resource "google_service_account" "api" {
   project      = var.project_id
   account_id   = "${local.name}-api"
   display_name = "APIと定期ジョブ"
+  depends_on   = [google_project_service.this]
 }
 
 resource "google_service_account" "worker" {
   project      = var.project_id
   account_id   = "${local.name}-worker"
   display_name = "AIの返事を書くサーバー"
+  depends_on   = [google_project_service.this]
 }
 
 resource "google_service_account" "tasks" {
   project      = var.project_id
   account_id   = "${local.name}-tasks"
   display_name = "AIの仕事を渡す列"
+  depends_on   = [google_project_service.this]
 }
 
 resource "google_service_account" "migrator" {
   project      = var.project_id
   account_id   = "${local.name}-migrator"
   display_name = "データベースの移行"
+  depends_on   = [google_project_service.this]
 }
 
 resource "google_service_account" "scheduler" {
   project      = var.project_id
   account_id   = "${local.name}-scheduler"
   display_name = "定期ジョブの起動"
+  depends_on   = [google_project_service.this]
 }
 
 resource "google_service_account" "deployer" {
   project      = var.project_id
   account_id   = "${local.name}-deployer"
   display_name = "GitHub Actionsからの配備"
+  depends_on   = [google_project_service.this]
 }
 
 locals {

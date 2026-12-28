@@ -39,6 +39,7 @@ resource "google_monitoring_uptime_check_config" "ready" {
       host       = regex("^https://([^/]+)/", each.value.url)[0]
     }
   }
+  depends_on = [google_project_service.this]
 }
 
 resource "google_monitoring_alert_policy" "down" {

@@ -87,6 +87,7 @@ resource "google_compute_managed_ssl_certificate" "app" {
   managed {
     domains = [var.domain]
   }
+  depends_on = [google_project_service.this]
 }
 
 resource "google_compute_target_https_proxy" "app" {
@@ -115,6 +116,7 @@ resource "google_compute_url_map" "redirect" {
     https_redirect = true
     strip_query    = false
   }
+  depends_on = [google_project_service.this]
 }
 
 resource "google_compute_target_http_proxy" "redirect" {
