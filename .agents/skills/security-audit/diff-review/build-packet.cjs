@@ -65,7 +65,7 @@ const THREAT_MODEL_PATHS = [
 ];
 // When no known path exists: a file with this base name at another path, but not in a dependency or a test fixture.
 const THREAT_MODEL_NAME = /^threat[-_ ]?model\.(md|markdown|txt)$/i;
-const THREAT_MODEL_SKIP = /(^|\/)(\.claude|node_modules|vendor|third_party|test|tests|__tests__|fixtures)\//;
+const THREAT_MODEL_SKIP = /(^|\/)(\.agents|node_modules|vendor|third_party|test|tests|__tests__|fixtures)\//;
 // The largest tool-call budget that the builder states. The host copy of the instructions states it.
 const BUDGET_MAX = 40;
 const HOST_INSTRUCTIONS = path.join(__dirname, "instructions.host.md");
