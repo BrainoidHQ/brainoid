@@ -1,4 +1,5 @@
 import { AI_NAME, type PresenceUser } from '@brainoid/contract';
+import type { ReferenceTarget } from '@brainoid/document';
 import { ReplyWriter } from '@brainoid/document/reply-writer';
 import { type Bytes, ServerDocument } from '@brainoid/document/server';
 import { type BusMessage, publish } from '../bus.ts';
@@ -11,6 +12,8 @@ interface ParticipantRun {
   pageId: string;
   /** エージェントとして加わるなら、そのページ。 */
   agent: { id: string; title: string } | null;
+  /** 当てはまる行き先のリンクは、文字だけにして書く。 */
+  isUnwanted?: (target: ReferenceTarget) => boolean;
 }
 
 /**
@@ -27,14 +30,14 @@ export class PageParticipant {
   private seq: number;
 
   private constructor(db: Database, run: ParticipantRun, state: Bytes, seq: number) {
-    const { id: runId, pageId, agent } = run;
+    const { id: runId, pageId, agent, isUnwanted } = run;
     this.db = db;
     this.pageId = pageId;
     this.runId = runId;
     this.user = { id: agent?.id ?? 'ai', name: agent?.title ?? AI_NAME, photoUrl: null };
     this.seq = seq;
     this.checker = new ServerDocument(state);
-    this.writer = new ReplyWriter(state, runId);
+    this.writer = new ReplyWriter(state, runId, isUnwanted);
   }
 
   static async join(db: Database, run: ParticipantRun): Promise<PageParticipant> {

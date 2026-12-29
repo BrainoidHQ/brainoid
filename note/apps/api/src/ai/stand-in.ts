@@ -17,6 +17,7 @@ const CHUNK = 7;
  * 手元の開発と画面の試験で使う、AIの代役。外につながず、費用もかからない。
  * 渡された文章をそのまま使って、本物と同じように少しずつ返す。
  * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
+ * 「検索」と書くと、Webを調べたふりをする。
  * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
@@ -27,20 +28,27 @@ export function createStandIn(delay = DELAY_MS): Model {
     name: 'stand-in',
     price: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1, search: 1 },
     start(options) {
-      const { prompt, tools } = options;
+      const { prompt, tools, webSearch } = options;
       if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
+      const question = lineIn(prompt, 'question') ?? '';
+      const isSearching = webSearch !== undefined && question.includes('検索');
       return {
         async *next({ signal }): AsyncGenerator<ModelEvent> {
-          const usage = { ...NO_USAGE, input: prompt.length };
+          const usage = { ...NO_USAGE, input: prompt.length, searches: isSearching ? 1 : 0 };
           yield { type: 'usage', usage };
           await sleep(delay * 5, undefined, { signal });
-          const question = lineIn(prompt, 'question') ?? '';
           if (question.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
-          const answer = answerTo(question, prompt);
+          if (isSearching) yield { type: 'found', urls: [FOUND, FOUND_TOO], tokens: 100 };
+          const answer = answerTo(question, prompt, isSearching);
           for (let at = 0; at < answer.length; at += CHUNK) {
             await sleep(delay, undefined, { signal });
             yield { type: 'text', text: answer.slice(at, at + CHUNK) };
+          }
+          // 1つは返事の中に書き、もう1つは書き忘れたことにする。
+          if (isSearching) {
+            yield { type: 'cited', url: FOUND, title: '代役のニュース' };
+            yield { type: 'cited', url: FOUND_TOO, title: '代役の図鑑' };
           }
           yield { type: 'usage', usage: { ...usage, output: answer.length } };
           yield { type: 'end', reason: 'done', calls: [] };
@@ -52,6 +60,7 @@ export function createStandIn(delay = DELAY_MS): Model {
 
 const FOUND = 'https://example.com/news';
 const PICTURE = 'https://example.com/cover.png';
+const FOUND_TOO = 'https://example.com/book';
 
 export const standInPicture: FindPicture = async () => ({ url: PICTURE, title: '代役の画像' });
 
@@ -177,13 +186,14 @@ const lineIn = (prompt: string, tag: 'question' | 'request') =>
     .match(new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`))?.[1]
     ?.replace(/\s*@(?:AI|\[\[.*?\]\])\s*/g, '') ?? null;
 
-function answerTo(question: string, prompt: string): string {
+function answerTo(question: string, prompt: string, isSearching: boolean): string {
   const titles = titlesIn(prompt);
   const more = question.includes('長く') ? 24 : 0;
   return [
     `これは代役の返事です。聞かれたことは「${question}」です。`,
     `読んだページは**${titles.length}つ**です。`,
     ...titles.slice(1).map((title) => `- [[${title}]]`),
+    ...(isSearching ? [`Webで調べました。[代役のニュース](${FOUND})`] : []),
     ...Array.from({ length: more }, (_, n) => `- ${n + 1}行目の、長い返事の続き`),
     '以上です。',
   ].join('\n');

@@ -19,6 +19,8 @@ type Step =
   | { tool: string; input: Record<string, unknown> }
   /** Webを検索して、このURLが見つかったことにする。 */
   | { found: string[] }
+  /** ここまでの文章のもとにしたページ。 */
+  | { cited: string; title?: string }
   | { end: 'refused' | 'too_long' | 'paused' }
   | { fail: 'busy' | 'unavailable' };
 
@@ -64,6 +66,8 @@ export function scripted(...script: Step[][]): ScriptedModel {
             } else if ('found' in step) {
               searches++;
               yield { type: 'found', urls: step.found, tokens: 1_000 };
+            } else if ('cited' in step) {
+              yield { type: 'cited', url: step.cited, title: step.title ?? null };
             } else if ('end' in step) reason = step.end;
             else throw new ModelError(step.fail, new Error('台本の失敗'));
           }

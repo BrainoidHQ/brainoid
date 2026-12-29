@@ -12,11 +12,12 @@ import {
   type NodeKey,
   type TextNode,
 } from 'lexical';
-import { withoutFigures } from './agents.ts';
+import { withoutFigures, withoutLinks } from './agents.ts';
 import { $createLineNode, $createSpanNodes, joinSpans, type Span, textLine } from './lines.ts';
 import { MarkdownStream, type StreamStep } from './markdown-stream.ts';
 import {
   $createReferenceNode,
+  $isCodeLineNode,
   $isReferenceNode,
   documentNodes,
   MAX_INDENT,
@@ -25,9 +26,11 @@ import {
 } from './nodes.ts';
 import { $caret, $leaves, $placeCaret, $splitAt } from './positions.ts';
 import { $maskedText, $syncReferences, registerReferences } from './reference-sync.ts';
-import { iconLink, scanReferences } from './references.ts';
+import { iconLink, type ReferenceTarget, scanReferences } from './references.ts';
 import { $addresseeOf, $endOfBlock, $findReference, addresseeOf, replyMark } from './replies.ts';
 import { type Bytes, InvalidUpdateError } from './server.ts';
+
+type IsUnwanted = (target: ReferenceTarget) => boolean;
 
 const OTHERS = 'others';
 /** 自分の書いた文字のすぐ後ろにいるかを、確かめるための長さ。 */
@@ -45,6 +48,7 @@ export class ReplyWriter {
   private readonly binding;
   private readonly stream = new MarkdownStream();
   private readonly mark: string;
+  private readonly isUnwanted: IsUnwanted;
   private own: Bytes[] = [];
   private problem: Error | null = null;
   /** いま書いている行。 */
@@ -56,8 +60,10 @@ export class ReplyWriter {
   private isFirstLine = true;
   private hasText = false;
 
-  constructor(state: Bytes, replyId: string) {
+  /** isUnwantedに当てはまる行き先のリンクは、文字だけにして書く。 */
+  constructor(state: Bytes, replyId: string, isUnwanted: IsUnwanted = () => false) {
     this.mark = replyMark(replyId);
+    this.isUnwanted = isUnwanted;
     this.doc = createYDoc(state);
     this.doc.clientID = pickAuthorId((id) => this.doc.store.getClock(id) > 0);
     this.doc.on('update', (update: Bytes, origin: unknown) => {
@@ -150,7 +156,7 @@ export class ReplyWriter {
   }
 
   private $startLine(line: (StreamStep & { type: 'line' })['line']): void {
-    const spans = harmless(line.spans, true);
+    const spans = line.kind === 'code' ? line.spans : this.harmless(line.spans, true);
     if (!spans.length && line.kind !== 'code') return;
     const { isFirstLine } = this;
     this.isFirstLine = false;
@@ -168,18 +174,53 @@ export class ReplyWriter {
   }
 
   private $write(source: readonly Span[]): void {
-    const spans = harmless(source, false);
+    const isCode = $isCodeLineNode($getNodeByKey(this.line));
+    const spans = isCode ? source : this.harmless(source, false);
     const text = spans.map((span) => span.text).join('');
     if (!text) return;
     const place = this.$place();
     if (!place) return;
     const { line, offset } = place;
     $insertAt(line, offset, $createSpanNodes(spans));
-    const added = $breakFigures(line, offset, offset + text.length);
+    const added = isCode ? 0 : this.$breakFigures(line, offset, offset + text.length);
     $syncReferences(line);
     this.$moveTo(line, offset + text.length + added);
     this.tail = (this.tail + text).slice(-TAIL);
     if (text.trim()) this.hasText = true;
+  }
+
+  /** 返事に入れない書き方を外す。本文にある前の返事をまねて、自分のアイコンから書き始めることもある。 */
+  private harmless(source: readonly Span[], isStart: boolean): Span[] {
+    const line = textLine('', 0);
+    const [cleaned = line] = withoutLinks(
+      [{ ...line, spans: withoutFigures(source) }],
+      this.isUnwanted,
+      'links',
+    );
+    const [first, ...rest] = cleaned.spans;
+    if (!isStart || !first || first.formats.length) return cleaned.spans;
+    return joinSpans([{ ...first, text: first.text.trimStart() }, ...rest]);
+  }
+
+  /**
+   * 書き足した文字が、前後の文字とつながって画像、AIのアイコン、AIへのメンション、書かせないリンクになるなら、
+   * 間に空白を入れて崩す。`!**[図](…)**` のように、書式で分けて書かれても通さない。入れた文字の数を返す。
+   */
+  private $breakFigures(line: ElementNode, from: number, to: number): number {
+    const text = $maskedText(line);
+    const places = scanReferences(text).flatMap(({ target, start, end }) => {
+      if (start >= to || end <= from) return [];
+      if (target.kind === 'url' && this.isUnwanted(target)) {
+        return [start + text.slice(start).search(/https?:/) + 1];
+      }
+      const isFigure =
+        target.kind === 'image' ||
+        (target.kind === 'icon' && isAiName(target.name)) ||
+        addresseeOf(target) !== null;
+      return isFigure ? [start + 1] : [];
+    });
+    for (const at of places.reverse()) $insertAt(line, at, [$createTextNode(' ')]);
+    return places.length;
   }
 
   private $moveTo(line: ElementNode, offset = line.getTextContentSize()): void {
@@ -290,29 +331,4 @@ function $insertAt(line: ElementNode, offset: number, nodes: readonly TextNode[]
   const parent = before.node.getParent();
   let previous = $isReferenceNode(parent) ? parent : before.node;
   for (const node of nodes) previous = previous.insertAfter(node);
-}
-
-/**
- * 書き足した文字が、前後の文字とつながって画像やAIのアイコン、AIへのメンションになるなら、間に空白を入れて崩す。
- * `!**[図](…)**` のように、書式で分けて書かれても通さない。入れた文字の数を返す。
- */
-function $breakFigures(line: ElementNode, from: number, to: number): number {
-  const figures = scanReferences($maskedText(line)).filter(
-    ({ target, start, end }) =>
-      (target.kind === 'image' ||
-        (target.kind === 'icon' && isAiName(target.name)) ||
-        addresseeOf(target) !== null) &&
-      start < to &&
-      end > from,
-  );
-  for (const { start } of figures.reverse()) $insertAt(line, start + 1, [$createTextNode(' ')]);
-  return figures.length;
-}
-
-/** 返事に入れない書き方を外す。本文にある前の返事をまねて、自分のアイコンから書き始めることもある。 */
-function harmless(spans: readonly Span[], isStart: boolean): Span[] {
-  const cleaned = withoutFigures(spans);
-  const [first, ...rest] = cleaned;
-  if (!isStart || !first || first.formats.length) return cleaned;
-  return joinSpans([{ ...first, text: first.text.trimStart() }, ...rest]);
 }

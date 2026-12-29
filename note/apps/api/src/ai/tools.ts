@@ -6,7 +6,12 @@ import { kindNote, listLinkedFrom, readText } from './context.ts';
 import type { ToolCall } from './model.ts';
 import { clean } from './prompt.ts';
 
-export type ToolOutcome = { text: string; read?: string };
+export interface ToolOutcome {
+  text: string;
+  /** 読んだページのIDと、リンクになっているURL。 */
+  read?: string;
+  urls?: string[];
+}
 
 const RESULTS = 12;
 /** AIが書いたものを、人が書いたものと同じように、よりどころにしないための印。 */
@@ -40,11 +45,13 @@ export async function readWithTool(
       const body = page && (await readText(db, page.id, READ_CHARACTERS));
       const text = [
         page
-          ? `[[${page.title}]]${kindNote(page.kind)}${page.isProvisional ? PROVISIONAL : ''}\n${body || '（本文はまだありません）'}`
+          ? `[[${page.title}]]${kindNote(page.kind)}${page.isProvisional ? PROVISIONAL : ''}\n${body?.text || '（本文はまだありません）'}`
           : 'まだ書かれていないページです。',
         ...linkedFrom,
       ].join('\n\n');
-      return page ? { text: clean(text), read: page.id } : { text: clean(text) };
+      return page
+        ? { text: clean(text), read: page.id, urls: body?.urls ?? [] }
+        : { text: clean(text) };
     }
     default:
       return { text: 'その道具はありません。' };

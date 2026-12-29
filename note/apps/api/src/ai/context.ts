@@ -10,6 +10,7 @@ import {
   formatMarkdown,
   type Line,
   lineText,
+  referencesOf,
   textLine,
   withFacts,
 } from '@brainoid/document';
@@ -38,8 +39,8 @@ const LISTED_TITLES = 50;
 
 /** 1回の上限のうち、最初に渡す文章に使ってよい割合。残りは、答えと、調べるのに使う。 */
 const CONTEXT_SHARE = 0.45;
-export const contextLimit = (cost: number, model: Model) =>
-  Math.floor((cost * CONTEXT_SHARE) / (TOKENS_PER_CHARACTER * model.price.cacheWrite));
+export const contextLimit = (cost: number, { price }: Model) =>
+  Math.floor((cost * CONTEXT_SHARE) / (TOKENS_PER_CHARACTER * price.cacheWrite));
 
 export interface Source {
   id: string;
@@ -47,6 +48,8 @@ export interface Source {
   /** このページと、どうつながっているか。 */
   relation: string;
   text: string;
+  /** ページのリンクになっているURL。 */
+  urls: string[];
 }
 
 /**
@@ -60,6 +63,8 @@ export interface AskedContext {
   kind: PageKind;
   question: string;
   own: string;
+  /** いまのページの、リンクになっているURL。 */
+  urls: string[];
   /** このページを指しているページの、タイトルだけの一覧。 */
   linkedFrom: string[];
   sources: Source[];
@@ -84,7 +89,7 @@ export async function gatherContext(
     const target = await findPageByTitle(db, project, title);
     if (!target || seen.has(target.id)) continue;
     seen.add(target.id);
-    const text = await readText(db, target.id, Math.min(left, PAGE_CHARACTERS));
+    const { text, urls } = await readText(db, target.id, Math.min(left, PAGE_CHARACTERS));
     if (!text.trim()) continue;
     left -= text.length;
     sources.push({
@@ -92,6 +97,7 @@ export async function gatherContext(
       title: target.title,
       relation: `${relation}${kindNote(target.kind)}`,
       text,
+      urls,
     });
   }
   const question = asked.lines[asked.question];
@@ -100,6 +106,7 @@ export async function gatherContext(
     kind: page.kind,
     question: question ? lineText(question) : '',
     own,
+    urls: urlsOf(asked.facts, asked.lines),
     linkedFrom,
     sources,
   };
@@ -145,14 +152,25 @@ function describeOwn({ facts, lines, question, reply }: AskedDocument): string {
 }
 
 /** ページの欄と本文を、Markdownで読む。長ければ途中まで。 */
-export async function readText(db: Database, pageId: string, limit: number): Promise<string> {
+export async function readText(
+  db: Database,
+  pageId: string,
+  limit: number,
+): Promise<{ text: string; urls: string[] }> {
   const { document, seq } = await loadDocument(db, pageId);
   const facts = document.facts();
   const lines = seq > 0 ? readDocument(document.encode()) : [];
   document.destroy();
   const text = formatFacts(facts, lines);
-  return text.length <= limit ? text : `${text.slice(0, limit)}\n（長いので、ここまで）`;
+  return {
+    text: text.length <= limit ? text : `${text.slice(0, limit)}\n（長いので、ここまで）`,
+    urls: urlsOf(facts, lines),
+  };
 }
+
+/** 欄と本文の、リンクになっているURL。途中で切った文章から読むと、コードの中かどうかを取り違えるので、行から読む。 */
+const urlsOf = (facts: PageFacts, lines: readonly Line[]) =>
+  referencesOf(withFacts(facts, lines)).links;
 
 /** 本の一覧や、著者の本のように、ほかのページから集まるつながり。中身が要れば、AIが読みに行く。 */
 export async function listLinkedFrom(

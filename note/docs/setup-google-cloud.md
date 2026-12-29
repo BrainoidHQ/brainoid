@@ -51,7 +51,7 @@ terraform apply
 
 1. Google CloudのModel Gardenで「Claude Sonnet 5.6」を開き、「有効にする」を押す。手順は[公式の説明](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/use-claude)にある
 2. 「割り当て」で、このモデルを呼べる回数が0になっていないか確かめる。0なら、増やすように申し込む
-3. プロジェクトがGoogle Cloudの「組織」に入っているときだけ：エージェントが使うWeb検索は、最初は組織の決まりで止められている。組織のポリシー管理者に、`constraints/vertexai.allowedPartnerModelFeatures` に `publishers/anthropic:web_search` を足してもらう（[公式の説明](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search)）。個人のアカウントで作ったプロジェクトなら、何もしなくてよい
+3. プロジェクトがGoogle Cloudの「組織」に入っているときだけ：`@AI` とエージェントが使うWeb検索は、最初は組織の決まりで止められている（止められている間は、検索せずにノートの中だけで答える）。組織のポリシー管理者に、`constraints/vertexai.allowedPartnerModelFeatures` に `publishers/anthropic:web_search` を足してもらう（[公式の説明](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search)）。個人のアカウントで作ったプロジェクトなら、何もしなくてよい
 
 モデルをOpus 5.6に替えるときは、同じ画面で、入力と出力のデータ共有への同意も求められます。同意するまでは403で断られます（[公式の説明](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed)）。
 
@@ -67,7 +67,7 @@ terraform apply
 
 毎朝ニュースを調べるエージェント1つで、1回におよそ0.2ドル、月に6ドルほどの見込みです（検索3回と、その結果を読む分。実際の額は、調べる量で変わります）。Web検索は1,000回ごとに10ドルで、上の上限に含めて数えます。念のため、Google Cloudの請求の画面でも、予算のアラートを付けておいてください。ほかの製品と費用を分けて見るには、ラベルの `product` を `brainoid-note` で絞ります。
 
-**エージェントがWebを調べると、検索の言葉は、Anthropicが選んだ外の検索サービスに送られます。** 下の地域の指定は、検索の言葉には及びません。使わせたくないときは、エージェントを承認するときに「Webも調べる」を外します。
+**`@AI` やエージェントがWebを調べると、検索の言葉は、Anthropicが選んだ外の検索サービスに送られます。** 下の地域の指定は、検索の言葉には及びません。使わせたくないときは、エージェントを承認するときに「Webも調べる」を外します。`@AI` は、設定の画面でAIごと使わないようにします。
 
 **質問に使う文章は、日本の外でも処理されます。** いまのClaudeは東京だけで動かす選び方がなく、最初の設定（`ai_location = "global"`）では、空いている地域で動きます。`us` か `eu` にすると、その地域の中に限れます（料金は1割増し）。
 
@@ -127,7 +127,7 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **手で前の版に戻す**：`gcloud run services update-traffic brainoid-note --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-note` を `brainoid-note-sync` に変えます。次の配備で、最新の版に切り替わります。
 - **「オフラインです」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-note-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
 - **AIが「つながりません」と言う**：Cloud Runの `brainoid-note-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。
-- **エージェントだけが「AIにつながりませんでした」になる**：`brainoid-note-worker` のログに400と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
+- **`@AI` やエージェントが、Webを検索しない**：`brainoid-note-worker` のログに「Web検索を断られたので、検索なしで続けました」と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
 - **エージェントが時刻に働かない**：エージェントのページの下に、停止している理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-note-agents` が動いているか、`brainoid-note-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
 - **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。
 - **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。

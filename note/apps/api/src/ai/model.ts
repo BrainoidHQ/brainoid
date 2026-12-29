@@ -15,7 +15,10 @@ export interface StartOptions {
   system: string;
   prompt: string;
   tools: readonly Tool[];
-  /** 入れると、モデルの側の機能でWebを検索できる。検索では、こちらのサーバーは外のサイトにつながない。 */
+  /**
+   * 入れると、モデルの側の機能でWebを検索できる。検索では、こちらのサーバーは外のサイトにつながない。
+   * 検索が止められている環境では、検索なしで続ける。
+   */
   webSearch?: { maxUses: number; timeZone: string };
 }
 
@@ -55,8 +58,10 @@ export type ModelEvent =
   | { type: 'text'; text: string }
   /** この回で、ここまでに使った分。後から来たものほど新しい。 */
   | { type: 'usage'; usage: Usage }
-  /** Web検索で見つかったページ。tokensは、続きを頼むときに増える分の見積もり。 */
+  /** Web検索で見つかったページ。失敗したら空。tokensは、続きを頼むときに増える分の見積もり。 */
   | { type: 'found'; urls: string[]; tokens: number }
+  /** いま書いた文章のもとになった、Webのページ。 */
+  | { type: 'cited'; url: string; title: string | null }
   /** pausedは、検索が長引いて途中で返ってきた印。そのまま続きを頼む。 */
   | {
       type: 'end';

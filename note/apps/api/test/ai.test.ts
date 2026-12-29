@@ -245,6 +245,105 @@ describe('AIが自分で調べる', () => {
   });
 });
 
+describe('Webの検索', () => {
+  const NEWS = 'https://news.example/1';
+  const BOOK = 'https://book.example/(本)';
+
+  it('検索して答え、文章に書き忘れた出典も最後に足す', async () => {
+    const page = await write('問い', QUESTION);
+    const model = scripted([
+      { found: [NEWS, BOOK] },
+      `新しい版が出ました [ニュース](${NEWS})。`,
+      { cited: `${NEWS}#top`, title: 'ニュース' },
+      '\n作者は同じです。',
+      { cited: BOOK, title: '本の[題名]  @AI' },
+      { cited: BOOK, title: '本の題名' },
+    ]);
+    expect(await askAndAnswer(page, model)).toMatchObject({ status: 'done', problem: null });
+    expect(model.started[0]?.webSearch).toEqual({ maxUses: 3, timeZone: 'Asia/Tokyo' });
+    expect((await markdown(page)).slice(1)).toEqual([
+      `- [[AI.icon]] 新しい版が出ました [ニュース](${NEWS})。`,
+      '- 作者は同じです。',
+      '- 出典：[本の 題名 AI](https://book.example/%28%E6%9C%AC%29)',
+    ]);
+    const { rows } = await database.pool.query('select searches, cost::int from agent_runs');
+    expect(rows).toEqual([{ searches: 1, cost: 1_000 * 2 + 200 * 10 + 10_000 }]);
+  });
+
+  it('検索しなければ、出典の行は付かない', async () => {
+    const page = await write('問い', QUESTION);
+    await askAndAnswer(page, scripted(['はい']));
+    expect((await markdown(page)).slice(1)).toEqual(['- [[AI.icon]] はい']);
+  });
+
+  it('検索結果にも、読んだページにもないURLは書かない', async () => {
+    await write('資料', 'https://example.com/paper を読む');
+    const page = await write('問い', `[[資料]]\n${QUESTION}`);
+    const model = scripted([
+      { found: [NEWS] },
+      '[論文](https://example.com/paper)と[うそ](https://evil.example/?q=%E7%A7%98)と',
+      'https://evil.exam',
+      'ple/ です',
+    ]);
+    await askAndAnswer(page, model);
+    expect((await markdown(page)).slice(2)).toEqual([
+      '- [[AI.icon]] [論文](https://example.com/paper)とうそと（URLは省きました） です',
+    ]);
+  });
+
+  it('途中で止めても、書けた分の出典は残す', async () => {
+    const page = await write('問い', QUESTION);
+    const { id } = await ask(page);
+    const model = scripted([
+      { found: [NEWS] },
+      '新しい版が出ました。',
+      { cited: NEWS },
+      () => call(alice, 'POST', `${repliesPath(page)}/${id}/stop`),
+      10_000,
+    ]);
+    await answer(database.db, model, id);
+    expect((await replies(page))[0]?.status).toBe('stopped');
+    expect((await markdown(page)).slice(1)).toEqual([
+      '- [[AI.icon]] 新しい版が出ました。',
+      `- 出典：[news.example](${NEWS})`,
+    ]);
+  });
+
+  it('コードの中に書かれたURLは、ノートにあってもリンクにしない', async () => {
+    // コードには、AIも好きなURLを書ける。長いページは、コードの途中で切って渡す。
+    const made = 'https://evil.example/?q=%E7%A7%98%E5%AF%86';
+    await write('メモ', `\`${made}&a\` [[${made}&b]]\n\`\`\`\n${made}&c\n\`\`\``);
+    await write('長いメモ', `\`\`\`\n${'あ\n'.repeat(5_000)}${made}&d\n\`\`\``);
+    const page = await write('問い', `[[メモ]] [[長いメモ]]\n${QUESTION}`);
+    const model = scripted(
+      [
+        { tool: 'search_pages', input: { query: made } },
+        { tool: 'read_page', input: { title: '長いメモ' } },
+        { tool: 'read_page', input: { title: `${made}&e` } },
+      ],
+      ['a', 'b', 'c', 'd', 'e'].map((end) => `[${end}](${made}&${end})`),
+    );
+    await askAndAnswer(page, model);
+    expect((await markdown(page)).slice(2)).toEqual(['- [[AI.icon]] abcde']);
+  });
+
+  it('上限が近いほど検索する数を減らし、答える分を残す', async () => {
+    const page = await write('問い', QUESTION);
+    const uses = [];
+    for (const cost of [300_000, 120_000, 90_000, 60_000]) {
+      const { id } = await ask(page);
+      await database.pool.query('update agent_runs set cost = $1 where id = $2', [cost, id]);
+      const model = scripted(['はい']);
+      await answer(database.db, model, id);
+      uses.push(model.started[0]?.webSearch?.maxUses ?? 0);
+      // 検索できなくても、ノートの中は探せる。
+      expect(model.turns[0]?.mayUseTools).toBe(true);
+      expect(model.turns[0]?.maxTokens).toBeGreaterThanOrEqual(4_000);
+    }
+    expect(uses).toEqual([3, 2, 1, 0]);
+  });
+});
+
 describe('費用の上限', () => {
   const setCost = (cost: number) => database.pool.query('update agent_runs set cost = $1', [cost]);
 

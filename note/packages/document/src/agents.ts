@@ -118,10 +118,12 @@ function insertSpace(spans: readonly Span[], at: number): Span[] {
 /**
  * 書かせない行き先のリンクを、文字だけにする。返事はやり直しを頼めないので、断る代わりに外す。
  * 書式で分けて書かれていても見落とさないように、行をつなげて読む。
+ * scopeがlinksなら、コードの中のURLのように、押しても開かない文字は残す。
  */
 export function withoutLinks(
   lines: readonly Line[],
   isUnwanted: (target: ReferenceTarget) => boolean,
+  scope: 'all' | 'links' = 'all',
 ): Line[] {
   return lines.map((line) => {
     let next = line;
@@ -132,6 +134,7 @@ export function withoutLinks(
         next = { ...next, spans: replaceText(next.spans, found, labelOf(found, text)) };
         continue;
       }
+      if (scope === 'links') return next;
       const hidden = hiddenUrls(next).find(({ url }) => isUnwanted({ kind: 'url', url }));
       if (!hidden) return next;
       next = { ...next, spans: replaceText(next.spans, hidden, OMITTED) };
@@ -179,18 +182,23 @@ function replaceText(
 }
 
 export interface AgentReferences {
-  /** リンクにならない書き方のものも含む。 */
+  /** 押すと開くもの。 */
+  links: string[];
+  /** コードの中のように、リンクにならない書き方のものも含む。 */
   urls: string[];
   /** 「[[/ほかのプロジェクト/ページ]]」のように、外を指すリンク。 */
   outside: string[];
 }
 
-/** 書かせてよいかを確かめるための、行き先の一覧。 */
+/** 行き先の一覧。書かせてよいかはurlsとoutsideで確かめ、読んだURLとして覚えるのはlinksだけにする。 */
 export function referencesOf(lines: readonly Line[]): AgentReferences {
-  const found: AgentReferences = { urls: [], outside: [] };
+  const found: AgentReferences = { links: [], urls: [], outside: [] };
   for (const line of lines) {
     for (const { target } of scanReferences(maskedLine(line))) {
-      if (target.kind === 'url' || target.kind === 'image') found.urls.push(target.url);
+      if (target.kind === 'url' || target.kind === 'image') {
+        found.links.push(target.url);
+        found.urls.push(target.url);
+      }
       if (target.kind === 'page' && target.title.startsWith('/')) found.outside.push(target.title);
     }
     found.urls.push(...hiddenUrls(line).map(({ url }) => url));

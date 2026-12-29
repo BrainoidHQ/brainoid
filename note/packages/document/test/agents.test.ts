@@ -109,7 +109,7 @@ describe('エージェントが書いた文章を整える', () => {
   });
 
   it('行き先をすべて数える。書式で分かれていても、コードやリンクの名前の中でも見落とさない', () => {
-    const { urls, outside } = referencesOf(
+    const { links, urls, outside } = referencesOf(
       parseMarkdown(
         'https://a.example/1 [b](https://b.example/2)\n[[/other/page]] [[近く]]\n`https://code.example`\n[**c**](https://c.example/3)\n[[https://d.example]]',
       ),
@@ -121,6 +121,8 @@ describe('エージェントが書いた文章を整える', () => {
       'https://c.example/3',
       'https://d.example',
     ]);
+    // 押して開けるものだけ。コードの中は、AIが好きに書けるので、読んだURLとして覚えない。
+    expect(links).toEqual(['https://a.example/1', 'https://b.example/2', 'https://c.example/3']);
     expect(outside).toEqual(['/other/page']);
   });
 

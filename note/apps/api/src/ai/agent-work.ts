@@ -1,4 +1,5 @@
 import type { PageKind, ProjectSummary, ReplyProblem } from '@brainoid/contract';
+import { parseMarkdown, referencesOf } from '@brainoid/document';
 import { type AskedDocument, readDocument } from '@brainoid/document/server';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
@@ -15,13 +16,12 @@ import type { FindPicture } from './pictures.ts';
 import { AGENT_REPLY_SYSTEM, AGENT_SYSTEM, buildAgentPrompt } from './prompt.ts';
 import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
 import { Talk } from './talk.ts';
+import { SEARCHES_MAX, SeenUrls } from './web.ts';
 import type { Place } from './work.ts';
 
 export const AGENT_TIME_LIMIT_MS = 8 * 60_000;
 const CHECK_INTERVAL_MS = 1_000;
 const TURNS_MAX = 24;
-/** 1回のやり取りで、続けてWebを検索してよい数。 */
-const SEARCHES_PER_TURN = 3;
 const NOTE_MAX = 300;
 /** 同じニュースを毎日書かないように、前に書いたものを見せる。 */
 const REMEMBERED_PAGES = 40;
@@ -41,6 +41,7 @@ interface AgentTask {
   } | null;
   findPicture: FindPicture;
   signal: AbortSignal;
+  urls: SeenUrls;
   /** 読んだページを記録に残す。 */
   remember(pageIds: readonly string[]): Promise<void>;
 }
@@ -57,7 +58,7 @@ export interface AgentWork {
  * 空のプロパティを埋められるのは、きっかけになったページだけ。
  */
 export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
-  const { db, model, run, project, page, about, signal, remember } = task;
+  const { db, model, run, project, page, about, signal, urls, remember } = task;
   // 頼まれてから始まるまでの間にも、指示や権限は変わりうる。始める直前に、もう一度確かめる。
   const agent = await findAgent(db, page.id);
   if (!agent || (await agentStatus(db, agent, await readAgentPage(db, page.id))) !== 'active') {
@@ -81,12 +82,17 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
     canFill && fillable.length
       ? { pageId: about.page.id, findPicture: agent.webSearch ? task.findPicture : null }
       : null;
-  const hands = new AgentHands(db, project, run, fill, signal);
-  hands.learnFrom(agent.approvedText);
-  if (asked) hands.learnFrom(asked.own);
-  for (const source of sources) hands.learnFrom(source.text);
+  const hands = new AgentHands(db, project, run, urls, fill, signal);
+  urls.learn(referencesOf(parseMarkdown(agent.approvedText)).links);
+  if (asked) urls.learn(asked.urls);
+  for (const source of sources) urls.learn(source.urls);
 
   let report = '';
+  // 最後に書いた文章だけを残す。道具を使う前の独り言は、出典も一緒に、そのつど捨てる。
+  const restart = () => {
+    report = '';
+    urls.forgetCited();
+  };
   const talk = new Talk({
     model,
     system: about?.reason === 'asked' ? AGENT_REPLY_SYSTEM : AGENT_SYSTEM,
@@ -101,22 +107,20 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
       timeZone: agent.timeZone,
     }),
     tools: agentTools(fill),
-    ...(agent.webSearch
-      ? { webSearch: { maxUses: SEARCHES_PER_TURN, timeZone: agent.timeZone } }
-      : {}),
+    ...(agent.webSearch ? { webSearch: { maxUses: SEARCHES_MAX, timeZone: agent.timeZone } } : {}),
     limit: run.cost,
     turnsMax: TURNS_MAX,
     signal,
-    // 最後に書いた文章だけが残る。道具を使う前の独り言は、そのつど捨てる。
     onText: (text) => {
       report += text;
     },
-    onFound: (urls) => {
-      report = '';
-      hands.learnUrls(urls);
+    onFound: (found) => {
+      restart();
+      urls.learn(found);
     },
+    onCited: (source) => urls.cite(source),
     runTool: async (call) => {
-      report = '';
+      restart();
       const { text, read } = await hands.use(call);
       if (read && read !== about?.page.id) await remember([read]);
       return text;
@@ -163,6 +167,7 @@ export async function workAsAgent(
     about: isAdded ? { reason: 'added', page: place, asked: await readWhole(db, place.id) } : null,
     findPicture,
     signal: abort.signal,
+    urls: new SeenUrls(),
     remember: async (pageIds) => {
       const before = reads.size;
       for (const id of pageIds) reads.add(id);
@@ -205,9 +210,16 @@ export async function workAsAgent(
   };
 }
 
-/** エージェントのページの「実行履歴」に出す一言。 */
+/** エージェントのページの「実行履歴」に出す一言。ただの文字として出すので、リンクは名前だけにする。 */
 export const noteOf = (report: string) =>
-  [...report.replace(/\s+/g, ' ').trim()].slice(0, NOTE_MAX).join('');
+  [
+    ...report
+      .replace(/\[([^[\]]+)\]\(https?:[^)\s]*\)/g, '$1')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  ]
+    .slice(0, NOTE_MAX)
+    .join('');
 
 /** 途中で落ちた回が、もう何かを書いていたか。 */
 export async function hasWritten(db: Database, run: Run): Promise<boolean> {

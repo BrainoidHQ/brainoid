@@ -10,10 +10,11 @@ import { type Model, ModelError } from './model.ts';
 import { PageParticipant } from './participant.ts';
 import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
-import { buildPrompt, SYSTEM, TOOLS } from './prompt.ts';
+import { buildPrompt, SYSTEM, TIME_ZONE, TOOLS } from './prompt.ts';
 import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
-import { Talk } from './talk.ts';
+import { searchCost, Talk } from './talk.ts';
 import { readWithTool } from './tools.ts';
+import { SEARCHES_MAX, SeenUrls } from './web.ts';
 import type { Place } from './work.ts';
 
 /** 届いた文字を、本文に書き足す間隔。 */
@@ -35,9 +36,14 @@ export async function answer(
   findPicture: FindPicture,
 ): Promise<RunResult> {
   const agent = run.agentId ? await getPage(db, place.project, run.agentId) : null;
-  const participant = await PageParticipant.join(db, { ...run, agent });
+  const urls = new SeenUrls();
+  const participant = await PageParticipant.join(db, {
+    ...run,
+    agent,
+    isUnwanted: (target) => urls.isUnseen(target),
+  });
   try {
-    const answering = new Answering(db, model, run, place, participant, agent, findPicture);
+    const answering = new Answering(db, model, run, place, participant, agent, urls, findPicture);
     return await answering.complete();
   } finally {
     await participant.leave().catch((err: unknown) => log.warn({ err }, '退出を知らせられません'));
@@ -55,8 +61,11 @@ class Answering {
   private readonly participant: PageParticipant;
   /** 頼まれたエージェントのページ。AIに聞いたのならnull。 */
   private readonly agent: PageSummary | null;
+  private readonly urls: SeenUrls;
   private readonly findPicture: FindPicture;
   private readonly abort = new AbortController();
+  /** 届いた返事の全体と、そのうちまだ書いていない分。 */
+  private text = '';
   private pending = '';
   private isStopped = false;
   private failure: unknown = null;
@@ -75,6 +84,7 @@ class Answering {
     place: Place,
     participant: PageParticipant,
     agent: PageSummary | null,
+    urls: SeenUrls,
     findPicture: FindPicture,
   ) {
     this.db = db;
@@ -83,6 +93,7 @@ class Answering {
     this.place = place;
     this.participant = participant;
     this.agent = agent;
+    this.urls = urls;
     this.findPicture = findPicture;
   }
 
@@ -121,6 +132,9 @@ class Answering {
       await this.work;
     }
     if (this.failure) throw this.failure;
+    // 途中で止めても、書けた分のもとにしたページは示す。
+    const credits = this.text.trim() ? this.urls.creditsFor(this.text) : '';
+    if (credits) this.append(`\n${credits}`);
 
     let isEmpty = false;
     await participant.sync(async (writer) => {
@@ -146,7 +160,7 @@ class Answering {
   // ---- AIとのやり取り ----
 
   private async talk(): Promise<ReplyProblem | null> {
-    const { db, model, place, participant, run } = this;
+    const { db, model, place, participant, run, urls } = this;
     // 聞いた人が直前に書いたことも、検索と一覧に入れてから読む。
     if (run.userId) await indexOwnEdits(db, place.project.id, run.userId);
     const asked = readAsked(participant.state(), run.question, run.id);
@@ -155,22 +169,30 @@ class Answering {
       place.project,
       place.page,
       asked,
-      contextLimit(run.cost, model),
+      contextLimit(run.cost - searchCost(SEARCHES_MAX, model.price), model),
     );
+    urls.learn(context.urls);
+    for (const source of context.sources) urls.learn(source.urls);
     await this.remember(context.sources.map((source) => source.id));
     this.conversation = new Talk({
       model,
       system: SYSTEM,
       prompt: buildPrompt(context, new Date()),
       tools: TOOLS,
+      webSearch: { maxUses: SEARCHES_MAX, timeZone: TIME_ZONE },
       limit: run.cost,
       turnsMax: TURNS_MAX,
       signal: this.abort.signal,
-      onText: (text) => {
-        this.pending += text;
+      onText: (text) => this.append(text),
+      onFound: (found) => {
+        urls.learn(found);
+        // 検索の前に何か書いていたら、続きは次の行から。
+        if (this.text) this.append('\n');
       },
+      onCited: (source) => urls.cite(source),
       runTool: async (call) => {
-        const { text, read } = await readWithTool(db, place.project, call);
+        const { text, read, urls: noted = [] } = await readWithTool(db, place.project, call);
+        urls.learn(noted);
         if (read && read !== place.page.id) await this.remember([read]);
         return text;
       },
@@ -195,6 +217,7 @@ class Answering {
       },
       findPicture: this.findPicture,
       signal: this.abort.signal,
+      urls: this.urls,
       remember: (pageIds) => this.remember(pageIds),
     });
     if (!work) {
@@ -203,8 +226,8 @@ class Answering {
     }
     this.conversation = work.talk;
     const problem = await work.talk.run();
-    this.pending = work.report();
-    this.note = noteOf(this.pending);
+    this.append(work.report());
+    this.note = noteOf(this.text);
     return problem;
   }
 
@@ -215,6 +238,11 @@ class Answering {
   }
 
   // ---- 本文へ書く ----
+
+  private append(text: string): void {
+    this.text += text;
+    this.pending += text;
+  }
 
   private takePending(): string {
     const text = this.pending;

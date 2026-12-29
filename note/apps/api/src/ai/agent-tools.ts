@@ -18,7 +18,6 @@ import {
   readFactLine,
   readImage,
   referencesOf,
-  scanReferences,
   scanUrls,
   textLine,
   tidyAgentLines,
@@ -34,6 +33,7 @@ import { clean, TOOLS } from './prompt.ts';
 import type { Run } from './runs.ts';
 import { suggestLink } from './suggestions.ts';
 import { readWithTool, type ToolOutcome, textOf } from './tools.ts';
+import type { SeenUrls } from './web.ts';
 
 const BODY_MAX = 20_000;
 const SUGGESTIONS_MAX = 20;
@@ -162,8 +162,8 @@ export class AgentHands {
   private readonly db: Database;
   private readonly project: ProjectSummary;
   private readonly run: Run;
-  /** これまでに読んだ文章と検索結果に出てきたURL。これ以外は書かせない。 */
-  private readonly urls = new Set<string>();
+  /** これ以外のURLは書かせない。 */
+  private readonly urls: SeenUrls;
   private readonly fill: FillTask | null;
   private readonly signal: AbortSignal;
   /** find_image が返した画像。欄に画像として入れてよいのは、これだけ。 */
@@ -176,41 +176,25 @@ export class AgentHands {
     db: Database,
     project: ProjectSummary,
     run: Run,
+    urls: SeenUrls,
     fill: FillTask | null,
     signal: AbortSignal,
   ) {
     this.db = db;
     this.project = project;
     this.run = run;
+    this.urls = urls;
     this.fill = fill;
     this.signal = signal;
   }
 
-  /** 文章に出てくるURLを、書いてよいものに加える。 */
-  learnFrom(text: string): void {
-    this.learnUrls(
-      scanReferences(text).flatMap(({ target }) =>
-        target.kind === 'url' || target.kind === 'image' ? [target.url] : [],
-      ),
-    );
-  }
-
-  learnUrls(urls: readonly string[]): void {
-    for (const url of urls) {
-      const whole = normalize(url);
-      // # から後ろは、外すだけなら、中身を足したことにならない。
-      this.urls.add(whole).add(whole.replace(/#.*$/, ''));
-    }
-  }
-
   /** ページの本文に入る返事。新しいページと同じく、読んでいないURLや、ほかのプロジェクトへのリンクは書かせない。 */
   tidyReply(markdown: string): string {
-    const lines = withoutLinks(parseMarkdown(markdown), (target) => {
-      if (target.kind === 'url' || target.kind === 'image') {
-        return !this.urls.has(normalize(target.url));
-      }
-      return target.kind === 'page' && target.title.startsWith('/');
-    });
+    const lines = withoutLinks(
+      parseMarkdown(markdown),
+      (target) =>
+        this.urls.isUnseen(target) || (target.kind === 'page' && target.title.startsWith('/')),
+    );
     return formatMarkdown(lines);
   }
 
@@ -246,7 +230,7 @@ export class AgentHands {
       }
       default: {
         const outcome = await readWithTool(this.db, this.project, call);
-        this.learnFrom(outcome.text);
+        this.urls.learn(outcome.urls ?? []);
         return outcome;
       }
     }
@@ -280,7 +264,7 @@ export class AgentHands {
     const { urls, outside } = referencesOf(lines);
     if (outside.length) return 'ほかのプロジェクトのページには、リンクできません。';
     const written = [...scanUrls(title).map(({ url }) => url), ...urls];
-    const unknown = written.filter((url) => !this.urls.has(normalize(url)));
+    const unknown = written.filter((url) => !this.urls.has(url));
     if (!unknown.length) return null;
     // 記憶で書いた、存在しない出典を防ぐ。ノートの中身を載せたURLで持ち出すことも防ぐ。
     return `検索結果や読んだページにないURLは書けません（# から後ろも、同じにしてください）：${unknown.join(' ')}`;
@@ -340,7 +324,7 @@ export class AgentHands {
 
   private async findImage(url: string): Promise<string> {
     if (!this.fill?.findPicture) return 'その道具はありません。';
-    if (!this.urls.has(normalize(url))) {
+    if (!this.urls.has(url)) {
       return '調べられるのは、検索結果か、読んだページに出てきたURLだけです。';
     }
     if (++this.looked > PICTURES_MAX) return `1回に調べられるのは、${PICTURES_MAX}ページまでです。`;
@@ -348,18 +332,5 @@ export class AgentHands {
     if (!picture) return 'このページには、使える画像がありません。別のページで試してください。';
     this.pictures.add(picture.url);
     return clean(`画像：${picture.url}\nページの題：${picture.title || '（なし）'}`);
-  }
-}
-
-/**
- * 末尾の / の違いは、同じページとみなす。
- * # から後ろも、開いた先のページのプログラムには読める。違えば、別のURLとして扱う。
- */
-function normalize(source: string): string {
-  try {
-    const { href, hash } = new URL(source);
-    return href.slice(0, href.length - hash.length).replace(/\/$/, '') + hash;
-  } catch {
-    return source;
   }
 }

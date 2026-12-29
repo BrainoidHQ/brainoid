@@ -12,7 +12,7 @@ import { parseServerEnv, parseWorkerEnv } from '../src/env.ts';
 /** Google Cloudの外側との約束。本物にはつながず、送る中身と、届く形の読み方を確かめる。 */
 
 type Block =
-  | { type: 'text'; text: string[] }
+  | { type: 'text'; text: string[]; citations?: object[] }
   | { type: 'thinking'; signature: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'server_tool_use'; id: string; name: string; input: unknown }
@@ -30,6 +30,9 @@ function* streamOf(blocks: Block[], stopReason: string): Generator<string> {
       yield event('content_block_start', { index, content_block: { type: 'text', text: '' } });
       for (const text of block.text) {
         yield event('content_block_delta', { index, delta: { type: 'text_delta', text } });
+      }
+      for (const citation of block.citations ?? []) {
+        yield event('content_block_delta', { index, delta: { type: 'citations_delta', citation } });
       }
     } else if (block.type === 'thinking') {
       const start = { type: 'thinking', thinking: '', signature: '' };
@@ -57,6 +60,12 @@ function* streamOf(blocks: Block[], stopReason: string): Generator<string> {
   });
   yield event('message_stop', {});
 }
+
+/** 頼みごとの最初の一通。次の回で安く読み直すための印が付く。 */
+const asked = (text: string) => ({
+  role: 'user',
+  content: [{ type: 'text', text, cache_control: { type: 'ephemeral' } }],
+});
 
 const USAGE = { input: 1200, cacheWrite: 0, cacheRead: 300, output: 0, searches: 0 };
 
@@ -157,7 +166,7 @@ describe('Google CloudのClaude', () => {
       stream: true,
       thinking: { type: 'adaptive' },
       tool_choice: { type: 'auto' },
-      messages: [{ role: 'user', content: '質問' }],
+      messages: [asked('質問')],
     });
     // 今のモデルが受け付けない指定を、うっかり足さない。
     for (const key of ['temperature', 'top_p', 'top_k', 'model']) {
@@ -166,7 +175,7 @@ describe('Google CloudのClaude', () => {
     expect(second?.body).toMatchObject({
       tool_choice: { type: 'none' },
       messages: [
-        { role: 'user', content: '質問' },
+        asked('質問'),
         {
           role: 'assistant',
           content: [{ type: 'thinking', thinking: '', signature: 'しるし' }, search],
@@ -213,6 +222,13 @@ describe('Google CloudのClaude', () => {
       input: { query: '猫' },
     };
     const result: Block = { type: 'web_search_tool_result', tool_use_id: 'srv-1', content: found };
+    const citation = {
+      type: 'web_search_result_location',
+      url: 'https://example.com/a',
+      title: 'A',
+      cited_text: '猫は',
+      encrypted_index: 'z',
+    };
     const failed: Block = {
       type: 'web_search_tool_result',
       tool_use_id: 'srv-1',
@@ -220,7 +236,7 @@ describe('Google CloudのClaude', () => {
     };
     replies = [
       [[search, result], 'pause_turn'],
-      [[search, failed, { type: 'text', text: ['おわり'] }], 'end_turn'],
+      [[search, failed, { type: 'text', text: ['おわり'], citations: [citation] }], 'end_turn'],
     ];
     const webSearch = { maxUses: 3, timeZone: 'Asia/Tokyo' };
     const conversation = claude().start({ system: '', prompt: 'あ', tools: TOOLS, webSearch });
@@ -233,6 +249,7 @@ describe('Google CloudのClaude', () => {
     ]);
     const second = await collect(conversation.next(turn()));
     expect(second).toContainEqual({ type: 'found', urls: [], tokens: 0 });
+    expect(second).toContainEqual({ type: 'cited', url: 'https://example.com/a', title: 'A' });
     expect(second.at(-1)).toEqual({ type: 'end', reason: 'done', calls: [] });
 
     const { tools } = requests[0]?.body ?? {};
@@ -243,9 +260,49 @@ describe('Google CloudのClaude', () => {
       user_location: { type: 'approximate', timezone: 'Asia/Tokyo' },
     });
     expect(requests[1]?.body.messages).toEqual([
-      { role: 'user', content: 'あ' },
+      asked('あ'),
       { role: 'assistant', content: [search, result] },
     ]);
+  });
+
+  it('道具を何度使っても、安く読み直すための印は、最初といちばん新しい結果だけに付ける', async () => {
+    // 印は1回に4つまで。前の回の分を残すと、5回目の道具で断られる。
+    const call: Block = { type: 'tool_use', id: 'call', name: 'search_pages', input: {} };
+    replies = Array.from({ length: 6 }, () => [[call], 'tool_use']);
+    const conversation = claude().start({ system: '', prompt: 'あ', tools: TOOLS });
+    await collect(conversation.next(turn()));
+    for (const text of ['1', '2', '3', '4', '5']) {
+      await collect(conversation.next(turn({ results: [{ id: 'call', text }] })));
+    }
+    const marks = requests.map(({ body }) => JSON.stringify(body).split('"cache_control"').length);
+    expect(marks.map((parts) => parts - 1)).toEqual([1, 2, 2, 2, 2, 2]);
+    expect(requests.at(-1)?.body.messages).toHaveProperty('10.content.0.cache_control');
+  });
+
+  it('組織の決まりで検索を断られたら、検索なしで答える', async () => {
+    const webSearch = { maxUses: 3, timeZone: 'Asia/Tokyo' };
+    const text: Block = { type: 'text', text: ['はい'] };
+    for (const refusal of [400, 403]) {
+      requests = [];
+      replies = [refusal, [[text], 'pause_turn'], [[text], 'end_turn']];
+      const conversation = claude().start({ system: '', prompt: 'あ', tools: TOOLS, webSearch });
+      const events = await collect(conversation.next(turn()));
+      expect(events).toContainEqual({ type: 'text', text: 'はい' });
+      await collect(conversation.next(turn()));
+      const names = requests.map(({ body }) => JSON.stringify(body.tools).includes('web_search'));
+      expect(names).toEqual([true, false, false]);
+    }
+    // 混んでいるときと、検索を頼んでいないときは、言い直さない。
+    for (const [reply, options] of [
+      [429, { webSearch }],
+      [400, {}],
+    ] as const) {
+      requests = [];
+      replies = [reply];
+      const conversation = claude().start({ system: '', prompt: 'あ', tools: TOOLS, ...options });
+      await expect(collect(conversation.next(turn()))).rejects.toThrow(ModelError);
+      expect(requests).toHaveLength(1);
+    }
   });
 
   it('終わり方を見分ける', async () => {

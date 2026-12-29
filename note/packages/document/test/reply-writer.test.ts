@@ -7,6 +7,7 @@ import {
   $isReferenceNode,
   lineText,
   parseMarkdown,
+  type ReferenceTarget,
   scanReferences,
 } from '../src/index.ts';
 import { $lines, $placeCaret } from '../src/positions.ts';
@@ -36,16 +37,25 @@ class Room {
   readonly question: string;
   readonly writer: ReplyWriter;
 
-  private constructor(people: Client[], state: Bytes, question: string) {
+  private constructor(
+    people: Client[],
+    state: Bytes,
+    question: string,
+    isUnwanted?: (target: ReferenceTarget) => boolean,
+  ) {
     this.people = people;
     this.question = question;
     this.log.push(state);
     this.server.apply(state);
-    this.writer = new ReplyWriter(state, 'test');
+    this.writer = new ReplyWriter(state, 'test', isUnwanted);
     for (const one of [...people, this.writer]) this.heard.set(one, 1);
   }
 
-  static async open(markdown: string, count = 2): Promise<Room> {
+  static async open(
+    markdown: string,
+    count = 2,
+    isUnwanted?: (target: ReferenceTarget) => boolean,
+  ): Promise<Room> {
     const state = createDocument(parseMarkdown(markdown));
     const people = Array.from({ length: count }, () => new Client());
     for (const client of people) {
@@ -58,7 +68,7 @@ class Room {
       const nodes = $lines().flatMap((line) => line.getChildren().filter($isReferenceNode));
       question = nodes.find((node) => $addresseeOf(node))?.getRefId() ?? '';
     });
-    return new Room(people, state, question);
+    return new Room(people, state, question, isUnwanted);
   }
 
   save(update: Bytes | null): void {
@@ -245,6 +255,36 @@ describe('返事を書く', () => {
     expect(images.map(({ target }) => target)).toEqual([
       { kind: 'image', alt: 'う', url: 'https://evil.example/e' },
     ]);
+    expect(room.figures()).toEqual([]);
+  });
+
+  it('書かせない行き先は、少しずつ届いても、書式で分けても、リンクにならない', async () => {
+    const isUnwanted = (target: ReferenceTarget) =>
+      (target.kind === 'url' || target.kind === 'image') && !target.url.includes('good.example');
+    const room = await Room.open(QUESTION, 2, isUnwanted);
+    await room.turn((writer) => writer.begin(room.question));
+    const reply = [
+      '値段は[店](https://good.example/a)と[うその店](https://bad.example/?q=%E7%A7%98)を見た。',
+      '- https://good.example/b と https://bad.example/b の2つ',
+      '- ![絵](https://bad.example/c)と **https:**//bad.example/d',
+      '- [**題**](https://bad.example/e)と[題](https:**//bad.example/f**)',
+      '```',
+      'curl https://bad.example/code',
+      '```',
+    ].join('\n');
+    for (const character of reply) await room.turn((writer) => writer.write(character));
+    await room.turn((writer) => writer.end());
+    const markdown = await room.finish();
+    expect(markdown.slice(2, 4)).toEqual([
+      '- [[AI.icon]] 値段は[店](https://good.example/a)とうその店を見た。',
+      '  - https://good.example/b と （URLは省きました） の2つ',
+    ]);
+    expect(markdown.join('\n')).toContain('curl https://bad.example/code');
+    const links = parseMarkdown(markdown.join('\n'))
+      .filter((line) => line.kind !== 'code')
+      .flatMap((line) => scanReferences(lineText(line)).map(({ target }) => target))
+      .filter(isUnwanted);
+    expect(links).toEqual([]);
     expect(room.figures()).toEqual([]);
   });
 

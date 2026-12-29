@@ -109,6 +109,33 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
   expect(problems).toEqual([]);
 });
 
+test('Webを検索した返事には、使ったページへのリンクが付く', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, '調べもの');
+  await body(page).click();
+  await typeQuestion(page, '今日のニュースを検索して');
+  await page.keyboard.press('Enter');
+  await expect(body(page)).toContainText('出典：');
+  await expect(bar(page)).toHaveCount(0);
+  const outside = body(page).locator('a[href^="https://"]');
+  await expect(outside).toHaveText([/代役のニュース/, /代役の図鑑/]);
+  await expectAccessible(page);
+  await expect
+    .poll(() => stored('調べもの'))
+    .toBe(
+      [
+        '@AI 今日のニュースを検索して',
+        '- [[AI.icon]] これは代役の返事です。聞かれたことは「今日のニュースを検索して」です。',
+        '- 読んだページは**1つ**です。',
+        '- Webで調べました。[代役のニュース](https://example.com/news)',
+        '- 以上です。',
+        '- 出典：[代役の図鑑](https://example.com/book)',
+        '',
+      ].join('\n'),
+    );
+  expect(problems).toEqual([]);
+});
+
 test('長い返事の途中で2人が書いても、どちらの文字も消えない', async ({ browser }) => {
   test.setTimeout(90_000);
   const alice = await start(browser);

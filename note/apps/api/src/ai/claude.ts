@@ -1,6 +1,6 @@
 import { APIError, APIUserAbortError } from '@anthropic-ai/sdk';
 import type {
-  MessageParam,
+  ContentBlock,
   StopReason,
   TextBlockParam,
   ToolResultBlockParam,
@@ -8,7 +8,15 @@ import type {
   WebSearchToolResultBlockContent,
 } from '@anthropic-ai/sdk/resources/messages';
 import { AnthropicVertex, type ClientOptions } from '@anthropic-ai/vertex-sdk';
-import { type Conversation, type Model, ModelError, type ModelEvent, type Tool } from './model.ts';
+import { log } from '../log.ts';
+import {
+  type Conversation,
+  type Model,
+  ModelError,
+  type ModelEvent,
+  type Tool,
+  type Turn,
+} from './model.ts';
 import { NO_USAGE, priceOf, type Usage } from './pricing.ts';
 
 interface ClaudeOptions {
@@ -20,8 +28,14 @@ interface ClaudeOptions {
   client?: Partial<ClientOptions>;
 }
 
-/** 途中まで調べた分を、次の回で安く読み直すための印。1回のやり取りに4つまで付けられる。 */
+/** ここまでを次の回で安く読み直すための印。1回に4つまでしか付けられない。 */
 const CACHE = { type: 'ephemeral' } as const;
+
+/** 頼みごとと、道具の結果と、届いた答え。前に送った分は、書き換えると断られるので、足すだけにする。 */
+type History = (
+  | { role: 'user'; content: (TextBlockParam | ToolResultBlockParam)[] }
+  | { role: 'assistant'; content: ContentBlock[] }
+)[];
 
 /** Google Cloudの中で動くClaude。鍵は持たず、サービスアカウントの権限で呼ぶ。 */
 export function createClaude({ model, projectId, location, client }: ClaudeOptions): Model {
@@ -32,7 +46,7 @@ export function createClaude({ model, projectId, location, client }: ClaudeOptio
     name: model,
     price,
     start({ system, prompt, tools, webSearch }): Conversation {
-      const messages: MessageParam[] = [{ role: 'user', content: prompt }];
+      const history: History = [{ role: 'user', content: [{ type: 'text', text: prompt }] }];
       const allTools: ToolUnion[] = tools.map(toToolParam);
       if (webSearch) {
         allTools.push({
@@ -43,53 +57,82 @@ export function createClaude({ model, projectId, location, client }: ClaudeOptio
           user_location: { type: 'approximate', timezone: webSearch.timeZone },
         });
       }
-      return {
-        async *next({ results, mayUseTools, maxTokens, signal }): AsyncGenerator<ModelEvent> {
-          if (results.length) messages.push({ role: 'user', content: toToolResults(results) });
-          try {
-            const stream = vertex.messages.stream(
-              {
-                model,
-                max_tokens: maxTokens,
-                system,
-                messages,
-                tools: allTools,
-                tool_choice: { type: mayUseTools ? 'auto' : 'none' },
-                // 考える量は控えめに。書いている人は、画面の前で待っている。
-                thinking: { type: 'adaptive' },
-                output_config: { effort: 'low' },
-              },
-              { signal },
-            );
-            let usage = NO_USAGE;
-            for await (const event of stream) {
-              if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-                yield { type: 'text', text: event.delta.text };
-              } else if (
-                event.type === 'content_block_start' &&
-                event.content_block.type === 'web_search_tool_result'
-              ) {
-                yield readFound(event.content_block.content);
-              } else if (event.type === 'message_start') {
-                usage = readUsage(event.message.usage, usage);
-                yield { type: 'usage', usage };
-              } else if (event.type === 'message_delta') {
-                usage = readUsage(event.usage, usage);
-                yield { type: 'usage', usage };
-              }
+
+      async function* send({ mayUseTools, maxTokens, signal }: Turn): AsyncGenerator<ModelEvent> {
+        const stream = vertex.messages.stream(
+          {
+            model,
+            max_tokens: maxTokens,
+            system,
+            messages: withCache(history),
+            tools: allTools,
+            tool_choice: { type: mayUseTools ? 'auto' : 'none' },
+            // 考える量は控えめに。書いている人は、画面の前で待っている。
+            thinking: { type: 'adaptive' },
+            output_config: { effort: 'low' },
+          },
+          { signal },
+        );
+        let usage = NO_USAGE;
+        for await (const event of stream) {
+          if (event.type === 'content_block_delta') {
+            const { delta } = event;
+            if (delta.type === 'text_delta') yield { type: 'text', text: delta.text };
+            else if (
+              delta.type === 'citations_delta' &&
+              delta.citation.type === 'web_search_result_location'
+            ) {
+              yield { type: 'cited', url: delta.citation.url, title: delta.citation.title };
             }
-            const message = await stream.finalMessage();
-            // 考えた跡も含めて、届いたままを返さないと、続きを断られる。
-            messages.push({ role: 'assistant', content: message.content });
-            yield {
-              type: 'end',
-              reason: toReason(message.stop_reason),
-              calls: message.content.flatMap((block) =>
-                block.type === 'tool_use'
-                  ? [{ id: block.id, name: block.name, input: toRecord(block.input) }]
-                  : [],
-              ),
-            };
+          } else if (
+            event.type === 'content_block_start' &&
+            event.content_block.type === 'web_search_tool_result'
+          ) {
+            yield readFound(event.content_block.content);
+          } else if (event.type === 'message_start') {
+            usage = readUsage(event.message.usage, usage);
+            yield { type: 'usage', usage };
+          } else if (event.type === 'message_delta') {
+            usage = readUsage(event.usage, usage);
+            yield { type: 'usage', usage };
+          }
+        }
+        const message = await stream.finalMessage();
+        // 考えた跡も含めて、届いたままを返さないと、続きを断られる。
+        history.push({ role: 'assistant', content: message.content });
+        yield {
+          type: 'end',
+          reason: toReason(message.stop_reason),
+          calls: message.content.flatMap((block) =>
+            block.type === 'tool_use'
+              ? [{ id: block.id, name: block.name, input: toRecord(block.input) }]
+              : [],
+          ),
+        };
+      }
+      /**
+       * Google Cloudの組織の決まりで検索が止められていると、検索の道具を渡しただけで、頼みごとの全体が断られる。
+       * 始める前に断られたのなら、検索だけを外して、ノートの中だけで答える。
+       */
+      const canDropSearch = (error: unknown) =>
+        allTools.length > tools.length &&
+        history.length === 1 &&
+        error instanceof APIError &&
+        (error.status === 400 || error.status === 403);
+
+      return {
+        async *next(turn): AsyncGenerator<ModelEvent> {
+          const { results, signal } = turn;
+          if (results.length) history.push({ role: 'user', content: results.map(toToolResult) });
+          try {
+            try {
+              yield* send(turn);
+            } catch (error) {
+              if (!canDropSearch(error)) throw error;
+              allTools.pop();
+              yield* send(turn);
+              log.warn({ err: error }, 'Web検索を断られたので、検索なしで続けました');
+            }
           } catch (error) {
             throw signal.aborted || error instanceof APIUserAbortError ? error : toProblem(error);
           }
@@ -99,14 +142,26 @@ export function createClaude({ model, projectId, location, client }: ClaudeOptio
   };
 }
 
-function toToolResults(results: readonly { id: string; text: string }[]): ToolResultBlockParam[] {
-  return results.map(({ id, text }, index) => ({
-    type: 'tool_result',
-    tool_use_id: id,
-    content: [{ type: 'text', text } satisfies TextBlockParam],
-    ...(index === results.length - 1 ? { cache_control: CACHE } : {}),
-  }));
+/** 最初の頼みと、いちばん新しい結果の終わりに印を付ける。検索結果には、ほかに印があれば自動で付く。 */
+function withCache(history: History): History {
+  const latest = history.findLastIndex(({ role }) => role === 'user');
+  return history.map((message, index) =>
+    message.role === 'user' && (index === 0 || index === latest)
+      ? {
+          role: 'user',
+          content: message.content.map((block, at) =>
+            at === message.content.length - 1 ? { ...block, cache_control: CACHE } : block,
+          ),
+        }
+      : message,
+  );
 }
+
+const toToolResult = ({ id, text }: { id: string; text: string }): ToolResultBlockParam => ({
+  type: 'tool_result',
+  tool_use_id: id,
+  content: [{ type: 'text', text }],
+});
 
 const toToolParam = ({ name, description, input }: Tool) => ({
   name,
