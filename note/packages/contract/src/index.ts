@@ -409,6 +409,17 @@ export interface PageSummary {
   updatedAt: string;
   /** エージェントが書いて、まだだれも触っていない「仮」のページ。 */
   isProvisional: boolean;
+  /** 一般公開していれば、そのURLに入る番号。公開していなければnull。 */
+  publicId: string | null;
+}
+
+/** 一般公開したページを、ログインしていない人に見せる分。これ以外は、何も渡さない。 */
+export interface PublicPage {
+  title: string;
+  facts: PageFacts;
+  markdown: string;
+  /** このページからのリンクのうち、行き先も一般公開しているもの。ほかのリンクは、ただの文字として見せる。 */
+  links: { title: string; publicId: string }[];
 }
 
 export interface ListedPage extends PageSummary {

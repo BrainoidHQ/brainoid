@@ -30,6 +30,7 @@ import type {
   PageVersionContent,
   ProjectSummary,
   PublicConfig,
+  PublicPage,
   RelatedPages,
   Reply,
   Rewrite,
@@ -173,6 +174,15 @@ export const api = {
     request<PageSummary>('POST', `${page(slug, pageId)}/restore`),
   listDeletedPages: (slug: string) =>
     request<DeletedPage[]>('GET', `${project(slug)}/deleted-pages`),
+
+  publishPage: (slug: string, pageId: string) =>
+    request<PageSummary>('PUT', `${page(slug, pageId)}/publication`),
+  unpublishPage: (slug: string, pageId: string) =>
+    request<PageSummary>('DELETE', `${page(slug, pageId)}/publication`),
+  listPublishedPages: (slug: string) =>
+    request<PageSummary[]>('GET', `${project(slug)}/published-pages`),
+  readPublicPage: (publicId: string) =>
+    request<PublicPage>('GET', `/public/pages/${encodeURIComponent(publicId)}`),
 
   suggestTitles: (slug: string, query: string, relation: string) =>
     request<string[]>(

@@ -51,6 +51,7 @@ export {
   type Passage,
 } from './passages.ts';
 export { $caret, $lineOf, $lines, $offsetOf } from './positions.ts';
+export { HIDDEN_NAME, hideNames, namesIn } from './publishing.ts';
 export { $relationRange, registerReferences } from './reference-sync.ts';
 export {
   findRelation,

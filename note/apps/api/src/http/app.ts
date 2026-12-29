@@ -60,6 +60,7 @@ import {
   suggestTitles,
 } from '../pages/pages.ts';
 import { getOrigin, keepPage, listProvisional, undoRun } from '../pages/provisional.ts';
+import { listPublished, publishPage, readPublicPage, unpublishPage } from '../pages/publishing.ts';
 import { collectPages, findRelated } from '../pages/related.ts';
 import { searchPages } from '../pages/search.ts';
 import { exportPage, exportProject, importPages } from '../pages/transfer.ts';
@@ -214,6 +215,17 @@ export function createApp({
       return c.body(null, 204);
     });
   api.route('/admin/coupons', coupons);
+
+  // 一般公開したページ。ログインしていなくても読めるのは、これだけ。
+  api.get('/public/pages/:publicId', visiting, async (c) => {
+    const page = JSON.stringify(await readPublicPage(db, c.req.param('publicId')));
+    return c.body(page, 200, {
+      'Content-Type': 'application/json',
+      // 長いページを繰り返し読まれても、大きさに合わせて数えられるようにする。
+      'Content-Length': String(Buffer.byteLength(page)),
+      'X-Robots-Tag': 'noindex',
+    });
+  });
 
   api.post('/session', authenticated, async (c) => {
     const user = await openSession(db, c.get('identity'), env, () => limited.countSignup(c));
@@ -406,6 +418,13 @@ function pageRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<PageE
     })
     .post('/pages/:pageId/restore', async (c) =>
       c.json(await restorePage(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .get('/published-pages', async (c) => c.json(await listPublished(db, c.get('project'))))
+    .put('/pages/:pageId/publication', limited.changing(1), async (c) =>
+      c.json(await publishPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .delete('/pages/:pageId/publication', async (c) =>
+      c.json(await unpublishPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
     .get('/pages/:pageId/markdown', limited.reading, async (c) =>
       c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),

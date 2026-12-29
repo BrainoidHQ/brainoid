@@ -24,6 +24,7 @@ import { Notice } from '../parts/notice.tsx';
 import { TitleField } from '../parts/title-field.tsx';
 import { InProject } from './in-project.tsx';
 import { Provisional } from './provisional.tsx';
+import { PublicationDialog, PublicMark } from './publication.tsx';
 import { Related } from './related.tsx';
 
 export const pageQuery = (slug: string, title: string) => [
@@ -211,7 +212,12 @@ function OpenedPage({
       <nav className="bar">
         <Link to={projectPath(slug)}>{project.name}</Link>
         <Peers peers={peers.filter((peer) => peer.user.id !== me.id)} />
-        {page && <PageMenu slug={slug} page={page} />}
+        {page && (
+          <>
+            <PublicMark project={project} page={page} onChanged={showLatest} />
+            <PageMenu project={project} page={page} onChanged={showLatest} />
+          </>
+        )}
       </nav>
       {page && <Provisional slug={slug} page={page} onKept={showLatest} />}
       <PageBody
@@ -297,10 +303,18 @@ function Title({ title, onCommit }: { title: string; onCommit(title: string): vo
   );
 }
 
-function PageMenu({ slug, page }: { slug: string; page: PageSummary }) {
+interface PageMenuProps {
+  project: ProjectSummary;
+  page: PageSummary;
+  onChanged(page: PageSummary): void;
+}
+
+function PageMenu({ project, page, onChanged }: PageMenuProps) {
+  const { slug } = project;
   const navigate = useNavigate();
   const queries = useQueryClient();
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<'delete' | 'publish' | null>(null);
+  const close = () => setAsking(null);
   const save = useMutation({
     mutationFn: async () => {
       const markdown = await api.getMarkdown(slug, page.id);
@@ -324,19 +338,27 @@ function PageMenu({ slug, page }: { slug: string; page: PageSummary }) {
         <button type="button" onClick={() => save.mutate()}>
           Markdownで保存
         </button>
-        <button type="button" className="danger" onClick={() => setAsking(true)}>
+        {project.role === 'owner' && (
+          <button type="button" onClick={() => setAsking('publish')}>
+            一般公開
+          </button>
+        )}
+        <button type="button" className="danger" onClick={() => setAsking('delete')}>
           削除
         </button>
       </Menu>
       <Notice error={save.error} />
-      {asking && (
+      {asking === 'publish' && (
+        <PublicationDialog project={project} page={page} onChanged={onChanged} onClose={close} />
+      )}
+      {asking === 'delete' && (
         <Confirm
           title={`「${page.title}」を削除しますか？`}
           action="削除"
           pending={remove.isPending}
           error={remove.error}
           onConfirm={() => remove.mutate()}
-          onClose={() => setAsking(false)}
+          onClose={close}
         >
           30日以内なら、プロジェクトの設定から元に戻せます。
         </Confirm>

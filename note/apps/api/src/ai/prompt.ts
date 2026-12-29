@@ -165,16 +165,24 @@ export function buildAgentPrompt(options: {
   about: (AskedContext & { reason: 'asked' | 'added' | PageChange }) | null;
   /** そのページの、埋めてよい空のプロパティ。 */
   fillable: readonly PropertyDefinition[];
+  /** 一般公開しているので、欄を埋められないページか。 */
+  isPublic: boolean;
   today: Date;
   timeZone: string;
 }): string {
-  const { name, instructions, sources, written, about, fillable, today, timeZone } = options;
+  const { name, instructions, sources, written, about, fillable, isPublic, today, timeZone } =
+    options;
   const parts = [`今日は${dayOf(today, timeZone)}です。あなたの名前は「${name}」です。`];
   for (const { title, relation, text } of sources) parts.push(page(title, relation, text));
   if (about) parts.push(...describePage(about, relationOf(about.reason)));
   if (fillable.length) {
     const names = fillable.map(({ name, value }) => `- ${name}${value ? `（${value}）` : ''}`);
     parts.push(`<fillable>\n${clean(names.join('\n'))}\n</fillable>`);
+  }
+  if (about && isPublic) {
+    parts.push(
+      `「${about.title}」は一般公開しているので、プロパティは埋められません。埋めるように頼まれていたら、そのことを最後に書いてください。`,
+    );
   }
   if (written.length) {
     parts.push(

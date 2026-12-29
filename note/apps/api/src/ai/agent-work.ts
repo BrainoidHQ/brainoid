@@ -8,6 +8,7 @@ import { log } from '../log.ts';
 import { loadDocument } from '../pages/content.ts';
 import { listEmptyProperties } from '../pages/filling.ts';
 import { getPage } from '../pages/pages.ts';
+import { isPublished } from '../pages/publishing.ts';
 import { AgentReply } from './agent-reply.ts';
 import { AgentHands, agentTools, type FillTask } from './agent-tools.ts';
 import { agentStatus, findAgent, isTriggered, readAgentPage } from './agents.ts';
@@ -81,11 +82,14 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
   });
   await remember(sources.map((source) => source.id));
 
+  const isAsked = about?.reason === 'asked';
   const canFill = agent.fillsProperties && about?.page.kind === 'page';
-  const fillable = canFill ? await listEmptyProperties(db, project, about.page.id) : [];
+  const isPublic = canFill && !isAsked && (await isPublished(db, about.page.id));
+  const fillable =
+    canFill && !isPublic ? await listEmptyProperties(db, project, about.page.id) : [];
   const fill: FillTask | null =
     canFill && fillable.length
-      ? { pageId: about.page.id, findPicture: agent.webSearch ? task.findPicture : null }
+      ? { pageId: about.page.id, isAsked, findPicture: agent.webSearch ? task.findPicture : null }
       : null;
   const hands = new AgentHands(db, project, run, urls, fill, signal);
   urls.learnNoted(referencesOf(parseMarkdown(agent.approvedText)).links);
@@ -105,7 +109,7 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
   };
   const talk = new Talk({
     model,
-    system: about?.reason === 'asked' ? AGENT_REPLY_SYSTEM : AGENT_SYSTEM,
+    system: isAsked ? AGENT_REPLY_SYSTEM : AGENT_SYSTEM,
     prompt: buildAgentPrompt({
       name: page.title,
       instructions: agent.approvedText,
@@ -113,6 +117,7 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
       written: await listWritten(db, page.id),
       about: about && asked && { ...asked, reason: about.reason },
       fillable,
+      isPublic,
       today: new Date(),
       timeZone: agent.timeZone,
     }),

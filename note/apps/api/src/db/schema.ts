@@ -203,6 +203,10 @@ export const pages = pgTable(
      * 人が編集するか、ほかのページからリンクすると、空になって通常のページになる。
      */
     provisionalRunId: uuid(),
+    /** 一般公開のURLに入る番号。やめても残すので、もう一度公開すると、同じURLで読める。 */
+    publicId: text().unique('pages_public_id_unique'),
+    /** 入っていれば、ログインしていない人も読める。 */
+    publishedAt: time(),
     createdAt: createdAt(),
     updatedAt: createdAt(),
     deletedAt: time(),

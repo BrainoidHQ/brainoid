@@ -95,6 +95,8 @@ const toolsFor = ({ webSearch, fillsProperties }: AgentPermission): Tool[] =>
 /** 欄を埋める仕事。メンションで頼まれたページか、きっかけになったページにだけ書ける。 */
 export interface FillTask {
   pageId: string;
+  /** メンションで頼まれたか。頼まれていなければ、一般公開しているページには書けない。 */
+  isAsked: boolean;
   /** Webを調べてよいと承認されていなければnull。 */
   findPicture: FindPicture | null;
 }
@@ -127,11 +129,13 @@ function describeLimits(
       ? [
           'いまあるページは、本文も、タイトルも、値の入っているプロパティも変えられない。消すこともできない',
           '空のプロパティを埋められるのは、追加されたり変わったりして、動くきっかけになったページと、メンションで頼まれたページだけ。時刻や「今すぐ実行」で動いたときと、ほかのページでは埋められない。欄を増やすこともできない',
+          '一般公開しているページのプロパティは、メンションで頼まれたときだけ埋められる',
         ]
       : [
           'いまあるページは、本文も、タイトルも、プロパティも変えられない。消すこともできない。承認する画面で「空のプロパティを埋める」を選べば、空のプロパティだけは埋められる',
         ]),
     'つながりの提案だけは、いまあるどのページにも出せる',
+    'ページを一般公開したり、公開をやめたりはできない',
     `1回に作れるページは${AGENT_PAGES_MAX}まで、提案は${SUGGESTIONS_MAX}まで`,
     '作るページの種類は、いつも「ページ」。エージェントやクラスは作れない',
     fillsProperties && webSearch
@@ -271,12 +275,11 @@ export class AgentHands {
 
   private async fillProperty(name: string, value: string): Promise<string> {
     if (!this.fill) return 'その道具はありません。';
-    const { pageId } = this.fill;
     const refusal = await fillProperty(
       this.db,
       this.project,
       this.run.id,
-      pageId,
+      this.fill,
       name,
       (property) => this.valuesFor(property, value),
     );

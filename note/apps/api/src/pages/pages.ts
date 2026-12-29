@@ -40,6 +40,9 @@ export const summaryColumns = {
   excerpt: pages.excerpt,
   updatedAt: pages.updatedAt,
   isProvisional: sql<boolean>`${pages.provisionalRunId} is not null`,
+  publicId: sql<
+    string | null
+  >`case when ${pages.publishedAt} is not null then ${pages.publicId} end`,
 };
 export type SummaryRow = Omit<PageSummary, 'updatedAt'> & { updatedAt: Date };
 export const toSummary = (row: SummaryRow): PageSummary => ({
@@ -406,7 +409,8 @@ export async function deletePage(
   await db.transaction(async (tx) => {
     const deleted = await tx
       .update(pages)
-      .set({ deletedAt: new Date() })
+      // 参加者ならだれでも元に戻せる。戻しただけで、また公開されないようにする。
+      .set({ deletedAt: new Date(), publishedAt: null })
       .where(and(inProject(project), eq(pages.id, pageId)))
       .returning({ id: pages.id });
     if (!deleted.length) throw pageNotFound();

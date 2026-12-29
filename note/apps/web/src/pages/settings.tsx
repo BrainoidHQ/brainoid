@@ -12,6 +12,7 @@ import { formatDate } from '../parts/format.ts';
 import { FreshLink } from '../parts/fresh-link.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { InProject } from './in-project.tsx';
+import { PublishedPages } from './publication.tsx';
 import { DeletedPages, Transfer } from './transfer.tsx';
 
 export function SettingsRoute() {
@@ -29,6 +30,7 @@ function Settings({ project }: { project: ProjectSummary }) {
       <h1>設定</h1>
       <Members project={project} />
       {isOwner && <Invites project={project} />}
+      <PublishedPages project={project} />
       {serverHasAi() && <Ai project={project} />}
       <Transfer project={project} />
       <DeletedPages project={project} />

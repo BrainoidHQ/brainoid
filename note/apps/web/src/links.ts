@@ -14,6 +14,8 @@ export const pagePath = (slug: string, title: string) => `/${slug}/${encodeURICo
 /** AIに聞くチャット。IDを省くと、新しい会話。 */
 export const chatPath = (slug: string, chatId?: string) =>
   `/${slug}/-/chat${chatId ? `/${chatId}` : ''}`;
+/** 一般公開したページ。ログインしていない人も開く。プロジェクトのURLは3文字以上なので、ぶつからない。 */
+export const publicPagePath = (publicId: string) => `/p/${publicId}`;
 export const historyPath = (slug: string, pageId: string) => `/${slug}/-/history/${pageId}`;
 
 /** リンクの行き先。`[[/別のプロジェクト/ページ]]` と明示したときだけ、プロジェクトの外へ出る。 */

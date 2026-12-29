@@ -1,8 +1,7 @@
 import type { PageFacts } from '@brainoid/contract';
 import { readImage, scanReferences } from '@brainoid/document';
 import { Fragment, type ReactNode, useMemo } from 'react';
-import { Link } from 'react-router';
-import { linkPath, pagePath } from '../links.ts';
+import { PageLink } from './page-link.tsx';
 import { Picture } from './picture.tsx';
 
 /** プロパティの値。中のリンクは押せる。画像は、人が画像として入れた値だけを見せ、ほかのURLはリンクにする。 */
@@ -17,10 +16,10 @@ export function ValueText({ slug, text }: { slug: string; text: string }) {
       from = end;
       if (target.kind === 'page') {
         parts.push(
-          <Link key={start} to={linkPath(slug, target.title)}>
+          <PageLink key={start} slug={slug} title={target.title}>
             {target.isMention && '@'}
             {target.title}
-          </Link>,
+          </PageLink>,
         );
       } else if (target.kind === 'icon') {
         parts.push(target.name);
@@ -58,7 +57,9 @@ export function FactList({ slug, facts }: { slug: string; facts: PageFacts }) {
         <div className="fact">
           <dt className="fact-name">型</dt>
           <dd>
-            <Link to={pagePath(slug, type)}>{type}</Link>
+            <PageLink slug={slug} title={type}>
+              {type}
+            </PageLink>
           </dd>
         </div>
       )}

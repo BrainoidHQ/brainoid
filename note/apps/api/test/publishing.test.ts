@@ -1,0 +1,326 @@
+import type { CreatedInvite, PageSummary, ProjectSummary, PublicPage } from '@brainoid/contract';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { runDueAgents } from '../src/ai/turns.ts';
+import { work } from '../src/ai/work.ts';
+import { appendUpdate } from '../src/pages/content.ts';
+import { indexPage } from '../src/pages/indexing.ts';
+import { marksIn, scripted } from './ai-tools.ts';
+import {
+  alice,
+  asking,
+  bob,
+  call,
+  carol,
+  createBlankProject,
+  database,
+  documentOf,
+  expectError,
+  ok,
+  type Person,
+  queue,
+  rawRequest,
+  startApi,
+  useApi,
+} from './setup.ts';
+
+/** ページごとの一般公開。ログインしていない人に見えるものと、見えないもの。 */
+
+useApi();
+
+let project: ProjectSummary;
+let root: string;
+beforeEach(async () => {
+  for (const who of [alice, bob]) await call(who, 'POST', '/session');
+  project = await createBlankProject(alice, 'Secret Team');
+  root = `/projects/${project.slug}`;
+  const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
+  await ok(call(bob, 'POST', '/invites/accept', { token }));
+});
+
+async function type(page: Pick<PageSummary, 'id'>, markdown: string) {
+  const { rows } = await database.pool.query("select id from users where email like 'alice%'");
+  await appendUpdate(database.db, page.id, documentOf(markdown), rows[0].id);
+  await indexPage(database.db, page.id);
+}
+async function write(title: string, markdown = '', kind = 'page') {
+  const page = await ok(call<PageSummary>(alice, 'POST', `${root}/pages`, { title, kind }));
+  await type(page, markdown);
+  return page;
+}
+const publication = (page: Pick<PageSummary, 'id'>) => `${root}/pages/${page.id}/publication`;
+const publish = (page: Pick<PageSummary, 'id'>, who: Person = alice) =>
+  call<PageSummary>(who, 'PUT', publication(page));
+async function publicIdOf(page: Pick<PageSummary, 'id'>): Promise<string> {
+  const { publicId } = await ok(publish(page));
+  expect(publicId).toMatch(/^[\w-]{22}$/);
+  return publicId as string;
+}
+/** ログインしていない人として読む。 */
+const read = (publicId: string) => call<PublicPage>(null, 'GET', `/public/pages/${publicId}`);
+const expectHidden = (publicId: string) => expectError(read(publicId), 404, 'not_found');
+
+describe('切り替える', () => {
+  it('最初は非公開。所有者が公開すると、ログインしていなくても読める', async () => {
+    const page = await write('お知らせ', '**はじめまして**\n- 一つめ');
+    expect(page.publicId).toBeNull();
+    const publicId = await publicIdOf(page);
+    expect(await ok(read(publicId))).toEqual({
+      title: 'お知らせ',
+      facts: { type: null, properties: [] },
+      markdown: '**はじめまして**\n- 一つめ',
+      links: [],
+    });
+    // 参加者は、だれでも公開中だとわかる。
+    const seen = await ok(call<PageSummary>(bob, 'GET', `${root}/pages/${page.id}`));
+    expect(seen.publicId).toBe(publicId);
+    expect(
+      (await ok(call<PageSummary[]>(bob, 'GET', `${root}/published-pages`))).map(({ id }) => id),
+    ).toEqual([page.id]);
+  });
+
+  it('切り替えられるのは所有者だけ', async () => {
+    const page = await write('お知らせ');
+    await expectError(publish(page, bob), 403, 'forbidden');
+    await expectError(call(null, 'PUT', publication(page)), 401, 'unauthenticated');
+    await call(carol, 'POST', '/session');
+    expect((await publish(page, carol)).status).toBeGreaterThanOrEqual(400);
+    const publicId = await publicIdOf(page);
+    await expectError(call(bob, 'DELETE', publication(page)), 403, 'forbidden');
+    await ok(read(publicId));
+  });
+
+  it('公開したあとの書き直しも、そのまま見える', async () => {
+    const page = await write('お知らせ', '古い');
+    const publicId = await publicIdOf(page);
+    await type(page, '新しい');
+    expect((await ok(read(publicId))).markdown).toContain('新しい');
+  });
+
+  it('やめると読めなくなり、もう一度公開すると同じURLに戻る', async () => {
+    const page = await write('お知らせ');
+    const publicId = await publicIdOf(page);
+    expect((await ok(call<PageSummary>(alice, 'DELETE', publication(page)))).publicId).toBeNull();
+    await expectHidden(publicId);
+    expect(await ok(call(bob, 'GET', `${root}/published-pages`))).toEqual([]);
+    expect(await publicIdOf(page)).toBe(publicId);
+    // 公開中にもう一度押しても、変わらない。
+    expect(await publicIdOf(page)).toBe(publicId);
+    await ok(read(publicId));
+  });
+
+  it('ページを削除すると終わり、戻しただけでは公開に戻らない', async () => {
+    const page = await write('お知らせ');
+    const publicId = await publicIdOf(page);
+    await ok(call(bob, 'DELETE', `${root}/pages/${page.id}`));
+    await expectHidden(publicId);
+    await expectError(publish(page), 404, 'not_found');
+    const restored = await ok(call<PageSummary>(bob, 'POST', `${root}/pages/${page.id}/restore`));
+    expect(restored.publicId).toBeNull();
+    await expectHidden(publicId);
+  });
+
+  it('プロジェクトを削除すると、公開したページも読めない', async () => {
+    const publicId = await publicIdOf(await write('お知らせ'));
+    await ok(call(alice, 'DELETE', root));
+    await expectHidden(publicId);
+  });
+
+  it('ほかのプロジェクトのページは、番号を知っていても公開できない', async () => {
+    const page = await write('お知らせ');
+    const other = await createBlankProject(alice, 'Other');
+    await expectError(
+      call(alice, 'PUT', `/projects/${other.slug}/pages/${page.id}/publication`),
+      404,
+      'not_found',
+    );
+    expect(await ok(call(alice, 'GET', `${root}/published-pages`))).toEqual([]);
+  });
+});
+
+describe('ログインしていない人に見えるもの', () => {
+  it('非公開のページと、ないページは、見分けられない', async () => {
+    const page = await write('秘密');
+    const hidden = await read(page.id);
+    const missing = await read('AAAAAAAAAAAAAAAAAAAAAA');
+    expect(hidden.status).toBe(404);
+    expect(hidden).toEqual(missing);
+    expect(await read('%00')).toEqual(missing);
+    const publicId = await publicIdOf(page);
+    await ok(call(alice, 'DELETE', publication(page)));
+    expect(await read(publicId)).toEqual(missing);
+  });
+
+  it('リンクの行き先は、公開しているものだけを伝える', async () => {
+    const open = await write('公開の話');
+    await write('非公開の話');
+    const page = await write('入口', '[[公開の話]] [[非公開の話]] [[まだない話]] [[入口]]');
+    // 非公開のページから、公開のページにリンクしていても、外には出ない。
+    await write('下書き', '[[入口]]');
+    const publicId = await publicIdOf(page);
+    const linksOf = async () =>
+      (await ok(read(publicId))).links.map(({ title }) => title).toSorted();
+    expect(await linksOf()).toEqual(['入口']);
+    const target = await publicIdOf(open);
+    const { links } = await ok(read(publicId));
+    expect(links).toContainEqual({ title: '公開の話', publicId: target });
+    expect(await linksOf()).toEqual(['入口', '公開の話']);
+    await ok(call(alice, 'DELETE', publication(open)));
+    expect(await linksOf()).toEqual(['入口']);
+  });
+
+  it('参加者の名前、プロジェクトの名前、ページの番号、関連ページは、どこにも出ない', async () => {
+    const page = await write(
+      '議事録',
+      '型:: [[会議]]\n担当:: @alice\n\n@bob [[alice.icon]] 賛成\n[[/secret-team/給与]] を見る',
+    );
+    await write('関連する話', '[[議事録]]');
+    const publicId = await publicIdOf(page);
+    const response = await rawRequest(`/api/public/pages/${publicId}`);
+    const text = await response.text();
+    const body = JSON.parse(text) as PublicPage;
+    expect(Object.keys(body).toSorted()).toEqual(['facts', 'links', 'markdown', 'title']);
+    expect(body.facts).toEqual({
+      type: '会議',
+      properties: [{ name: '担当', values: ['@メンバー'] }],
+    });
+    expect(body.markdown).toBe('@メンバー [[メンバー.icon]] 賛成\n給与 を見る');
+    expect(text).not.toMatch(/alice|bob|secret|関連する話/i);
+    expect(text).not.toContain(page.id);
+    expect(text).not.toContain(project.id);
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(text)));
+  });
+
+  it('参加者が抜けても、その人の名前は表に出ない', async () => {
+    const publicId = await publicIdOf(await write('議事録', '@bob に聞いた'));
+    const { rows } = await database.pool.query("select id from users where email like 'bob%'");
+    await ok(call(bob, 'DELETE', `${root}/members/${rows[0].id}`));
+    expect((await ok(read(publicId))).markdown).toBe('@メンバー に聞いた');
+  });
+
+  it('公開の番号では、書き込みも、中の人向けの読み取りもできない', async () => {
+    const page = await write('お知らせ', '本文');
+    const publicId = await publicIdOf(page);
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      expect((await call(null, method, `/public/pages/${publicId}`)).status).toBe(404);
+    }
+    for (const path of ['', '/markdown', '/related', '/history']) {
+      expect((await call(null, 'GET', `${root}/pages/${page.id}${path}`)).status).toBe(401);
+    }
+    expect((await ok(read(publicId))).markdown).toBe('本文');
+  });
+});
+
+it('読まれ続けても、回線ごとに、送った量で止める', async () => {
+  // 1つの返事を、小さくても10KBと数える。続けて送れるのは100KBまで。
+  const app = startApi(
+    { visitor: { burst: 100, perSecond: 0.001 } },
+    { CLIENT_IP_HEADER: 'x-forwarded-for' },
+  );
+  const request = (publicId: string, ip: string) =>
+    app.request(`/api/public/pages/${publicId}`, { headers: { 'X-Forwarded-For': ip } });
+  /** 断られるまでに読めた回数。 */
+  async function countReads(publicId: string, ip: string): Promise<number> {
+    for (let count = 0; count < 20; count++) {
+      const response = await request(publicId, ip);
+      if (response.status === 200) continue;
+      expect(response.status).toBe(429);
+      expect(response.headers.get('Retry-After')).toBeTruthy();
+      return count;
+    }
+    throw new Error('いつまでも読めます');
+  }
+  const short = await publicIdOf(await write('短い', 'あ'));
+  const long = await publicIdOf(await write('長い', 'あいうえおかきくけこ'.repeat(1_200)));
+  expect(await countReads(short, '192.0.2.1')).toBe(10);
+  expect(await countReads(long, '192.0.2.2')).toBe(3);
+  // 当てずっぽうに番号を試すのも、同じように数える。
+  expect((await request('AAAAAAAAAAAAAAAAAAAAAA', '192.0.2.1')).status).toBe(429);
+  expect((await request(short, '192.0.2.3')).status).toBe(200);
+});
+
+describe('AIとエージェント', () => {
+  const agentPath = (page: PageSummary) => `${root}/pages/${page.id}/agent`;
+  /** 「本」を待ち、空の欄を埋めるエージェント。 */
+  async function librarian() {
+    await write('本', '著者:: [[人物]]', 'class');
+    const text = 'いつ:: [[本]]にページが追加されたら\n\n書誌を埋める';
+    const agent = await write('司書', text, 'agent');
+    await ok(
+      call(alice, 'POST', `${agentPath(agent)}/approve`, {
+        text,
+        webSearch: true,
+        fillsProperties: true,
+        timeZone: 'Asia/Tokyo',
+      }),
+    );
+    return agent;
+  }
+  const settle = () =>
+    database.pool.query("update pages set updated_at = updated_at - interval '2 minutes'");
+  const finish = async (model: ReturnType<typeof scripted>) =>
+    expect(await work(database.db, model, queue.runs.at(-1) as string, async () => null)).toBe(
+      'finished',
+    );
+  const fill = { tool: 'fill_property', input: { name: '著者', value: '夏目漱石' } };
+
+  it('公開したページの欄は、頼まれていないエージェントには埋めさせない', async () => {
+    await librarian();
+    const page = await write('こころ', '型:: [[本]]');
+    const publicId = await publicIdOf(page);
+    await settle();
+    expect(await runDueAgents(asking)).toBe(1);
+    const model = scripted([fill], ['済み']);
+    await finish(model);
+    expect(model.started[0]?.tools.map(({ name }) => name)).not.toContain('fill_property');
+    expect(model.prompts[0]).toContain('「こころ」は一般公開しているので');
+    expect(JSON.stringify(await ok(read(publicId)))).not.toContain('夏目漱石');
+  });
+
+  it('働いている間に公開しても、そこから先は書かせない', async () => {
+    await librarian();
+    const page = await write('こころ', '型:: [[本]]');
+    await settle();
+    await runDueAgents(asking);
+    const model = scripted([() => ok(publish(page)), fill], ['済み']);
+    await finish(model);
+    expect(model.turns.flatMap(({ results }) => results.map(({ text }) => text))).toEqual([
+      'このページは一般公開しているので、頼まれたときだけ書けます。',
+    ]);
+  });
+
+  it('参加者がメンションで頼んだときは、公開したページでも埋める', async () => {
+    await librarian();
+    const page = await write('こころ', '型:: [[本]]\n\n@[[司書]] 著者を埋めて');
+    const publicId = await publicIdOf(page);
+    const question = (await marksIn(page)).find(({ text }) => text === '@[[司書]]')?.id;
+    await ok(call(bob, 'POST', `${root}/pages/${page.id}/replies`, { question }));
+    await finish(scripted([fill], ['埋めました。']));
+    await indexPage(database.db, page.id);
+    expect((await ok(read(publicId))).facts.properties).toEqual([
+      { name: '著者', values: ['[[夏目漱石]]'] },
+    ]);
+  });
+
+  it('AIにもエージェントにも、公開を切り替える道具はない', async () => {
+    const agent = await librarian();
+    await ok(call(alice, 'POST', `${agentPath(agent)}/run`));
+    const model = scripted(['済み']);
+    await finish(model);
+    const names = model.started[0]?.tools.map(({ name }) => name) ?? [];
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.filter((name) => /publi|share|公開/.test(name))).toEqual([]);
+  });
+
+  it('エージェントが作った仮のページを公開すると、正式なページになる', async () => {
+    const agent = await librarian();
+    await ok(call(alice, 'POST', `${agentPath(agent)}/run`));
+    const create = { tool: 'create_page', input: { title: '下書き', body: '本文' } };
+    await finish(scripted([create], ['済み']));
+    const provisional = () => ok(call<PageSummary[]>(alice, 'GET', `${root}/provisional-pages`));
+    const [page] = await provisional();
+    if (!page) throw new Error('仮のページがありません');
+    await publicIdOf(page);
+    expect(await provisional()).toEqual([]);
+  });
+});

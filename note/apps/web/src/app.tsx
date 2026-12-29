@@ -26,12 +26,23 @@ const ChatRoute = lazy(async () => ({
 const SettingsRoute = lazy(async () => ({
   default: (await import('./pages/settings.tsx')).SettingsRoute,
 }));
+const PublicPageRoute = lazy(async () => ({
+  default: (await import('./pages/public-page.tsx')).PublicPageRoute,
+}));
 
 export function App() {
   return (
     <Routes>
       <Route path="/invite" element={<InvitePage />} />
       <Route path="/coupon" element={<CouponPage />} />
+      <Route
+        path="/p/:publicId"
+        element={
+          <Suspense>
+            <PublicPageRoute />
+          </Suspense>
+        }
+      />
       <Route element={<Members />}>
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />

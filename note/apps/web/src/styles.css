@@ -688,6 +688,37 @@ dialog .about p {
   cursor: text;
 }
 
+/* 一般公開したページ。書けない紙なので、押しても何も起きない。 */
+.public {
+  padding: var(--line) var(--margin) calc(var(--line) * 2);
+  overflow-wrap: anywhere;
+}
+
+.public > h1 {
+  margin-bottom: calc(var(--line) / 4);
+}
+
+.public .markdown .picture img {
+  display: inline-block;
+  max-height: 24rem;
+  vertical-align: bottom;
+}
+
+.public-note {
+  margin-top: calc(var(--line) / 2);
+  color: var(--quiet);
+  font-size: 0.8125rem;
+}
+
+button.public-mark {
+  min-height: 1.5rem;
+  padding-inline: 0.5rem;
+  border-color: currentColor;
+  background: none;
+  color: var(--ai);
+  font-size: 0.8125rem;
+}
+
 /* 型とプロパティの欄。本文より控えめにし、書くことがなければ1行で済む。 */
 .facts {
   padding: 0 var(--margin) calc(var(--line) / 2);

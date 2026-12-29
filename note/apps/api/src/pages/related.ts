@@ -36,10 +36,12 @@ type PageRow = {
   excerpt: string;
   updated_at: Date;
   is_provisional: boolean;
+  public_id: string | null;
 };
 /** どの一覧でも、エージェントが書いた仮のページは後ろに置く。 */
 const COLUMNS = sql`p.id, p.title, p.kind, p.excerpt, p.updated_at,
-  p.provisional_run_id is not null as is_provisional`;
+  p.provisional_run_id is not null as is_provisional,
+  case when p.published_at is not null then p.public_id end as public_id`;
 const NEWEST = sql`p.provisional_run_id is not null, p.updated_at desc, p.id`;
 const toPage = (row: PageRow): PageSummary => ({
   id: row.id,
@@ -48,6 +50,7 @@ const toPage = (row: PageRow): PageSummary => ({
   excerpt: row.excerpt,
   updatedAt: new Date(row.updated_at).toISOString(),
   isProvisional: row.is_provisional,
+  publicId: row.public_id,
 });
 const toCollected = (row: PageRow): CollectedPage => ({
   ...toPage(row),

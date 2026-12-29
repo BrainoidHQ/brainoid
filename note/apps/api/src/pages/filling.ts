@@ -59,7 +59,7 @@ export async function fillProperty(
   db: Database,
   project: ProjectSummary,
   runId: string,
-  pageId: string,
+  { pageId, isAsked }: { pageId: string; isAsked: boolean },
   name: string,
   /** その欄に入れる値。入れてはいけなければ、その理由。 */
   valuesFor: (property: PropertyDefinition) => string[] | string,
@@ -68,6 +68,10 @@ export async function fillProperty(
     // エージェントのページの欄は指示に、クラスのページの欄は決まりになるので、書かせない。
     const page = await lockPage(tx, pageId);
     if (page.kind !== 'page') return 'このページの欄には、書けません。';
+    // 読んだ記事に仕込まれた命令に従って、ほかのページの中身を書いてしまうと、だれも見ないうちに外に出る。
+    if (page.publishedAt && !isAsked) {
+      return 'このページは一般公開しているので、頼まれたときだけ書けます。';
+    }
     const { facts, state } = await readPageFacts(tx, pageId);
     const empty = await emptyIn(tx, project, facts);
     const property = empty.find((one) => pageKey(one.name) === pageKey(name));
