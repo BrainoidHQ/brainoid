@@ -39,6 +39,7 @@ import {
   DOLLAR,
   finishRun,
   giveUpAbandoned,
+  handOver,
   lockBudget,
   type Run,
   requireAgentBudget,
@@ -333,16 +334,7 @@ export async function runAgentNow(
     return startRun(tx, agent, userId, deps.env.AI_AGENT_RUN_USD * DOLLAR);
   });
   if (!run) return;
-  try {
-    await enqueue(run);
-  } catch (err) {
-    log.error({ err, runId: run.id }, 'エージェントの仕事を渡せませんでした');
-    await finishRun(deps.db, run, { status: 'failed', problem: 'unavailable', cost: 0 });
-    throw new AppError(
-      'ai_unavailable',
-      'AIにつながりません。少し待ってから、もう一度試してください',
-    );
-  }
+  await handOver(deps.db, enqueue, run);
   await announce(deps.db, run);
 }
 

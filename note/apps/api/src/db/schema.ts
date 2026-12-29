@@ -5,6 +5,7 @@ import {
   type PageProperty,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
+  type RewriteRequest,
   ROLES,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
@@ -324,6 +325,8 @@ export const agentRuns = pgTable(
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
+    /** 選んだ文章を直す仕事なら入る（rewriting.ts）。questionは、1回ごとに違う印になる。 */
+    purpose: text({ enum: ['rewrite'] }),
     /** 働かずに、指示だけを確かめた記録なら入る（checking.ts）。questionは、何を確かめたかの印になる。 */
     checked: jsonb().$type<AgentPermission & { impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
@@ -362,6 +365,18 @@ export const agentRuns = pgTable(
       .where(sql`${table.status} in ('waiting', 'writing')`),
   ],
 );
+
+/**
+ * 選んだ文章の変更案。頼んだ人にだけ見せる。
+ * その人が、本文に入れるか、やめるかを決めたら消す。残ったものも、1日で消す。
+ */
+export const rewrites = pgTable('rewrites', {
+  runId: uuid()
+    .primaryKey()
+    .references(() => agentRuns.id, { onDelete: 'cascade' }),
+  request: jsonb().$type<RewriteRequest>().notNull(),
+  result: text().notNull().default(''),
+});
 
 /**
  * 承認されたエージェント。指示は本文に、権限はここに置く。

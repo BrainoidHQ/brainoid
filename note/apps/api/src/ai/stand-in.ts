@@ -23,6 +23,7 @@ const CHUNK = 7;
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
  * ページが追加されて働くときは、空のプロパティを、代わりの値で埋める。
+ * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
  */
 export function createStandIn(delay = DELAY_MS): Model {
   return {
@@ -33,6 +34,7 @@ export function createStandIn(delay = DELAY_MS): Model {
       const { prompt, tools, webSearch, webReading } = options;
       if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
+      if (prompt.includes('</selection>')) return editorOf(options, delay);
       const question = lineIn(prompt, 'question') ?? '';
       const isSearching = webSearch !== undefined && question.includes('検索');
       const link = question.includes('読んで') ? question.match(/https?:[^\s)]+/)?.[0] : undefined;
@@ -84,6 +86,36 @@ const PICTURE = 'https://example.com/cover.png';
 const FOUND_TOO = 'https://example.com/book';
 
 export const standInPicture: FindPicture = async () => ({ url: PICTURE, title: '代役の画像' });
+
+function editorOf({ prompt }: StartOptions, delay: number): Conversation {
+  const text = prompt.match(/<selection>\n([\s\S]*?)\n<\/selection>/)?.[1] ?? '';
+  const request = lineIn(prompt, 'request') ?? '';
+  const [, label = request] =
+    [
+      [/短くまとめ/, '要約'],
+      [/日本語に翻訳/, '日本語'],
+      [/英語に翻訳/, 'English'],
+      [/書き直し/, '書き直し'],
+    ].find(([pattern]) => (pattern as RegExp).test(request)) ?? [];
+  const lines = text.split('\n').filter((line) => line.trim());
+  const answer = (label === '要約' ? lines.slice(0, 1) : lines)
+    .map((line) => `${line}（${label}）`)
+    .join('\n');
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      const usage = { ...NO_USAGE, input: prompt.length };
+      yield { type: 'usage', usage };
+      await sleep(delay * 5, undefined, { signal });
+      if (request.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
+      for (let at = 0; at < answer.length; at += CHUNK) {
+        await sleep(delay, undefined, { signal });
+        yield { type: 'text', text: answer.slice(at, at + CHUNK) };
+      }
+      yield { type: 'usage', usage: { ...usage, output: answer.length } };
+      yield { type: 'end', reason: 'done', calls: [] };
+    },
+  };
+}
 
 function agentOf(options: StartOptions, delay: number): Conversation {
   const { prompt, webSearch } = options;

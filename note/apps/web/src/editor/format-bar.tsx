@@ -8,7 +8,13 @@ import {
   type LineStyle,
 } from '@brainoid/document';
 import type { YCollabBinding } from '@lexical/y';
-import { FORMAT_TEXT_COMMAND, type LexicalEditor, mergeRegister } from 'lexical';
+import {
+  COMMAND_PRIORITY_LOW,
+  FORMAT_TEXT_COMMAND,
+  KEY_DOWN_COMMAND,
+  type LexicalEditor,
+  mergeRegister,
+} from 'lexical';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const BUTTONS: readonly { format: Format; label: string }[] = [
@@ -33,8 +39,15 @@ interface Selected {
   last: DOMRect;
 }
 
+interface FormatBarProps {
+  editor: LexicalEditor;
+  collab: YCollabBinding;
+  /** 選んだ文章を、AIに直してもらう。AIを使えなければ省く。 */
+  onRewrite?: (() => void) | undefined;
+}
+
 /** 文字を選ぶと出る、書式と行の形のボタン。選び終えるまでは出さない。 */
-export function FormatBar({ editor, collab }: { editor: LexicalEditor; collab: YCollabBinding }) {
+export function FormatBar({ editor, collab, onRewrite }: FormatBarProps) {
   const bar = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<Selected | null>(null);
 
@@ -76,6 +89,21 @@ export function FormatBar({ editor, collab }: { editor: LexicalEditor; collab: Y
   useLayoutEffect(() => {
     if (bar.current && selected) place(bar.current, selected);
   }, [selected]);
+
+  // ボタンにはキーボードで移れないので、AIには、ここからも頼めるようにする。
+  useEffect(() => {
+    if (!onRewrite) return;
+    return editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (event) => {
+        if (!isShortcut(event) || !editor.isEditable() || !$selectedFormats()) return false;
+        event.preventDefault();
+        onRewrite();
+        return true;
+      },
+      COMMAND_PRIORITY_LOW,
+    );
+  }, [editor, onRewrite]);
 
   if (!selected) return null;
   const { formats, style: current, canLink } = selected;
@@ -120,9 +148,24 @@ export function FormatBar({ editor, collab }: { editor: LexicalEditor; collab: Y
           リンク
         </button>
       )}
+      {onRewrite && (
+        <>
+          <hr />
+          <button type="button" className="rewrite" title="Ctrl+J" onClick={onRewrite}>
+            AIで直す
+          </button>
+        </>
+      )}
     </div>
   );
 }
+
+const isShortcut = (event: KeyboardEvent) =>
+  (event.ctrlKey || event.metaKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  !event.isComposing &&
+  event.key.toLowerCase() === 'j';
 
 function readSelected(editor: LexicalEditor, root: HTMLElement): Selected | null {
   // 日本語の変換中は、ブラウザが変換中の文字を選んだことにする場合がある。

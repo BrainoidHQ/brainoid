@@ -345,6 +345,9 @@ test('AIを切ったプロジェクトでは、AIに関わるものが何も出�
   await page.keyboard.press('Enter');
   await page.keyboard.type('次の行');
   await expect.poll(() => stored('問い')).toBe('@AI どう思う？\n次の行');
+  await page.keyboard.press('Shift+Home');
+  await expect(page.getByRole('button', { name: '太字' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'AIで直す' })).toHaveCount(0);
   expect(await runs()).toBe(0);
   expect(problems).toEqual([]);
 });

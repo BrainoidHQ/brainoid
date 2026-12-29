@@ -22,8 +22,8 @@ import {
   active,
   announce,
   DOLLAR,
-  finishRun,
   giveUpAbandoned,
+  handOver,
   lockBudget,
   type Run,
   type RunResult,
@@ -158,13 +158,7 @@ export async function requestCheck(
     return { run: created as Run, isNew: true };
   });
   if (isNew) {
-    try {
-      await enqueue(run);
-    } catch (err) {
-      log.error({ err, runId: run.id }, '指示を確かめる仕事を渡せませんでした');
-      await finishRun(deps.db, run, { status: 'failed', problem: 'unavailable', cost: 0 });
-      throw new AppError('ai_unavailable', 'AIにつながりません');
-    }
+    await handOver(deps.db, enqueue, run);
     await announce(deps.db, run);
   }
   return toCheck(text, run);

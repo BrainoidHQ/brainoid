@@ -42,6 +42,13 @@ export {
   SCHEMA_VERSION,
 } from './nodes.ts';
 export { formatPageFile, type PageFile, readPageFile } from './page-file.ts';
+export {
+  $insertBelowPassage,
+  $isPassageUnchanged,
+  $replacePassage,
+  $selectedPassage,
+  type Passage,
+} from './passages.ts';
 export { $caret, $lineOf, $lines, $offsetOf } from './positions.ts';
 export { $relationRange, registerReferences } from './reference-sync.ts';
 export {
@@ -71,6 +78,7 @@ export {
   replyIdOf,
   replyMark,
 } from './replies.ts';
+export { tidyRewrite } from './rewriting.ts';
 export {
   $canLinkSelection,
   $linkSelection,

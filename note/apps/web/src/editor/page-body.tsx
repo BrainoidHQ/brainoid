@@ -36,6 +36,7 @@ import {
   type PageEditor,
 } from './page-editor.ts';
 import { type OpenReply, ReplyBar, ReplyPanel, useReplies } from './replies.tsx';
+import { type OpenRewrite, RewritePanel, readOpenRewrite } from './rewrite-panel.tsx';
 import { SaveState } from './save-state.tsx';
 import { Suggestions } from './suggestions.tsx';
 
@@ -84,6 +85,7 @@ export function PageBody(props: PageBodyProps) {
   const [repeated, setRepeated] = useState<string | null>(null);
   const [isAiUsed, setAiUsed] = useState(false);
   const [openReply, setOpenReply] = useState<OpenReply | null>(null);
+  const [openRewrite, setOpenRewrite] = useState<OpenRewrite | null>(null);
   const agents = useAgents(props.slug);
   const latestAgents = useRef(agents);
   latestAgents.current = agents;
@@ -194,6 +196,10 @@ export function PageBody(props: PageBodyProps) {
     if (!isTyping) setDismissed(false);
   }, [isTyping]);
   const close = useCallback(() => setDismissed(true), []);
+  const startRewriting = useCallback(
+    () => setOpenRewrite(editor && readOpenRewrite(editor)),
+    [editor],
+  );
   const facts = (editor && opened.current?.facts) ?? null;
   return (
     <>
@@ -260,7 +266,23 @@ export function PageBody(props: PageBodyProps) {
           {editor && imagePlace && (
             <ImageField editor={editor} {...imagePlace} onClose={() => setImagePlace(null)} />
           )}
-          {editor && opened.current && <FormatBar editor={editor} collab={opened.current.collab} />}
+          {editor && opened.current && (
+            <FormatBar
+              editor={editor}
+              collab={opened.current.collab}
+              onRewrite={props.canAsk ? startRewriting : undefined}
+            />
+          )}
+          {editor && opened.current && openRewrite && (
+            <RewritePanel
+              editor={editor}
+              collab={opened.current.collab}
+              slug={props.slug}
+              open={openRewrite}
+              whenSaved={whenSaved}
+              onClose={() => setOpenRewrite(null)}
+            />
+          )}
           {openReply && (
             <ReplyPanel
               key={openReply.replyId}

@@ -375,8 +375,46 @@ export interface Reply {
   reads: { id: string; title: string }[];
 }
 
+/** 1回に直してもらえる長さ。長いと、変更案を人が確かめられない。 */
+export const REWRITE_TEXT_MAX = 4_000;
+export const REWRITE_REQUEST_MAX = 500;
+
+/** 選んだ文章を、どう直すか。 */
+export const rewriteOrderSchema = z.discriminatedUnion('action', [
+  /** 意味を変えずに、わかりやすく書き直す。 */
+  z.strictObject({ action: z.literal('clarify') }),
+  z.strictObject({ action: z.literal('summarize') }),
+  z.strictObject({ action: z.literal('translate'), to: z.enum(['ja', 'en']) }),
+  /** 自分の言葉で頼む。 */
+  z.strictObject({
+    action: z.literal('custom'),
+    request: z.string().trim().min(1, 'どう直すかを書いてください').max(REWRITE_REQUEST_MAX),
+  }),
+]);
+export type RewriteOrder = z.infer<typeof rewriteOrderSchema>;
+
+export const requestRewriteSchema = z.strictObject({
+  order: rewriteOrderSchema,
+  text: z
+    .string()
+    .max(REWRITE_TEXT_MAX, '選んだ文章が長すぎます。短く分けて選んでください')
+    .refine((text) => text.trim() !== '', '直す文章を選んでください'),
+  /** 1行の途中だけを選んだか。直した文章も、1行につなげて入れることになる。 */
+  isPart: z.boolean(),
+});
+export type RewriteRequest = z.infer<typeof requestRewriteSchema>;
+
+/** AIが直した文章の案。頼んだ人にだけ見え、その人が選ぶまで、本文は変わらない。 */
+export interface Rewrite {
+  id: string;
+  status: ReplyStatus;
+  problem: ReplyProblem | null;
+  /** ここまでに届いた文章。書き終わるまでは、本文に入れない。 */
+  text: string;
+}
+
 export interface AiUsage {
-  /** 質問への返事で、今月の上限に対して使った割合。0から1。 */
+  /** 質問への返事と、文章の書き直しで、今月の上限に対して使った割合。0から1。 */
   used: number;
   /** エージェントの分。人が聞く分を使い切らないように、別に数える。 */
   usedByAgents: number;

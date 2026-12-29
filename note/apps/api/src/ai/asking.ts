@@ -1,24 +1,22 @@
 import type { ProjectSummary, Reply } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
-import { and, eq, isNull, ne } from 'drizzle-orm';
 import { agentRuns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
 import { loadDocument } from '../pages/content.ts';
 import { getPage } from '../pages/pages.ts';
 import { findReadyAgent } from './agents.ts';
 import {
-  ACTIVE_MAX,
   type AskingDependencies,
-  active,
   announce,
   DOLLAR,
-  finishRun,
   giveUpAbandoned,
+  handOver,
+  listActive,
   lockBudget,
   type Run,
   requireAgentBudget,
   requireBudget,
+  requireRoom,
   toReply,
 } from './runs.ts';
 
@@ -48,22 +46,10 @@ export async function askForReply(
   const { run, isNew } = await db.transaction(async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
-    const current = await tx
-      .select()
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.projectId, project.id),
-          ne(agentRuns.question, ''),
-          isNull(agentRuns.checked),
-          active,
-        ),
-      );
+    const current = await listActive(tx, project.id);
     const same = current.find((one) => one.pageId === pageId && one.question === question);
     if (same) return { run: same, isNew: false };
-    if (current.length >= ACTIVE_MAX) {
-      throw new AppError('ai_busy', 'いま書いている返事が終わってから、もう一度聞いてください');
-    }
+    requireRoom(current);
     await (agent ? requireAgentBudget(tx, env, project.id) : requireBudget(tx, env, project.id));
     const [created] = await tx
       .insert(agentRuns)
@@ -80,16 +66,7 @@ export async function askForReply(
   });
 
   if (isNew) {
-    try {
-      await enqueue(run);
-    } catch (err) {
-      log.error({ err, runId: run.id }, 'AIの仕事を渡せませんでした');
-      await finishRun(db, run, { status: 'failed', problem: 'unavailable', cost: 0 });
-      throw new AppError(
-        'ai_unavailable',
-        'AIにつながりません。少し待ってから、もう一度聞いてください',
-      );
-    }
+    await handOver(db, enqueue, run);
     await announce(db, run);
   }
   return toReply(run, agent?.title ?? null, []);

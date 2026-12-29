@@ -59,6 +59,25 @@ export function joinSpans(spans: readonly Span[]): Span[] {
   return joined;
 }
 
+/** 行の文字の一部を、ほかの文字に置き換える。書式は、置き換えたところの先頭に合わせる。 */
+export function replaceText(
+  spans: readonly Span[],
+  { start, end }: { start: number; end: number },
+  text: string,
+): Span[] {
+  let at = 0;
+  return joinSpans(
+    spans.flatMap((span): Span[] => {
+      const from = at;
+      at += span.text.length;
+      const before = span.text.slice(0, Math.max(0, start - from));
+      const after = span.text.slice(Math.max(0, end - from));
+      const isFirst = from <= start && start < at;
+      return [{ ...span, text: `${before}${isFirst ? text : ''}${after}` }];
+    }),
+  );
+}
+
 const sameFormats = (a: Span, b: Span) =>
   FORMATS.every((f) => a.formats.includes(f) === b.formats.includes(f));
 

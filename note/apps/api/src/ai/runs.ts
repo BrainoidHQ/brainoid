@@ -152,11 +152,49 @@ export async function requireAgentBudget(
   }
 }
 
+/**
+ * AIに頼んだ仕事のうち、まだ終わっていないもの。エージェントの予定の仕事と、指示の確かめは入らない。
+ * 同時に頼める数を超えていれば断るために、費用を数える前に呼ぶ。
+ */
+export const listActive = (tx: Queryable, projectId: string): Promise<Run[]> =>
+  tx
+    .select()
+    .from(agentRuns)
+    .where(
+      and(
+        eq(agentRuns.projectId, projectId),
+        ne(agentRuns.question, ''),
+        isNull(agentRuns.checked),
+        active,
+      ),
+    );
+
+export function requireRoom(current: readonly Run[]): void {
+  if (current.length < ACTIVE_MAX) return;
+  throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
+}
+
+/** 作った仕事を、働く側に渡す。渡せなければ、費用をかけずに終わったことにする。 */
+export async function handOver(db: Database, enqueue: Enqueue, run: Run): Promise<void> {
+  try {
+    await enqueue(run);
+  } catch (err) {
+    log.error({ err, runId: run.id }, 'AIの仕事を渡せませんでした');
+    await finishRun(db, run, { status: 'failed', problem: 'unavailable', cost: 0 });
+    throw new AppError(
+      'ai_unavailable',
+      'AIにつながりません。少し待ってから、もう一度試してください',
+    );
+  }
+}
+
 /** 頼んだページと、働いているエージェントのページを開いている人に知らせる。 */
 export async function announce(
   db: Queryable,
-  { pageId, agentId }: Pick<Run, 'pageId' | 'agentId'>,
+  { pageId, agentId, purpose }: Pick<Run, 'pageId' | 'agentId'> & Partial<Pick<Run, 'purpose'>>,
 ): Promise<void> {
+  // 頼んだ人だけのものは、ほかの人の画面を動かさない。
+  if (purpose) return;
   for (const id of new Set([pageId, agentId])) {
     if (id) await publish(db, { type: 'replies', pageId: id });
   }
@@ -181,7 +219,14 @@ export async function listReplies(
   const runs = await db
     .select()
     .from(agentRuns)
-    .where(and(eq(agentRuns.pageId, pageId), ne(agentRuns.question, ''), isNull(agentRuns.checked)))
+    .where(
+      and(
+        eq(agentRuns.pageId, pageId),
+        ne(agentRuns.question, ''),
+        isNull(agentRuns.checked),
+        isNull(agentRuns.purpose),
+      ),
+    )
     .orderBy(desc(agentRuns.createdAt))
     .limit(LISTED);
   const ids = [
@@ -305,7 +350,7 @@ export class TooLong extends Error {}
 
 export async function finishRun(
   db: Queryable,
-  run: Pick<Run, 'id' | 'pageId' | 'agentId'>,
+  run: Run,
   { status, problem = null, cost, usage, model, note, checked }: RunResult,
 ): Promise<void> {
   await db

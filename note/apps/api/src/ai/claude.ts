@@ -88,14 +88,17 @@ export function createClaude(options: ClaudeOptions): Model {
       const articles: Article[] = [];
 
       async function* send({ mayUseTools, maxTokens, signal }: Turn): AsyncGenerator<ModelEvent> {
+        const offered = isWebOffered ? [...ownTools, ...webTools] : ownTools;
         const stream = claude.stream(
           {
             model,
             max_tokens: maxTokens,
             system,
             messages: withCache(history),
-            tools: isWebOffered ? [...ownTools, ...webTools] : ownTools,
-            tool_choice: { type: mayUseTools ? 'auto' : 'none' },
+            // 道具がないのに、使い方だけを渡すと断られる。
+            ...(offered.length
+              ? { tools: offered, tool_choice: { type: mayUseTools ? 'auto' : 'none' } as const }
+              : {}),
             // 考える量は控えめに。書いている人は、画面の前で待っている。
             thinking: { type: 'adaptive' },
             output_config: { effort: 'low' },

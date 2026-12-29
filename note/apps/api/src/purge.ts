@@ -1,7 +1,15 @@
 import { PROJECT_RETENTION_DAYS } from '@brainoid/contract';
-import { and, desc, eq, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
-import { pageSnapshots, pages, pageUpdates, projectInvites, projects } from './db/schema.ts';
+import {
+  agentRuns,
+  pageSnapshots,
+  pages,
+  pageUpdates,
+  projectInvites,
+  projects,
+  rewrites,
+} from './db/schema.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -11,9 +19,10 @@ export interface Purged {
   invites: number;
   versions: number;
   updates: number;
+  rewrites: number;
 }
 
-/** 30日の猶予が過ぎたものを完全に消す。1日1回のジョブから呼ぶ。 */
+/** 期限の過ぎたものを完全に消す。削除したものは30日。1日1回のジョブから呼ぶ。 */
 export async function purgeExpired(db: Database, now = new Date()): Promise<Purged> {
   const limit = new Date(now.getTime() - PROJECT_RETENTION_DAYS * DAY);
   const count = async (query: PromiseLike<unknown[]>) => (await query).length;
@@ -30,6 +39,21 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
         .delete(projectInvites)
         .where(lt(projectInvites.expiresAt, limit))
         .returning({ id: projectInvites.id }),
+    ),
+    // 選ばないまま画面を閉じた変更案。本文の写しなので、長くは残さない。
+    rewrites: await count(
+      db
+        .delete(rewrites)
+        .where(
+          inArray(
+            rewrites.runId,
+            db
+              .select({ id: agentRuns.id })
+              .from(agentRuns)
+              .where(lt(agentRuns.createdAt, new Date(now.getTime() - DAY))),
+          ),
+        )
+        .returning({ id: rewrites.runId }),
     ),
   };
 

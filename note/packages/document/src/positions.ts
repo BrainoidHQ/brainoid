@@ -7,6 +7,7 @@ import {
   type ElementNode,
   type LexicalNode,
   type PointType,
+  type RangeSelection,
   type TextNode,
 } from 'lexical';
 
@@ -116,13 +117,22 @@ export function $deleteBetween(line: ElementNode, start: number, end: number): v
   }
 }
 
+/** 選んでいる範囲の、先の端と後ろの端。カーソルだけならnull。 */
+export function $getSelectedRange(): { from: PointType; to: PointType } | null {
+  const selection = $getSelection();
+  return $isRangeSelection(selection) && !selection.isCollapsed() ? $endsOf(selection) : null;
+}
+
+const $endsOf = (selection: RangeSelection): { from: PointType; to: PointType } =>
+  selection.isBackward()
+    ? { from: selection.focus, to: selection.anchor }
+    : { from: selection.anchor, to: selection.focus };
+
 /** 選んでいる行。カーソルだけなら、その1行。 */
 export function $selectedLines(): ElementNode[] {
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return [];
-  const [from, to] = selection.isBackward()
-    ? [selection.focus, selection.anchor]
-    : [selection.anchor, selection.focus];
+  const { from, to } = $endsOf(selection);
   const first = $lineOf(from.getNode());
   const last = $lineOf(to.getNode());
   if (!first || !last) return $lines().slice(0, 1);

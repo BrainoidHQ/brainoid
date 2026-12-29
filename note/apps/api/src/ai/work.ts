@@ -9,9 +9,10 @@ import { answer } from './answer.ts';
 import { checkInstructions } from './checking.ts';
 import type { Model } from './model.ts';
 import { type FindPicture, findPicture } from './pictures.ts';
-import { claimRun, finishRun, type Run, releaseRun } from './runs.ts';
+import { rewrite } from './rewriting.ts';
+import { claimRun, finishRun, type Run, type RunResult, releaseRun } from './runs.ts';
 
-/** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、指示を確かめるのも、ここから始まる。 */
+/** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、文章を直すのも、ここから始まる。 */
 
 export interface Place {
   project: ProjectSummary;
@@ -37,8 +38,7 @@ export async function work(
       await finishRun(db, run, { status: 'stopped', cost: 0 });
       return 'finished';
     }
-    const start = run.checked ? checkInstructions : run.question ? answer : workAsAgent;
-    const result = await start(db, model, run, place, lookForPicture);
+    const result = await startOf(run)(db, model, run, place, lookForPicture);
     await finishRun(db, run, { model: model.name, ...result });
     const { status, problem, cost, usage } = result;
     log.info({ runId, status, problem, cost, ...usage }, 'AIが仕事を終えました');
@@ -51,6 +51,20 @@ export async function work(
     await finishRun(db, run, { status: 'stopped', model: model.name });
   }
   return 'finished';
+}
+
+type Start = (
+  db: Database,
+  model: Model,
+  run: Run,
+  place: Place,
+  findPicture: FindPicture,
+) => Promise<RunResult>;
+
+function startOf(run: Run): Start {
+  if (run.purpose === 'rewrite') return rewrite;
+  if (run.checked) return checkInstructions;
+  return run.question ? answer : workAsAgent;
 }
 
 /** 頼まれてから始めるまでの間に、ページが消えたり、頼んだ人が外れたりしていないか。 */

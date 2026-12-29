@@ -26,6 +26,8 @@ import type {
   PublicConfig,
   RelatedPages,
   Reply,
+  Rewrite,
+  RewriteRequest,
   Role,
   SearchPage,
   UndoneRun,
@@ -172,6 +174,12 @@ export const api = {
     request<Reply>('POST', `${page(slug, pageId)}/replies`, { question }),
   stopReply: (slug: string, pageId: string, replyId: string) =>
     request<void>('POST', `${page(slug, pageId)}/replies/${replyId}/stop`),
+  requestRewrite: (slug: string, pageId: string, input: RewriteRequest) =>
+    request<Rewrite>('POST', `${page(slug, pageId)}/rewrites`, input),
+  getRewrite: (slug: string, pageId: string, id: string) =>
+    request<Rewrite>('GET', `${page(slug, pageId)}/rewrites/${id}`),
+  dropRewrite: (slug: string, pageId: string, id: string) =>
+    request<void>('DELETE', `${page(slug, pageId)}/rewrites/${id}`),
 
   listAgents: (slug: string) => request<string[]>('GET', `${project(slug)}/agents`),
   getAgent: (slug: string, pageId: string) => request<Agent>('GET', `${page(slug, pageId)}/agent`),

@@ -11,6 +11,7 @@ import {
   inviteTokenSchema,
   type ProjectSummary,
   type PublicConfig,
+  requestRewriteSchema,
   updateAccountSchema,
   updateMemberSchema,
   updatePageSchema,
@@ -26,6 +27,7 @@ import { approveAgent, getAgent, listAgents, runAgentNow, stopAgent } from '../a
 import { askForReply } from '../ai/asking.ts';
 import { findCheck, requestCheck } from '../ai/checking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
+import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
 import { type AskingDependencies, getUsage, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { changeUsername } from '../auth/usernames.ts';
@@ -338,6 +340,24 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
     .post('/pages/:pageId/replies/:replyId/stop', async (c) => {
       const pageId = readId(c.req.param('pageId'));
       await stopReply(db, c.get('project'), pageId, readId(c.req.param('replyId')));
+      return c.body(null, 204);
+    })
+    .post('/pages/:pageId/rewrites', async (c) => {
+      const input = await readJson(c, requestRewriteSchema);
+      const pageId = readId(c.req.param('pageId'));
+      const userId = c.get('user').id;
+      return c.json(await requestRewrite(asking, c.get('project'), userId, pageId, input), 202);
+    })
+    .get('/pages/:pageId/rewrites/:rewriteId', async (c) => {
+      const pageId = readId(c.req.param('pageId'));
+      const rewriteId = readId(c.req.param('rewriteId'));
+      const userId = c.get('user').id;
+      return c.json(await getRewrite(db, c.get('project'), userId, pageId, rewriteId));
+    })
+    .delete('/pages/:pageId/rewrites/:rewriteId', async (c) => {
+      const pageId = readId(c.req.param('pageId'));
+      const rewriteId = readId(c.req.param('rewriteId'));
+      await dropRewrite(db, c.get('project'), c.get('user').id, pageId, rewriteId);
       return c.body(null, 204);
     })
     .get('/pages/:pageId/agent', async (c) =>

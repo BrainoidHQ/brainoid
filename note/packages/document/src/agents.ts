@@ -1,6 +1,6 @@
 import { isAiName, type PageFacts, pageKey, WHEN_RELATIONS } from '@brainoid/contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
-import { joinSpans, type Line, lineText, type Span } from './lines.ts';
+import { joinSpans, type Line, lineText, replaceText, type Span } from './lines.ts';
 import { parseMarkdown } from './markdown.ts';
 import { type Reference, type ReferenceTarget, scanReferences, scanUrls } from './references.ts';
 import { addresseeOf } from './replies.ts';
@@ -161,24 +161,6 @@ function labelOf({ target, parts }: Reference, text: string): string {
   if (target.kind === 'image') return target.alt;
   if (target.kind === 'url' && parts.length === 1) return OMITTED;
   return parts.map(({ start, end, syntax }) => (syntax ? '' : text.slice(start, end))).join('');
-}
-
-function replaceText(
-  spans: readonly Span[],
-  { start, end }: { start: number; end: number },
-  text: string,
-): Span[] {
-  let at = 0;
-  return joinSpans(
-    spans.flatMap((span): Span[] => {
-      const from = at;
-      at += span.text.length;
-      const before = span.text.slice(0, Math.max(0, start - from));
-      const after = span.text.slice(Math.max(0, end - from));
-      const isFirst = from <= start && start < at;
-      return [{ ...span, text: `${before}${isFirst ? text : ''}${after}` }];
-    }),
-  );
 }
 
 export interface AgentReferences {

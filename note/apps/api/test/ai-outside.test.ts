@@ -155,6 +155,14 @@ describe('Claude', () => {
     return all;
   }
 
+  it('道具がなければ、道具の使い方も渡さない', async () => {
+    replies = [[[{ type: 'text', text: ['案'] }], 'end_turn']];
+    const conversation = claude().start({ system: '決まり', prompt: '質問', tools: [] });
+    await collect(conversation.next(turn({ mayUseTools: false })));
+    expect(requests[0]?.body).not.toHaveProperty('tools');
+    expect(requests[0]?.body).not.toHaveProperty('tool_choice');
+  });
+
   it('届いた文字を順に渡し、調べた結果を付けて続きを頼む', async () => {
     const thinking: Block = { type: 'thinking', signature: 'しるし' };
     const search: Block = {
