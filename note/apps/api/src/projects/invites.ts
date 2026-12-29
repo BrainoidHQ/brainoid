@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import {
   type CreatedInvite,
   INVITE_VALID_DAYS,
@@ -6,14 +5,13 @@ import {
   type InvitePreview,
 } from '@brainoid/contract';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { createToken, hashToken } from '../auth/tokens.ts';
 import { findUser, registerUser, type User } from '../auth/users.ts';
 import type { Identity } from '../auth/verify.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { projectInvites, projectMembers, projects, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { getProject, requireOwner } from './projects.ts';
-
-const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 const usable = () =>
   and(isNull(projectInvites.revokedAt), gt(projectInvites.expiresAt, new Date()));
@@ -25,11 +23,11 @@ export async function createInvite(
 ): Promise<CreatedInvite> {
   const project = await getProject(db, user.id, slug);
   requireOwner(project);
-  const token = randomBytes(32).toString('base64url');
+  const token = createToken();
   const expiresAt = new Date(Date.now() + INVITE_VALID_DAYS * 24 * 60 * 60 * 1000);
   const [invite] = await db
     .insert(projectInvites)
-    .values({ projectId: project.id, tokenHash: hash(token), createdBy: user.id, expiresAt })
+    .values({ projectId: project.id, tokenHash: hashToken(token), createdBy: user.id, expiresAt })
     .returning();
   if (!invite) throw new Error('招待を作れませんでした');
   return {
@@ -87,7 +85,7 @@ async function findUsable(db: Queryable, token: string) {
     .from(projectInvites)
     .innerJoin(projects, and(eq(projects.id, projectInvites.projectId), isNull(projects.deletedAt)))
     .innerJoin(users, eq(users.id, projectInvites.createdBy))
-    .where(and(eq(projectInvites.tokenHash, hash(token)), usable()));
+    .where(and(eq(projectInvites.tokenHash, hashToken(token)), usable()));
   if (!found) {
     throw new AppError(
       'invite_invalid',

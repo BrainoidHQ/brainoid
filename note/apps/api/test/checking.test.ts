@@ -1,7 +1,7 @@
 import type {
+  AccountPlan,
   Agent,
   AgentCheck,
-  AiUsage,
   CreatedInvite,
   Me,
   PageSummary,
@@ -216,14 +216,14 @@ describe('指示を確かめる', () => {
 });
 
 describe('ほかの仕事との関わり', () => {
-  it('費用は、エージェントの上限の中で数える。達していたら確かめない', async () => {
-    const usage = () => ok(call<AiUsage>(alice, 'GET', `${root}/ai`));
+  it('費用は、確かめた人の分から引く。1日の上限に達していたら確かめない', async () => {
+    const usage = () => ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
     await check(mail());
     const { rows } = await database.pool.query('select cost from agent_runs');
     expect(Number(rows[0].cost)).toBeGreaterThan(0);
     // 先に取っておいた分（0.1ドル）は、使った分だけに直る。
     expect(Number(rows[0].cost)).toBeLessThan(20_000);
-    expect(await usage()).toMatchObject({ used: 0, usedByAgents: expect.closeTo(0.0008, 3) });
+    expect(await usage()).toMatchObject({ used: expect.closeTo(0.0016, 3) });
 
     await database.pool.query('update agent_runs set cost = 1000000');
     await expectError(request({ webSearch: false }), 429, 'ai_limit');

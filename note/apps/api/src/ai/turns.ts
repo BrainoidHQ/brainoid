@@ -116,11 +116,11 @@ async function takeTurn(
     }
 
     await lockBudget(tx);
-    const budget = await agentBudget(tx, env, agent.projectId);
+    const budget = await agentBudget(tx, env, agent.approvedBy);
     // 番を進めずに、次の回にもう一度確かめる。
     if (budget === 'wait') return null;
     await moveOn();
-    if (budget === 'spent') {
+    if (budget !== 'open') {
       // 黙って休まず、なぜ働かなかったかを残す。
       const run = await startRun(tx, agent, agent.approvedBy, 0);
       if (run) await finishRun(tx, run, { status: 'failed', problem: 'limit', cost: 0 });
@@ -178,7 +178,7 @@ async function takeArrival(
     if (!arrival) return null;
 
     await lockBudget(tx);
-    if ((await agentBudget(tx, env, agent.projectId)) !== 'open') return null;
+    if ((await agentBudget(tx, env, agent.approvedBy)) !== 'open') return null;
     const cost = env.AI_AGENT_RUN_USD * DOLLAR;
     const run = await startRun(tx, agent, agent.approvedBy, cost, arrival);
     if (!run) return null;

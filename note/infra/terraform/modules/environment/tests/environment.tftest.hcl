@@ -133,11 +133,12 @@ run "ai" {
   assert {
     condition = alltrue([
       for name, value in {
-        WORKER_URL             = "https://brainoid-note-worker-123456789.asia-northeast1.run.app"
-        TASK_QUEUE             = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-ai"
-        AGENT_TASK_QUEUE       = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-agents"
-        AI_PROJECT_MONTHLY_USD = "5"
-        AI_AGENT_DAILY_USD     = "1"
+        WORKER_URL          = "https://brainoid-note-worker-123456789.asia-northeast1.run.app"
+        TASK_QUEUE          = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-ai"
+        AGENT_TASK_QUEUE    = "projects/test-project/locations/asia-northeast1/queues/brainoid-note-agents"
+        AI_FREE_MONTHLY_USD = "0.5"
+        AI_PLAN_MONTHLY_USD = "5"
+        AI_AGENT_DAILY_USD  = "1"
         } : alltrue([
           for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.worker] :
           { for env in service.template[0].containers[0].env : env.name => env.value }[name] == value

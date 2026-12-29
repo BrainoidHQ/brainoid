@@ -117,6 +117,47 @@ export const projectInvites = pgTable(
   ],
 );
 
+/** AIプランを無料で使えるクーポン。運営する人が作り、リンクで渡す。招待を受けていない人の、登録の入口にもなる。 */
+export const coupons = pgTable(
+  'coupons',
+  {
+    id: id(),
+    /** 招待と同じく、トークンそのものは残さない。 */
+    tokenHash: text().notNull(),
+    note: text().notNull(),
+    /** 使い始めてから、無料で使える月数。空なら期限なし。 */
+    months: integer(),
+    people: integer().notNull(),
+    /** 使った人が退会しても、減らさない。 */
+    useCount: integer().notNull().default(0),
+    createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: time().notNull(),
+    revokedAt: time(),
+  },
+  (table) => [uniqueIndex('coupons_token_hash_idx').on(table.tokenHash)],
+);
+
+/** AIプランを使える期間。続きをもらうと、前の終わりから数えた行が増える。1つも残っていなければ無料プラン。 */
+export const planGrants = pgTable(
+  'plan_grants',
+  {
+    id: id(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    couponId: uuid().references(() => coupons.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    /** 空なら期限なし。 */
+    endsAt: time(),
+  },
+  (table) => [
+    index('plan_grants_user_id_idx').on(table.userId),
+    // 同じクーポンは、1人1回だけ。
+    uniqueIndex('plan_grants_once_idx').on(table.couponId, table.userId),
+  ],
+);
+
 /**
  * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、
  * ほかの人には渡さない。書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにするため。
@@ -324,6 +365,8 @@ export const agentRuns = pgTable(
     agentId: uuid().references(() => pages.id, { onDelete: 'set null' }),
     /** 頼んだ人。 */
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** 費用を引かれる人。エージェントの仕事なら承認した人、ほかは頼んだ人。 */
+    payerId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
     /**
@@ -364,6 +407,7 @@ export const agentRuns = pgTable(
     index('agent_runs_page_idx').on(table.pageId, table.createdAt),
     index('agent_runs_agent_idx').on(table.agentId, table.createdAt),
     index('agent_runs_project_idx').on(table.projectId, table.createdAt),
+    index('agent_runs_payer_idx').on(table.payerId, table.createdAt),
     index('agent_runs_created_at_idx').on(table.createdAt),
     // 同じ質問に、同時に2つの返事は書かない。
     uniqueIndex('agent_runs_active_idx')

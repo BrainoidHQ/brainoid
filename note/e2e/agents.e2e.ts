@@ -277,7 +277,7 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await expect(agent(page).getByRole('button', { name: 'この指示で動かす' })).toBeVisible();
 
   await page.goto('/notes/-/settings');
-  await expect(page.getByText(/返事の上限の\d+%、エージェントの上限の\d+%まで/)).toBeVisible();
+  await expect(page.getByText('エージェントの分は、承認した人の分に入ります。')).toBeVisible();
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await openPage(page, 'ニュース係');
   await expect(lines(page)).toHaveCount(1);

@@ -1,6 +1,6 @@
 import type {
+  AccountPlan,
   Agent,
-  AiUsage,
   CreatedInvite,
   LinkSuggestion,
   Me,
@@ -1047,12 +1047,12 @@ describe('メンションで頼む', () => {
     expect((await read(page)).split('\n')[2]).toBe('- [[AI.icon]] 1行目');
   });
 
-  it('止めると、頼まれた仕事も止まる。費用は、エージェントの分に数える', async () => {
+  it('止めると、頼まれた仕事も止まる。費用は、頼んだ人ではなく、承認した人の分から引く', async () => {
     const agent = await approved();
     const page = await write('相談', ASKING);
-    const { id } = await ok(request(page));
-    const usage = await ok(call<AiUsage>(alice, 'GET', `${root}/ai`));
-    expect([usage.used, usage.usedByAgents > 0]).toEqual([0, true]);
+    const { id } = await ok(request(page, bob));
+    const { rows } = await database.pool.query('select user_id, payer_id from agent_runs');
+    expect(rows).toEqual([{ user_id: bobId, payer_id: aliceId }]);
     await ok(call(alice, 'POST', `${agentPath(agent)}/stop`));
     await work(database.db, scripted(['はい']), id);
     expect((await repliesOf(page))[0]?.status).toBe('stopped');
@@ -1096,13 +1096,13 @@ describe('メンションで頼む', () => {
 });
 
 describe('費用', () => {
-  const spend = (dollars: number, kind = '', when = 'now()') =>
+  const spend = (dollars: number, { kind = '', when = 'now()', payer = aliceId } = {}) =>
     database.pool.query(
       `insert into agent_runs
-         (id, project_id, page_id, agent_id, question, status, cost, created_at)
-       select gen_random_uuid(), project_id, id, case when $1 = '' then id end, $1, 'done', $2, ${when}
+         (id, project_id, page_id, agent_id, question, status, cost, payer_id, created_at)
+       select gen_random_uuid(), project_id, id, case when $1 = '' then id end, $1, 'done', $2, $3, ${when}
        from pages limit 1`,
-      [kind, dollars * 1_000_000],
+      [kind, dollars * 1_000_000, payer],
     );
 
   it('検索の分も数え、使った分だけが残る', async () => {
@@ -1130,23 +1130,25 @@ describe('費用', () => {
 
   it('月の上限と、全体の上限でも休む', async () => {
     const page = await approved();
-    const start = "date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'";
-    await spend(10, '', start);
+    const when = "date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'";
+    await spend(5, { kind: 'しるし', when });
     await expectError(call(alice, 'POST', `${agentPath(page)}/run`), 429, 'ai_limit');
     await database.pool.query('delete from agent_runs');
-    await spend(50, 'しるし', start);
+    await spend(50, { kind: 'しるし', when, payer: bobId });
     await expectError(call(alice, 'POST', `${agentPath(page)}/run`), 429, 'ai_limit');
   });
 
-  it('質問への返事とエージェントは、互いの上限を減らさない', async () => {
+  it('質問への返事とエージェントは、同じ人の同じ分から引く。ほかの人の分は減らない', async () => {
     const page = await approved();
-    await spend(5, 'しるし');
+    await spend(5, { kind: 'しるし', payer: bobId });
+    await spend(2, { kind: 'しるし' });
+    await spend(0.5);
     await ok(call(alice, 'POST', `${agentPath(page)}/run`));
     await work(database.db, scripted(['なし']), queue.runs[0] as string);
-    await spend(2.5);
-    const usage = await ok(call<AiUsage>(alice, 'GET', `${root}/ai`));
-    expect(usage.used).toBe(1);
-    expect(usage.usedByAgents).toBeCloseTo(0.25, 2);
+    const used = async (who: Person) =>
+      (await ok(call<AccountPlan>(who, 'GET', '/account/plan'))).used;
+    expect(await used(alice)).toBeCloseTo(0.5, 2);
+    expect(await used(bob)).toBe(1);
     // エージェントの記録は、質問への返事の一覧に混ざらない。
     const replies = await ok(call<Reply[]>(alice, 'GET', `${root}/pages/${page.id}/replies`));
     expect(replies.every((reply) => reply.question !== '')).toBe(true);

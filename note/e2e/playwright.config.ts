@@ -14,6 +14,8 @@ const shared = {
   AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
   LOG_LEVEL: 'warn',
 };
+/** 無料プランのままでも、試験の途中で使い切らないようにする。 */
+const LIMITS = { AI_FREE_MONTHLY_USD: '5' };
 /** 試験の中で同期サーバーを止めて、起こし直せるようにする。 */
 export const SYNC_ENV = { ...shared, PORT: String(SYNC_PORT) };
 
@@ -53,6 +55,8 @@ export default defineConfig({
         SYNC_URL: `ws://127.0.0.1:${SYNC_PORT}/sync`,
         WORKER_URL,
         ALLOWED_EMAILS: 'alice@example.com',
+        ADMIN_EMAILS: 'alice@example.com',
+        ...LIMITS,
         WEB_DIST: 'apps/web/dist',
       },
     },
@@ -68,6 +72,7 @@ export default defineConfig({
         PORT: new URL(WORKER_URL).port,
         WORKER_URL,
         AI_PROVIDER: 'stand-in',
+        ...LIMITS,
       },
     },
   ],

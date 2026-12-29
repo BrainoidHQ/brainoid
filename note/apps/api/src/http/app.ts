@@ -3,6 +3,8 @@ import {
   askSchema,
   chatQuestionSchema,
   checkAgentSchema,
+  couponTokenSchema,
+  createCouponSchema,
   createPageSchema,
   createProjectSchema,
   decideSuggestionSchema,
@@ -30,10 +32,10 @@ import { askInChat, deleteChat, getChat, listChats, stopAnswering } from '../ai/
 import { findCheck, requestCheck } from '../ai/checking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
 import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
-import { type AskingDependencies, getUsage, listReplies, stopReply } from '../ai/runs.ts';
+import { type AskingDependencies, getAccountPlan, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { changeUsername } from '../auth/usernames.ts';
-import { findUser, openSession, toMe, type User } from '../auth/users.ts';
+import { findUser, isAdmin, openSession, toMe, type User } from '../auth/users.ts';
 import type { Identity, VerifyToken } from '../auth/verify.ts';
 import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
@@ -60,6 +62,13 @@ import { getOrigin, keepPage, listProvisional, undoRun } from '../pages/provisio
 import { collectPages, findRelated } from '../pages/related.ts';
 import { searchPages } from '../pages/search.ts';
 import { exportPage, exportProject, importPages } from '../pages/transfer.ts';
+import {
+  applyCoupon,
+  createCoupon,
+  listCoupons,
+  previewCoupon,
+  revokeCoupon,
+} from '../plans/coupons.ts';
 import { addGuide } from '../projects/guide.ts';
 import {
   acceptInvite,
@@ -138,6 +147,14 @@ export function createApp({
     await next();
   });
 
+  /** このサービスを運営する人であることを確かめる。 */
+  const administrating = createMiddleware<Env>(async (c, next) => {
+    if (!isAdmin(c.get('identity'), env)) {
+      throw new AppError('forbidden', 'この操作は、このサービスを運営する人だけができます');
+    }
+    await next();
+  });
+
   api.get('/health', (c) => c.json({ ok: true, version: env.APP_VERSION }));
   api.get('/ready', async (c) => {
     await db.execute(sql`select 1`);
@@ -167,13 +184,38 @@ export function createApp({
     return c.json(await acceptInvite(db, c.get('identity'), token));
   });
 
+  // クーポンのトークンも、招待と同じ理由で、本文で受け取る。
+  api.post('/coupons/preview', async (c) => {
+    const { token } = await readJson(c, couponTokenSchema);
+    return c.json(await previewCoupon(db, token));
+  });
+  api.post('/coupons/apply', authenticated, async (c) => {
+    const { token } = await readJson(c, couponTokenSchema);
+    return c.json(await applyCoupon(db, c.get('identity'), token));
+  });
+  const coupons = new Hono<Env>()
+    .use(authenticated, registered, administrating)
+    .get('/', async (c) => c.json(await listCoupons(db)))
+    .post('/', async (c) => {
+      const input = await readJson(c, createCouponSchema);
+      return c.json(await createCoupon(db, c.get('user').id, input), 201);
+    })
+    .delete('/:couponId', async (c) => {
+      await revokeCoupon(db, readId(c.req.param('couponId')));
+      return c.body(null, 204);
+    });
+  api.route('/admin/coupons', coupons);
+
   api.post('/session', authenticated, async (c) =>
-    c.json(await toMe(db, await openSession(db, c.get('identity'), env))),
+    c.json(await toMe(db, await openSession(db, c.get('identity'), env), env)),
+  );
+  api.get('/account/plan', authenticated, registered, async (c) =>
+    c.json(await getAccountPlan(db, env, c.get('user').id)),
   );
   api.patch('/account', authenticated, registered, async (c) => {
     const { username } = await readJson(c, updateAccountSchema);
     await changeUsername(db, c.get('user').id, username);
-    return c.json(await toMe(db, c.get('user')));
+    return c.json(await toMe(db, c.get('user'), env));
   });
   api.get('/account/withdrawal', authenticated, registered, async (c) =>
     c.json(await previewWithdrawal(db, c.get('user').id)),
@@ -336,7 +378,6 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
     .get('/pages/:pageId/markdown', async (c) =>
       c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
-    .get('/ai', async (c) => c.json(await getUsage(db, c.get('project'), asking.env)))
     .get('/chats', async (c) => c.json(await listChats(db, c.get('project'), c.get('user').id)))
     .post('/chats', async (c) => {
       const { question } = await readJson(c, chatQuestionSchema);

@@ -1,10 +1,14 @@
 import type {
+  AccountPlan,
   Agent,
   AgentCheck,
   AgentPermission,
-  AiUsage,
   Chat,
   ChatSummary,
+  Coupon,
+  CouponPreview,
+  CreateCoupon,
+  CreatedCoupon,
   CreatedInvite,
   DeletedPage,
   ErrorBody,
@@ -33,6 +37,7 @@ import type {
   Role,
   SearchPage,
   UndoneRun,
+  UsedCoupon,
   Withdrawal,
 } from '@brainoid/contract';
 
@@ -94,6 +99,13 @@ export const api = {
   changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
   previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
   withdraw: () => request<void>('DELETE', '/account'),
+  getAccountPlan: () => request<AccountPlan>('GET', '/account/plan'),
+
+  previewCoupon: (token: string) => request<CouponPreview>('POST', '/coupons/preview', { token }),
+  applyCoupon: (token: string) => request<UsedCoupon>('POST', '/coupons/apply', { token }),
+  listCoupons: () => request<Coupon[]>('GET', '/admin/coupons'),
+  createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/admin/coupons', input),
+  revokeCoupon: (id: string) => request<void>('DELETE', `/admin/coupons/${id}`),
 
   listProjects: () => request<ProjectSummary[]>('GET', '/projects'),
   createProject: (name: string) => request<ProjectSummary>('POST', '/projects', { name }),
@@ -172,7 +184,6 @@ export const api = {
   existingTitles: (slug: string, titles: string[], from: string | null) =>
     request<string[]>('POST', `${project(slug)}/titles/existing`, { titles, from }),
 
-  getAiUsage: (slug: string) => request<AiUsage>('GET', `${project(slug)}/ai`),
   listReplies: (slug: string, pageId: string) =>
     request<Reply[]>('GET', `${page(slug, pageId)}/replies`),
   ask: (slug: string, pageId: string, question: string) =>

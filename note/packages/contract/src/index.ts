@@ -29,6 +29,7 @@ export const ERROR_CODES = [
   'ai_limit',
   'agent_changed',
   'invite_invalid',
+  'coupon_invalid',
   'too_large',
   'internal',
 ] as const;
@@ -46,6 +47,7 @@ const RESERVED_SLUGS = new Set([
   'api',
   'assets',
   'billing',
+  'coupon',
   'help',
   'invite',
   'login',
@@ -131,6 +133,8 @@ export interface Me {
   displayName: string;
   photoUrl: string | null;
   username: string;
+  /** このサービスを運営する人か。クーポンを作れる。 */
+  isAdmin: boolean;
 }
 
 /** 退会すると、どうなるか。 */
@@ -182,6 +186,74 @@ export interface InvitePreview {
   projectName: string;
   invitedByName: string;
   expiresAt: string;
+}
+
+// ---- プラン ----
+
+/** 人ごとのプラン。ノートの機能はどちらも同じで、毎月使えるAIの量だけが違う。 */
+export const PLANS = ['free', 'ai'] as const;
+export type Plan = (typeof PLANS)[number];
+export const PLAN_NAMES: Record<Plan, string> = { free: '無料プラン', ai: 'AIプラン' };
+
+export interface AccountPlan {
+  plan: Plan;
+  /** AIプランが終わる日時。無料プランか、期限がなければnull。 */
+  endsAt: string | null;
+  /** 今月使えるAIのうち、使った割合。0から1。自分が頼んだ分と、自分が承認したエージェントの分を数える。 */
+  used: number;
+  /** 使った分が0に戻る日時。 */
+  resetsAt: string;
+}
+
+/** クーポンのリンクを、受け取ってから使い始められる日数。 */
+export const COUPON_VALID_DAYS = 30;
+/** AIプランを無料で使える月数の選択肢。ほかに、期限なしも選べる。 */
+export const COUPON_MONTHS = [1, 3, 6, 12] as const;
+export const COUPON_PEOPLE_MAX = 100;
+export const COUPON_NOTE_MAX = 60;
+
+export const createCouponSchema = z.strictObject({
+  /** だれに渡すかの覚え書き。受け取った人には見せない。 */
+  note: z.string().trim().max(COUPON_NOTE_MAX, `メモは${COUPON_NOTE_MAX}文字までです`),
+  /** 使い始めてから、無料で使える月数。nullなら期限なし。 */
+  months: z.literal(COUPON_MONTHS).nullable(),
+  people: z
+    .int('人数は、整数で入力してください')
+    .min(1, '人数は1人からです')
+    .max(COUPON_PEOPLE_MAX, `人数は${COUPON_PEOPLE_MAX}人までです`),
+});
+export type CreateCoupon = z.infer<typeof createCouponSchema>;
+export const couponTokenSchema = inviteTokenSchema;
+
+export interface Coupon {
+  id: string;
+  note: string;
+  months: number | null;
+  /** 使える人数と、もう使った人数。 */
+  people: number;
+  useCount: number;
+  createdAt: string;
+  /** これから使い始められる期限。使い始めた人のプランは、この日を過ぎても続く。 */
+  expiresAt: string;
+  isRevoked: boolean;
+  /** 使った人のうち、いまもアカウントがある人。 */
+  usedBy: { userId: string; displayName: string; endsAt: string | null }[];
+}
+
+/** クーポンを作った直後にだけ返る。tokenはサーバーにも残らない。 */
+export interface CreatedCoupon extends Coupon {
+  token: string;
+}
+
+export interface CouponPreview {
+  months: number | null;
+  expiresAt: string;
+}
+
+/** クーポンを使った結果。 */
+export interface UsedCoupon {
+  /** AIプランが終わる日時。期限がなければnull。 */
+  endsAt: string | null;
 }
 
 // ---- ページ ----
@@ -460,15 +532,6 @@ export interface ChatTurn {
 
 export interface Chat extends ChatSummary {
   turns: ChatTurn[];
-}
-
-export interface AiUsage {
-  /** 質問への返事、文章の書き直し、チャットで、今月の上限に対して使った割合。0から1。 */
-  used: number;
-  /** エージェントの分。人が聞く分を使い切らないように、別に数える。 */
-  usedByAgents: number;
-  /** 使った分が0に戻る日時。 */
-  resetsAt: string;
 }
 
 // ---- エージェント ----

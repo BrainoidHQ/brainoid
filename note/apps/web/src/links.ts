@@ -1,5 +1,9 @@
 /** 画面のURL。「-」で始まる場所はページのタイトルではないので、ぶつからない。 */
 
+/** いまのプランと、使ったAIの量が出る場所。 */
+export const PLAN_PATH = '/account#plan';
+export const COUPONS_PATH = '/account/coupons';
+
 export const projectPath = (slug: string) => `/${slug}`;
 export const searchPath = (slug: string, words: string) =>
   words ? `/${slug}?${new URLSearchParams({ q: words })}` : projectPath(slug);

@@ -45,7 +45,7 @@ import { ALLOW_URL, SeenUrls, webFor } from './web.ts';
  * ページを開かずに、プロジェクトの全体について聞くチャット。
  *
  * AIにできるのは、同じプロジェクトとWebを読むことだけで、ノートには何も書かない。
- * 会話は話した本人にだけ見せ、消せば文章は残さない。費用は、返事と同じ上限の中で数える。
+ * 会話は話した本人にだけ見せ、消せば文章は残さない。費用は、返事と同じく、聞いた人の分から引く。
  */
 
 const LISTED = 200;
@@ -153,13 +153,14 @@ export async function askInChat(
       throw new AppError('ai_busy', 'いまの答えが終わってから、続けて聞いてください');
     }
     requireRoom(current);
-    await requireBudget(tx, env, project.id);
+    await requireBudget(tx, env, userId);
     const id = chatId ? await continueChat(tx, chatId) : await startChat(tx);
     const [created] = await tx
       .insert(agentRuns)
       .values({
         projectId: project.id,
         userId,
+        payerId: userId,
         question: id,
         purpose: 'chat',
         cost: env.AI_REPLY_USD * DOLLAR,

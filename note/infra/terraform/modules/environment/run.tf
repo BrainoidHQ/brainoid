@@ -13,16 +13,16 @@ locals {
   ingress = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
   # 空のままなら、AIに関わるものは画面に何も出ない。
   ai_env = var.ai_enabled ? {
-    WORKER_URL             = local.worker_url
-    TASK_QUEUE             = google_cloud_tasks_queue.ai.id
-    AGENT_TASK_QUEUE       = google_cloud_tasks_queue.agents.id
-    TASK_ACCOUNT           = google_service_account.tasks.email
-    AI_REPLY_USD           = tostring(var.ai_limits_usd.reply)
-    AI_PROJECT_MONTHLY_USD = tostring(var.ai_limits_usd.project_month)
-    AI_AGENT_RUN_USD       = tostring(var.ai_limits_usd.agent_run)
-    AI_AGENT_DAILY_USD     = tostring(var.ai_limits_usd.agent_day)
-    AI_AGENT_MONTHLY_USD   = tostring(var.ai_limits_usd.agent_month)
-    AI_TOTAL_MONTHLY_USD   = tostring(var.ai_limits_usd.total_month)
+    WORKER_URL           = local.worker_url
+    TASK_QUEUE           = google_cloud_tasks_queue.ai.id
+    AGENT_TASK_QUEUE     = google_cloud_tasks_queue.agents.id
+    TASK_ACCOUNT         = google_service_account.tasks.email
+    AI_REPLY_USD         = tostring(var.ai_limits_usd.reply)
+    AI_AGENT_RUN_USD     = tostring(var.ai_limits_usd.agent_run)
+    AI_FREE_MONTHLY_USD  = tostring(var.ai_limits_usd.free_month)
+    AI_PLAN_MONTHLY_USD  = tostring(var.ai_limits_usd.plan_month)
+    AI_AGENT_DAILY_USD   = tostring(var.ai_limits_usd.agent_day)
+    AI_TOTAL_MONTHLY_USD = tostring(var.ai_limits_usd.total_month)
   } : {}
   anthropic_env = var.ai_anthropic == null ? {} : {
     ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id
@@ -85,6 +85,7 @@ resource "google_cloud_run_v2_service" "app" {
           SYNC_URL        = replace(local.sync_url, "https://", "wss://")
           SIGNUP_MODE     = var.signup_mode
           ALLOWED_EMAILS  = join(",", var.allowed_emails)
+          ADMIN_EMAILS    = join(",", var.admin_emails)
         })
         content {
           name  = env.key

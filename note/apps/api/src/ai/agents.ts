@@ -98,17 +98,18 @@ export async function findReadyAgent(
   db: Database,
   project: ProjectSummary,
   title: string,
-): Promise<{ id: string; title: string }> {
+): Promise<{ id: string; title: string; approvedBy: string }> {
   const page = await findPageByTitle(db, project, title);
   if (page?.kind !== 'agent') {
     throw new AppError('bad_request', `「${title}」は、エージェントのページではありません`);
   }
   const agent = await findAgent(db, page.id);
   const status = await agentStatus(db, agent, await readAgentPage(db, page.id));
-  if (status !== 'active') {
-    throw new AppError('agent_changed', `「${page.title}」${NOT_READY[status]}`);
+  if (status !== 'active' || !agent?.approvedBy) {
+    const reason = NOT_READY[status === 'active' ? 'orphaned' : status];
+    throw new AppError('agent_changed', `「${page.title}」${reason}`);
   }
-  return { id: page.id, title: page.title };
+  return { id: page.id, title: page.title, approvedBy: agent.approvedBy };
 }
 
 const LISTED = 200;
@@ -312,13 +313,14 @@ export async function runAgentNow(
   await getPage(deps.db, project, pageId);
   const agent = await findAgent(deps.db, pageId);
   const status = await agentStatus(deps.db, agent, await readAgentPage(deps.db, pageId));
-  if (!agent || status !== 'active') {
+  if (!agent?.approvedBy || status !== 'active') {
     throw new AppError('agent_changed', 'いまの指示は、まだ承認されていません');
   }
+  const { approvedBy } = agent;
   const run = await deps.db.transaction(async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
-    await requireAgentBudget(tx, deps.env, project.id);
+    await requireAgentBudget(tx, deps.env, approvedBy, userId);
     return startRun(tx, agent, userId, deps.env.AI_AGENT_RUN_USD * DOLLAR);
   });
   if (!run) return;
@@ -348,6 +350,7 @@ export async function startRun(
       ...about,
       agentId: agent.pageId,
       userId,
+      payerId: agent.approvedBy,
       question: '',
       cost,
       leaseUntil: sql`now() + ${QUEUE_WAIT}::interval`,

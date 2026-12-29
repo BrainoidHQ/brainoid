@@ -5,6 +5,8 @@ import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router'
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
 import { AccountPage } from './pages/account.tsx';
+import { CouponPage } from './pages/coupon.tsx';
+import { CouponsPage } from './pages/coupons.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { NewPageRoute } from './pages/new-page.tsx';
@@ -29,9 +31,11 @@ export function App() {
   return (
     <Routes>
       <Route path="/invite" element={<InvitePage />} />
+      <Route path="/coupon" element={<CouponPage />} />
       <Route element={<Members />}>
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/account/coupons" element={<CouponsPage />} />
         <Route path="/:slug" element={<PageListRoute />} />
         <Route path="/:slug/-/new" element={<NewPageRoute />} />
         <Route path="/:slug/-/chat/:chatId?" element={<ChatRoute />} />

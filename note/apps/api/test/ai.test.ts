@@ -1,5 +1,5 @@
 import type {
-  AiUsage,
+  AccountPlan,
   CreatedInvite,
   Me,
   PageSummary,
@@ -431,23 +431,23 @@ describe('記事を丸ごと読む', () => {
 describe('費用の上限', () => {
   const setCost = (cost: number) => database.pool.query('update agent_runs set cost = $1', [cost]);
 
-  it('プロジェクトの月の上限に達したら、新しくは聞けない', async () => {
+  it('月の上限に達したら、新しくは聞けない', async () => {
     const page = await write('問い', QUESTION);
     await askAndAnswer(page, scripted(['はい']));
     await setCost(5_000_000);
     const question = await questionOf(page);
     await expectError(call(alice, 'POST', repliesPath(page), { question }), 429, 'ai_limit');
-    expect((await ok(call<AiUsage>(alice, 'GET', `${root}/ai`))).used).toBe(1);
+    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBe(1);
 
     // 先月までの分は数えない。
     await database.pool.query("update agent_runs set created_at = now() - interval '32 days'");
-    const usage = await ok(call<AiUsage>(alice, 'GET', `${root}/ai`));
+    const usage = await ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
     expect(usage.used).toBe(0);
     expect(new Date(usage.resetsAt).getTime()).toBeGreaterThan(Date.now());
     await ask(page);
   });
 
-  it('プロジェクトを増やしても、全体の上限は超えない', async () => {
+  it('使う人が増えても、全体の上限は超えない', async () => {
     const page = await write('問い', QUESTION);
     await askAndAnswer(page, scripted(['はい']));
     await setCost(50_000_000);
@@ -461,8 +461,9 @@ describe('費用の上限', () => {
     const page = await write('問い', QUESTION);
     await ask(page);
     expect(await spent()).toBe(300_000);
-    const { used } = await ok(call<AiUsage>(alice, 'GET', `${root}/ai`));
-    expect(used).toBeCloseTo(0.06);
+    // 本人に見せる残りには、使った量が決まるまで入れない。
+    const { used } = await ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
+    expect(used).toBe(0);
   });
 
   it('1回の上限を超えるほど、長くは書かせない', async () => {

@@ -58,13 +58,14 @@ export async function requestRewrite(
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     requireRoom(await listActive(tx, project.id));
-    await requireBudget(tx, env, project.id);
+    await requireBudget(tx, env, userId);
     const [created] = await tx
       .insert(agentRuns)
       .values({
         projectId: project.id,
         pageId,
         userId,
+        payerId: userId,
         question: randomUUID(),
         purpose: 'rewrite',
         cost: env.AI_REPLY_USD * DOLLAR,

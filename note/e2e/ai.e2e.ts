@@ -241,11 +241,10 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await openPage(page, '上限のページ');
   await typeQuestion(page, 'まだ聞ける？');
   await page.keyboard.press('Enter');
-  await expect(bar(page)).toContainText('今月のAIの上限に達しました');
+  await expect(bar(page)).toContainText('無料プランで今月使えるAIの分を、使い切りました');
   await page.goto('/notes/-/settings');
-  await expect(
-    page.getByText('返事の上限の100%、エージェントの上限の0%まで使いました'),
-  ).toBeVisible();
+  await page.getByRole('link', { name: '自分の残りを見る' }).click();
+  await expect(page.getByText('今月使えるAIの残りは0%です。')).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
@@ -344,9 +343,7 @@ test('前からある行、写してきた行、アイコンだけの行、Shift
 test('AIを切ったプロジェクトでは、AIに関わるものが何も出ない', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await page.goto('/notes/-/settings');
-  await expect(
-    page.getByText('返事の上限の0%、エージェントの上限の0%まで使いました'),
-  ).toBeVisible();
+  await expect(page.getByRole('link', { name: '自分の残りを見る' })).toBeVisible();
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await expect(page.getByText('AIを使わない設定になっています')).toBeVisible();
 

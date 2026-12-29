@@ -16,7 +16,7 @@ export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]
 }
 
 export async function resetDatabase(): Promise<void> {
-  await query('truncate users, projects cascade');
+  await query('truncate users, projects, coupons cascade');
 }
 
 export interface Sync {

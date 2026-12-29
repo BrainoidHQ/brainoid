@@ -9,13 +9,20 @@ import type { Identity } from './verify.ts';
 
 export type User = typeof users.$inferSelect;
 
-export async function toMe(db: Queryable, user: User): Promise<Me> {
+export type Administration = Pick<ServerEnv, 'ADMIN_EMAILS'>;
+
+/** このサービスを運営する人か。メールアドレスは、ログインのたびに確かめたものを使う。 */
+export const isAdmin = ({ email }: Pick<Identity, 'email'>, { ADMIN_EMAILS }: Administration) =>
+  ADMIN_EMAILS.includes(email);
+
+export async function toMe(db: Queryable, user: User, policy: Administration): Promise<Me> {
   return {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
     photoUrl: user.photoUrl,
     username: await ensureUsername(db, user.id, user.displayName),
+    isAdmin: isAdmin(user, policy),
   };
 }
 
@@ -35,7 +42,7 @@ export function requireFreshSignIn({ signedInAt }: Identity): void {
   throw new AppError('stale_sign_in', 'もう一度ログインしてください');
 }
 
-/** 招待を受けたか、許可リストにあることを確かめたあとに呼ぶこと。 */
+/** 招待かクーポンを受けたか、許可リストにあることを確かめたあとに呼ぶこと。 */
 export async function registerUser(db: Queryable, identity: Identity): Promise<User> {
   const profile = {
     email: identity.email,
@@ -53,7 +60,7 @@ export async function registerUser(db: Queryable, identity: Identity): Promise<U
   return user;
 }
 
-export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'>;
+export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'> & Administration;
 
 /** ログイン直後に呼ぶ。登録済みならGoogle側の名前や写真の変更を取り込む。 */
 export async function openSession(
@@ -63,11 +70,14 @@ export async function openSession(
 ): Promise<User> {
   const user = await findUser(db, identity);
   const mayJoin =
-    user || policy.SIGNUP_MODE === 'open' || policy.ALLOWED_EMAILS.includes(identity.email);
+    user ||
+    policy.SIGNUP_MODE === 'open' ||
+    policy.ALLOWED_EMAILS.includes(identity.email) ||
+    isAdmin(identity, policy);
   if (!mayJoin) {
     throw new AppError(
       'invite_required',
-      'いまは招待された人だけが使えます。招待リンクを開いてください',
+      'いまは招待された人だけが使えます。招待かクーポンのリンクを開いてください',
     );
   }
   // 退会した人のほかの端末は、まだログインしたまま。開いただけで、また登録してしまわないようにする。

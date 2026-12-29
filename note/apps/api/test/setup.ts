@@ -31,7 +31,7 @@ const person = (name: string): Person => ({
   name,
   email: `${name}@example.com`,
 });
-/** aliceだけが許可リストに入っている。ほかの人は招待が要る。 */
+/** aliceだけが許可リストに入っていて、運営する人でもある。ほかの人は招待かクーポンが要る。 */
 export const alice = person('alice');
 export const bob = person('bob');
 export const carol = person('carol');
@@ -77,7 +77,10 @@ export function useApi(): void {
       AUTH_API_KEY: 'key',
       AUTH_DOMAIN: `${PROJECT_ID}.firebaseapp.com`,
       ALLOWED_EMAILS: ' Alice@Example.com , ',
+      ADMIN_EMAILS: 'Alice@example.com',
       SYNC_URL: 'ws://localhost:3001/sync',
+      AI_FREE_MONTHLY_USD: '5',
+      AI_PLAN_MONTHLY_USD: '20',
     });
     asking = {
       db: database.db,
@@ -91,7 +94,7 @@ export function useApi(): void {
   });
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
-    await database.pool.query('truncate users, projects cascade');
+    await database.pool.query('truncate users, projects, coupons cascade');
   });
   afterAll(() => database.close());
 }

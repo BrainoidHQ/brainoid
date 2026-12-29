@@ -40,7 +40,7 @@ import { textOf } from './tools.ts';
  * だから、確かめられなくても、承認は止めない。
  */
 
-/** 1回に使ってよいドル。ふつうは数セントまでで済む。使った分は、エージェントの上限の中で数える。 */
+/** 1回に使ってよいドル。ふつうは数セントまでで済む。使った分は、エージェントの分として、確かめた人から引く。 */
 const CHECK_USD = 0.1;
 const TURNS_MAX = 3;
 /** 押した人が、画面の前で待っている。 */
@@ -143,7 +143,7 @@ export async function requestCheck(
     await giveUpAbandoned(tx);
     const same = await findRun(tx, pageId, [question]);
     if (same) return { run: same, isNew: false };
-    await requireAgentBudget(tx, deps.env, project.id);
+    await requireAgentBudget(tx, deps.env, userId, userId);
     const [created] = await tx
       .insert(agentRuns)
       .values({
@@ -151,6 +151,7 @@ export async function requestCheck(
         pageId,
         agentId: pageId,
         userId,
+        payerId: userId,
         question,
         checked: { ...permission, impossible: null },
         cost: Math.min(CHECK_USD, deps.env.AI_AGENT_RUN_USD) * DOLLAR,

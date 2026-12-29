@@ -1,14 +1,15 @@
-import type { CreatedInvite, Member, ProjectSummary } from '@brainoid/contract';
+import type { Member, ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
-import { projectPath, settingsPath } from '../links.ts';
+import { PLAN_PATH, projectPath, settingsPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate } from '../parts/format.ts';
+import { FreshLink } from '../parts/fresh-link.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { InProject } from './in-project.tsx';
 import { DeletedPages, Transfer } from './transfer.tsx';
@@ -141,7 +142,8 @@ function Invites({ project }: { project: ProjectSummary }) {
     <section>
       <h2>招待リンク</h2>
       <p>リンクを受け取った人は、7日の間、何人でも参加できます。</p>
-      {fresh && <FreshInvite invite={fresh} />}
+      {/* 「#」より後ろはサーバーに送られないので、アクセスログに残らない。 */}
+      {fresh && <FreshLink key={fresh.id} link={`${location.origin}/invite#${fresh.token}`} />}
       <ul className="lines">
         {invites.data?.map((invite) => (
           <li key={invite.id}>
@@ -172,41 +174,9 @@ function Invites({ project }: { project: ProjectSummary }) {
   );
 }
 
-function FreshInvite({ invite }: { invite: CreatedInvite }) {
-  const [copied, setCopied] = useState(false);
-  // 「#」より後ろはサーバーに送られないので、アクセスログに残らない。
-  const link = `${location.origin}/invite#${invite.token}`;
-
-  async function copy() {
-    await navigator.clipboard.writeText(link);
-    setCopied(true);
-  }
-
-  return (
-    <div className="fresh">
-      <label>
-        このリンクを送ってください。表示されるのは今だけです
-        <input readOnly value={link} onFocus={(event) => event.currentTarget.select()} />
-      </label>
-      <button type="button" className="primary" onClick={copy}>
-        リンクをコピー
-      </button>
-      <span role="status">{copied && 'コピーしました'}</span>
-    </div>
-  );
-}
-
-const percent = (share: number) => `${Math.round(share * 100)}%`;
-
-/** AIの使い方と、今月使った割合。 */
+/** AIの使い方。 */
 function Ai({ project }: { project: ProjectSummary }) {
   const queries = useQueryClient();
-  const usage = useQuery({
-    queryKey: ['projects', project.slug, 'ai'],
-    queryFn: () => api.getAiUsage(project.slug),
-    enabled: project.ai,
-    staleTime: 0,
-  });
   const change = useMutation({
     mutationFn: () => api.updateProject(project.slug, { ai: !project.ai }),
     onSuccess: (updated) => queries.setQueryData(['projects', project.slug], updated),
@@ -232,18 +202,15 @@ function Ai({ project }: { project: ProjectSummary }) {
           <p>
             タイトルの下の種類で「エージェント」を選び、本文に指示を書くと、そのとおりに働くエージェントになります。所有者が承認するまで動きません。承認したエージェントには、「@」のメンションでも頼めます。
           </p>
-          {usage.data && (
-            <p>
-              今月は、返事の上限の{percent(usage.data.used)}、エージェントの上限の
-              {percent(usage.data.usedByAgents)}まで使いました。
-              {formatDate(usage.data.resetsAt)}に、また0から数えます。
-            </p>
-          )}
+          <p>
+            使った量は、聞いた人ごとに数えます。エージェントの分は、承認した人の分に入ります。
+            <Link to={PLAN_PATH}>自分の残りを見る</Link>
+          </p>
         </>
       ) : (
         <p>このプロジェクトでは、AIを使わない設定になっています。</p>
       )}
-      <Notice error={usage.error ?? change.error} />
+      <Notice error={change.error} />
       {project.role === 'owner' && (
         <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
           {project.ai ? 'AIを使わないようにする' : 'AIを使えるようにする'}

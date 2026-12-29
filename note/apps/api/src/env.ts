@@ -45,15 +45,18 @@ const askingSchema = z.object({
   TASK_ACCOUNT: optional(z.email()),
   /** 返事1つに使ってよい上限。超えそうになったら、調べるのをやめて答える。 */
   AI_REPLY_USD: dollars.default(0.3),
-  AI_PROJECT_MONTHLY_USD: dollars.default(5),
-  /** エージェントの上限。1回、プロジェクトの1日、プロジェクトの月。 */
+  /** エージェントの1回と、承認した人ごとの1日の上限。1日で、月の分を使い切らないようにする。 */
   AI_AGENT_RUN_USD: dollars.default(0.5),
   AI_AGENT_DAILY_USD: dollars.default(1),
-  AI_AGENT_MONTHLY_USD: dollars.default(10),
-  /** 返事もエージェントも、すべてのプロジェクトを合わせた月の上限。 */
+  /** プランごとの、1人が1か月に使える分。返事とエージェントを合わせて数える。 */
+  AI_FREE_MONTHLY_USD: dollars.default(0.5),
+  AI_PLAN_MONTHLY_USD: dollars.default(5),
+  /** 全員を合わせた月の上限。人が増えても、費用がここを超えないようにする。 */
   AI_TOTAL_MONTHLY_USD: dollars.default(50),
 });
 export type AskingEnv = z.infer<typeof askingSchema>;
+
+const emails = list.transform((values) => values.map((value) => value.toLowerCase()));
 
 const serverSchema = askingSchema.extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -67,7 +70,10 @@ const serverSchema = askingSchema.extend({
   /** 画面がつなぎに行く、同期サーバーのURL。 */
   SYNC_URL: z.url({ protocol: /^wss?$/ }),
   SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
-  ALLOWED_EMAILS: list.transform((emails) => emails.map((email) => email.toLowerCase())),
+  /** 招待もクーポンもなしで登録できる人。 */
+  ALLOWED_EMAILS: emails,
+  /** このサービスを運営する人。登録でき、クーポンを作れる。 */
+  ADMIN_EMAILS: emails,
   WEB_DIST: z.string().optional(),
 });
 export type ServerEnv = z.infer<typeof serverSchema>;

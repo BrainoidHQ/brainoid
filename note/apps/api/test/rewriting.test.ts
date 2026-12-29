@@ -1,5 +1,5 @@
 import type {
-  AiUsage,
+  AccountPlan,
   CreatedInvite,
   Me,
   PageSummary,
@@ -181,7 +181,7 @@ describe('変更案の扱い', () => {
     await ok(drop(done));
     expect(await kept()).toBe(0);
     await expectError(read(done), 404, 'not_found');
-    expect((await ok(call<AiUsage>(alice, 'GET', `${root}/ai`))).used).toBeGreaterThan(0);
+    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBeGreaterThan(0);
   });
 
   it('書いている途中でやめたら、そこで止まる', async () => {
@@ -219,7 +219,7 @@ describe('変更案の扱い', () => {
   it('AIを使わないプロジェクトでは頼めない。渡せなければ、費用をかけずに終わる', async () => {
     queue.fails = true;
     await expectError(request(), 409, 'ai_unavailable');
-    expect((await ok(call<AiUsage>(alice, 'GET', `${root}/ai`))).used).toBe(0);
+    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBe(0);
     await ok(call(alice, 'PATCH', root, { ai: false }));
     await expectError(request(), 409, 'ai_unavailable');
   });

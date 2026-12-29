@@ -9,7 +9,7 @@ import { useProject } from './in-project.tsx';
 
 /** どの画面でも上にある帯。プロジェクトの中では、探すことと新しく書くことを、いつでも始められる。 */
 export function TopBar({ me }: { me: Me }) {
-  const isAccount = useMatch('/account') !== null;
+  const isAccount = useMatch('/account/*') !== null;
   const slug = useMatch('/:slug/*')?.params.slug;
   return (
     <header className="top">

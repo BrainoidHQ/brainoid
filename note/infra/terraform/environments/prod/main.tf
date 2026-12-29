@@ -34,6 +34,12 @@ variable "allowed_emails" {
   type = list(string)
 }
 
+variable "admin_emails" {
+  description = "このサービスを運営する人。クーポンを作れる"
+  type        = list(string)
+  default     = []
+}
+
 variable "domain" {
   type    = string
   default = null
@@ -60,6 +66,7 @@ module "environment" {
   project_id           = var.project_id
   github_repository_id = var.github_repository_id
   allowed_emails       = var.allowed_emails
+  admin_emails         = var.admin_emails
   domain               = var.domain
   alert_email          = var.alert_email
   ai_anthropic         = var.ai_anthropic

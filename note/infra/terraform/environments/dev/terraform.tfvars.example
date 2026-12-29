@@ -3,6 +3,8 @@ project_id = "my-brainoid-dev"
 # gh api repos/<持ち主>/brainoid --jq .id で出る番号
 github_repository_id = "123456789"
 allowed_emails       = ["you@example.com"]
+# クーポンを作れる人。docs/setup-google-cloud.md の「友達に使ってもらう」
+admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
 # 記事も丸ごと読ませるなら、Claude Consoleで作ったIDを書く。docs/setup-google-cloud.md の3
 # ai_anthropic = {

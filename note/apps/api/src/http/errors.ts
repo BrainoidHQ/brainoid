@@ -19,6 +19,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   ai_busy: 429,
   ai_limit: 429,
   invite_invalid: 410,
+  coupon_invalid: 410,
   too_large: 413,
   internal: 500,
 };

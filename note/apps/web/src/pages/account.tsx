@@ -1,13 +1,14 @@
-import { type ProjectSummary, WITHDRAWN_NAME } from '@brainoid/contract';
+import { PLAN_NAMES, type ProjectSummary, WITHDRAWN_NAME } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router';
+import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { useSession } from '../auth.tsx';
-import { projectPath, settingsPath } from '../links.ts';
+import { COUPONS_PATH, projectPath, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
-import { formatDate } from '../parts/format.ts';
+import { formatDate, formatDay } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { forgetUnsent } from '../sync/unsent.ts';
 import { WITHDRAWN } from './sign-in.tsx';
@@ -65,6 +66,16 @@ export function AccountPage() {
           <span role="status">{save.isSuccess && '保存しました'}</span>
         </form>
       </section>
+      {serverHasAi() && <Plan />}
+      {me.isAdmin && (
+        <section>
+          <h2>クーポン</h2>
+          <p>
+            {PLAN_NAMES.ai}を無料で使えるリンクを作って、人に渡せます。
+            <Link to={COUPONS_PATH}>クーポンを開く</Link>
+          </p>
+        </section>
+      )}
       <DeletedProjects />
       <section className="leaving">
         <button type="button" className="quiet" onClick={signOut}>
@@ -73,6 +84,40 @@ export function AccountPage() {
         <Withdrawal />
       </section>
     </>
+  );
+}
+
+/** いまのプランと、今月のAIの残り。 */
+function Plan() {
+  const { hash } = useLocation();
+  const section = useRef<HTMLElement>(null);
+  const plan = useQuery({
+    queryKey: ['account', 'plan'],
+    queryFn: api.getAccountPlan,
+    staleTime: 0,
+  });
+  useEffect(() => {
+    if (hash === '#plan') section.current?.scrollIntoView();
+  }, [hash]);
+  return (
+    <section ref={section}>
+      <h2>プラン</h2>
+      {plan.data && (
+        <>
+          <p>
+            {PLAN_NAMES[plan.data.plan]}
+            {plan.data.endsAt &&
+              `（${formatDay(plan.data.endsAt)}まで。そのあとは${PLAN_NAMES.free}に戻り、書いたものはそのまま残ります）`}
+          </p>
+          <p>
+            今月使えるAIの残りは{Math.round((1 - plan.data.used) * 100)}%です。
+            {formatDate(plan.data.resetsAt)}
+            に100%へ戻ります。なくなっても、ノートは書き続けられます。
+          </p>
+        </>
+      )}
+      <Notice error={plan.error} onRetry={() => plan.refetch()} />
+    </section>
   );
 }
 
@@ -136,7 +181,10 @@ function Withdrawal() {
           onConfirm={() => withdraw.mutate()}
           onClose={close}
         >
-          <p>Brainoid Noteのアカウントと、AIとの会話は、すぐに消えます。元には戻せません。</p>
+          <p>
+            Brainoid Noteのアカウント、AIとの会話、残っている{PLAN_NAMES.ai}
+            の期間は、すぐに消えます。元には戻せません。
+          </p>
           {vanishing.length > 0 && (
             <p>
               あなただけのプロジェクト（{vanishing.map(({ name }) => `「${name}」`).join('')}

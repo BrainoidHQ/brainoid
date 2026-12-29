@@ -31,6 +31,12 @@ variable "allowed_emails" {
   type        = list(string)
 }
 
+variable "admin_emails" {
+  description = "このサービスを運営する人。招待なしで登録でき、クーポンを作れる"
+  type        = list(string)
+  default     = []
+}
+
 variable "signup_mode" {
   description = "invite：招待された人だけ。open：だれでも"
   type        = string
@@ -145,17 +151,18 @@ variable "ai_anthropic" {
 variable "ai_limits_usd" {
   description = <<-EOT
     AIの費用の上限（ドル）。書かなかったものは、下の値になる
-    reply：返事1つ、project_month：プロジェクトごとの、返事の月
-    agent_run：エージェントの1回、agent_day と agent_month：プロジェクトごとの、エージェントの1日と月
-    total_month：返事もエージェントも、すべてのプロジェクトを合わせた月
+    reply：返事1つ、agent_run：エージェントの1回
+    free_month と plan_month：1人が1か月に使える分。無料プランとAIプラン
+    agent_day：1人が承認したエージェントを合わせた1日。上の月の分に含まれる
+    total_month：すべての人を合わせた月
   EOT
   type = object({
-    reply         = optional(number, 0.3)
-    project_month = optional(number, 5)
-    agent_run     = optional(number, 0.5)
-    agent_day     = optional(number, 1)
-    agent_month   = optional(number, 10)
-    total_month   = optional(number, 50)
+    reply       = optional(number, 0.3)
+    agent_run   = optional(number, 0.5)
+    free_month  = optional(number, 0.5)
+    plan_month  = optional(number, 5)
+    agent_day   = optional(number, 1)
+    total_month = optional(number, 50)
   })
   default = {}
 }

@@ -50,7 +50,9 @@ export async function askForReply(
     const same = current.find((one) => one.pageId === pageId && one.question === question);
     if (same) return { run: same, isNew: false };
     requireRoom(current);
-    await (agent ? requireAgentBudget(tx, env, project.id) : requireBudget(tx, env, project.id));
+    await (agent
+      ? requireAgentBudget(tx, env, agent.approvedBy, userId)
+      : requireBudget(tx, env, userId));
     const [created] = await tx
       .insert(agentRuns)
       .values({
@@ -58,6 +60,7 @@ export async function askForReply(
         pageId,
         agentId: agent?.id ?? null,
         userId,
+        payerId: agent?.approvedBy ?? userId,
         question,
         cost: (agent ? env.AI_AGENT_RUN_USD : env.AI_REPLY_USD) * DOLLAR,
       })

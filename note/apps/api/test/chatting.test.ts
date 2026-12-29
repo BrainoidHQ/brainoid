@@ -1,5 +1,5 @@
 import type {
-  AiUsage,
+  AccountPlan,
   Chat,
   ChatSummary,
   CreatedInvite,
@@ -227,7 +227,7 @@ describe('会話の扱い', () => {
       'select status, (select count(*)::int from chat_turns) as turns from agent_runs',
     );
     expect(rows).toEqual([{ status: 'stopped', turns: 0 }]);
-    expect((await ok(call<AiUsage>(alice, 'GET', `${root}/ai`))).used).toBeGreaterThan(0);
+    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBeGreaterThan(0);
   });
 
   it('答えている間は、同じ会話で続けて聞けない。別の会話なら聞ける', async () => {
