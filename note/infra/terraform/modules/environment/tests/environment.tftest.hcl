@@ -125,6 +125,16 @@ run "repository_name_instead_of_id" {
   expect_failures = [var.github_repository_id]
 }
 
+run "contact_is_one_address" {
+  command = plan
+
+  variables {
+    contact_email = "support@example.com, you@example.com"
+  }
+
+  expect_failures = [var.contact_email]
+}
+
 run "unknown_environment" {
   command = plan
 

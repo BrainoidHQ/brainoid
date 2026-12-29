@@ -6,6 +6,7 @@ import { prepareAi } from './ai.ts';
 import { ApiError, api, isBriefWait } from './api.ts';
 import { App } from './app.tsx';
 import { AuthProvider, connectAuth } from './auth.tsx';
+import { prepareContact } from './contact.ts';
 import { Notice } from './parts/notice.tsx';
 import { syncWith } from './sync/url.ts';
 import './styles.css';
@@ -31,10 +32,11 @@ const queries = new QueryClient({
 });
 
 try {
-  const { auth: config, syncUrl, ai } = await api.config();
+  const { auth: config, syncUrl, ai, contactEmail } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
   prepareAi(ai);
+  prepareContact(contactEmail);
   root.render(
     <StrictMode>
       <QueryClientProvider client={queries}>

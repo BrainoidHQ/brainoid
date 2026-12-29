@@ -125,6 +125,8 @@ export interface PublicConfig {
   syncUrl: string;
   /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */
   ai: boolean;
+  /** 公開ページなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
+  contactEmail: string | null;
   version: string;
 }
 
@@ -134,7 +136,7 @@ export interface Me {
   displayName: string;
   photoUrl: string | null;
   username: string;
-  /** このサービスを運営する人か。クーポンを作れる。 */
+  /** このサービスを運営する人か。クーポンを作れて、ページの一般公開を止められる。 */
   isAdmin: boolean;
 }
 
@@ -411,6 +413,8 @@ export interface PageSummary {
   isProvisional: boolean;
   /** 一般公開していれば、そのURLに入る番号。公開していなければnull。 */
   publicId: string | null;
+  /** 運営する人が一般公開を止めている。所有者も、公開し直せない。 */
+  isPublicationStopped: boolean;
 }
 
 /** 一般公開したページを、ログインしていない人に見せる分。これ以外は、何も渡さない。 */
@@ -420,6 +424,36 @@ export interface PublicPage {
   markdown: string;
   /** このページからのリンクのうち、行き先も一般公開しているもの。ほかのリンクは、ただの文字として見せる。 */
   links: { title: string; publicId: string }[];
+}
+
+export const STOP_REASON_MAX = 500;
+export const stopPublicationSchema = z.strictObject({
+  /** プロジェクトの参加者にも見せる。 */
+  reason: z
+    .string()
+    .trim()
+    .min(1, '止める理由を入力してください')
+    .max(STOP_REASON_MAX, `理由は${STOP_REASON_MAX}文字までです`),
+});
+
+/** 運営する人が、ページの一般公開を止めた記録。ページが消えても残る。 */
+export interface PublicationStop {
+  id: string;
+  publicId: string;
+  reason: string;
+  stoppedAt: string;
+  /** 止めるのをやめた日時。まだ止めていればnull。 */
+  liftedAt: string | null;
+}
+
+/** 運営する人に見せる、公開のURLの今の状態。非公開のページの中身は、運営する人にも見せない。 */
+export interface Publication {
+  publicId: string;
+  /** いま公開しているページのタイトル。公開していなければnull。 */
+  title: string | null;
+  /** 意見を聞く相手。公開しているか、止めている間だけ見せる。 */
+  owners: { displayName: string; email: string }[];
+  stop: PublicationStop | null;
 }
 
 export interface ListedPage extends PageSummary {

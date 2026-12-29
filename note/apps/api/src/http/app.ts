@@ -15,6 +15,7 @@ import {
   type ProjectSummary,
   type PublicConfig,
   requestRewriteSchema,
+  stopPublicationSchema,
   updateAccountSchema,
   updateMemberSchema,
   updatePageSchema,
@@ -63,6 +64,13 @@ import { getOrigin, keepPage, listProvisional, undoRun } from '../pages/provisio
 import { listPublished, publishPage, readPublicPage, unpublishPage } from '../pages/publishing.ts';
 import { collectPages, findRelated } from '../pages/related.ts';
 import { searchPages } from '../pages/search.ts';
+import {
+  findPublication,
+  getStop,
+  liftStop,
+  listStops,
+  stopPublication,
+} from '../pages/stopping.ts';
 import { exportPage, exportProject, importPages } from '../pages/transfer.ts';
 import {
   applyCoupon,
@@ -180,6 +188,7 @@ export function createApp({
       },
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
+      contactEmail: env.CONTACT_EMAIL ?? null,
       version: env.APP_VERSION,
     } satisfies PublicConfig),
   );
@@ -215,6 +224,20 @@ export function createApp({
       return c.body(null, 204);
     });
   api.route('/admin/coupons', coupons);
+
+  const publications = new Hono<Env>()
+    .use(authenticated, registered, administrating)
+    .get('/stops', async (c) => c.json(await listStops(db)))
+    .delete('/stops/:stopId', async (c) => {
+      await liftStop(db, readId(c.req.param('stopId')));
+      return c.body(null, 204);
+    })
+    .get('/:publicId', async (c) => c.json(await findPublication(db, c.req.param('publicId'))))
+    .post('/:publicId/stop', async (c) => {
+      const { reason } = await readJson(c, stopPublicationSchema);
+      return c.json(await stopPublication(db, c.get('user').id, c.req.param('publicId'), reason));
+    });
+  api.route('/admin/publications', publications);
 
   // 一般公開したページ。ログインしていなくても読めるのは、これだけ。
   api.get('/public/pages/:publicId', visiting, async (c) => {
@@ -420,6 +443,9 @@ function pageRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<PageE
       c.json(await restorePage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
     .get('/published-pages', async (c) => c.json(await listPublished(db, c.get('project'))))
+    .get('/pages/:pageId/publication-stop', async (c) =>
+      c.json(await getStop(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
     .put('/pages/:pageId/publication', limited.changing(1), async (c) =>
       c.json(await publishPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )

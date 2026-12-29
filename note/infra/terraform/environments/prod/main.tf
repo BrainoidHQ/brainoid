@@ -35,9 +35,15 @@ variable "allowed_emails" {
 }
 
 variable "admin_emails" {
-  description = "このサービスを運営する人。クーポンを作れる"
+  description = "このサービスを運営する人。クーポンを作れて、ページの一般公開を止められる"
   type        = list(string)
   default     = []
+}
+
+variable "contact_email" {
+  description = "公開ページなどの問題を、外の人が知らせる窓口。だれにでも見える"
+  type        = string
+  default     = ""
 }
 
 variable "domain" {
@@ -72,6 +78,7 @@ module "environment" {
   github_repository_id = var.github_repository_id
   allowed_emails       = var.allowed_emails
   admin_emails         = var.admin_emails
+  contact_email        = var.contact_email
   domain               = var.domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack

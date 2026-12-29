@@ -4,6 +4,8 @@ import { useMemo } from 'react';
 import { Link, useParams } from 'react-router';
 import { ApiError, api } from '../api.ts';
 import { useSession } from '../auth.tsx';
+import { getContactEmail } from '../contact.ts';
+import { ContactLink } from '../parts/contact-link.tsx';
 import { Logo } from '../parts/logo.tsx';
 import { MarkdownView } from '../parts/markdown-view.tsx';
 import { Notice } from '../parts/notice.tsx';
@@ -27,6 +29,7 @@ export function PublicPageRoute() {
     () => new Map(page.data?.links.map((link) => [pageKey(link.title), link.publicId])),
     [page.data],
   );
+  const contactEmail = getContactEmail();
   // 公開をやめたあとに読み直したら、前に読んだものも見せない。
   const isGone = page.error instanceof ApiError && page.error.code === 'not_found';
 
@@ -52,7 +55,16 @@ export function PublicPageRoute() {
               <FactList slug={NO_PROJECT} facts={page.data.facts} />
               <MarkdownView slug={NO_PROJECT} markdown={page.data.markdown} hasFigures />
             </article>
-            <p className="public-note">Brainoid Noteを使っている人が、一般公開したページです。</p>
+            <footer className="public-note">
+              Brainoid Noteを使っている人が、一般公開したページです。
+              {contactEmail && (
+                <>
+                  問題があるときは、
+                  <ContactLink email={contactEmail} about="公開ページの問題" />
+                  に知らせてください。
+                </>
+              )}
+            </footer>
           </PublicLinks>
         ) : (
           <Notice error={page.error} onRetry={() => page.refetch()} />

@@ -43,6 +43,7 @@ export const summaryColumns = {
   publicId: sql<
     string | null
   >`case when ${pages.publishedAt} is not null then ${pages.publicId} end`,
+  isPublicationStopped: sql<boolean>`${pages.publicationStopId} is not null`,
 };
 export type SummaryRow = Omit<PageSummary, 'updatedAt'> & { updatedAt: Date };
 export const toSummary = (row: SummaryRow): PageSummary => ({

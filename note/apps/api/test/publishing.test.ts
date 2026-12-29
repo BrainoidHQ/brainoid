@@ -1,4 +1,12 @@
-import type { CreatedInvite, PageSummary, ProjectSummary, PublicPage } from '@brainoid/contract';
+import type {
+  CreatedInvite,
+  PageSummary,
+  ProjectSummary,
+  Publication,
+  PublicationStop,
+  PublicConfig,
+  PublicPage,
+} from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runDueAgents } from '../src/ai/turns.ts';
 import { work } from '../src/ai/work.ts';
@@ -237,6 +245,117 @@ it('読まれ続けても、回線ごとに、送った量で止める', async (
   // 当てずっぽうに番号を試すのも、同じように数える。
   expect((await request('AAAAAAAAAAAAAAAAAAAAAA', '192.0.2.1')).status).toBe(429);
   expect((await request(short, '192.0.2.3')).status).toBe(200);
+});
+
+describe('運営する人が止める', () => {
+  // aliceは、運営する人でもある。bobのプロジェクトのページを止める。
+  let theirs: ProjectSummary;
+  let page: PageSummary;
+  let publicId: string;
+  const pageOf = () => `/projects/${theirs.slug}/pages/${page.id}`;
+  const admin = (id: string) => `/admin/publications/${id}`;
+  const stop = (who: Person | null = alice, reason = '写真の無断転載') =>
+    call<Publication>(who, 'POST', `${admin(publicId)}/stop`, { reason });
+  const stops = () => ok(call<PublicationStop[]>(alice, 'GET', admin('stops')));
+  beforeEach(async () => {
+    theirs = await createBlankProject(bob, 'Their Notes');
+    page = await ok(
+      call<PageSummary>(bob, 'POST', `/projects/${theirs.slug}/pages`, { title: '写真集' }),
+    );
+    publicId = (await ok(call<PageSummary>(bob, 'PUT', `${pageOf()}/publication`)))
+      .publicId as string;
+  });
+
+  it('URLから、意見を聞く相手がわかる。プロジェクトの名前や本文は見せない', async () => {
+    const found = await call<Publication>(alice, 'GET', admin(publicId));
+    expect(found.body).toEqual({
+      publicId,
+      title: '写真集',
+      owners: [{ displayName: 'bob', email: 'bob@example.com' }],
+      stop: null,
+    });
+    await expectError(call(alice, 'GET', admin('AAAAAAAAAAAAAAAAAAAAAA')), 404, 'not_found');
+    await expectError(call(alice, 'GET', admin(page.id)), 404, 'not_found');
+    // 所有者が公開をやめたページのことは、運営する人にも伝えない。
+    await ok(call(bob, 'DELETE', `${pageOf()}/publication`));
+    expect((await ok(call<Publication>(alice, 'GET', admin(publicId)))).owners).toEqual([]);
+    expect((await ok(call<Publication>(alice, 'GET', admin(publicId)))).title).toBeNull();
+  });
+
+  it('止めると読めなくなり、所有者も公開し直せない。理由は参加者に見える', async () => {
+    const { stop: made } = await ok(stop());
+    expect(made).toMatchObject({ publicId, reason: '写真の無断転載', liftedAt: null });
+    await expectHidden(publicId);
+    await expectError(call(bob, 'PUT', `${pageOf()}/publication`), 403, 'forbidden');
+    await expectHidden(publicId);
+    expect(await ok(call<PageSummary>(bob, 'GET', pageOf()))).toMatchObject({
+      publicId: null,
+      isPublicationStopped: true,
+    });
+    expect(await ok(call(bob, 'GET', `${pageOf()}/publication-stop`))).toEqual(made);
+    expect(
+      await ok(call<PageSummary[]>(bob, 'GET', `/projects/${theirs.slug}/published-pages`)),
+    ).toMatchObject([{ id: page.id, isPublicationStopped: true }]);
+    // 削除して戻しても、公開をやめる操作をしても、止まったまま。
+    await ok(call(bob, 'DELETE', `${pageOf()}/publication`));
+    await ok(call(bob, 'DELETE', pageOf()));
+    await ok(call(bob, 'POST', `${pageOf()}/restore`));
+    await expectError(call(bob, 'PUT', `${pageOf()}/publication`), 403, 'forbidden');
+  });
+
+  it('公開と同時に止めても、公開されたまま残らない', async () => {
+    await ok(call(bob, 'DELETE', `${pageOf()}/publication`));
+    await Promise.all([stop(), call(bob, 'PUT', `${pageOf()}/publication`)]);
+    await expectHidden(publicId);
+  });
+
+  it('2度止めても記録は1つで、先の理由が残る', async () => {
+    await Promise.all([stop(), stop()]);
+    await ok(stop(alice, '別の理由'));
+    expect((await stops()).map(({ reason }) => reason)).toEqual(['写真の無断転載']);
+  });
+
+  it('止めるのをやめても公開には戻らず、所有者が公開し直すと同じURLで読める', async () => {
+    const { stop: made } = await ok(stop());
+    await ok(call(alice, 'DELETE', admin(`stops/${made?.id}`)));
+    await expectError(call(alice, 'DELETE', admin(`stops/${made?.id}`)), 404, 'not_found');
+    await expectHidden(publicId);
+    expect(await ok(call(bob, 'GET', `${pageOf()}/publication-stop`))).toBeNull();
+    const again = await ok(call<PageSummary>(bob, 'PUT', `${pageOf()}/publication`));
+    expect(again).toMatchObject({ publicId, isPublicationStopped: false });
+    await ok(read(publicId));
+    expect(await stops()).toMatchObject([{ publicId, liftedAt: expect.any(String) }]);
+  });
+
+  it('ページやプロジェクトが完全に消えても、止めた記録は残る', async () => {
+    await ok(stop());
+    await database.pool.query('delete from projects where id = $1', [theirs.id]);
+    expect(await stops()).toMatchObject([{ publicId, reason: '写真の無断転載' }]);
+    await expectError(call(alice, 'GET', admin(publicId)), 404, 'not_found');
+  });
+
+  it('運営する人だけができる。理由は必ず要る', async () => {
+    await expectError(stop(bob), 403, 'forbidden');
+    await expectError(stop(null), 401, 'unauthenticated');
+    await expectError(call(bob, 'GET', admin(publicId)), 403, 'forbidden');
+    await expectError(call(bob, 'GET', admin('stops')), 403, 'forbidden');
+    await expectError(stop(alice, '  '), 400, 'bad_request');
+    await ok(read(publicId));
+    const { stop: made } = await ok(stop());
+    await expectError(call(bob, 'DELETE', admin(`stops/${made?.id}`)), 403, 'forbidden');
+    // 参加していない人には、理由も見えない。
+    await call(carol, 'POST', '/session');
+    expect((await call(carol, 'GET', `${pageOf()}/publication-stop`)).status).not.toBe(200);
+  });
+
+  it('問題を知らせる窓口は、決めたときだけ渡す', async () => {
+    const contactOf = async (env: Parameters<typeof startApi>[1]) => {
+      const response = await startApi({}, env).request('/api/config');
+      return ((await response.json()) as PublicConfig).contactEmail;
+    };
+    expect(await contactOf({})).toBeNull();
+    expect(await contactOf({ CONTACT_EMAIL: 'support@example.com' })).toBe('support@example.com');
+  });
 });
 
 describe('AIとエージェント', () => {

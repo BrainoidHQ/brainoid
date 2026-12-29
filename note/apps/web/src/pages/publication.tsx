@@ -3,8 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
+import { getContactEmail } from '../contact.ts';
 import { pagePath, publicPagePath } from '../links.ts';
+import { ContactLink } from '../parts/contact-link.tsx';
 import { CopyButton } from '../parts/copy-button.tsx';
+import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 
 const publishedKey = (slug: string) => ['projects', slug, 'published'];
@@ -16,14 +19,19 @@ interface PublicationProps {
   onChanged(page: PageSummary): void;
 }
 
-/** 一般公開していることを、参加者のだれにでも、ページの上で知らせる。押すと、URLが出る。 */
+/** 一般公開していることと、運営する人に止められたことを、参加者のだれにでも、ページの上で知らせる。 */
 export function PublicMark(props: PublicationProps) {
   const [isOpen, setOpen] = useState(false);
+  const { publicId, isPublicationStopped } = props.page;
   return (
     <>
-      {props.page.publicId && (
-        <button type="button" className="public-mark" onClick={() => setOpen(true)}>
-          公開中
+      {(publicId || isPublicationStopped) && (
+        <button
+          type="button"
+          className={isPublicationStopped ? 'public-mark danger' : 'public-mark'}
+          onClick={() => setOpen(true)}
+        >
+          {isPublicationStopped ? '公開を止められています' : '公開中'}
         </button>
       )}
       {isOpen && <PublicationDialog {...props} onClose={() => setOpen(false)} />}
@@ -52,16 +60,25 @@ export function PublicationDialog({
     },
   });
   const isOwner = project.role === 'owner';
-  const { publicId } = page;
+  const { publicId, isPublicationStopped } = page;
+  const canPublish = isOwner && !publicId && !isPublicationStopped;
 
   return (
     <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}>
       <h2 id={titleId}>
-        {publicId
-          ? `「${page.title}」を一般公開しています`
-          : `「${page.title}」を一般公開しますか？`}
+        {isPublicationStopped
+          ? `「${page.title}」の一般公開は、運営者が止めています`
+          : publicId
+            ? `「${page.title}」を一般公開しています`
+            : `「${page.title}」を一般公開しますか？`}
       </h2>
-      {publicId ? <Published publicId={publicId} isOwner={isOwner} /> : <Unpublished />}
+      {isPublicationStopped ? (
+        <Stopped slug={project.slug} pageId={page.id} />
+      ) : publicId ? (
+        <Published publicId={publicId} isOwner={isOwner} />
+      ) : (
+        <Unpublished />
+      )}
       <Notice error={change.error} />
       {/* 「公開する」を2回押しても、公開をやめてしまわないように、同じ場所には「閉じる」を置く。 */}
       <div className="actions">
@@ -76,9 +93,9 @@ export function PublicationDialog({
           </button>
         )}
         <button type="button" onClick={() => dialog.current?.close()}>
-          {publicId ? '閉じる' : 'やめる'}
+          {canPublish ? 'やめる' : '閉じる'}
         </button>
-        {!publicId && isOwner && (
+        {canPublish && (
           <button
             type="button"
             className="primary"
@@ -107,6 +124,37 @@ function Unpublished() {
       </p>
       <p>公開していないページへのリンクは、押せなくなりますが、リンクの文字は残ります。</p>
     </div>
+  );
+}
+
+function Stopped({ slug, pageId }: { slug: string; pageId: string }) {
+  const stop = useQuery({
+    queryKey: ['projects', slug, 'publication-stop', pageId],
+    queryFn: () => api.getPublicationStop(slug, pageId),
+    staleTime: 0,
+  });
+  const contactEmail = getContactEmail();
+  return (
+    <>
+      <Notice error={stop.error} onRetry={() => stop.refetch()} />
+      <div className="about">
+        {stop.data && (
+          <p className="reason">
+            {formatDate(stop.data.stoppedAt)}に止めました。理由：{stop.data.reason}
+          </p>
+        )}
+        <p>
+          所有者も、公開し直すことはできません。プロジェクトの中では、これまでどおり読み書きできます。
+        </p>
+        {contactEmail && (
+          <p>
+            聞きたいことや、納得できないことは、
+            <ContactLink email={contactEmail} about="一般公開が止められたページ" />
+            に送ってください。
+          </p>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -144,7 +192,7 @@ function Published({ publicId, isOwner }: { publicId: string; isOwner: boolean }
   );
 }
 
-/** 設定の画面で見せる、一般公開しているページ。 */
+/** 設定の画面で見せる、一般公開しているページと、運営する人に止められたページ。 */
 export function PublishedPages({ project }: { project: ProjectSummary }) {
   const published = useQuery({
     queryKey: publishedKey(project.slug),
@@ -177,13 +225,14 @@ function PublishedLine({ project, page }: { project: ProjectSummary; page: PageS
       <div className="line">
         <span className="body">
           <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+          {page.isPublicationStopped && <small>運営者が、一般公開を止めています。</small>}
         </span>
         {page.publicId && (
           <a href={publicPagePath(page.publicId)} target="_blank" rel="noreferrer">
             見え方を確かめる
           </a>
         )}
-        {project.role === 'owner' && (
+        {page.publicId && project.role === 'owner' && (
           <button
             type="button"
             className="quiet"

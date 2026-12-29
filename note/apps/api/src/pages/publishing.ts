@@ -7,7 +7,8 @@ import {
   pageKey,
 } from '@brainoid/contract';
 import { formatMarkdown, hideNames, namesIn, parseMarkdown } from '@brainoid/document';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { links, pageProperties, pageSnapshots, pages, projects, usernames } from '../db/schema.ts';
@@ -20,12 +21,13 @@ import { getPage, inProject, summaryColumns, TYPES, toSummary } from './pages.ts
  * ページの一般公開。公開したページは、URLを知っていれば、ログインしていない人も読める。
  *
  * 切り替えられるのは、所有者がAPIから呼んだときだけ。AIとエージェントの道具からは呼ばない。
+ * 運営する人は、止めることだけができる（stopping.ts）。
  */
 
 const LISTED = 500;
 /** 当てられない長さの乱数。ページの番号から作らないので、番号の手がかりにもならない。 */
 const newPublicId = () => randomBytes(16).toString('base64url');
-const PUBLIC_ID = /^[\w-]{22}$/;
+export const PUBLIC_ID = /^[\w-]{22}$/;
 
 /** 前に公開したことがあれば、同じURLに戻る。直す間だけ公開をやめても、配ったURLを無駄にしない。 */
 export async function publishPage(
@@ -34,16 +36,27 @@ export async function publishPage(
   pageId: string,
 ): Promise<PageSummary> {
   requireOwner(project);
-  await getPage(db, project, pageId);
+  const page = await getPage(db, project, pageId);
+  if (page.isPublicationStopped) throw stopped();
   // 書いたばかりの分も、公開した時点から読めるようにする。
   await indexPage(db, pageId);
-  return change(db, project, pageId, {
-    publicId: sql`coalesce(${pages.publicId}, ${newPublicId()})`,
-    publishedAt: sql`coalesce(${pages.publishedAt}, now())`,
-    // 公開するなら、使うと決めたということ。
-    provisionalRunId: null,
-  });
+  const published = await change(
+    db,
+    // 確かめたあとに止められていたら、公開しない。
+    and(inProject(project), eq(pages.id, pageId), isNull(pages.publicationStopId)),
+    {
+      publicId: sql`coalesce(${pages.publicId}, ${newPublicId()})`,
+      publishedAt: sql`coalesce(${pages.publishedAt}, now())`,
+      // 公開するなら、使うと決めたということ。
+      provisionalRunId: null,
+    },
+  );
+  if (!published) throw stopped();
+  return getPage(db, project, pageId);
 }
+
+const stopped = () =>
+  new AppError('forbidden', 'このページの一般公開は、運営者が止めています。公開し直せません');
 
 export async function unpublishPage(
   db: Database,
@@ -51,27 +64,24 @@ export async function unpublishPage(
   pageId: string,
 ): Promise<PageSummary> {
   requireOwner(project);
-  return change(db, project, pageId, { publishedAt: null });
-}
-
-async function change(
-  db: Database,
-  project: ProjectSummary,
-  pageId: string,
-  values: Parameters<ReturnType<typeof db.update<typeof pages>>['set']>[0],
-): Promise<PageSummary> {
-  await db.transaction(async (tx) => {
-    await tx
-      .update(pages)
-      .set(values)
-      .where(and(inProject(project), eq(pages.id, pageId)));
-    // いま開いている人の画面にも、公開中かどうかをすぐに出す。
-    await publish(tx, { type: 'page', pageId });
-  });
+  await change(db, and(inProject(project), eq(pages.id, pageId)), { publishedAt: null });
   return getPage(db, project, pageId);
 }
 
-/** 一般公開しているページ。公開したのが新しい順。 */
+/** 公開の設定を変え、いま開いている人の画面にもすぐに出す。当てはまるページがなければfalse。 */
+async function change(
+  db: Database,
+  where: SQL | undefined,
+  values: PgUpdateSetSource<typeof pages>,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const [page] = await tx.update(pages).set(values).where(where).returning({ id: pages.id });
+    if (page) await publish(tx, { type: 'page', pageId: page.id });
+    return Boolean(page);
+  });
+}
+
+/** 一般公開しているページ。公開したのが新しい順。運営する人が止めたページも、所有者が気づけるように、先に並べる。 */
 export async function listPublished(
   db: Queryable,
   project: ProjectSummary,
@@ -79,8 +89,10 @@ export async function listPublished(
   const rows = await db
     .select(summaryColumns)
     .from(pages)
-    .where(and(inProject(project), isNotNull(pages.publishedAt)))
-    .orderBy(desc(pages.publishedAt), desc(pages.id))
+    .where(
+      and(inProject(project), or(isNotNull(pages.publishedAt), isNotNull(pages.publicationStopId))),
+    )
+    .orderBy(sql`${pages.publishedAt} desc nulls first`, desc(pages.id))
     .limit(LISTED);
   return rows.map(toSummary);
 }

@@ -13,6 +13,7 @@ import { NewPageRoute } from './pages/new-page.tsx';
 import { PageListRoute } from './pages/page-list.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
+import { PublicationsPage } from './pages/publications.tsx';
 import { InviteRequired, SignIn } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
@@ -47,6 +48,7 @@ export function App() {
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/coupons" element={<CouponsPage />} />
+        <Route path="/account/publications" element={<PublicationsPage />} />
         <Route path="/:slug" element={<PageListRoute />} />
         <Route path="/:slug/-/new" element={<NewPageRoute />} />
         <Route path="/:slug/-/chat/:chatId?" element={<ChatRoute />} />

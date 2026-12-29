@@ -93,6 +93,7 @@ resource "google_cloud_run_v2_service" "app" {
           SIGNUP_MODE     = var.signup_mode
           ALLOWED_EMAILS  = join(",", var.allowed_emails)
           ADMIN_EMAILS    = join(",", var.admin_emails)
+          CONTACT_EMAIL   = var.contact_email
         })
         content {
           name  = env.key

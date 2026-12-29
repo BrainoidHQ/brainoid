@@ -29,6 +29,8 @@ import type {
   PageVersion,
   PageVersionContent,
   ProjectSummary,
+  Publication,
+  PublicationStop,
   PublicConfig,
   PublicPage,
   RelatedPages,
@@ -116,6 +118,13 @@ export const api = {
   createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/admin/coupons', input),
   revokeCoupon: (id: string) => request<void>('DELETE', `/admin/coupons/${id}`),
 
+  findPublication: (publicId: string) =>
+    request<Publication>('GET', `/admin/publications/${publicId}`),
+  stopPublication: (publicId: string, reason: string) =>
+    request<Publication>('POST', `/admin/publications/${publicId}/stop`, { reason }),
+  listPublicationStops: () => request<PublicationStop[]>('GET', '/admin/publications/stops'),
+  liftPublicationStop: (id: string) => request<void>('DELETE', `/admin/publications/stops/${id}`),
+
   listProjects: () => request<ProjectSummary[]>('GET', '/projects'),
   createProject: (name: string) => request<ProjectSummary>('POST', '/projects', { name }),
   getProject: (slug: string) => request<ProjectSummary>('GET', project(slug)),
@@ -179,6 +188,8 @@ export const api = {
     request<PageSummary>('PUT', `${page(slug, pageId)}/publication`),
   unpublishPage: (slug: string, pageId: string) =>
     request<PageSummary>('DELETE', `${page(slug, pageId)}/publication`),
+  getPublicationStop: (slug: string, pageId: string) =>
+    request<PublicationStop | null>('GET', `${page(slug, pageId)}/publication-stop`),
   listPublishedPages: (slug: string) =>
     request<PageSummary[]>('GET', `${project(slug)}/published-pages`),
   readPublicPage: (publicId: string) =>

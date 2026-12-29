@@ -155,3 +155,68 @@ test('参加者は公開中だとわかるが、切り替えられない。所�
   expect(await query('select 1 from pages where published_at is not null')).toEqual([]);
   expect([...host.problems, ...guest.problems]).toEqual([]);
 });
+
+test('運営する人が公開を止めると、所有者も公開し直せず、参加者に理由が見える', async ({
+  browser,
+}) => {
+  // aliceは、所有者で、運営する人でもある。
+  const host = await start(browser);
+  const guest = await invite(browser, host.page);
+  await write(host.page, '写真集', ['夏の写真'], '夏の写真');
+  await openPage(guest.page, '写真集');
+  const url = await publish(host.page);
+  const stranger = await openAs(browser);
+  await stranger.page.goto(url);
+  await expect(stranger.page.getByRole('link', { name: 'support@example.com' })).toHaveAttribute(
+    'href',
+    /^mailto:support@example\.com\?.*%2Fp%2F/,
+  );
+
+  const { page } = host;
+  await page.goto('/account');
+  await page.getByRole('link', { name: '公開ページを開く' }).click();
+  const field = page.getByLabel('公開ページのURL');
+  await field.fill('http://127.0.0.1/notes/写真集');
+  await page.getByRole('button', { name: 'ページを確かめる' }).click();
+  await expect(page.getByRole('alert')).toContainText('公開ページのURLではない');
+  await field.fill(url);
+  await page.getByRole('button', { name: 'ページを確かめる' }).click();
+  await expect(page.getByRole('heading', { name: '「写真集」' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'alice@example.com' })).toBeVisible();
+  await expectAccessible(page);
+  await page
+    .getByLabel('止める理由')
+    .fill('写真を撮った人から、無断で載せていると知らせがありました');
+  await page.getByRole('button', { name: '公開を止める' }).click();
+  await expect(page.getByRole('status')).toContainText('公開し直せません');
+  await expect(page.getByRole('heading', { name: '止めた記録' })).toBeVisible();
+  await expectAccessible(page);
+
+  await stranger.page.reload();
+  await expect(stranger.page.getByRole('heading', { name: 'ページを開けません' })).toBeVisible();
+
+  // 開いたままの参加者の画面にも、すぐに出る。
+  await guest.page.getByRole('button', { name: '公開を止められています' }).click();
+  await expect(guest.page.getByRole('dialog')).toContainText(
+    '無断で載せていると知らせがありました',
+  );
+  await expectAccessible(guest.page);
+
+  await page.goto('/notes/-/settings');
+  await expect(page.getByText('運営者が、一般公開を止めています。')).toBeVisible();
+  await page.getByRole('link', { name: '写真集' }).click();
+  const dialog = await openPublication(page);
+  await expect(dialog).toContainText('運営者が止めています');
+  await expect(dialog.getByRole('button')).toHaveText(['閉じる']);
+
+  await page.goto('/account/publications');
+  await page.getByRole('button', { name: /公開してよいことにする/ }).click();
+  await expect(page.getByText('公開してよいことにしました')).toBeVisible();
+  await stranger.page.reload();
+  await expect(stranger.page.getByRole('heading', { name: 'ページを開けません' })).toBeVisible();
+  await openPage(page, '写真集');
+  expect(await publish(page)).toBe(url);
+  await stranger.page.reload();
+  await expect(stranger.page.getByRole('article')).toContainText('夏の写真');
+  expect([...host.problems, ...guest.problems, ...stranger.problems]).toEqual([]);
+});

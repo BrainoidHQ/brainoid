@@ -56,6 +56,7 @@ export default defineConfig({
         WORKER_URL,
         ALLOWED_EMAILS: 'alice@example.com',
         ADMIN_EMAILS: 'alice@example.com',
+        CONTACT_EMAIL: 'support@example.com',
         ...LIMITS,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',

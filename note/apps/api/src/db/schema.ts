@@ -175,6 +175,19 @@ export const usernames = pgTable(
   (table) => [index('usernames_user_id_idx').on(table.userId, table.chosenAt)],
 );
 
+/**
+ * 運営する人が、ページの一般公開を止めた記録。あとで説明できるように、ページが消えても残す。
+ * 消えたページの中身は残さないように、タイトルもプロジェクトも書かない。
+ */
+export const publicationStops = pgTable('publication_stops', {
+  id: id(),
+  publicId: text().notNull(),
+  reason: text().notNull(),
+  stoppedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+  liftedAt: time(),
+});
+
 export const pages = pgTable(
   'pages',
   {
@@ -207,6 +220,8 @@ export const pages = pgTable(
     publicId: text().unique('pages_public_id_unique'),
     /** 入っていれば、ログインしていない人も読める。 */
     publishedAt: time(),
+    /** 入っていれば、運営する人が一般公開を止めている。 */
+    publicationStopId: uuid().references(() => publicationStops.id),
     createdAt: createdAt(),
     updatedAt: createdAt(),
     deletedAt: time(),
