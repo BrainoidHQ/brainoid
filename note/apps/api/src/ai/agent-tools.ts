@@ -78,7 +78,11 @@ export class AgentHands {
   }
 
   learnUrls(urls: readonly string[]): void {
-    for (const url of urls) this.urls.add(normalize(url));
+    for (const url of urls) {
+      const whole = normalize(url);
+      // # から後ろは、外すだけなら、中身を足したことにならない。
+      this.urls.add(whole).add(whole.replace(/#.*$/, ''));
+    }
   }
 
   /** ページの本文に入る返事。新しいページと同じく、読んでいないURLや、ほかのプロジェクトへのリンクは書かせない。 */
@@ -143,7 +147,7 @@ export class AgentHands {
     const unknown = urls.filter((url) => !this.urls.has(normalize(url)));
     if (unknown.length) {
       // 記憶で書いた、存在しない出典を防ぐ。ノートの中身を載せたURLで持ち出すことも防ぐ。
-      return `検索結果や読んだページにないURLは書けません：${unknown.join(' ')}`;
+      return `検索結果や読んだページにないURLは書けません（# から後ろも、同じにしてください）：${unknown.join(' ')}`;
     }
     const existing = await findPageByTitle(this.db, this.project, title);
     const exists = `「${title}」は、すでにあります。書き換えることはできないので、別のタイトルにしてください。`;
@@ -155,12 +159,14 @@ export class AgentHands {
   }
 }
 
-/** 末尾の / や # の違いは、同じページとみなす。 */
+/**
+ * 末尾の / の違いは、同じページとみなす。
+ * # から後ろも、開いた先のページのプログラムには読める。違えば、別のURLとして扱う。
+ */
 function normalize(source: string): string {
   try {
-    const url = new URL(source);
-    url.hash = '';
-    return url.href.replace(/\/$/, '');
+    const { href, hash } = new URL(source);
+    return href.slice(0, href.length - hash.length).replace(/\/$/, '') + hash;
   } catch {
     return source;
   }

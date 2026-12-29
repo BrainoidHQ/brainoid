@@ -722,6 +722,23 @@ describe('許可の外に書かない', () => {
     expect(outcomes(model).at(-1)).toContain('https://news.example/2');
   });
 
+  it('読んだURLでも、# から後ろを書き足したら書けない', async () => {
+    await write('資料', 'https://example.com/paper#2 と https://example.com/article');
+    const page = await approved();
+    const model = scripted(
+      [{ tool: 'read_page', input: { title: '資料' } }],
+      [
+        create('そのまま', 'https://example.com/paper#2 と https://example.com/article'),
+        create('外したもの', 'https://example.com/paper'),
+        create('足したもの', 'https://example.com/article#secret'),
+        create('替えたもの', '[論文](https://example.com/paper#secret)'),
+      ],
+      ['済み'],
+    );
+    const result = await run(page, model);
+    expect(result.pages.map((one) => one.title)).toEqual(['そのまま', '外したもの']);
+  });
+
   it('承認で許していなければ、Webは使わない', async () => {
     const page = await news();
     await ok(approve(page, { webSearch: false }));
