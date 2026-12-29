@@ -5,10 +5,12 @@ locals {
   own_services = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker] : service.name])
   own_jobs     = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
   with_alerts  = var.alert_email == null ? 0 : 1
-  watched = var.alert_email == null ? {} : {
-    api  = { name = local.watched_name, url = "${local.app_url}/api/ready" }
-    sync = { name = "${local.watched_name}の同期", url = "${local.sync_url}/health" }
-  }
+  watched = var.alert_email == null ? {} : merge(
+    { api = { name = local.watched_name, url = "${local.app_url}/api/ready" } },
+    # 同期サーバーは、起きている間ずっと費用がかかる。使われない間は止める環境で見張ると、確認のたびに起きて、止まらなくなる。
+    # 見張らなくても、エラーの記録があれば下の errors が知らせる。
+    var.min_instances == 0 ? {} : { sync = { name = "${local.watched_name}の同期", url = "${local.sync_url}/health" } },
+  )
 }
 
 resource "google_monitoring_notification_channel" "email" {

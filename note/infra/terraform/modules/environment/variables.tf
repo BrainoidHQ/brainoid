@@ -54,7 +54,7 @@ variable "database_high_availability" {
 }
 
 variable "min_instances" {
-  description = "0なら、使われていない間は費用がかからない。その代わり、最初の1回が遅い"
+  description = "0なら、使われていない間は費用がかからない。その代わり、最初の1回が遅く、同期サーバーが応答するかは見張らない"
   type        = number
   default     = 0
 }

@@ -257,12 +257,30 @@ run "without_ai" {
   }
 }
 
+run "alerts_while_scaling_to_zero" {
+  command = plan
+
+  variables {
+    alert_email = "ops@example.com"
+  }
+
+  assert {
+    condition     = keys(google_monitoring_uptime_check_config.ready) == ["api"] && keys(google_monitoring_alert_policy.down) == ["api"]
+    error_message = "使われない間は止まる同期サーバーを、見張りで起こし続けないこと"
+  }
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter, "brainoid-note-sync")
+    error_message = "同期サーバーのエラーは知らせること"
+  }
+}
+
 run "with_domain" {
   command = plan
 
   variables {
-    domain      = "note.example.com"
-    alert_email = "ops@example.com"
+    domain        = "note.example.com"
+    alert_email   = "ops@example.com"
+    min_instances = 1
   }
 
   assert {
