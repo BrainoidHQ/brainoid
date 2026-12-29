@@ -32,6 +32,16 @@ const proposals = (page: Page) => page.getByRole('region', { name: 'つながり
 const facts = (page: Page) => page.locator('.facts');
 const toAgent = (page: Page) => page.getByLabel('種類').selectOption('エージェント');
 
+async function addProperty(page: Page, name: string, value: string): Promise<void> {
+  await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
+  await page.keyboard.type(name);
+  await expect(page.getByRole('listbox').getByRole('option').first()).toContainText(name);
+  await page.keyboard.press('Enter');
+  await expect(facts(page).getByRole('combobox', { name, exact: true })).toBeFocused();
+  await page.keyboard.type(value);
+  await page.keyboard.press('Enter');
+}
+
 async function write(page: Page, title: string, text: string[]): Promise<void> {
   await openPage(page, title);
   await body(page).click();
@@ -336,20 +346,11 @@ test('クラスにページが追加されると、エージェントが空の�
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#345"/></svg>',
     }),
   );
-  const addProperty = async (name: string, value: string) => {
-    await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
-    await page.keyboard.type(name);
-    await expect(page.getByRole('listbox').getByRole('option').first()).toContainText(name);
-    await page.keyboard.press('Enter');
-    await expect(facts(page).getByRole('combobox', { name, exact: true })).toBeFocused();
-    await page.keyboard.type(value);
-    await page.keyboard.press('Enter');
-  };
   await openPage(page, '本');
   await page.getByLabel('種類').selectOption('クラス');
-  await addProperty('著者', '人物');
-  await addProperty('表紙', '画像');
-  await addProperty('読んだ日', '日付');
+  await addProperty(page, '著者', '人物');
+  await addProperty(page, '表紙', '画像');
+  await addProperty(page, '読んだ日', '日付');
   await expect.poll(() => query("select 1 from pages where title = '本'")).toHaveLength(1);
 
   await write(page, '司書', ['書誌と表紙を埋める']);
@@ -406,5 +407,67 @@ test('クラスにページが追加されると、エージェントが空の�
   await expect(facts(page)).toContainText('宮沢賢治');
   await expect(facts(page)).not.toContainText('代役');
   await expect(facts(page).locator('img')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('プロパティが決めた値になったら働くエージェントを、候補から選んで任せる', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, 'タスク');
+  await page.getByLabel('種類').selectOption('クラス');
+  await addProperty(page, '状態', '文字');
+  await addProperty(page, '完了日', '日付');
+  await expect.poll(() => query("select 1 from pages where title = 'タスク'")).toHaveLength(1);
+
+  await write(page, '記録係', ['完了日を埋める']);
+  await toAgent(page);
+  // かっこを付けずに書いても、読める形の候補が出る。
+  const when = facts(page).getByRole('combobox', { name: 'いつ' });
+  await when.click();
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
+    '「タスク」にページが追加されたら',
+    '「タスク」の「状態」が変わったら',
+    '「タスク」の「完了日」が変わったら',
+    '「タスク」のページが書き換えられたら',
+  ]);
+  await when.fill('タスクの状');
+  await expect(
+    page.getByRole('option', { name: '「タスク」の「状態」が変わったら' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('option', { name: '「タスク」の「完了日」が変わったら' }),
+  ).toHaveCount(0);
+  await when.fill('タスクの状態が完了になったら');
+  await page.getByRole('option', { name: '「タスク」の状態が完了になったら' }).click();
+  await expect(agent(page)).toContainText(
+    '型が「タスク」のページで、人が「状態」を「完了」にすると、入力が止まってから1〜2分後に実行します。',
+  );
+  await expect(agent(page).getByLabel(/空のプロパティを埋める/)).toBeChecked();
+  await expectAccessible(page);
+  await agent(page).getByRole('button', { name: 'この指示で動かす' }).click();
+  await expect(agent(page)).toContainText('エージェントが動いています');
+  await expect(agent(page).getByRole('button', { name: '今すぐ実行' })).toHaveCount(0);
+
+  await openPage(page, '洗濯');
+  await facts(page).getByRole('button', { name: '型を付ける' }).click();
+  await page.keyboard.type('タスク');
+  await expect(page.getByRole('listbox').getByRole('option').first()).toContainText('タスク');
+  await page.keyboard.press('Enter');
+  await facts(page).getByRole('combobox', { name: '状態' }).fill('完了');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => query('select 1 from agent_arrivals')).toHaveLength(1);
+  await query("update pages set updated_at = updated_at - interval '2 minutes'");
+  await fetch(`${WORKER_URL}/tick`, { method: 'POST' });
+  await expect(facts(page).locator('.fact').filter({ hasText: '完了日' })).toContainText(
+    '代役の完了日',
+  );
+  await expect(facts(page).locator('.fact').filter({ hasText: '状態' })).toContainText('完了');
+
+  await openPage(page, '記録係');
+  const work = agent(page).locator('.lines > li').first();
+  await expect(work).toContainText('洗濯 の「状態」が「完了」になったときの仕事');
+  await expect(work).toContainText('埋めたプロパティ：完了日');
+  await expectAccessible(page);
   expect(problems).toEqual([]);
 });

@@ -2,6 +2,7 @@ import {
   type AgentPermission,
   type ImpossiblePart,
   PAGE_KINDS,
+  type PageChange,
   type PageProperty,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
@@ -341,6 +342,8 @@ export const agentRuns = pgTable(
     writes: uuid().array().notNull().default([]),
     /** エージェントが、空だった欄に入れた値。書いた先は、いつもpageIdのページ。 */
     fills: jsonb().$type<PageProperty[]>().notNull().default([]),
+    /** ページの変化で働いたなら、何が変わったか。追加されて働いたのなら空。 */
+    change: jsonb().$type<PageChange>(),
     /** 何をしたかの、エージェントによる一言。 */
     note: text().notNull().default(''),
     /** まとめて取り消した日時。 */
@@ -432,10 +435,12 @@ export const agents = pgTable(
     /** 承認した指示の全文。いまの本文と1文字でも違えば、動かさない。 */
     approvedText: text().notNull(),
     webSearch: boolean().notNull(),
-    /** 追加されたページと、頼まれたページの、空のプロパティに値を入れてよいか。 */
+    /** きっかけになったページと、頼まれたページの、空のプロパティに値を入れてよいか。 */
     fillsProperties: boolean().notNull().default(false),
     /** ページが追加されたら働くなら、その型の名前。`pageKey` で比べる。 */
     addedTypeKey: text(),
+    /** ページの変化を待つなら、その型の名前。何が変わるのを待つかは、承認した文章から読む。 */
+    watchedTypeKey: text(),
     timeZone: text().notNull(),
     isStopped: boolean().notNull().default(false),
     /** 次に働く時刻。予定がないか、止めていれば空。 */
@@ -446,11 +451,15 @@ export const agents = pgTable(
     index('agents_added_type_idx')
       .on(table.projectId, table.addedTypeKey)
       .where(sql`${table.addedTypeKey} is not null`),
+    index('agents_watched_type_idx')
+      .on(table.projectId, table.watchedTypeKey)
+      .where(sql`${table.watchedTypeKey} is not null`),
   ],
 );
 
 /**
- * 型が付いて、エージェントの番を待っているページ。始めたあとも残し、同じページで2度は働かせない。
+ * 型が付いたか、値や本文が変わって、エージェントの番を待っているページ。
+ * 始めたあとも残す。型が付いたときは、同じページで2度は働かせない。変わったときは、変わるたびに並べ直す。
  */
 export const agentArrivals = pgTable(
   'agent_arrivals',
@@ -459,6 +468,8 @@ export const agentArrivals = pgTable(
       .notNull()
       .references(() => agents.pageId, { onDelete: 'cascade' }),
     pageId: pageId(),
+    /** 待っている欄の、変わる前の値。続けて何度変えても、最初の値を残す。 */
+    before: text().array(),
     createdAt: createdAt(),
     startedAt: time(),
   },

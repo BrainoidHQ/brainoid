@@ -17,9 +17,9 @@ import type {
 import { formatFacts } from '@brainoid/document';
 import { readDocument } from '@brainoid/document/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/agents.ts';
 import type { Model } from '../src/ai/model.ts';
 import { claimRun } from '../src/ai/runs.ts';
+import { runDueAgents } from '../src/ai/turns.ts';
 import { work } from '../src/ai/work.ts';
 import { createWorker } from '../src/ai/worker.ts';
 import { appendUpdate, loadDocument } from '../src/pages/content.ts';

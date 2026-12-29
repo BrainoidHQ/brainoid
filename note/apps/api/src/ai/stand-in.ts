@@ -22,7 +22,7 @@ const CHUNK = 7;
  * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
- * ページが追加されて働くときは、空のプロパティを、代わりの値で埋める。
+ * ページが追加されたり、変わったりして働くときは、空のプロパティを、代わりの値で埋める。
  * チャットでは、質問に名前が出てくるページを読んで答える。
  * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
  */
@@ -157,7 +157,9 @@ function editorOf({ prompt }: StartOptions, delay: number): Conversation {
 
 function agentOf(options: StartOptions, delay: number): Conversation {
   const { prompt, webSearch } = options;
-  if (prompt.includes('relation="追加されたページ')) return fillerOf(options, delay);
+  if (/relation="(?:追加された|値が変わった|書き換えられた)ページ/.test(prompt)) {
+    return fillerOf(options, delay);
+  }
   const written = prompt.match(/<written>\n([\s\S]*?)\n<\/written>/)?.[1]?.split('\n') ?? [];
   const [source] = titlesIn(prompt);
   const title = `代役のまとめ ${written.length + 1}`;

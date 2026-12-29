@@ -28,7 +28,7 @@ import {
   pageUpdates,
 } from '../db/schema.ts';
 import { log } from '../log.ts';
-import { noteArrival } from './arrivals.ts';
+import { noteArrival, noteChanges, type PropertyChange } from './arrivals.ts';
 import { loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepPages } from './keeping.ts';
@@ -63,6 +63,7 @@ export async function indexPage(
     let facts: PageFacts = NO_FACTS;
     let lines: Line[] = [];
     let isByHuman = false;
+    let isRewritten = false;
     if (page.lastSeq > 0) {
       const { document, seq } = await loadDocument(tx, pageId);
       const state = document.encode();
@@ -72,13 +73,20 @@ export async function indexPage(
       for (const warning of takeDocumentWarnings()) {
         log.warn({ pageId, warning }, '本文を読むときの警告');
       }
-      isByHuman = await saveVersion(tx, pageId, seq, state, formatMarkdown(lines));
+      const version = await saveVersion(tx, pageId, seq, state, formatMarkdown(lines));
+      ({ isByHuman, isRewritten } = version);
     }
     const { added, newType } = await saveLinks(tx, page, findLinks(facts, lines, page.kind));
-    await saveProperties(tx, page, facts);
+    const changes = await saveProperties(tx, page, facts);
     if (isByHuman) await keepTouched(tx, page, added);
-    // AIが付けた型では働かせない。エージェントが作ったページで、次のエージェントが働き続けないように。
-    if (isByHuman && !isImported && newType !== null) await noteArrival(tx, page, newType);
+    // AIが付けた型や、AIが入れた値では働かせない。エージェントが、互いを動かし続けないように。
+    if (isByHuman && !isImported) {
+      if (newType !== null) await noteArrival(tx, page, newType);
+      const isEdited = isRewritten || newType !== null || changes.length > 0;
+      if (isEdited && facts.type !== null) {
+        await noteChanges(tx, page, pageKey(facts.type), changes);
+      }
+    }
     await saveSearch(tx, page, page.lastSeq, bodyText(withFacts(withoutImages(facts), lines)));
     await tx
       .update(pages)
@@ -120,14 +128,14 @@ export async function closeVersion(db: Queryable, pageId: string): Promise<void>
     .where(eq(pageSnapshots.id, latest.id));
 }
 
-/** 履歴に残す。この回に、人が書いた分があればtrue。 */
+/** 履歴に残す。この回に、人が書いた分があるかと、本文の文字が変わったかを返す。 */
 async function saveVersion(
   tx: Queryable,
   pageId: string,
   seq: number,
   state: Bytes,
   markdown: string,
-): Promise<boolean> {
+): Promise<{ isByHuman: boolean; isRewritten: boolean }> {
   const [latest] = await tx
     .select()
     .from(pageSnapshots)
@@ -135,7 +143,7 @@ async function saveVersion(
     .orderBy(desc(pageSnapshots.seq))
     .limit(1);
   // 写しの作り方が変わって作り直すときは、本文は変わっていない。
-  if (latest?.seq === seq) return false;
+  if (latest?.seq === seq) return { isByHuman: false, isRewritten: false };
   const authors = await tx
     .selectDistinct({ userId: pageUpdates.userId, byAi: sql<boolean>`run_id is not null` })
     .from(pageUpdates)
@@ -159,7 +167,11 @@ async function saveVersion(
   } else {
     await tx.insert(pageSnapshots).values({ pageId, seq, state, markdown, userIds, withAi });
   }
-  return userIds.length > 0;
+  const textOf = (written = '') => written.replace(/\s+/g, '');
+  return {
+    isByHuman: userIds.length > 0,
+    isRewritten: textOf(latest?.markdown) !== textOf(markdown),
+  };
 }
 
 /**
@@ -245,11 +257,12 @@ async function saveLinks(
   };
 }
 
+/** 欄の写しを入れ替え、値が変わった欄を返す。 */
 async function saveProperties(
   tx: Queryable,
   page: PageRow,
   { type, properties }: PageFacts,
-): Promise<void> {
+): Promise<PropertyChange[]> {
   const rows = properties.map(({ name, values }, position) => ({
     pageId: page.id,
     nameKey: pageKey(name),
@@ -266,10 +279,21 @@ async function saveProperties(
     JSON.stringify(
       list.toSorted((a, b) => a.position - b.position).map(({ name, values }) => [name, values]),
     );
-  if (describe(before) === describe(rows)) return;
+  if (describe(before) === describe(rows)) return [];
   // 型のページの一覧では、値が列に並ぶ。クラスのページでは、その列が決まる。
   if (type !== null) await announceLinks(tx, page.projectId, [], pageKey(type));
   if (page.kind === 'class') await announceLinks(tx, page.projectId, [], page.titleKey);
+
+  const valuesIn = (list: readonly { nameKey: string; values: string[] }[], key: string) =>
+    list.find(({ nameKey }) => nameKey === key)?.values ?? [];
+  const keys = new Set([...before, ...rows].map(({ nameKey }) => nameKey));
+  return [...keys]
+    .map((nameKey) => ({
+      nameKey,
+      before: valuesIn(before, nameKey),
+      after: valuesIn(rows, nameKey),
+    }))
+    .filter((change) => JSON.stringify(change.before) !== JSON.stringify(change.after));
 }
 
 /** このページがつながっている先の、関連ページ欄を開いている人に知らせる。 */

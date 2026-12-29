@@ -1,4 +1,4 @@
-import type { PageKind, ProjectSummary, ReplyProblem } from '@brainoid/contract';
+import type { PageChange, PageKind, ProjectSummary, ReplyProblem } from '@brainoid/contract';
 import { parseMarkdown, referencesOf } from '@brainoid/document';
 import { type AskedDocument, readDocument } from '@brainoid/document/server';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
@@ -9,7 +9,7 @@ import { loadDocument } from '../pages/content.ts';
 import { listEmptyProperties } from '../pages/filling.ts';
 import { getPage } from '../pages/pages.ts';
 import { AgentHands, agentTools, type FillTask } from './agent-tools.ts';
-import { agentStatus, findAgent, isForAddedPage, readAgentPage } from './agents.ts';
+import { agentStatus, findAgent, isTriggered, readAgentPage } from './agents.ts';
 import { contextLimit, gatherContext } from './context.ts';
 import { type Model, ModelError } from './model.ts';
 import type { FindPicture } from './pictures.ts';
@@ -33,9 +33,9 @@ interface AgentTask {
   project: ProjectSummary;
   /** エージェントのページ。 */
   page: { id: string; title: string; kind: PageKind };
-  /** 働くきっかけになったページ。メンションで頼まれたか、追加されたか。予定の仕事ならnull。 */
+  /** 働くきっかけになったページ。メンションで頼まれたか、追加されたか、変わったか。予定の仕事ならnull。 */
   about: {
-    reason: 'asked' | 'added';
+    reason: 'asked' | 'added' | PageChange;
     page: { id: string; title: string; kind: PageKind };
     asked: AskedDocument;
   } | null;
@@ -142,8 +142,8 @@ async function readWhole(db: Database, pageId: string): Promise<AskedDocument> {
 }
 
 /**
- * 予定の時刻が来たか、ページが追加されたか、「今すぐ実行」を押されたエージェントを、1回働かせる。
- * 書いたものは、仮のページ、提案、追加されたページの空だった欄のどれかになる。
+ * 予定の時刻が来たか、待っていたことがページに起きたか、「今すぐ実行」を押されたエージェントを、1回働かせる。
+ * 書いたものは、仮のページ、提案、きっかけになったページの空だった欄のどれかになる。
  */
 export async function workAsAgent(
   db: Database,
@@ -154,8 +154,8 @@ export async function workAsAgent(
 ): Promise<RunResult> {
   // 前の回が、途中で落ちている。やり直すと、同じことを2回書いてしまう。
   if (await hasWritten(db, run)) return { status: 'failed', problem: 'interrupted' };
-  const isAdded = isForAddedPage(run);
-  const page = isAdded ? await getPage(db, project, run.agentId ?? '') : place;
+  const isAbout = isTriggered(run);
+  const page = isAbout ? await getPage(db, project, run.agentId ?? '') : place;
   const abort = new AbortController();
   const reads = new Set<string>();
   const work = await prepareAgent({
@@ -164,7 +164,9 @@ export async function workAsAgent(
     run,
     project,
     page,
-    about: isAdded ? { reason: 'added', page: place, asked: await readWhole(db, place.id) } : null,
+    about: isAbout
+      ? { reason: run.change ?? 'added', page: place, asked: await readWhole(db, place.id) }
+      : null,
     findPicture,
     signal: abort.signal,
     urls: new SeenUrls(),

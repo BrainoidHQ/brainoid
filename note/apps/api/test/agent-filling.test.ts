@@ -10,9 +10,9 @@ import type {
 import { formatFacts } from '@brainoid/document';
 import { readDocument } from '@brainoid/document/server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/agents.ts';
 import type { Model } from '../src/ai/model.ts';
 import type { FindPicture } from '../src/ai/pictures.ts';
+import { runDueAgents } from '../src/ai/turns.ts';
 import { work } from '../src/ai/work.ts';
 import { appendUpdate, loadDocument } from '../src/pages/content.ts';
 import { editPage } from '../src/pages/edit.ts';
@@ -146,7 +146,7 @@ describe('ページが追加されたら動かす', () => {
       {
         status: 'done',
         askedIn: null,
-        addedPage: { title: '銀河鉄道の夜' },
+        triggeredBy: { title: '銀河鉄道の夜' },
         filled: ['著者', '出版年', '表紙'],
       },
     ]);
@@ -400,7 +400,7 @@ describe('空のプロパティだけを埋める', () => {
       '型:: [[本]]\n著者:: [[夏目漱石]]\n\n@[[司書]] 著者を埋めて\n- [[AI.icon]] 著者を埋めました。',
     );
     expect((await agentOf(agent)).runs).toMatchObject([
-      { askedIn: { title: 'こころ' }, addedPage: null, filled: ['著者'] },
+      { askedIn: { title: 'こころ' }, triggeredBy: null, filled: ['著者'] },
     ]);
   });
 

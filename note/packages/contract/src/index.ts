@@ -477,12 +477,18 @@ export type AgentStatus =
   /** 所有者が止めた。 */
   | 'stopped';
 
+/** エージェントのきっかけになった、ページの変化。 */
+export type PageChange =
+  { event: 'edited' } | { event: 'changed'; property: string; before: string[]; after: string[] };
+
 export interface AgentRun {
   id: string;
   /** メンションで頼まれたなら、そのページ。もうなければnull。 */
   askedIn: { id: string; title: string } | null;
-  /** ページが追加されて働いたなら、そのページ。もうなければnull。 */
-  addedPage: { id: string; title: string } | null;
+  /** ページに起きたことで働いたなら、そのページ。もうなければnull。 */
+  triggeredBy: { id: string; title: string } | null;
+  /** そのページに起きたこと。ページが追加されたのならnull。 */
+  change: PageChange | null;
   startedAt: string;
   status: ReplyStatus;
   problem: ReplyProblem | null;
@@ -502,11 +508,11 @@ export interface Agent {
   /** 前に承認した指示。変わったときに、見比べるため。 */
   approvedText: string | null;
   webSearch: boolean;
-  /** 追加されたページと、頼まれたページの、空のプロパティに値を入れてよいか。まだ承認されていなければnull。 */
+  /** きっかけになったページと、頼まれたページの、空のプロパティに値を入れてよいか。まだ承認されていなければnull。 */
   fillsProperties: boolean | null;
   /** 動いていて、予定があるときだけ入る。 */
   nextRunAt: string | null;
-  /** 追加されたページのうち、まだ始めていないものの数。 */
+  /** きっかけになったページのうち、まだ始めていないものの数。 */
   waiting: number;
   runs: AgentRun[];
 }
@@ -656,3 +662,4 @@ export interface PageVersionContent extends PageVersion {
 }
 export * from './schedule.ts';
 export * from './sync.ts';
+export * from './triggers.ts';

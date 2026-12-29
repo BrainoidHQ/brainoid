@@ -6,9 +6,11 @@ import {
   type PropertyDefinition,
   pageKey,
   pageTitleSchema,
-  parseAdded,
   parseSchedule,
+  parseTrigger,
   whenAdded,
+  whenChanged,
+  whenEdited,
 } from '@brainoid/contract';
 import {
   type FactsStore,
@@ -435,13 +437,15 @@ function ValueField(props: ValueFieldProps) {
   const isWhen = definition === WHEN;
   const image = toImage(kind, definition, typed);
   // クラスのページでは、値の代わりに、何が入るかを選ぶ。候補はほかのクラスになる。
-  // エージェントの「いつ」では、どのクラスにページが追加されたときかを選べる。
+  // エージェントの「いつ」では、どのクラスのページに、何が起きたときかを選べる。
   const pages = usePageChoices(
     slug,
     kind === 'class' || isWhen ? '型' : name,
     isActive && !isLinked && !image && (typed || !isText || isWhen) ? draft : null,
     isWhen ? whenAdded : pageLink,
   );
+  const watched = isWhen && isActive ? readWatched(typed, pages) : null;
+  const watchedClass = useClass(slug, watched?.type ?? null);
   const title = isText || isLinked ? null : (pageTitleSchema.safeParse(typed).data ?? null);
 
   const own: FieldChoice[] = typed
@@ -456,7 +460,12 @@ function ValueField(props: ValueFieldProps) {
   const fixed = fixedChoices(kind, definition, typed);
   const links = isText ? pages.map((page) => ({ note: 'リンク', ...page })) : pages;
   const choices = isWhen
-    ? whenChoices(typed, own, pages)
+    ? whenChoices(
+        typed,
+        own,
+        pages,
+        watched && watchedClass ? { ...watched, ...watchedClass } : null,
+      )
     : isText
       ? [...fixed, ...own, ...links]
       : [...links, ...fixed, ...own];
@@ -502,13 +511,42 @@ function describe(definition: PropertyDefinition | null): string | undefined {
   return what && `${what === '数' ? '数値' : what}を入力`;
 }
 
-/** クラスの名前を書きかけたら、きっかけを先に出す。時刻として読めるなら、書いたままを先に出す。 */
-function whenChoices(typed: string, own: FieldChoice[], pages: FieldChoice[]): FieldChoice[] {
-  const added = pages
-    .filter(({ note }) => note === undefined)
-    .map(({ name, value }) => ({ name: `「${name}」にページが追加されたら`, value }));
-  const isReadable = parseSchedule(typed) !== null || parseAdded(typed) !== null;
-  return isReadable ? [...own, ...added] : [...added, ...own];
+const existing = (pages: readonly FieldChoice[]) => pages.filter(({ note }) => note === undefined);
+
+/** 「いつ」に書きかけたクラスの名前と、その続き。クラスが1つしかなければ、書く前からそれにする。 */
+function readWatched(typed: string, pages: readonly FieldChoice[]) {
+  const [only, ...others] = existing(pages);
+  if (!typed) return only && !others.length ? { type: only.name, rest: '' } : null;
+  const match = typed.match(
+    /^(?:\[\[(?<link>[^[\]]+)\]\]|「(?<name>[^「」]+)」|(?<bare>[^[\]「」の]+))(?<rest>の.*)?$/u,
+  )?.groups;
+  const type = match?.link ?? match?.name ?? match?.bare;
+  return type ? { type, rest: match?.rest ?? '' } : null;
+}
+
+/** クラスの名前を書きかけたら、きっかけを先に出す。このまま読めるなら、書いたままを先に出す。 */
+function whenChoices(
+  typed: string,
+  own: FieldChoice[],
+  pages: FieldChoice[],
+  watched: (PageClass & { type: string; rest: string }) | null,
+): FieldChoice[] {
+  const events = existing(pages).map(({ value }) => value);
+  if (watched) {
+    const { type, rest, properties } = watched;
+    // 「タスクの状態が完了になったら」のように、かっこを付けずに書いた続きも、読める形に直して出す。
+    events.unshift(`[[${type}]]${rest}`);
+    const [wanted = ''] = rest.replace(/^の「?/u, '').split(/[」がを]/u);
+    for (const { name } of properties) {
+      if (pageKey(name).includes(pageKey(wanted))) events.push(whenChanged(type, name));
+    }
+    if (!wanted) events.push(whenEdited(type));
+  }
+  const choices = events
+    .filter((value) => value !== typed && parseTrigger(value) !== null)
+    .map((value) => ({ name: value.replace(/^\[\[(.+?)\]\]/u, '「$1」'), value }));
+  const isReadable = parseSchedule(typed) !== null || parseTrigger(typed) !== null;
+  return isReadable ? [...own, ...choices] : [...choices, ...own];
 }
 
 /** クラスのページで選べる、ページではないもの。 */

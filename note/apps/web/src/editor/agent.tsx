@@ -3,10 +3,13 @@ import {
   type AgentRun,
   type AgentStatus,
   describeSchedule,
+  describeTrigger,
   isActiveReply,
   nextRunAt,
-  parseAdded,
+  type PageChange,
+  type PageTrigger,
   parseSchedule,
+  parseTrigger,
   type ReplyProblem,
   SCHEDULE_EXAMPLES,
 } from '@brainoid/contract';
@@ -59,7 +62,7 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
     <section className="agent" aria-label="エージェント">
       <h2>頼みたいことを、このページに書いてください</h2>
       <p>
-        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」や「[[本]]にページが追加されたら」のように書くと、そのときに実行します。ほかのページから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」、「[[本]]にページが追加されたら」、「[[タスク]]の状態が完了になったら」のように書くと、そのときに実行します。ほかのページから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
       </p>
     </section>
   );
@@ -103,7 +106,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
 
   const status = data.status === 'active' && !isSame ? 'changed' : data.status;
   const isWorking = data.runs.some(isActiveReply);
-  const added = agent.when === null ? null : parseAdded(agent.when);
+  const trigger = agent.when === null ? null : parseTrigger(agent.when);
   const stop = () => change.mutate((id) => api.stopAgent(slug, id));
   return (
     <section className="agent" aria-label="エージェント">
@@ -112,8 +115,8 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
       {status === 'active' ? (
         <>
           <p>
-            {added !== null
-              ? `${describeAdded(added)}${data.waiting ? `いまは、${data.waiting}ページが順番を待っています。` : ''}`
+            {trigger
+              ? `${describeTrigger(trigger)}${data.waiting ? `いまは、${data.waiting}ページが順番を待っています。` : ''}`
               : data.nextRunAt
                 ? `次は、${formatTime(data.nextRunAt)}に実行します。`
                 : '「今すぐ実行」を押すか、ページの中で「@」のメンションで頼まれると、実行します。'}
@@ -122,8 +125,8 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
           </p>
           {isOwner && (
             <div className="choices">
-              {/* 追加されたページがないと、何をするのかが決まらない。 */}
-              {added === null && (
+              {/* きっかけになったページがないと、何をするのかが決まらない。 */}
+              {!trigger && (
                 <button
                   type="button"
                   disabled={isWorking || change.isPending}
@@ -143,7 +146,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
           slug={slug}
           pageId={pageId}
           agent={agent}
-          added={added}
+          trigger={trigger}
           before={data}
           isPending={change.isPending}
           onSend={change.mutate}
@@ -165,13 +168,19 @@ const STATUS: Record<AgentStatus, string> = {
   stopped: '停止しています',
 };
 
-/** 入力が落ち着くのを1分待ち、1分ごとに見回るので、少し遅れて始まる。 */
-const describeAdded = (type: string) =>
-  `型が「${type}」のページが追加されると、入力が止まってから1〜2分後に実行します。`;
+/** 動かす前に知っておいてほしい、きっかけの決まり。 */
+const TRIGGER_NOTES: Record<PageTrigger['event'], string> = {
+  added: 'もう型が付いているページでは、実行しません。',
+  edited:
+    'AIが書いた分では、実行しません。書き換えるたびに実行するので、費用の上限に早く達することがあります。',
+  changed: 'AIが入れた値では、実行しません。',
+  filled: 'AIが入れた値では、実行しません。',
+  became: 'AIが入れた値と、もうその値になっているページでは、実行しません。',
+};
 
 interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'pageId' | 'agent'> {
-  /** ページが追加されるのを待つなら、その型の名前。 */
-  added: string | null;
+  /** ページに起きることを待つなら、そのできごと。 */
+  trigger: PageTrigger | null;
   /** 前に承認したときに許したこと。 */
   before: Pick<Agent, 'webSearch' | 'fillsProperties'>;
   isPending: boolean;
@@ -180,16 +189,16 @@ interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'pageId' | 'agent
 
 /** 何を許すことになるのかを、動かす前に見せる。 */
 function Approval(props: ApprovalProps) {
-  const { slug, pageId, agent, added, before, isPending, onSend } = props;
+  const { slug, pageId, agent, trigger, before, isPending, onSend } = props;
   const [webSearch, setWebSearch] = useState(before.webSearch);
-  // 自分で選ぶまでは、前に許したとおりにする。初めてなら、ページの追加を待つときだけ許す。
+  // 自分で選ぶまでは、前に許したとおりにする。初めてなら、ページに起きることを待つときだけ許す。
   const [chosen, setChosen] = useState<boolean | null>(null);
-  const fillsProperties = chosen ?? before.fillsProperties ?? added !== null;
+  const fillsProperties = chosen ?? before.fillsProperties ?? trigger !== null;
   const input = { text: agent.text, webSearch, fillsProperties };
   const queryKey = [...agentKey(slug, pageId), 'check'];
   const check = useInstructionCheck({ slug, pageId, queryKey, input });
   const schedule = agent.when === null ? null : parseSchedule(agent.when);
-  const isUnreadable = agent.when !== null && !schedule && added === null;
+  const isUnreadable = agent.when !== null && !schedule && !trigger;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onSend(async (id) => {
@@ -208,8 +217,11 @@ function Approval(props: ApprovalProps) {
           「いつ」の欄の「{agent.when}」を読み取れません。{SCHEDULE_EXAMPLES}
           のように書いてください。
         </p>
-      ) : added !== null ? (
-        <p>{describeAdded(added)}もう型が付いているページでは、実行しません。</p>
+      ) : trigger ? (
+        <p>
+          {describeTrigger(trigger)}
+          {TRIGGER_NOTES[trigger.event]}
+        </p>
       ) : schedule ? (
         <p>
           {describeSchedule(schedule)}に実行します。次は
@@ -217,7 +229,7 @@ function Approval(props: ApprovalProps) {
         </p>
       ) : (
         <p>
-          「今すぐ実行」を押したときに実行します。上の「いつ」の欄に「毎朝7時」や「[[本]]にページが追加されたら」のように書くと、そのときに実行します。
+          「今すぐ実行」を押したときに実行します。上の「いつ」の欄に「毎朝7時」や「[[タスク]]の状態が完了になったら」のように書くと、そのときに実行します。
         </p>
       )}
       <p>
@@ -233,7 +245,7 @@ function Approval(props: ApprovalProps) {
         <span>
           空のプロパティを埋める
           <small>
-            {added === null ? '' : '追加されたページと、'}
+            {trigger && 'きっかけになったページと、'}
             メンションで頼まれたページだけ。書いてある値は変えません
           </small>
         </span>
@@ -331,6 +343,15 @@ function describeRun({ status, problem, note }: AgentRun): string {
   return `${ending}${note}` || '終わりました。';
 }
 
+function describeChange(change: PageChange | null): string {
+  if (!change) return 'が追加された';
+  if (change.event === 'edited') return 'が書き換えられた';
+  const value = change.after.map((text) => text.replace(/^\[\[(.+)\]\]$/u, '$1')).join('、');
+  return value
+    ? `の「${change.property}」が「${value}」になった`
+    : `の「${change.property}」が空になった`;
+}
+
 function Run({ slug, run }: { slug: string; run: AgentRun }) {
   const queries = useQueryClient();
   const undo = useMutation({
@@ -352,10 +373,10 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
               <Link to={pagePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> で頼まれた仕事
             </small>
           )}
-          {run.addedPage && (
+          {run.triggeredBy && (
             <small>
-              <Link to={pagePath(slug, run.addedPage.title)}>{run.addedPage.title}</Link>{' '}
-              が追加されたときの仕事
+              <Link to={pagePath(slug, run.triggeredBy.title)}>{run.triggeredBy.title}</Link>{' '}
+              {describeChange(run.change)}ときの仕事
             </small>
           )}
           {describeRun(run)}
