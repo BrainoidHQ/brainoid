@@ -18,6 +18,7 @@ const CHUNK = 7;
  * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
  * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
+ * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
  */
 export function createStandIn(delay = DELAY_MS): Model {
   return {
@@ -26,6 +27,7 @@ export function createStandIn(delay = DELAY_MS): Model {
     start(options) {
       const { prompt, tools } = options;
       if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
+      if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
       return {
         async *next({ signal }): AsyncGenerator<ModelEvent> {
           const usage = { ...NO_USAGE, input: prompt.length };
@@ -94,6 +96,35 @@ function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversati
       if (isLast) yield { type: 'text', text: report };
       yield { type: 'usage', usage };
       yield { type: 'end', reason: isLast ? 'done' : 'tools', calls: isLast ? [] : calls };
+    },
+  };
+}
+
+function checkerOf({ prompt }: StartOptions, delay: number): Conversation {
+  const lines =
+    prompt.match(/<instructions>\n([\s\S]*?)\n<\/instructions>/)?.[1]?.split('\n') ?? [];
+  const calls: ToolCall[] = lines
+    .filter((line) => line.includes('メール'))
+    .map((quote, index) => ({
+      id: `point-${index}`,
+      name: 'point_out',
+      input: {
+        quote,
+        reason:
+          'メールは送れません。代わりに、送りたい内容を新しいページに書くことはできます（代役の指摘です）。',
+      },
+    }));
+  let turn = 0;
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      await sleep(delay * 5, undefined, { signal });
+      if (lines.some((line) => line.includes('失敗'))) {
+        throw new ModelError('busy', new Error('代役の失敗'));
+      }
+      const isAsking = turn++ === 0 && calls.length > 0;
+      yield { type: 'usage', usage: { ...NO_USAGE, input: prompt.length } };
+      if (!isAsking) yield { type: 'text', text: 'なし' };
+      yield { type: 'end', reason: isAsking ? 'tools' : 'done', calls: isAsking ? calls : [] };
     },
   };
 }

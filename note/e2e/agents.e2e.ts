@@ -174,6 +174,55 @@ test('ほかの人が指示を変えると休み、所有者が違いを見て�
   expect([...problems, ...guest.problems]).toEqual([]);
 });
 
+test('できないことを頼んでいると、動かす前に指摘する。直すか、もう一度押すと動く', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  await write(page, 'ニュース係', ['ニュースをまとめる', 'まとめたら、全員にメールで送る']);
+  await toAgent(page);
+  const button = (name: string) => agent(page).getByRole('button', { name });
+  await button('この指示で動かす').click();
+  await expect(button('指示を確かめています')).toBeDisabled();
+  const warning = agent(page).getByRole('alert');
+  await expect(warning).toContainText('この指示には、エージェントにできないことがあります');
+  await expect(warning.getByRole('listitem')).toHaveText([
+    /まとめたら、全員にメールで送る.*メールは送れません/,
+  ]);
+  await expect(agent(page)).toContainText('この指示を、エージェントに任せられます');
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 390, height: 800 });
+  await expectAccessible(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+
+  // 開き直しても残る。直し始めると消え、直した指示は、確かめてから動かす。
+  await openPage(page, 'ニュース係');
+  await expect(warning).toContainText('メールは送れません');
+  await body(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('。短く');
+  await expect(warning).toHaveCount(0);
+  await button('この指示で動かす').click();
+  await expect(warning.locator('q')).toHaveText('まとめたら、全員にメールで送る。短く');
+  await button('このまま動かす').click();
+  await expect(agent(page)).toContainText('エージェントが動いています');
+  await expect(warning).toHaveCount(0);
+
+  // 確かめられなくても、動かすことはできる。
+  await page.keyboard.press('Escape');
+  await body(page).click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('。失敗');
+  await button('この指示で動かす').click();
+  await expect(warning).toContainText('確かめられませんでした');
+  await expectAccessible(page);
+  await button('もう一度確かめる').click();
+  await expect(button('指示を確かめています')).toBeDisabled();
+  await expect(warning).toContainText('確かめられませんでした');
+  await button('このまま動かす').click();
+  await expect(agent(page)).toContainText('エージェントが動いています');
+  expect(problems).toEqual([]);
+});
+
 test('つながりの提案は、足すと欄に入り、断ると消える', async ({ browser }) => {
   const { page, problems } = await approved(browser);
   await runNow(page);

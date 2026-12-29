@@ -1,6 +1,7 @@
 import {
   approveAgentSchema,
   askSchema,
+  checkAgentSchema,
   createPageSchema,
   createProjectSchema,
   decideSuggestionSchema,
@@ -23,6 +24,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { approveAgent, getAgent, listAgents, runAgentNow, stopAgent } from '../ai/agents.ts';
 import { askForReply } from '../ai/asking.ts';
+import { findCheck, requestCheck } from '../ai/checking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
 import { type AskingDependencies, getUsage, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
@@ -341,6 +343,15 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
     .get('/pages/:pageId/agent', async (c) =>
       c.json(await getAgent(db, c.get('project'), readId(c.req.param('pageId')))),
     )
+    .get('/pages/:pageId/agent/check', async (c) =>
+      c.json(await findCheck(db, c.get('project'), readId(c.req.param('pageId')))),
+    )
+    .post('/pages/:pageId/agent/check', async (c) => {
+      const input = await readJson(c, checkAgentSchema);
+      const pageId = readId(c.req.param('pageId'));
+      const userId = c.get('user').id;
+      return c.json(await requestCheck(asking, c.get('project'), userId, pageId, input), 202);
+    })
     .post('/pages/:pageId/agent/approve', async (c) => {
       const input = await readJson(c, approveAgentSchema);
       const pageId = readId(c.req.param('pageId'));

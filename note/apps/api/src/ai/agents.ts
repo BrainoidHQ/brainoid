@@ -150,7 +150,7 @@ async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
   const runs = await db
     .select()
     .from(agentRuns)
-    .where(eq(agentRuns.agentId, pageId))
+    .where(and(eq(agentRuns.agentId, pageId), isNull(agentRuns.checked)))
     .orderBy(desc(agentRuns.createdAt))
     .limit(SHOWN_RUNS);
   const written = [...new Set(runs.flatMap((run) => [run.pageId, ...run.writes]))];
@@ -200,7 +200,7 @@ async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
 
 // ---- 所有者が決めること ----
 
-const requireAi = ({ enqueue }: AskingDependencies, project: ProjectSummary) => {
+export const requireAi = ({ enqueue }: AskingDependencies, project: ProjectSummary) => {
   if (!enqueue || !project.ai) {
     throw new AppError('ai_unavailable', 'このプロジェクトでは、AIを使わない設定になっています');
   }

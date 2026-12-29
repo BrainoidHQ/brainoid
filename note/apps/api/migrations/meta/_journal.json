@@ -64,6 +64,13 @@
       "when": 1798476459243,
       "tag": "0008_agent_requests",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798507209806,
+      "tag": "0009_agent_checks",
+      "breakpoints": true
     }
   ]
 }

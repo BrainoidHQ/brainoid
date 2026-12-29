@@ -1,4 +1,10 @@
-import { PAGE_KINDS, REPLY_PROBLEMS, REPLY_STATUSES, ROLES } from '@brainoid/contract';
+import {
+  type ImpossiblePart,
+  PAGE_KINDS,
+  REPLY_PROBLEMS,
+  REPLY_STATUSES,
+  ROLES,
+} from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -7,6 +13,7 @@ import {
   customType,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -315,6 +322,8 @@ export const agentRuns = pgTable(
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
+    /** 働かずに、指示だけを確かめた記録なら入る（checking.ts）。questionは、何を確かめたかの印になる。 */
+    checked: jsonb().$type<{ webSearch: boolean; impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
     problem: runProblem(),
     /** 読んだページ。いま開いているページは入れない。 */

@@ -1316,6 +1316,30 @@ label.check input:not(.body) {
   list-style: none;
 }
 
+/* 指示の中の、エージェントにはできないこと。 */
+.impossible ul {
+  display: grid;
+  gap: calc(var(--line) / 4);
+  list-style: none;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.impossible li {
+  padding-inline-start: 0.5rem;
+  border-inline-start: 3px solid var(--shu);
+}
+
+.impossible q {
+  display: block;
+  color: var(--quiet);
+  quotes: "「" "」";
+}
+
+.impossible p:last-child {
+  margin-top: calc(var(--line) / 2);
+}
+
 /* 承認したときからの違い。記号と線でも見分けられるようにする。 */
 .changes {
   margin-block: calc(var(--line) / 2);

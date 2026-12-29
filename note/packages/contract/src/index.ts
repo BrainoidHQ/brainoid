@@ -435,6 +435,26 @@ export const approveAgentSchema = z.strictObject({
   timeZone: z.string().max(64).refine(isTimeZone, '時刻の地域を読み取れません'),
 });
 
+/** 承認する前に、できないことが書かれていないかを確かめる。 */
+export const checkAgentSchema = approveAgentSchema.omit({ timeZone: true });
+
+/** 指示の中の、エージェントにはできないこと。 */
+export interface ImpossiblePart {
+  /** 指示に書かれている文字。どこのことか決められなければ空。 */
+  quote: string;
+  reason: string;
+}
+
+/** いまの指示を確かめた結果。指示か、エージェントにできることが変わったら、なかったことになる。 */
+export interface AgentCheck {
+  /** 確かめた指示。画面で書き足した分は、まだ確かめていない。 */
+  text: string;
+  webSearch: boolean;
+  status: ReplyStatus;
+  /** 最後まで確かめられたときだけ入る。空なら、できないことは見つからなかった。 */
+  impossible: ImpossiblePart[] | null;
+}
+
 /** 仮のページが、どこから来たか。 */
 export interface PageOrigin {
   /** 書いたエージェントのページ。もうなければnull。 */

@@ -18,6 +18,7 @@ import { pagePath } from '../links.ts';
 import { formatTime } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { ProvisionalMark } from '../parts/page-lines.tsx';
+import { Impossible, useInstructionCheck } from './agent-check.tsx';
 import { compareLines } from './compare-lines.ts';
 import { useReading } from './use-reading.ts';
 
@@ -130,14 +131,12 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
         </>
       ) : isOwner ? (
         <Approval
+          slug={slug}
+          pageId={pageId}
           agent={agent}
-          webSearch={data.webSearch}
+          before={data.webSearch}
           isPending={change.isPending}
-          onApprove={(webSearch) =>
-            change.mutate((id) =>
-              api.approveAgent(slug, id, { text: agent.text, webSearch, timeZone }),
-            )
-          }
+          onSend={change.mutate}
         />
       ) : (
         <p>所有者が承認すると、動きます。</p>
@@ -156,20 +155,28 @@ const STATUS: Record<AgentStatus, string> = {
   stopped: '停止しています',
 };
 
-interface ApprovalProps {
-  agent: AgentPage;
-  webSearch: boolean;
+interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'pageId' | 'agent'> {
+  /** 前に承認したときに、Webも調べるようにしていたか。 */
+  before: boolean;
   isPending: boolean;
-  onApprove(webSearch: boolean): void;
+  onSend(send: (savedId: string) => Promise<void>): void;
 }
 
 /** 何を許すことになるのかを、動かす前に見せる。 */
-function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
+function Approval({ slug, pageId, agent, before, isPending, onSend }: ApprovalProps) {
+  const [webSearch, setWebSearch] = useState(before);
+  const { text } = agent;
+  const queryKey = [...agentKey(slug, pageId), 'check'];
+  const check = useInstructionCheck({ slug, pageId, queryKey, text, webSearch });
   const schedule = agent.when === null ? null : parseSchedule(agent.when);
   const isUnreadable = agent.when !== null && !schedule;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    onApprove(new FormData(event.currentTarget).has('web'));
+    onSend(async (id) => {
+      if (await check.confirm(id)) {
+        await api.approveAgent(slug, id, { text, webSearch, timeZone });
+      }
+    });
   }
   return (
     <form onSubmit={submit}>
@@ -195,15 +202,41 @@ function Approval({ agent, webSearch, isPending, onApprove }: ApprovalProps) {
         承認すると、参加者はだれでも、ページの中で「@」のメンションを使って頼めるようになります。
       </p>
       <label className="check">
-        <input type="checkbox" name="web" defaultChecked={webSearch} />
+        <input
+          type="checkbox"
+          checked={webSearch}
+          disabled={isPending}
+          onChange={(event) => setWebSearch(event.target.checked)}
+        />
         <span>
           Webも調べる
           <small>検索の言葉が、外の検索サービスに送られます</small>
         </span>
       </label>
-      <button type="submit" className="primary" disabled={isPending || isUnreadable}>
-        この指示で動かす
-      </button>
+      <Impossible {...check} />
+      <div className="choices">
+        <button type="submit" className="primary" disabled={isPending || isUnreadable}>
+          {check.isChecking
+            ? '指示を確かめています'
+            : check.impossible?.length || check.isUnknown
+              ? 'このまま動かす'
+              : 'この指示で動かす'}
+        </button>
+        {check.isUnknown && (
+          <button
+            type="button"
+            className="quiet"
+            disabled={isPending}
+            onClick={() =>
+              onSend(async (id) => {
+                await check.look(id);
+              })
+            }
+          >
+            もう一度確かめる
+          </button>
+        )}
+      </div>
     </form>
   );
 }

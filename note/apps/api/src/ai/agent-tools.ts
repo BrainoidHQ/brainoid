@@ -1,4 +1,10 @@
-import { AGENT_PAGES_MAX, type ProjectSummary, pageTitleSchema } from '@brainoid/contract';
+import {
+  AGENT_PAGES_MAX,
+  type ProjectSummary,
+  pageTitleSchema,
+  SCHEDULE_EXAMPLES,
+  SCHEDULE_TIMES_MAX,
+} from '@brainoid/contract';
 import {
   formatMarkdown,
   parseMarkdown,
@@ -47,6 +53,34 @@ export const AGENT_TOOLS: readonly Tool[] = [
     },
   },
 ];
+
+/** 動くきっかけ。増やしたり減らしたりしたら、ここも直す。 */
+const AGENT_TRIGGERS = `- 「いつ」の欄に書いた時刻。書けるのは${SCHEDULE_EXAMPLES}のような形だけで、1日に${SCHEDULE_TIMES_MAX}回まで
+- 所有者が「今すぐ実行」を押したとき
+- だれかが、ページの中のメンションで頼んだとき
+- ほかのできごと（ページが増えた、書き換えられた、など）では動かない`;
+
+/** 道具の説明だけではわからない、できないこと。守らせているコードを変えたら、ここも直す。 */
+const describeLimits = (
+  webSearch: boolean,
+) => `- いまあるページは、本文も、タイトルも、プロパティも変えられない。消すこともできない。つながりの提案だけは、いまあるページにも出せる
+- 1回に作れるページは${AGENT_PAGES_MAX}まで、提案は${SUGGESTIONS_MAX}まで
+- 作るページの種類は、いつも「ページ」。エージェントやクラスは作れない
+- 画像は入れられない。画像のURLは、ただのリンクになる
+- 読めるのは、このプロジェクトのページの文章だけ。ほかのプロジェクト、画像やファイルの中身は読めない
+- ${webSearch ? 'Webは検索できるが、読めるのは検索結果の抜粋だけ。決まったURLを開いたり、記事の全文を読んだりはできない' : 'Webは調べられない'}
+- メール、チャット、カレンダーなど、外のサービスは使えない。人に知らせを送ることもできない`;
+
+/**
+ * エージェントにできることの全部。指示に、できないことが書かれていないかを確かめるのに使う（checking.ts）。
+ * 1文字でも変わると、前に確かめた結果は使われなくなり、もう一度確かめる。
+ */
+export const describeAgent = (webSearch: boolean): string =>
+  [
+    `動くきっかけ\n${AGENT_TRIGGERS}`,
+    `使える道具\n${AGENT_TOOLS.map(({ name, description }) => `- ${name}：${description}`).join('\n')}`,
+    `できないこと\n${describeLimits(webSearch)}`,
+  ].join('\n\n');
 
 /**
  * エージェントの手。できるのは、読むこと、新しい仮のページを作ること、つながりを提案することだけ。

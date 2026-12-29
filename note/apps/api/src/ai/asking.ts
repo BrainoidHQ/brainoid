@@ -1,6 +1,6 @@
 import type { ProjectSummary, Reply } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { agentRuns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
@@ -51,7 +51,14 @@ export async function askForReply(
     const current = await tx
       .select()
       .from(agentRuns)
-      .where(and(eq(agentRuns.projectId, project.id), ne(agentRuns.question, ''), active));
+      .where(
+        and(
+          eq(agentRuns.projectId, project.id),
+          ne(agentRuns.question, ''),
+          isNull(agentRuns.checked),
+          active,
+        ),
+      );
     const same = current.find((one) => one.pageId === pageId && one.question === question);
     if (same) return { run: same, isNew: false };
     if (current.length >= ACTIVE_MAX) {

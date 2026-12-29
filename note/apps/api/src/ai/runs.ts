@@ -6,7 +6,7 @@ import {
   type ReplyProblem,
   type ReplyStatus,
 } from '@brainoid/contract';
-import { and, desc, eq, inArray, lt, ne, type SQL, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, type SQL, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, pages } from '../db/schema.ts';
@@ -181,7 +181,7 @@ export async function listReplies(
   const runs = await db
     .select()
     .from(agentRuns)
-    .where(and(eq(agentRuns.pageId, pageId), ne(agentRuns.question, '')))
+    .where(and(eq(agentRuns.pageId, pageId), ne(agentRuns.question, ''), isNull(agentRuns.checked)))
     .orderBy(desc(agentRuns.createdAt))
     .limit(LISTED);
   const ids = [
@@ -296,6 +296,8 @@ export interface RunResult {
   usage?: Usage;
   model?: string;
   note?: string;
+  /** 指示を確かめただけなら、その結果。 */
+  checked?: Run['checked'];
 }
 
 /** 返事やエージェントの仕事が、時間の上限を超えた。 */
@@ -304,7 +306,7 @@ export class TooLong extends Error {}
 export async function finishRun(
   db: Queryable,
   run: Pick<Run, 'id' | 'pageId' | 'agentId'>,
-  { status, problem = null, cost, usage, model, note }: RunResult,
+  { status, problem = null, cost, usage, model, note, checked }: RunResult,
 ): Promise<void> {
   await db
     .update(agentRuns)
@@ -315,6 +317,7 @@ export async function finishRun(
       ...(cost === undefined ? {} : { cost }),
       ...(model ? { model } : {}),
       ...(note ? { note } : {}),
+      ...(checked ? { checked } : {}),
       ...(usage
         ? {
             inputTokens: usage.input + usage.cacheWrite + usage.cacheRead,

@@ -26,7 +26,7 @@ const PATTERN = new RegExp(
   'u',
 );
 /** 費用がかかるので、1日に何度も働かせない。 */
-const TIMES_MAX = 4;
+export const SCHEDULE_TIMES_MAX = 4;
 /** 時刻を書かなかったとき。 */
 const USUAL: Record<string, string> = { 毎朝: '7時', 毎夕: '18時', 毎晩: '21時' };
 
@@ -43,7 +43,7 @@ export function parseSchedule(source: string): Schedule | null {
   if (!written) return null;
 
   const times = written.split(new RegExp(SEPARATOR, 'u')).map((time) => parseTime(time, daily));
-  if (times.length > TIMES_MAX || times.some((time) => time === null)) return null;
+  if (times.length > SCHEDULE_TIMES_MAX || times.some((time) => time === null)) return null;
   const days = parseDays(group, week, month);
   if (!days) return null;
   const minutes = times.map((time) => (time ? time.hour * 60 + time.minute : 0));
