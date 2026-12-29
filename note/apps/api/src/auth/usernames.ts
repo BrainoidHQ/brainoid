@@ -17,7 +17,9 @@ export async function usernamesOf(
         .orderBy(desc(usernames.chosenAt))
     : [];
   const names = new Map<string, string[]>();
-  for (const row of rows) names.set(row.userId, [...(names.get(row.userId) ?? []), row.name]);
+  for (const { userId, name } of rows) {
+    if (userId) names.set(userId, [...(names.get(userId) ?? []), name]);
+  }
   return names;
 }
 

@@ -75,16 +75,26 @@ export function openUnsentStore(userId: string, place: UnsentPlace): UnsentStore
   };
 }
 
+const listAll = () => run<UnsentRecord[]>('readonly', (store) => store.getAll());
+
+async function drop(records: readonly UnsentRecord[]): Promise<void> {
+  if (!records.length) return;
+  await run('readwrite', (store) => {
+    for (const { key } of records) store.delete(key);
+    return undefined;
+  });
+}
+
+/** 退会した人の控えを消す。もう送る先はない。 */
+export async function forgetUnsent(userId: string): Promise<void> {
+  await drop((await listAll()).filter((record) => record.userId === userId));
+}
+
 /** 控えが残っている送り先。古すぎるものは、ここで片付ける。 */
 export async function listUnsent(userId: string): Promise<UnsentPlace[]> {
-  const records = await run<UnsentRecord[]>('readonly', (store) => store.getAll());
+  const records = await listAll();
   const expired = records.filter((record) => record.at < Date.now() - KEEP_MS);
-  if (expired.length) {
-    await run('readwrite', (store) => {
-      for (const { key } of expired) store.delete(key);
-      return undefined;
-    });
-  }
+  await drop(expired);
   const places = new Map<string, UnsentPlace>();
   for (const record of records) {
     if (record.userId === userId && !expired.includes(record)) {

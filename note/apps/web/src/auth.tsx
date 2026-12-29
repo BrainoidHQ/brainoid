@@ -10,6 +10,8 @@ import {
   indexedDBLocalPersistence,
   initializeAuth,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   signInWithCredential,
   signInWithPopup,
   signOut,
@@ -26,6 +28,8 @@ interface Session {
   isLocal: boolean;
   signInWithGoogle(): Promise<void>;
   signInLocally(email: string): Promise<void>;
+  /** 取り返しのつかない操作の前に、同じ人にログインし直してもらう。 */
+  signInAgain(): Promise<void>;
   signOut(): Promise<void>;
 }
 
@@ -77,19 +81,36 @@ export function AuthProvider({ auth, isLocal, children }: AuthProviderProps) {
       account: user && { uid: user.uid, email: user.email ?? '' },
       isLocal,
       async signInWithGoogle() {
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: 'select_account' });
-        await signInWithPopup(auth, provider, browserPopupRedirectResolver);
+        await signInWithPopup(auth, google(), browserPopupRedirectResolver);
       },
       async signInLocally(email) {
-        const claims = { sub: email, email, email_verified: true, name: email.split('@')[0] };
-        await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify(claims)));
+        await signInWithCredential(auth, localCredential(email));
+      },
+      async signInAgain() {
+        if (!user) return;
+        const email = user.email ?? '';
+        if (isLocal) await reauthenticateWithCredential(user, localCredential(email));
+        else await reauthenticateWithPopup(user, google(email), browserPopupRedirectResolver);
       },
       signOut: () => signOut(auth),
     }),
     [auth, isLocal, user],
   );
   return <SessionContext value={session}>{children}</SessionContext>;
+}
+
+function google(email?: string): GoogleAuthProvider {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({
+    prompt: 'select_account',
+    ...(email ? { login_hint: email } : {}),
+  });
+  return provider;
+}
+
+function localCredential(email: string) {
+  const claims = { sub: email, email, email_verified: true, name: email.split('@')[0] };
+  return GoogleAuthProvider.credential(JSON.stringify(claims));
 }
 
 /** 利用者が自分で小窓を閉じただけなら、何も言わない。 */
@@ -101,6 +122,8 @@ export function describeSignInError(error: unknown): string | null {
       return null;
     case 'auth/popup-blocked':
       return 'ログインの小窓がブラウザに止められました。このサイトのポップアップを許可してください';
+    case 'auth/user-mismatch':
+      return '別のアカウントが選ばれました。いまログインしているアカウントを選んでください';
     case 'auth/network-request-failed':
       return 'つながりません。通信の状態を確かめて、もう一度試してください';
     default:

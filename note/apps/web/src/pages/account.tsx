@@ -1,13 +1,16 @@
-import type { ProjectSummary } from '@brainoid/contract';
+import { type ProjectSummary, WITHDRAWN_NAME } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { useSession } from '../auth.tsx';
-import { projectPath } from '../links.ts';
+import { projectPath, settingsPath } from '../links.ts';
+import { Confirm } from '../parts/confirm.tsx';
 import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
+import { forgetUnsent } from '../sync/unsent.ts';
+import { WITHDRAWN } from './sign-in.tsx';
 
 export function AccountPage() {
   const me = useMe();
@@ -67,7 +70,85 @@ export function AccountPage() {
         <button type="button" className="quiet" onClick={signOut}>
           ログアウト
         </button>
+        <Withdrawal />
       </section>
+    </>
+  );
+}
+
+/** 退会。何が消えるかを見せて、ログインし直してもらってから消す。 */
+function Withdrawal() {
+  const me = useMe();
+  const { signInAgain, signOut } = useSession();
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState(false);
+  const preview = useMutation({
+    mutationFn: api.previewWithdrawal,
+    onSuccess: ({ blocking }) => setAsking(!blocking.length),
+  });
+  const withdraw = useMutation({
+    mutationFn: async () => {
+      await signInAgain();
+      await api.withdraw();
+    },
+    onSuccess: async () => {
+      // 消せなくても、このブラウザの中に残るだけ。30日で消える。
+      await forgetUnsent(me.id).catch(() => {});
+      await signOut();
+      navigate('/', { replace: true, state: WITHDRAWN });
+    },
+  });
+  const close = () => {
+    setAsking(false);
+    withdraw.reset();
+  };
+  const { vanishing = [], blocking = [] } = preview.data ?? {};
+
+  return (
+    <>
+      <button
+        type="button"
+        className="quiet danger"
+        disabled={preview.isPending}
+        onClick={() => preview.mutate()}
+      >
+        退会する
+      </button>
+      <Notice error={preview.error} />
+      {blocking.length > 0 && (
+        <p className="notice" role="alert">
+          <span>
+            {blocking.map(({ slug, name }) => (
+              <span key={slug}>
+                「<Link to={settingsPath(slug)}>{name}</Link>」
+              </span>
+            ))}
+            の所有者が、あなただけです。退会する前に、ほかの人を所有者にするか、プロジェクトを削除してください。
+          </span>
+        </p>
+      )}
+      {asking && (
+        <Confirm
+          title="退会しますか？"
+          action="ログインし直して退会"
+          pending={withdraw.isPending}
+          error={withdraw.error}
+          onConfirm={() => withdraw.mutate()}
+          onClose={close}
+        >
+          <p>Brainoid Noteのアカウントと、AIとの会話は、すぐに消えます。元には戻せません。</p>
+          {vanishing.length > 0 && (
+            <p>
+              あなただけのプロジェクト（{vanishing.map(({ name }) => `「${name}」`).join('')}
+              ）も、ページと履歴ごと消えます。残したいものは、先に、プロジェクトの設定から書き出してください。
+            </p>
+          )}
+          <p>
+            ほかの人と使っているプロジェクトに書いた文章は残り、履歴の名前は「{WITHDRAWN_NAME}
+            」に変わります。
+          </p>
+        </Confirm>
+      )}
     </>
   );
 }

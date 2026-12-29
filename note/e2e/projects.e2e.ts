@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { expectAccessible, openAs, resetDatabase, signIn, startSync } from './tools.ts';
+import {
+  expectAccessible,
+  invite,
+  openAs,
+  query,
+  resetDatabase,
+  signIn,
+  start,
+  startSync,
+} from './tools.ts';
 
 let stopSync: () => Promise<void>;
 test.beforeAll(async () => {
@@ -104,5 +113,58 @@ test('招待されていない人は入れず、使えないリンクはそう�
   await page.goto('about:blank');
   await page.goto('/invite');
   await expect(page.getByText('リンクの一部が欠けています')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('退会すると、自分だけのプロジェクトごと消え、ログインの画面に戻る', async ({ browser }) => {
+  const { page: alice, problems } = await start(browser);
+  await invite(browser, alice);
+  const askToWithdraw = async () => {
+    await alice.getByRole('link', { name: 'アカウント' }).click();
+    await alice.getByRole('button', { name: '退会する' }).click();
+  };
+
+  // 所有者がいなくなるプロジェクトがあれば、先に片付けてもらう。
+  await askToWithdraw();
+  await expect(alice.getByRole('alert')).toContainText('「Notes」の所有者が、あなただけです');
+  await expectAccessible(alice);
+  await alice.getByRole('alert').getByRole('link', { name: 'Notes' }).click();
+  // 参加する前に読んだ一覧が、しばらく残っている。
+  await alice.reload();
+  await alice.getByRole('button', { name: 'bobを外す' }).click();
+  await alice.getByRole('dialog').getByRole('button', { name: '外す' }).click();
+  await expect(alice.getByRole('listitem').filter({ hasText: 'bob' })).toHaveCount(0);
+
+  await askToWithdraw();
+  await expect(alice.getByRole('dialog')).toContainText('あなただけのプロジェクト（「Notes」）');
+  await expectAccessible(alice);
+  await alice.getByRole('dialog').getByRole('button', { name: 'やめる' }).click();
+  await alice.getByRole('button', { name: '退会する' }).click();
+  await alice.getByRole('dialog').getByRole('button', { name: 'ログインし直して退会' }).click();
+  await expect(alice.getByRole('status')).toContainText('退会しました');
+  await expect(alice).toHaveURL('/');
+  await expectAccessible(alice);
+  expect(await query('select 1 from users where email = $1', ['alice@example.com'])).toEqual([]);
+  expect(await query('select 1 from projects')).toEqual([]);
+
+  // 登録し直しても、前のものは戻らない。
+  await signIn(alice, 'alice@example.com');
+  await expect(alice.getByLabel('新しいプロジェクトの名前')).toBeVisible();
+  await expect(alice.getByText('Notes')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
+test('退会したあと、ログインしたままのほかの端末は、ログインの画面に戻る', async ({ browser }) => {
+  const { page, problems } = await openAs(browser);
+  await page.route('**/api/session', (route) =>
+    route.fulfill({
+      status: 403,
+      json: { error: { code: 'stale_sign_in', message: 'もう一度ログインしてください' } },
+    }),
+  );
+  await page.goto('/');
+  await signIn(page, 'alice@example.com');
+  await page.waitForResponse('**/api/session');
+  await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
   expect(problems).toEqual([]);
 });

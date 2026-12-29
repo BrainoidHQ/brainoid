@@ -27,6 +27,14 @@ export async function findUser(db: Queryable, identity: Identity): Promise<User 
   return user;
 }
 
+const FRESH_SIGN_IN_MS = 5 * 60 * 1000;
+
+/** 本人が、いまログインし直したばかりかを確かめる。取り返しのつかない操作と、登録の前に呼ぶ。 */
+export function requireFreshSignIn({ signedInAt }: Identity): void {
+  if (Date.now() - signedInAt.getTime() < FRESH_SIGN_IN_MS) return;
+  throw new AppError('stale_sign_in', 'もう一度ログインしてください');
+}
+
 /** 招待を受けたか、許可リストにあることを確かめたあとに呼ぶこと。 */
 export async function registerUser(db: Queryable, identity: Identity): Promise<User> {
   const profile = {
@@ -62,6 +70,8 @@ export async function openSession(
       'いまは招待された人だけが使えます。招待リンクを開いてください',
     );
   }
+  // 退会した人のほかの端末は、まだログインしたまま。開いただけで、また登録してしまわないようにする。
+  if (!user) requireFreshSignIn(identity);
   const changed =
     user?.email !== identity.email ||
     user.displayName !== identity.displayName ||

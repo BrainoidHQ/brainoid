@@ -1,14 +1,23 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
+import { useLocation } from 'react-router';
 import { describeSignInError, useSession } from '../auth.tsx';
 import { Logo } from '../parts/logo.tsx';
 
+/** 退会し終えて、ログインの画面に戻るときに添える印。 */
+export const WITHDRAWN = 'withdrawn';
+
 export function SignIn() {
+  const hasWithdrawn = useLocation().state === WITHDRAWN;
   return (
     <main className="door">
       <h1>
         <Logo />
       </h1>
-      <p>書いて、つなげて、話せるノート。</p>
+      {hasWithdrawn ? (
+        <p role="status">退会しました。使っていただき、ありがとうございました。</p>
+      ) : (
+        <p>書いて、つなげて、話せるノート。</p>
+      )}
       <SignInButton />
     </main>
   );

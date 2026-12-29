@@ -33,6 +33,7 @@ import type {
   Role,
   SearchPage,
   UndoneRun,
+  Withdrawal,
 } from '@brainoid/contract';
 
 /** 画面にそのまま出せる失敗。messageはサーバーが書いた文章か、通信の失敗。 */
@@ -91,6 +92,8 @@ export const api = {
   config: () => request<PublicConfig>('GET', '/config'),
   openSession: () => request<Me>('POST', '/session'),
   changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
+  previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
+  withdraw: () => request<void>('DELETE', '/account'),
 
   listProjects: () => request<ProjectSummary[]>('GET', '/projects'),
   createProject: (name: string) => request<ProjectSummary>('POST', '/projects', { name }),

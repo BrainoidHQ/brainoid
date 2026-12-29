@@ -50,6 +50,7 @@ export function signToken(
     iss: `https://securetoken.google.com/${PROJECT_ID}`,
     aud: PROJECT_ID,
     iat: now - 10,
+    auth_time: now - 10,
     exp: now + 3600,
     ...overrides,
   })

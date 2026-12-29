@@ -1,0 +1,106 @@
+import type { Withdrawal } from '@brainoid/contract';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { active } from '../ai/runs.ts';
+import { publish } from '../bus.ts';
+import type { Database, Queryable } from '../db/client.ts';
+import { agentRuns, projectMembers, projects, rewrites, users } from '../db/schema.ts';
+import { AppError } from '../http/errors.ts';
+import { requireFreshSignIn } from './users.ts';
+import type { Identity } from './verify.ts';
+
+/**
+ * 退会。その人の情報と、その人だけのものを、すぐに消す。元には戻せない。
+ *
+ * 共同のページに書いた文章は、ほかの人のものでもあるので残し、誰が書いたかだけをわからなくする。
+ * ログインの記録（Identity Platform）は、ほかの製品と共用なので、ここでは消さない。
+ */
+
+/** ページの多いプロジェクトを消すと、ふだんの問い合わせより長くかかる。APIが打ち切られる30秒より短くする。 */
+const TIME_LIMIT = '25s';
+
+export async function previewWithdrawal(db: Queryable, userId: string): Promise<Withdrawal> {
+  const { vanishing, blocking } = await sortOwned(db, userId);
+  const toShown = ({ slug, name }: Owned) => ({ slug, name });
+  return { vanishing: vanishing.map(toShown), blocking: blocking.map(toShown) };
+}
+
+export async function withdraw(db: Database, identity: Identity, userId: string): Promise<void> {
+  requireFreshSignIn(identity);
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('statement_timeout', ${TIME_LIMIT}, true)`);
+    // 確かめてから消すまでの間に、新しく作ったり、誰かが参加したり、所有者が抜けたりしないようにする。
+    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+    const joined = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        inArray(
+          projects.id,
+          tx
+            .select({ id: projectMembers.projectId })
+            .from(projectMembers)
+            .where(eq(projectMembers.userId, userId)),
+        ),
+      )
+      .orderBy(asc(projects.id))
+      .for('update');
+
+    const { vanishing, blocking } = await sortOwned(tx, userId);
+    if (blocking.length) {
+      const names = blocking.map(({ name }) => `「${name}」`).join('');
+      throw new AppError(
+        'last_owner',
+        `${names}の所有者が、あなただけです。先に、ほかの人を所有者にするか、プロジェクトを削除してください`,
+      );
+    }
+
+    // 変更案は、頼んだ人にだけ見せるもの。会話は、下で人と一緒に消える。
+    const own = eq(agentRuns.userId, userId);
+    await tx
+      .delete(rewrites)
+      .where(inArray(rewrites.runId, tx.select({ id: agentRuns.id }).from(agentRuns).where(own)));
+    await tx.update(agentRuns).set({ stopRequested: true }).where(and(own, active));
+
+    await tx.delete(projects).where(
+      inArray(
+        projects.id,
+        vanishing.map(({ id }) => id),
+      ),
+    );
+    await tx.delete(users).where(eq(users.id, userId));
+    for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
+  });
+}
+
+type Owned = { id: string; slug: string; name: string };
+
+/** 自分だけが所有者のプロジェクトを、一緒に消すものと、先に片付けてもらうものに分ける。 */
+async function sortOwned(
+  db: Queryable,
+  userId: string,
+): Promise<{ vanishing: Owned[]; blocking: Owned[] }> {
+  const others = sql`from ${projectMembers} as other
+    where other.project_id = ${projects.id} and other.user_id <> ${userId}`;
+  const rows = await db
+    .select({
+      id: projects.id,
+      slug: projects.slug,
+      name: projects.name,
+      // 削除したものは、元に戻せる人がいなくなる。ほかの参加者にも、もう見えていない。
+      isVanishing: sql<boolean>`${projects.deletedAt} is not null or not exists (select 1 ${others})`,
+    })
+    .from(projects)
+    .innerJoin(projectMembers, eq(projectMembers.projectId, projects.id))
+    .where(
+      and(
+        eq(projectMembers.userId, userId),
+        eq(projectMembers.role, 'owner'),
+        sql`not exists (select 1 ${others} and other.role = 'owner')`,
+      ),
+    )
+    .orderBy(asc(projectMembers.joinedAt), asc(projects.id));
+  return {
+    vanishing: rows.filter((row) => row.isVanishing),
+    blocking: rows.filter((row) => !row.isVanishing),
+  };
+}

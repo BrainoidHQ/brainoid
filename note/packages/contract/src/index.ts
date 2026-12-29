@@ -14,6 +14,7 @@ export const INVITE_VALID_DAYS = 7;
 export const ERROR_CODES = [
   'bad_request',
   'unauthenticated',
+  'stale_sign_in',
   'email_unverified',
   'invite_required',
   'account_disabled',
@@ -132,6 +133,14 @@ export interface Me {
   username: string;
 }
 
+/** 退会すると、どうなるか。 */
+export interface Withdrawal {
+  /** 自分だけのプロジェクト。一緒に、完全に消える。 */
+  vanishing: Pick<ProjectSummary, 'slug' | 'name'>[];
+  /** ほかの人がいて、所有者は自分だけのプロジェクト。1つでもあれば、退会できない。 */
+  blocking: Pick<ProjectSummary, 'slug' | 'name'>[];
+}
+
 export interface ProjectSummary {
   id: string;
   slug: string;
@@ -176,6 +185,9 @@ export interface InvitePreview {
 }
 
 // ---- ページ ----
+
+/** 退会した人の、履歴での名前。 */
+export const WITHDRAWN_NAME = '退会した人';
 
 export const PAGE_TITLE_MAX = 200;
 

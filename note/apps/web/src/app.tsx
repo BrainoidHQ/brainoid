@@ -57,6 +57,12 @@ function Members() {
     staleTime: Number.POSITIVE_INFINITY,
   });
 
+  // 退会したあとの、ほかの端末など。ログインの画面からやり直してもらう。
+  const isStale = session.error instanceof ApiError && session.error.code === 'stale_sign_in';
+  useEffect(() => {
+    if (isStale) void signOut();
+  }, [isStale, signOut]);
+
   const userId = session.data?.id;
   useEffect(() => {
     if (!userId) return;
@@ -64,7 +70,7 @@ function Members() {
     void import('./sync/connect.ts').then(({ sendLeftovers }) => sendLeftovers(userId));
   }, [userId]);
 
-  if (account === undefined) return null;
+  if (account === undefined || isStale) return null;
   if (account === null) return <SignIn />;
   if (session.error instanceof ApiError && session.error.code === 'invite_required') {
     return <InviteRequired />;

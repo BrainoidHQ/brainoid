@@ -14,6 +14,8 @@ export interface Identity {
   email: string;
   displayName: string;
   photoUrl: string | null;
+  /** 最後にログインの操作をした時刻。開いたままの画面が通行証を新しくしても、変わらない。 */
+  signedInAt: Date;
 }
 
 export type VerifyToken = (token: string) => Promise<Identity>;
@@ -74,7 +76,7 @@ const invalidToken = () =>
 
 function toIdentity(claims: JWTPayload): Identity {
   if (!claims.sub) throw invalidToken();
-  const { email, email_verified: verified, name, picture } = claims;
+  const { email, email_verified: verified, name, picture, auth_time: signedInAt } = claims;
   // 確認されていないメールアドレスを信じると、許可リストをすり抜けられる。
   if (typeof email !== 'string' || verified !== true) {
     throw new AppError(
@@ -87,5 +89,6 @@ function toIdentity(claims: JWTPayload): Identity {
     email: email.toLowerCase(),
     displayName: (typeof name === 'string' && name.trim()) || email.slice(0, email.indexOf('@')),
     photoUrl: typeof picture === 'string' && picture.startsWith('https://') ? picture : null,
+    signedInAt: new Date(typeof signedInAt === 'number' ? signedInAt * 1000 : 0),
   };
 }

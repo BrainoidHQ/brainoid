@@ -28,7 +28,7 @@ export function Confirm({
   return (
     <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}>
       <h2 id={titleId}>{title}</h2>
-      <p>{children}</p>
+      <div className="about">{children}</div>
       <Notice error={error} />
       <div className="actions">
         {/* 開いたときの焦点は先頭のボタンに来る。間違えて押しても困らないほうを先に置く。 */}

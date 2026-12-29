@@ -120,15 +120,14 @@ export const projectInvites = pgTable(
 /**
  * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、
  * ほかの人には渡さない。書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにするため。
+ * 退会した人の名前も、使っている人を空にして残す。ほかの人が、その人になりすませないようにするため。
  */
 export const usernames = pgTable(
   'usernames',
   {
     nameKey: text().primaryKey(),
     name: text().notNull(),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     chosenAt: createdAt(),
   },
   (table) => [index('usernames_user_id_idx').on(table.userId, table.chosenAt)],

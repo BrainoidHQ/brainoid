@@ -35,6 +35,7 @@ import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { changeUsername } from '../auth/usernames.ts';
 import { findUser, openSession, toMe, type User } from '../auth/users.ts';
 import type { Identity, VerifyToken } from '../auth/verify.ts';
+import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
 import type { ServerEnv } from '../env.ts';
 import { log } from '../log.ts';
@@ -173,6 +174,13 @@ export function createApp({
     const { username } = await readJson(c, updateAccountSchema);
     await changeUsername(db, c.get('user').id, username);
     return c.json(await toMe(db, c.get('user')));
+  });
+  api.get('/account/withdrawal', authenticated, registered, async (c) =>
+    c.json(await previewWithdrawal(db, c.get('user').id)),
+  );
+  api.delete('/account', authenticated, registered, async (c) => {
+    await withdraw(db, c.get('identity'), c.get('user').id);
+    return c.body(null, 204);
   });
 
   const projects = new Hono<Env>()

@@ -391,6 +391,11 @@ label input {
   margin: 0;
 }
 
+.leaving > .notice {
+  flex-basis: 100%;
+  margin: 0 0 0 0.5rem;
+}
+
 .notice {
   display: flex;
   flex-wrap: wrap;
@@ -450,7 +455,8 @@ dialog::backdrop {
   background: rgb(18 26 35 / 45%);
 }
 
-dialog p:not(.notice) {
+dialog .about,
+dialog .about p {
   margin-top: 0.5rem;
   color: var(--quiet);
 }

@@ -3,6 +3,7 @@ import {
   type PageVersion,
   type PageVersionContent,
   type ProjectSummary,
+  WITHDRAWN_NAME,
 } from '@brainoid/contract';
 import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
 import { $setLines, readFacts } from '@brainoid/document/server';
@@ -92,9 +93,13 @@ async function withNames(db: Queryable, rows: Row[]): Promise<PageVersion[]> {
         .where(inArray(users.id, ids))
     : [];
   const names = new Map(people.map((person) => [person.id, person.name]));
-  return rows.map(({ id, savedAt, userIds, withAi }) => ({
-    id,
-    savedAt: savedAt.toISOString(),
-    names: [...userIds.flatMap((userId) => names.get(userId) ?? []), ...(withAi ? [AI_NAME] : [])],
-  }));
+  return rows.map(({ id, savedAt, userIds, withAi }) => {
+    // 退会した人が何人いても、1つにまとめる。
+    const authors = new Set(userIds.map((userId) => names.get(userId) ?? WITHDRAWN_NAME));
+    return {
+      id,
+      savedAt: savedAt.toISOString(),
+      names: [...authors, ...(withAi ? [AI_NAME] : [])],
+    };
+  });
 }

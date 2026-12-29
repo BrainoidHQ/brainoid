@@ -1,4 +1,6 @@
+import { FirebaseError } from 'firebase/app';
 import { ApiError } from '../api.ts';
+import { describeSignInError } from '../auth.tsx';
 
 interface NoticeProps {
   error: unknown;
@@ -7,9 +9,8 @@ interface NoticeProps {
 
 /** うまくいかなかったことを、その場で伝える。 */
 export function Notice({ error, onRetry }: NoticeProps) {
-  if (!error) return null;
-  const message =
-    error instanceof ApiError ? error.message : '問題が起きました。ページを読み込み直してください';
+  const message = describe(error);
+  if (!message) return null;
   return (
     <p className="notice" role="alert">
       {message}
@@ -20,4 +21,11 @@ export function Notice({ error, onRetry }: NoticeProps) {
       )}
     </p>
   );
+}
+
+function describe(error: unknown): string | null {
+  if (!error) return null;
+  if (error instanceof ApiError) return error.message;
+  if (error instanceof FirebaseError) return describeSignInError(error);
+  return '問題が起きました。ページを読み込み直してください';
 }
