@@ -1,4 +1,4 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
@@ -15,7 +15,19 @@ const container = document.getElementById('root');
 if (!container) throw new Error('#rootがありません');
 const root = createRoot(container);
 
+/** 使っている途中で利用を止められたら、登録を確かめ直し、理由を見せる画面に切り替える（app.tsx）。 */
+function recheckSession(error: unknown) {
+  if (error instanceof ApiError && error.code === 'account_disabled') {
+    void queries.invalidateQueries({ queryKey: ['session'] });
+  }
+}
+
 const queries = new QueryClient({
+  queryCache: new QueryCache({
+    // 登録の確認そのものが断られたときは、もう画面に出ている。
+    onError: (error, { queryKey }) => queryKey[0] !== 'session' && recheckSession(error),
+  }),
+  mutationCache: new MutationCache({ onError: recheckSession }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

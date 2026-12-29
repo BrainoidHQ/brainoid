@@ -1,6 +1,8 @@
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useLocation } from 'react-router';
 import { describeSignInError, useSession } from '../auth.tsx';
+import { getContactEmail } from '../contact.ts';
+import { ContactLink } from '../parts/contact-link.tsx';
 import { Logo } from '../parts/logo.tsx';
 
 /** 退会し終えて、ログインの画面に戻るときに添える印。 */
@@ -94,6 +96,31 @@ export function InviteRequired() {
       </p>
       <button type="button" onClick={signOut}>
         別のアカウントでログイン
+      </button>
+    </main>
+  );
+}
+
+/** 運営する人が、利用を止めた人に見せる。messageには、止めた理由も入っている。 */
+export function Stopped({ message }: { message: string }) {
+  const { signOut } = useSession();
+  const contact = getContactEmail();
+  return (
+    <main className="door">
+      <h1>利用が止められています</h1>
+      <p className="reason">{message}</p>
+      <p>
+        これまでに書いたものは、消えずに残っています。
+        {contact && (
+          <>
+            心当たりがないときや、書いたものを取り出したいときは、
+            <ContactLink email={contact} about="Brainoid Noteの利用が止められたことについて" />
+            へ連絡してください。
+          </>
+        )}
+      </p>
+      <button type="button" onClick={signOut}>
+        ログアウト
       </button>
     </main>
   );

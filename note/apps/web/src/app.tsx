@@ -11,10 +11,11 @@ import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { NewPageRoute } from './pages/new-page.tsx';
 import { PageListRoute } from './pages/page-list.tsx';
+import { PeoplePage } from './pages/people.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
 import { PublicationsPage } from './pages/publications.tsx';
-import { InviteRequired, SignIn } from './pages/sign-in.tsx';
+import { InviteRequired, SignIn, Stopped } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
 
@@ -48,6 +49,7 @@ export function App() {
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path="/account/coupons" element={<CouponsPage />} />
+        <Route path="/account/people" element={<PeoplePage />} />
         <Route path="/account/publications" element={<PublicationsPage />} />
         <Route path="/:slug" element={<PageListRoute />} />
         <Route path="/:slug/-/new" element={<NewPageRoute />} />
@@ -92,7 +94,11 @@ function Members() {
   if (session.error instanceof ApiError && session.error.code === 'invite_required') {
     return <InviteRequired />;
   }
-  if (session.error) {
+  // 使っている途中で止められたときも、開いていた画面の代わりに見せる。
+  if (session.error instanceof ApiError && session.error.code === 'account_disabled') {
+    return <Stopped message={session.error.message} />;
+  }
+  if (session.error && !session.data) {
     return (
       <main className="page">
         <Notice error={session.error} onRetry={() => session.refetch()} />

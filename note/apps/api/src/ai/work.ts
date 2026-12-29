@@ -1,7 +1,7 @@
 import type { PageKind, ProjectSummary } from '@brainoid/contract';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
-import { pages, projectMembers, projects } from '../db/schema.ts';
+import { pages, projectMembers, projects, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { inProject } from '../pages/pages.ts';
@@ -54,7 +54,7 @@ export async function work(
   return 'finished';
 }
 
-/** 頼まれてから始めるまでの間に、やめたか、ページが消えたか、頼んだ人が外れていたら、始めずにnullを返す。 */
+/** 頼まれてから始めるまでの間に、やめたか、ページが消えたか、頼んだ人が外れるか止められていたら、始めずにnullを返す。 */
 async function start(
   db: Database,
   model: Model,
@@ -82,6 +82,7 @@ async function findProject(db: Database, run: Run): Promise<ProjectSummary | nul
       projectMembers,
       and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, run.userId)),
     )
+    .innerJoin(users, and(eq(users.id, projectMembers.userId), isNull(users.disabledAt)))
     .where(
       and(eq(projects.id, run.projectId), isNull(projects.deletedAt), eq(projects.aiEnabled, true)),
     );

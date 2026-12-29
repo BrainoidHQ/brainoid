@@ -57,7 +57,10 @@ export const users = pgTable('users', {
   displayName: text().notNull(),
   photoUrl: text(),
   createdAt: createdAt(),
+  /** 入っていれば、運営する人が利用を止めている（auth/people.ts）。 */
   disabledAt: time(),
+  /** 止めた理由。止められた本人に見せる。 */
+  disabledReason: text(),
 });
 
 export const projects = pgTable(
@@ -283,7 +286,8 @@ export const pageUpdates = pgTable(
 );
 
 /**
- * 1人が1日に書いた量（limits/writing.ts）。使うのはその日だけで、古いものは1日1回の片付けで消す。
+ * 1人が1日に書いた量（limits/writing.ts）。上限に使うのはその日の分だけ。
+ * 運営する人が、多く書いている人を見分けられるように、30日残す。退会した人の分は、1日1回の片付けで消す。
  * 利用者の表とはつながない。書き込むたびに利用者の行を押さえると、退会と待ち合って止まることがある。
  */
 export const dailyWriting = pgTable(
@@ -293,6 +297,20 @@ export const dailyWriting = pgTable(
     /** 日本時間の日付。 */
     day: date().notNull(),
     bytes: bigint({ mode: 'number' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);
+
+/** 上限に届いた人を断った時間（limits/refusals.ts）。1分の間に何度断っても、1と数える。30日残す。 */
+export const dailyRefusals = pgTable(
+  'daily_refusals',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** 日本時間の日付。 */
+    day: date().notNull(),
+    minutes: integer().notNull(),
   },
   (table) => [primaryKey({ columns: [table.userId, table.day] })],
 );

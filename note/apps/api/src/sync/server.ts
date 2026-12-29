@@ -126,7 +126,7 @@ export class SyncServer {
   private readonly openings: Turns;
   private readonly work: Meter;
   private readonly traffic: Meter;
-  private readonly refusals = new Refusals();
+  private readonly refusals: Refusals;
   private readonly shelf = new Shelf();
   private readonly catchingUp: CatchingUp;
   private stopping = false;
@@ -137,6 +137,7 @@ export class SyncServer {
     this.database = database;
     this.verify = verify;
     this.catchingUp = new CatchingUp(database.db);
+    this.refusals = new Refusals(database.db);
     this.limits = limits;
     this.ipHeader = ipHeader;
     this.connects = new Meter(limits.connect);
@@ -485,6 +486,10 @@ export class SyncServer {
       void this.recheck(({ projectId }) => projectId === null || projectId === message.projectId);
       return;
     }
+    if (message.type === 'person') {
+      void this.recheck(({ userId }) => userId === message.userId);
+      return;
+    }
     if (message.type === 'links') {
       void this.announceLinks(message.projectId, message.keys);
       return;
@@ -560,7 +565,7 @@ export class SyncServer {
     }
   }
 
-  /** 参加者でなくなった人と、消えたページを開いている人を、その場で切る。 */
+  /** 参加者でなくなった人、利用を止められた人、消えたページを開いている人を、その場で切る。 */
   private async recheck(isAffected: (visit: Visit) => boolean): Promise<void> {
     const affected = [...this.visits].filter(isAffected);
     await Promise.all(

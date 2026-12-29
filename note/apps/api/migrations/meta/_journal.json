@@ -134,6 +134,13 @@
       "when": 1798537135658,
       "tag": "0018_publication_stops",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798537468239,
+      "tag": "0019_people",
+      "breakpoints": true
     }
   ]
 }

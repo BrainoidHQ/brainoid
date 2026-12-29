@@ -21,6 +21,8 @@ export type BusMessage =
   | { type: 'links'; projectId: string; keys: string[] }
   /** 参加者かプロジェクトが変わった。開いている人の権限を確かめ直す。 */
   | { type: 'access'; projectId: string }
+  /** 運営する人が、この人の利用を止めた。開いている画面を、すべて確かめ直す。 */
+  | { type: 'person'; userId: string }
   | {
       type: 'presence';
       from: string;

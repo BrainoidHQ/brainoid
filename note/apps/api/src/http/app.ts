@@ -10,11 +10,13 @@ import {
   decideSuggestionSchema,
   type ErrorBody,
   existingTitlesSchema,
+  findPeopleSchema,
   importSchema,
   inviteTokenSchema,
   type ProjectSummary,
   type PublicConfig,
   requestRewriteSchema,
+  stopPersonSchema,
   stopPublicationSchema,
   updateAccountSchema,
   updateMemberSchema,
@@ -35,6 +37,7 @@ import { createQueue, type Enqueue } from '../ai/queue.ts';
 import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
 import { type AskingDependencies, getAccountPlan, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
+import { findPeople, restorePerson, stopPerson } from '../auth/people.ts';
 import { changeUsername } from '../auth/usernames.ts';
 import { findUser, isAdmin, openSession, toMe, type User } from '../auth/users.ts';
 import type { Identity, VerifyToken } from '../auth/verify.ts';
@@ -128,7 +131,7 @@ export function createApp({
   limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
-  const limited = new HttpLimits(limits, env.CLIENT_IP_HEADER);
+  const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
   const { visiting } = limited;
 
   app.use(secureHeaders(securityHeaders(env)));
@@ -238,6 +241,25 @@ export function createApp({
       return c.json(await stopPublication(db, c.get('user').id, c.req.param('publicId'), reason));
     });
   api.route('/admin/publications', publications);
+
+  const people = new Hono<Env>()
+    .use(authenticated, registered, administrating)
+    // 探す言葉はメールアドレスなので、アクセスログに残るURLには載せず、本文で受け取る。
+    .post('/find', async (c) => {
+      const { view, query } = await readJson(c, findPeopleSchema);
+      return c.json(await findPeople(db, env, view, query));
+    })
+    .put('/:userId/stop', async (c) => {
+      const { reason } = await readJson(c, stopPersonSchema);
+      const target = readId(c.req.param('userId'));
+      await stopPerson(db, env, c.get('user').id, target, reason);
+      return c.body(null, 204);
+    })
+    .delete('/:userId/stop', async (c) => {
+      await restorePerson(db, c.get('user').id, readId(c.req.param('userId')));
+      return c.body(null, 204);
+    });
+  api.route('/admin/people', people);
 
   // 一般公開したページ。ログインしていなくても読めるのは、これだけ。
   api.get('/public/pages/:publicId', visiting, async (c) => {

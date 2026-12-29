@@ -39,11 +39,12 @@ export class HttpLimits {
   private readonly work: Meter;
   private readonly exports = new Turns(1);
   private readonly imports = new Turns(1);
-  private readonly refusals = new Refusals();
+  private readonly refusals: Refusals;
 
-  constructor(limits: Limits, ipHeader: string | undefined) {
+  constructor(db: Database, limits: Limits, ipHeader: string | undefined) {
     this.limits = limits;
     this.ipHeader = ipHeader;
+    this.refusals = new Refusals(db);
     this.visitors = new Meter(limits.visitor);
     this.signups = new Meter(limits.signup);
     this.requests = new Meter(limits.request);

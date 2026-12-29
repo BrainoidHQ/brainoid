@@ -8,7 +8,6 @@ import { recordWriting, writtenToday } from '../src/limits/writing.ts';
 import { CatchingUp } from '../src/pages/catching-up.ts';
 import { appendUpdate } from '../src/pages/content.ts';
 import { indexPage } from '../src/pages/indexing.ts';
-import { purgeExpired } from '../src/purge.ts';
 import { Shelf } from '../src/sync/shelf.ts';
 import {
   alice,
@@ -353,10 +352,7 @@ describe('書ける量', () => {
     await database.pool.query('update daily_writing set day = day - 1');
     expect(await writtenToday(database.db, aliceId)).toBe(0);
     await recordWriting(database.db, new Map([[aliceId, 5]]));
-    await purgeExpired(database.db);
-    expect((await database.pool.query('select bytes from daily_writing')).rows).toEqual([
-      { bytes: '5' },
-    ]);
+    expect(await writtenToday(database.db, aliceId)).toBe(5);
   });
 
   it('長すぎるページは、取り込まずに知らせる。ほかのページは入る', async () => {

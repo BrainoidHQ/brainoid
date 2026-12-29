@@ -28,6 +28,8 @@ import type {
   PageSummary,
   PageVersion,
   PageVersionContent,
+  PeopleView,
+  PersonUsage,
   ProjectSummary,
   Publication,
   PublicationStop,
@@ -117,6 +119,12 @@ export const api = {
   listCoupons: () => request<Coupon[]>('GET', '/admin/coupons'),
   createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/admin/coupons', input),
   revokeCoupon: (id: string) => request<void>('DELETE', `/admin/coupons/${id}`),
+
+  findPeople: (view: PeopleView, query: string) =>
+    request<PersonUsage[]>('POST', '/admin/people/find', { view, query }),
+  stopPerson: (id: string, reason: string) =>
+    request<void>('PUT', `/admin/people/${id}/stop`, { reason }),
+  restorePerson: (id: string) => request<void>('DELETE', `/admin/people/${id}/stop`),
 
   findPublication: (publicId: string) =>
     request<Publication>('GET', `/admin/publications/${publicId}`),

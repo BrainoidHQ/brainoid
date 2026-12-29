@@ -234,7 +234,7 @@ Slackは、Google Cloudの画面でつなぎます。Slackの鍵はGoogle Cloud�
 
 環境ごとに、利用者もプロジェクトも別です。`dev` で作ったものは `prod` に移らないので、**友達には、最初から `prod` のクーポンを渡してください。** 5までを済ませ、`prod` に版が進んでいることが前提です。
 
-1. `prod` の `terraform.tfvars` の `admin_emails` に、自分のメールアドレスを書いて反映する。書いた人だけが、クーポンを作れて、ページの一般公開を止められる
+1. `prod` の `terraform.tfvars` の `admin_emails` に、自分のメールアドレスを書いて反映する。書いた人だけが、クーポンを作れて、使いすぎる人の利用と、ページの一般公開を止められる
 
    ```hcl
    admin_emails = ["you@example.com"]
@@ -313,7 +313,7 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **ログインの小窓が開いてすぐ「ログインできませんでした」と出る**：2の手順4の「承認済みドメイン」に、Noteのドメインが入っているか確かめます。
 - **手で前の版に戻す**：`gcloud run services update-traffic brainoid-note --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-note` を `brainoid-note-sync` に変えます。次の配備で、最新の版に切り替わります。
 - **「オフラインです」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-note-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
-- **多くの人に「短い間に多くの操作がありました」と出る**：Cloud Runの `brainoid-note` のログで「使いすぎている人を断りました」を探し、同じ `uid` が続いていないか見ます。だれも多く使っていないのに出るなら、相手のIPアドレスを見分けられず、全員をまとめて数えています。Cloud Runの手前に別の装置を足していないか確かめ、足したなら `CLIENT_IP_HEADER` を合わせます。
+- **多くの人に「短い間に多くの操作がありました」と出る**：Cloud Runの `brainoid-note` のログで「使いすぎている人を断りました」を探し、同じ `uid` が続いていないか見ます。続いていれば、アカウントの画面の「利用者を開く」で `uid` の値を探すと、だれかがわかり、利用を止められます。だれも多く使っていないのに出るなら、相手のIPアドレスを見分けられず、全員をまとめて数えています。Cloud Runの手前に別の装置を足していないか確かめ、足したなら `CLIENT_IP_HEADER` を合わせます。
 - **AIが「つながりません」と言う**：Cloud Runの `brainoid-note-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。`ai_anthropic` を入れたあとで `Token exchange failed` とあれば、Claude Consoleの「Workload identity」の履歴に、断られた理由が出ています。3の「記事も丸ごと読めるようにする」の手順4の値と見比べます。クレジットが切れていないかも確かめます。
 - **AIが記事を読めないと言う**：会員だけが読める記事や、読み取りを断っているサイト、画面を開いてから中身が出るサイトは読めません。ノートのURLが、コードの中ではなく、リンクになっているかも確かめます。
 - **`@AI` やエージェントが、Webを検索しない**：`brainoid-note-worker` のログに「Webの道具を断られたので、Webなしで続けました」と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。`ai_anthropic` を入れたあとなら、Claude Consoleの「Capabilities」を確かめます。

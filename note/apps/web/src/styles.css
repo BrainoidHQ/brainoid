@@ -718,7 +718,8 @@ dialog .about p {
   font-size: 0.8125rem;
 }
 
-dialog .reason {
+dialog .reason,
+.door .reason {
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }

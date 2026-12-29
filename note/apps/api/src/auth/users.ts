@@ -29,7 +29,8 @@ export async function toMe(db: Queryable, user: User, policy: Administration): P
 export async function findUser(db: Queryable, identity: Identity): Promise<User | undefined> {
   const [user] = await db.select().from(users).where(eq(users.authUid, identity.uid));
   if (user?.disabledAt) {
-    throw new AppError('account_disabled', 'このアカウントは停止されています');
+    const reason = user.disabledReason ? `。\n理由：${user.disabledReason}` : '';
+    throw new AppError('account_disabled', `このアカウントの利用は、運営者が止めています${reason}`);
   }
   return user;
 }

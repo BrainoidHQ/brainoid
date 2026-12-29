@@ -3,6 +3,7 @@
 /** いまのプランと、使ったAIの量が出る場所。 */
 export const PLAN_PATH = '/account#plan';
 export const COUPONS_PATH = '/account/coupons';
+export const PEOPLE_PATH = '/account/people';
 export const PUBLICATIONS_PATH = '/account/publications';
 
 export const projectPath = (slug: string) => `/${slug}`;

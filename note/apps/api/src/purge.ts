@@ -1,9 +1,10 @@
-import { PROJECT_RETENTION_DAYS } from '@brainoid/contract';
-import { and, desc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm';
+import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
+import { and, desc, eq, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import { monthStart } from './ai/runs.ts';
 import type { Database } from './db/client.ts';
 import {
   agentRuns,
+  dailyRefusals,
   dailyWriting,
   pageSnapshots,
   pages,
@@ -11,6 +12,7 @@ import {
   projectInvites,
   projects,
   rewrites,
+  users,
   withdrawnCosts,
 } from './db/schema.ts';
 import { today } from './limits/writing.ts';
@@ -61,8 +63,11 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
     ),
   };
 
-  // 上限を数えるためだけのもの。数え終わったら残さない。
-  await db.delete(dailyWriting).where(lt(dailyWriting.day, today));
+  // だれが多く使ったかを見分けるためだけのもの。見分けるのに要る日数より長くは残さない。
+  const firstDay = sql`${today} - ${USAGE_DAYS - 1}::int`;
+  await db.delete(dailyRefusals).where(lt(dailyRefusals.day, firstDay));
+  const writer = db.select({ id: users.id }).from(users).where(eq(users.id, dailyWriting.userId));
+  await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), notExists(writer)));
   await db.delete(withdrawnCosts).where(lt(withdrawnCosts.createdAt, monthStart));
 
   // 古い版は消すが、ページごとのいちばん新しい写しは、今の本文そのものなので残す。

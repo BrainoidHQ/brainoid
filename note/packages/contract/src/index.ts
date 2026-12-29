@@ -136,7 +136,7 @@ export interface Me {
   displayName: string;
   photoUrl: string | null;
   username: string;
-  /** このサービスを運営する人か。クーポンを作れて、ページの一般公開を止められる。 */
+  /** このサービスを運営する人か。クーポンを作れて、人の利用と、ページの一般公開を止められる。 */
   isAdmin: boolean;
 }
 
@@ -258,6 +258,50 @@ export interface UsedCoupon {
   /** AIプランが終わる日時。期限がなければnull。 */
   endsAt: string | null;
 }
+
+// ---- 運営する人が見る、利用者 ----
+
+/** 使った量を、何日分まで合わせて見せるか。 */
+export const USAGE_DAYS = 30;
+/** 一度に見せる人数。 */
+export const PEOPLE_MAX = 50;
+/** 一覧の見方。上の3つは、その量が多い順に並べる。stoppedは、利用を止めている人だけを見せる。 */
+export const PEOPLE_VIEWS = ['ai', 'writing', 'refusals', 'stopped'] as const;
+export type PeopleView = (typeof PEOPLE_VIEWS)[number];
+
+export const findPeopleSchema = z.strictObject({
+  view: z.enum(PEOPLE_VIEWS),
+  /** 名前、ユーザー名、メールアドレスの一部か、ログに残った番号。空なら全員。 */
+  query: z.string().trim().max(200),
+});
+
+/** 運営する人に見せるのは、使った量だけ。何を書いたかも、どのプロジェクトにいるかも見せない。 */
+export interface PersonUsage {
+  id: string;
+  displayName: string;
+  username: string | null;
+  email: string;
+  photoUrl: string | null;
+  plan: Plan;
+  /** 運営する人の利用は止められない。 */
+  isAdmin: boolean;
+  /** AIの費用（ドル）。 */
+  aiDollars: number;
+  writtenBytes: number;
+  /** 上限に届いて断った時間（分）。 */
+  refusedMinutes: number;
+  /** 利用を止めていれば、その日時と理由。 */
+  stopped: { at: string; reason: string } | null;
+}
+
+export const STOP_REASON_MAX = 500;
+const stopReasonSchema = z
+  .string()
+  .trim()
+  .min(1, '止める理由を入力してください')
+  .max(STOP_REASON_MAX, `理由は${STOP_REASON_MAX}文字までです`);
+/** 止められた本人に見せる。 */
+export const stopPersonSchema = z.strictObject({ reason: stopReasonSchema });
 
 // ---- ページ ----
 
@@ -426,15 +470,8 @@ export interface PublicPage {
   links: { title: string; publicId: string }[];
 }
 
-export const STOP_REASON_MAX = 500;
-export const stopPublicationSchema = z.strictObject({
-  /** プロジェクトの参加者にも見せる。 */
-  reason: z
-    .string()
-    .trim()
-    .min(1, '止める理由を入力してください')
-    .max(STOP_REASON_MAX, `理由は${STOP_REASON_MAX}文字までです`),
-});
+/** プロジェクトの参加者にも見せる。 */
+export const stopPublicationSchema = z.strictObject({ reason: stopReasonSchema });
 
 /** 運営する人が、ページの一般公開を止めた記録。ページが消えても残る。 */
 export interface PublicationStop {
