@@ -12,6 +12,11 @@ mock_provider "google" {
       member = "serviceAccount:mock@test-project.iam.gserviceaccount.com"
     }
   }
+  mock_data "google_monitoring_notification_channel" {
+    defaults = {
+      name = "projects/test-project/notificationChannels/slack"
+    }
+  }
   mock_resource "google_compute_network" {
     defaults = {
       id = "projects/test-project/global/networks/brainoid-note"
@@ -285,6 +290,43 @@ run "alerts_while_scaling_to_zero" {
   assert {
     condition     = strcontains(google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter, "brainoid-note-sync")
     error_message = "同期サーバーのエラーは知らせること"
+  }
+}
+
+run "alerts_to_slack" {
+  command = plan
+
+  variables {
+    alert_slack = "Brainoid Note"
+  }
+
+  assert {
+    condition     = data.google_monitoring_notification_channel.slack[0].type == "slack" && data.google_monitoring_notification_channel.slack[0].display_name == "Brainoid Note"
+    error_message = "画面でつないだSlackを、表示名で探すこと"
+  }
+  assert {
+    condition = length(google_monitoring_notification_channel.email) == 0 && alltrue([
+      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0]] :
+      policy.notification_channels == tolist(["projects/test-project/notificationChannels/slack"])
+    ])
+    error_message = "メールがなくても見張り、Slackだけに知らせること"
+  }
+}
+
+run "alerts_to_email_and_slack" {
+  command = plan
+
+  variables {
+    alert_email = "ops@example.com"
+    alert_slack = "Brainoid Note"
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0]] :
+      length(policy.notification_channels) == 2
+    ])
+    error_message = "両方を書いたら、両方に知らせること"
   }
 }
 

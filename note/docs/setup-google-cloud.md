@@ -208,6 +208,28 @@ AIを使わないなら、`environments/` にある、その環境の `main.tf` 
 
 承認を待つ間は、同じ環境への配備も待ちます。反映しないなら、「Reject」で断ってください。預けた値や `infra/terraform` が変わったままだと、次の配備でもう一度承認を求められます。
 
+## 知らせをSlackで受け取る
+
+サーバーが応答しないときや、エラーが出たときは、`alert_email` に書いたメールアドレスに知らせが届きます。`alert_slack` を書くと、Slackにも届きます。片方だけでも構いません。
+
+Slackは、Google Cloudの画面でつなぎます。Slackの鍵はGoogle Cloudが預かるので、`terraform.tfvars` にも、Terraformの記録（state）にも入りません。つなぐには、Slackのワークスペースのオーナーか管理者の権限が要ります（[公式の説明](https://docs.cloud.google.com/monitoring/support/notification-options)）。
+
+「1. 構成を作る」を済ませてから、環境ごとに行います。
+
+1. Slackに、知らせを受け取るチャンネルを作る
+2. Google Cloudの「Monitoring」の「アラート」で「Edit notification channels」を開き、「Slack」の「新しく追加」を押す。ワークスペースを選んで「許可」を押す
+3. 戻った画面で、1のチャンネル名と、表示名（Cloud Alerting Display Name）を入れる。表示名は、同じプロジェクトのほかのSlackの知らせ先と重ならないものにする
+4. チャンネルが非公開なら、Slackのそのチャンネルで `/invite @Google Cloud Monitoring` を送る。「テスト通知を送信」を押し、届いたら保存する
+5. `terraform.tfvars` に、3の表示名を足して反映する。`alert_email` は、まだ消さない
+
+   ```hcl
+   alert_slack = "Brainoid Note"
+   ```
+
+6. メールをやめるなら、`alert_email` を消して、もう一度反映する
+
+5と6は、分けて反映してください。`alert_slack` のなかった版で作った環境では、一度に替えると、使っている途中のメールの知らせ先を消そうとして、反映が止まります。止まったときは、`alert_email` を元に戻して5からやり直します。それまでの知らせは、メールに届き続けます。
+
 ## 友達に使ってもらう
 
 環境ごとに、利用者もプロジェクトも別です。`dev` で作ったものは `prod` に移らないので、**友達には、最初から `prod` のクーポンを渡してください。** 5までを済ませ、`prod` に版が進んでいることが前提です。
@@ -256,7 +278,7 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 最初は、招待かクーポンのある人だけが登録できます。だれでも登録できるようにする前に、次を済ませてください。
 
 1. 「prodを大きくする」を済ませる。小さい構成のままだと、人が増えただけで、つながらなくなる
-2. `alert_email` を入れる。使いすぎや、大量のアクセスを受けたときに、メールで届く
+2. `alert_email` か `alert_slack` を入れる。使いすぎや、大量のアクセスを受けたときに、知らせが届く
 3. Google Cloudの請求の画面で、予算のアラートを付ける。アラートは知らせるだけで、費用を止めはしない
 4. `ai_limits_usd` の `free_total_month` と `total_month` を、払ってよい額にする
 5. `infra/terraform/environments/prod/main.tf` の `module` の中に、次の1行を足して反映する
@@ -301,5 +323,6 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **「くわしい内容」が開けない**：Google Cloudのプロジェクトを見られるアカウントで開いているか確かめます。複数のアカウントでログインしているなら、URLの最後に `?authuser=1`（2つ目のアカウント）を付けます。
 - **「承認を待つ間に変更の内容が変わった」と出る**：何も反映していません。「Re-run all jobs」で調べ直し、新しい内容を承認します。
 - **構成の反映が、権限が足りないと言って止まる**：Terraformに新しい種類のものや権限を足したときは、`infra/bootstrap-actions.sh` の役割の一覧にも足し、オーナーがもう一度動かします。`terraform.tfvars` が要るので、先に取り出しておきます。
+- **「No NotificationChannel found」と出て、構成の反映が止まる**：`alert_slack` と同じ表示名のSlackが、Google Cloudの「通知チャンネル」の画面にありません。表示名を合わせるか、「知らせをSlackで受け取る」の手順2からつなぎ直します。
 - **「Error acquiring the state lock」と出る**：反映の途中で処理が止まり、鍵が残っています。ほかに動いている反映がないことを確かめ、PCのその環境のフォルダで `terraform force-unlock <表示されたID>` を動かします。
 - **構成を消す**：データベースは、設定の画面とTerraformの両方で守られています。`database.tf` の2つの `deletion_protection` を `false` にして適用してから、消してください。

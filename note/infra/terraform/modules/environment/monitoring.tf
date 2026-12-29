@@ -2,10 +2,11 @@ locals {
   # 知らせのメールで、どの環境のことかが分かるようにする。
   watched_name = var.environment == "prod" ? "Brainoid Note" : "Brainoid Note（${var.environment}）"
   # 同じプロジェクトにある、ほかの製品のエラーでは知らせない。
-  own_services = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker] : service.name])
-  own_jobs     = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
-  with_alerts  = var.alert_email == null ? 0 : 1
-  watched = var.alert_email == null ? {} : merge(
+  own_services   = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker] : service.name])
+  own_jobs       = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
+  with_alerts    = var.alert_email != null || var.alert_slack != null
+  alert_channels = concat(google_monitoring_notification_channel.email[*].id, data.google_monitoring_notification_channel.slack[*].name)
+  watched = !local.with_alerts ? {} : merge(
     { api = { name = local.watched_name, url = "${local.app_url}/api/ready" } },
     # 同期サーバーは、起きている間ずっと費用がかかる。使われない間は止める環境で見張ると、確認のたびに起きて、止まらなくなる。
     # 見張らなくても、エラーの記録があれば下の errors が知らせる。
@@ -14,12 +15,24 @@ locals {
 }
 
 resource "google_monitoring_notification_channel" "email" {
-  count        = local.with_alerts
+  count        = var.alert_email == null ? 0 : 1
   project      = var.project_id
   display_name = "${local.watched_name}の運営"
   type         = "email"
   labels       = { email_address = var.alert_email }
   depends_on   = [google_project_service.this]
+  # 使われている間は消せない。やめるときは、下の2つから外したあとで消す。
+  lifecycle {
+    create_before_destroy = true
+  }
+}
+
+# Slackは、Google Cloudの画面でつないだものを、名前で探して使う。ここで作ると、Slackの鍵がstateに残る。
+data "google_monitoring_notification_channel" "slack" {
+  count        = var.alert_slack == null ? 0 : 1
+  project      = var.project_id
+  type         = "slack"
+  display_name = var.alert_slack
 }
 
 resource "google_monitoring_uptime_check_config" "ready" {
@@ -49,7 +62,7 @@ resource "google_monitoring_alert_policy" "down" {
   project               = var.project_id
   display_name          = "${each.value.name}が応答しない"
   combiner              = "OR"
-  notification_channels = [google_monitoring_notification_channel.email[0].id]
+  notification_channels = local.alert_channels
   conditions {
     display_name = "10分続けて確認に失敗"
     condition_threshold {
@@ -68,11 +81,11 @@ resource "google_monitoring_alert_policy" "down" {
 }
 
 resource "google_monitoring_alert_policy" "errors" {
-  count                 = local.with_alerts
+  count                 = local.with_alerts ? 1 : 0
   project               = var.project_id
   display_name          = "${local.watched_name}でエラーが起きた"
   combiner              = "OR"
-  notification_channels = [google_monitoring_notification_channel.email[0].id]
+  notification_channels = local.alert_channels
   conditions {
     display_name = "API、同期、AIのサーバー、ジョブのどれかがERRORを記録"
     condition_matched_log {

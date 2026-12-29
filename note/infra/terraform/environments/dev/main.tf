@@ -50,6 +50,11 @@ variable "alert_email" {
   default = null
 }
 
+variable "alert_slack" {
+  type    = string
+  default = null
+}
+
 variable "ai_anthropic" {
   type = object({
     organization_id    = string
@@ -75,6 +80,7 @@ module "environment" {
   admin_emails         = var.admin_emails
   domain               = var.domain
   alert_email          = var.alert_email
+  alert_slack          = var.alert_slack
   ai_anthropic         = var.ai_anthropic
   image_readers        = compact([var.next_deployer])
 

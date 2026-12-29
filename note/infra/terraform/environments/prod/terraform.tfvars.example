@@ -6,6 +6,8 @@ allowed_emails       = ["you@example.com"]
 # クーポンを作れる人。docs/setup-google-cloud.md の「友達に使ってもらう」
 admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
+# Slackで知らせるなら、先に画面でつなぐ。docs/setup-google-cloud.md の「知らせをSlackで受け取る」
+# alert_slack = "Brainoid Note"
 # 記事も丸ごと読ませるなら、Claude Consoleで作ったIDを書く。docs/setup-google-cloud.md の3
 # ai_anthropic = {
 #   organization_id    = "00000000-0000-0000-0000-000000000000"

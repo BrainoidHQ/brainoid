@@ -170,7 +170,13 @@ variable "ai_limits_usd" {
 }
 
 variable "alert_email" {
-  description = "止まったときやエラーが出たときの知らせ先。nullなら知らせない"
+  description = "止まったときやエラーが出たときに、メールで知らせる先。alert_slack と両方nullなら、見張らない"
+  type        = string
+  default     = null
+}
+
+variable "alert_slack" {
+  description = "同じことをSlackで知らせる先。Google Cloudの画面でSlackをつないだときに付けた表示名（docs/setup-google-cloud.md）"
   type        = string
   default     = null
 }
