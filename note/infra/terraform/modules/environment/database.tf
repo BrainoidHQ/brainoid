@@ -23,7 +23,8 @@ resource "google_sql_database_instance" "main" {
     # 毎日の控えに加えて、7日以内なら好きな時刻に戻せる。
     backup_configuration {
       enabled                        = true
-      start_time                     = "18:00" # 日本時間の午前3時
+      location                       = var.region # 書かないと、アジアのどこかに置かれる
+      start_time                     = "18:00"    # 日本時間の午前3時
       point_in_time_recovery_enabled = true
       transaction_log_retention_days = 7
       backup_retention_settings {

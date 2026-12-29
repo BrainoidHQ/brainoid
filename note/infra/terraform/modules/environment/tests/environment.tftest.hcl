@@ -87,6 +87,10 @@ run "without_domain" {
     error_message = "時刻を指定して戻せること"
   }
   assert {
+    condition     = google_sql_database_instance.main.settings[0].backup_configuration[0].location == "asia-northeast1"
+    error_message = "バックアップも、データベースと同じ東京に置くこと"
+  }
+  assert {
     condition = alltrue([
       for part in ["assertion.repository_id == '123456789'", "assertion.ref == 'refs/heads/main'", "assertion.environment == 'note-staging'"] :
       strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, part)
