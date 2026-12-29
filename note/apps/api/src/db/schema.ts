@@ -318,15 +318,19 @@ export const agentRuns = pgTable(
     projectId: uuid()
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
-    pageId: pageId(),
+    /** 働いたページ。チャットの答えなら空。 */
+    pageId: uuid().references(() => pages.id, { onDelete: 'cascade' }),
     /** 働いたエージェントのページ。AIが返事をした記録なら空。 */
     agentId: uuid().references(() => pages.id, { onDelete: 'set null' }),
     /** 頼んだ人。 */
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
-    /** 選んだ文章を直す仕事なら入る（rewriting.ts）。questionは、1回ごとに違う印になる。 */
-    purpose: text({ enum: ['rewrite'] }),
+    /**
+     * 頼んだ人にだけ見せる仕事なら入る。選んだ文章を直すか（rewriting.ts）、チャットに答えるか（chatting.ts）。
+     * questionは、直すときは1回ごとに違う印、チャットでは会話のIDになる。
+     */
+    purpose: text({ enum: ['rewrite', 'chat'] }),
     /** 働かずに、指示だけを確かめた記録なら入る（checking.ts）。questionは、何を確かめたかの印になる。 */
     checked: jsonb().$type<AgentPermission & { impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
@@ -377,6 +381,39 @@ export const rewrites = pgTable('rewrites', {
   request: jsonb().$type<RewriteRequest>().notNull(),
   result: text().notNull().default(''),
 });
+
+/** プロジェクトのページ全体について、AIと話した会話。話した本人にだけ見せる。 */
+export const chats = pgTable(
+  'chats',
+  {
+    id: id(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text().notNull(),
+    updatedAt: createdAt(),
+  },
+  (table) => [index('chats_owner_idx').on(table.projectId, table.userId, table.updatedAt)],
+);
+
+/** 会話の中の、1つの質問と答え。どこまで進んだかと、読んだページは、仕事の記録のほうにある。 */
+export const chatTurns = pgTable(
+  'chat_turns',
+  {
+    runId: uuid()
+      .primaryKey()
+      .references(() => agentRuns.id, { onDelete: 'cascade' }),
+    chatId: uuid()
+      .notNull()
+      .references(() => chats.id, { onDelete: 'cascade' }),
+    question: text().notNull(),
+    answer: text().notNull().default(''),
+  },
+  (table) => [index('chat_turns_chat_idx').on(table.chatId)],
+);
 
 /**
  * 承認されたエージェント。指示は本文に、権限はここに置く。

@@ -3,6 +3,8 @@ import type {
   AgentCheck,
   AgentPermission,
   AiUsage,
+  Chat,
+  ChatSummary,
   CreatedInvite,
   DeletedPage,
   ErrorBody,
@@ -180,6 +182,15 @@ export const api = {
     request<Rewrite>('GET', `${page(slug, pageId)}/rewrites/${id}`),
   dropRewrite: (slug: string, pageId: string, id: string) =>
     request<void>('DELETE', `${page(slug, pageId)}/rewrites/${id}`),
+
+  listChats: (slug: string) => request<ChatSummary[]>('GET', `${project(slug)}/chats`),
+  getChat: (slug: string, id: string) => request<Chat>('GET', `${project(slug)}/chats/${id}`),
+  /** IDがnullなら、新しい会話を始める。 */
+  askInChat: (slug: string, question: string, id: string | null) =>
+    request<Chat>('POST', `${project(slug)}/chats${id ? `/${id}` : ''}`, { question }),
+  stopChat: (slug: string, id: string) =>
+    request<void>('POST', `${project(slug)}/chats/${id}/stop`),
+  deleteChat: (slug: string, id: string) => request<void>('DELETE', `${project(slug)}/chats/${id}`),
 
   listAgents: (slug: string) => request<string[]>('GET', `${project(slug)}/agents`),
   getAgent: (slug: string, pageId: string) => request<Agent>('GET', `${page(slug, pageId)}/agent`),

@@ -11,7 +11,7 @@ import { PageParticipant } from './participant.ts';
 import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
 import { buildPrompt, SYSTEM, TIME_ZONE, TOOLS } from './prompt.ts';
-import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
+import { type PageRun, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
 import { searchCost, Talk } from './talk.ts';
 import { readWithTool, textOf } from './tools.ts';
 import { ALLOW_URL, SEARCHES_MAX, SeenUrls, webFor } from './web.ts';
@@ -31,7 +31,7 @@ const TURNS_MAX = 6;
 export async function answer(
   db: Database,
   model: Model,
-  run: Run,
+  run: PageRun,
   place: Place,
   findPicture: FindPicture,
 ): Promise<RunResult> {
@@ -56,7 +56,7 @@ export async function answer(
 class Answering {
   private readonly db: Database;
   private readonly model: Model;
-  private readonly run: Run;
+  private readonly run: PageRun;
   private readonly place: Place;
   private readonly participant: PageParticipant;
   /** 頼まれたエージェントのページ。AIに聞いたのならnull。 */
@@ -80,7 +80,7 @@ class Answering {
   constructor(
     db: Database,
     model: Model,
-    run: Run,
+    run: PageRun,
     place: Place,
     participant: PageParticipant,
     agent: PageSummary | null,

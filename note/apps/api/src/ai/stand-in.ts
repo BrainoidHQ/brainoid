@@ -23,6 +23,7 @@ const CHUNK = 7;
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
  * ページが追加されて働くときは、空のプロパティを、代わりの値で埋める。
+ * チャットでは、質問に名前が出てくるページを読んで答える。
  * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
  */
 export function createStandIn(delay = DELAY_MS): Model {
@@ -35,6 +36,7 @@ export function createStandIn(delay = DELAY_MS): Model {
       if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
       if (prompt.includes('</selection>')) return editorOf(options, delay);
+      if (tools.some((tool) => tool.name === 'recent_pages')) return talkerOf(options, delay);
       const question = lineIn(prompt, 'question') ?? '';
       const isSearching = webSearch !== undefined && question.includes('検索');
       const link = question.includes('読んで') ? question.match(/https?:[^\s)]+/)?.[0] : undefined;
@@ -87,8 +89,44 @@ const FOUND_TOO = 'https://example.com/book';
 
 export const standInPicture: FindPicture = async () => ({ url: PICTURE, title: '代役の画像' });
 
+function talkerOf({ prompt }: StartOptions, delay: number): Conversation {
+  const question = lineIn(prompt, 'question') ?? '';
+  const titles = [...(inside(prompt, 'titles') ?? '').matchAll(/\[\[(.+?)\]\]/g)]
+    .map(([, title = '']) => title)
+    .filter((title) => question.includes(title));
+  const asked = (inside(prompt, 'history') ?? '').match(/^質問：/gm)?.length ?? 0;
+  const answer = [
+    `これは代役の答えです。聞かれたことは「${question}」です。`,
+    `この会話での質問は、${asked + 1}つ目です。`,
+    ...titles.map((title) => `- [[${title}]]を読みました。`),
+    ...Array.from({ length: question.includes('長く') ? 40 : 0 }, (_, n) => `- ${n + 1}行目`),
+    '以上です。',
+  ].join('\n');
+  let hasRead = !titles.length;
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      const usage = { ...NO_USAGE, input: prompt.length };
+      yield { type: 'usage', usage };
+      await sleep(delay * 5, undefined, { signal });
+      if (question.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
+      if (!hasRead) {
+        hasRead = true;
+        const calls = titles.map((title) => ({ id: title, name: 'read_page', input: { title } }));
+        yield { type: 'end', reason: 'tools', calls };
+        return;
+      }
+      for (let at = 0; at < answer.length; at += CHUNK) {
+        await sleep(delay, undefined, { signal });
+        yield { type: 'text', text: answer.slice(at, at + CHUNK) };
+      }
+      yield { type: 'usage', usage: { ...usage, output: answer.length } };
+      yield { type: 'end', reason: 'done', calls: [] };
+    },
+  };
+}
+
 function editorOf({ prompt }: StartOptions, delay: number): Conversation {
-  const text = prompt.match(/<selection>\n([\s\S]*?)\n<\/selection>/)?.[1] ?? '';
+  const text = inside(prompt, 'selection') ?? '';
   const request = lineIn(prompt, 'request') ?? '';
   const [, label = request] =
     [
@@ -235,9 +273,10 @@ const titlesIn = (prompt: string) =>
 
 /** 頼まれた行の、メンションを除いた文字。 */
 const lineIn = (prompt: string, tag: 'question' | 'request') =>
-  prompt
-    .match(new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`))?.[1]
-    ?.replace(/\s*@(?:AI|\[\[.*?\]\])\s*/g, '') ?? null;
+  inside(prompt, tag)?.replace(/\s*@(?:AI|\[\[.*?\]\])\s*/g, '') ?? null;
+
+const inside = (prompt: string, tag: string) =>
+  prompt.match(new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`))?.[1] ?? null;
 
 function answerTo(question: string, prompt: string, found: readonly string[]): string {
   const titles = titlesIn(prompt);

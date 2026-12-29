@@ -25,6 +25,7 @@ import {
   giveUpAbandoned,
   handOver,
   lockBudget,
+  type PageRun,
   type Run,
   type RunResult,
   requireAgentBudget,
@@ -165,7 +166,11 @@ export async function requestCheck(
 }
 
 /** 働く側。指示を読むだけで、ページやWebは読まず、何も書かない。 */
-export async function checkInstructions(db: Database, model: Model, run: Run): Promise<RunResult> {
+export async function checkInstructions(
+  db: Database,
+  model: Model,
+  run: PageRun,
+): Promise<RunResult> {
   const permission = permissionOf(run);
   const page = await readAgentPage(db, run.pageId);
   if (!page || markOf(page.text, permission) !== run.question)

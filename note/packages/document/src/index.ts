@@ -5,6 +5,7 @@ export {
   readWhen,
   referencesOf,
   tidyAgentLines,
+  tidyAnswer,
   withoutLinks,
 } from './agents.ts';
 export * from './connection.ts';

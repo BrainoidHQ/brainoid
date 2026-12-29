@@ -413,8 +413,45 @@ export interface Rewrite {
   text: string;
 }
 
+// ---- AIチャット ----
+
+export const CHAT_QUESTION_MAX = 2_000;
+/** 1つの会話で聞ける数。長い会話は、前のほうがAIに届かなくなる。 */
+export const CHAT_TURNS_MAX = 100;
+
+export const chatQuestionSchema = z.strictObject({
+  question: z
+    .string()
+    .trim()
+    .min(1, '聞きたいことを書いてください')
+    .max(CHAT_QUESTION_MAX, `質問は${CHAT_QUESTION_MAX}文字までです`),
+});
+
+/** プロジェクトのページ全体について、AIと話した記録。話した本人にだけ見える。 */
+export interface ChatSummary {
+  id: string;
+  /** 最初の質問の、はじめの部分。 */
+  title: string;
+  updatedAt: string;
+}
+
+export interface ChatTurn {
+  id: string;
+  question: string;
+  /** 答え。書いている途中なら、ここまでに届いた分。 */
+  answer: string;
+  status: ReplyStatus;
+  problem: ReplyProblem | null;
+  /** 答えるために読んだページのうち、いまもあるもの。 */
+  reads: { id: string; title: string }[];
+}
+
+export interface Chat extends ChatSummary {
+  turns: ChatTurn[];
+}
+
 export interface AiUsage {
-  /** 質問への返事と、文章の書き直しで、今月の上限に対して使った割合。0から1。 */
+  /** 質問への返事、文章の書き直し、チャットで、今月の上限に対して使った割合。0から1。 */
   used: number;
   /** エージェントの分。人が聞く分を使い切らないように、別に数える。 */
   usedByAgents: number;

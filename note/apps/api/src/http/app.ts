@@ -1,6 +1,7 @@
 import {
   approveAgentSchema,
   askSchema,
+  chatQuestionSchema,
   checkAgentSchema,
   createPageSchema,
   createProjectSchema,
@@ -25,6 +26,7 @@ import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { approveAgent, getAgent, listAgents, runAgentNow, stopAgent } from '../ai/agents.ts';
 import { askForReply } from '../ai/asking.ts';
+import { askInChat, deleteChat, getChat, listChats, stopAnswering } from '../ai/chatting.ts';
 import { findCheck, requestCheck } from '../ai/checking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
 import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
@@ -327,6 +329,31 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
     .get('/ai', async (c) => c.json(await getUsage(db, c.get('project'), asking.env)))
+    .get('/chats', async (c) => c.json(await listChats(db, c.get('project'), c.get('user').id)))
+    .post('/chats', async (c) => {
+      const { question } = await readJson(c, chatQuestionSchema);
+      return c.json(await askInChat(asking, c.get('project'), c.get('user').id, question), 202);
+    })
+    .get('/chats/:chatId', async (c) => {
+      const chatId = readId(c.req.param('chatId'));
+      return c.json(await getChat(db, c.get('project'), c.get('user').id, chatId));
+    })
+    .post('/chats/:chatId', async (c) => {
+      const { question } = await readJson(c, chatQuestionSchema);
+      const chatId = readId(c.req.param('chatId'));
+      const userId = c.get('user').id;
+      return c.json(await askInChat(asking, c.get('project'), userId, question, chatId), 202);
+    })
+    .post('/chats/:chatId/stop', async (c) => {
+      const chatId = readId(c.req.param('chatId'));
+      await stopAnswering(db, c.get('project'), c.get('user').id, chatId);
+      return c.body(null, 204);
+    })
+    .delete('/chats/:chatId', async (c) => {
+      const chatId = readId(c.req.param('chatId'));
+      await deleteChat(db, c.get('project'), c.get('user').id, chatId);
+      return c.body(null, 204);
+    })
     .get('/agents', async (c) => c.json(await listAgents(db, c.get('project'))))
     .get('/pages/:pageId/replies', async (c) =>
       c.json(await listReplies(db, c.get('project'), readId(c.req.param('pageId')))),

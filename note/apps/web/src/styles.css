@@ -1797,6 +1797,160 @@ mark {
   margin-top: 0;
 }
 
+/* ---- AIに聞く ---- */
+
+.chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 14rem;
+  gap: 2rem;
+  align-items: start;
+  margin-top: calc(var(--line) / 2);
+}
+
+.chat > section {
+  display: grid;
+  gap: var(--line);
+  margin: 0;
+}
+
+.chat .about,
+.answer .note {
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+
+.turns,
+.chat aside ul {
+  padding: 0;
+  list-style: none;
+}
+
+.turns {
+  display: grid;
+  gap: var(--line);
+  margin: 0;
+}
+
+.turns:empty {
+  display: none;
+}
+
+.turns > li {
+  display: grid;
+  gap: 0.5rem;
+  scroll-margin: 1rem;
+}
+
+.question {
+  justify-self: end;
+  max-width: 85%;
+  padding: 0.375rem 0.875rem;
+  border-radius: 0.5rem;
+  background: var(--hover);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.answer {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--paper);
+}
+
+.answer [role="alert"] {
+  color: var(--shu);
+}
+
+.answer footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1rem;
+  color: var(--quiet);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.answer footer > button {
+  margin-inline-start: auto;
+}
+
+/* 長い会話を読み返している間も、続けて聞けるようにする。 */
+.ask {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding-block: 0.5rem calc(1rem + env(safe-area-inset-bottom));
+  background: var(--desk);
+}
+
+.ask > div:last-child {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  align-items: end;
+  padding: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.5rem;
+  background: var(--paper);
+}
+
+.ask > div:last-child:focus-within {
+  border-color: var(--ai);
+}
+
+.ask textarea {
+  field-sizing: content;
+  min-height: calc(var(--line) * 2);
+  max-height: calc(var(--line) * 8);
+  padding: 0 0.5rem;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  resize: none;
+}
+
+.chat aside {
+  display: grid;
+  gap: 0.5rem;
+  font-size: 0.9375rem;
+}
+
+.chat aside h2 {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+.chat aside li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat aside .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.chat aside .button {
+  background: var(--paper);
+  text-decoration: none;
+}
+
+.top .ask-ai {
+  flex: none;
+  background: var(--paper);
+}
+
 /* ---- 履歴、取り込み ---- */
 
 .history {
@@ -1900,7 +2054,8 @@ label.button > input {
     padding-inline: 0.5rem;
     font-size: 1rem;
   }
-  .new-page > span {
+  .new-page > span,
+  .ask-ai > span {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -1942,6 +2097,9 @@ label.button > input {
   }
   .versions {
     max-height: 12rem;
+  }
+  .chat {
+    grid-template-columns: minmax(0, 1fr);
   }
   .groups > li {
     grid-template-columns: 1fr;

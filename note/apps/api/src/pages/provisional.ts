@@ -130,7 +130,7 @@ export async function undoRun(
   const kept = written.filter((page) => page.provisionalRunId === null);
   const gone = written.filter((page) => page.provisionalRunId !== null);
   for (const { id } of gone) await deletePage(db, project, id);
-  if (run.fills.length) {
+  if (run.pageId && run.fills.length) {
     const [filled] = await db
       .select({ id: pages.id })
       .from(pages)

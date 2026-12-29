@@ -1,7 +1,7 @@
 import { isAiName, type PageFacts, pageKey, WHEN_RELATIONS } from '@brainoid/contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, replaceText, type Span } from './lines.ts';
-import { parseMarkdown } from './markdown.ts';
+import { formatMarkdown, parseMarkdown } from './markdown.ts';
 import { type Reference, type ReferenceTarget, scanReferences, scanUrls } from './references.ts';
 import { addresseeOf } from './replies.ts';
 
@@ -161,6 +161,17 @@ function labelOf({ target, parts }: Reference, text: string): string {
   if (target.kind === 'image') return target.alt;
   if (target.kind === 'url' && parts.length === 1) return OMITTED;
   return parts.map(({ start, end, syntax }) => (syntax ? '' : text.slice(start, end))).join('');
+}
+
+/** 本文には入れず、画面にだけ見せる答え。写して本文に貼ってもよいように、返事と同じ書き方を外す。 */
+export function tidyAnswer(
+  markdown: string,
+  isUnwanted: (target: ReferenceTarget) => boolean,
+): string {
+  const lines = parseMarkdown(markdown).map((line) =>
+    line.kind === 'code' ? line : { ...line, spans: withoutFigures(line.spans) },
+  );
+  return formatMarkdown(withoutLinks(lines, isUnwanted, 'links')).trim();
 }
 
 export interface AgentReferences {

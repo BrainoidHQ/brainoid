@@ -18,6 +18,9 @@ import { Notice } from './parts/notice.tsx';
 // 編集画面は大きいので、一覧を先に出してから読み込む。
 const loadPage = () => import('./pages/page.tsx');
 const PageRoute = lazy(async () => ({ default: (await loadPage()).PageRoute }));
+const ChatRoute = lazy(async () => ({
+  default: (await import('./pages/chat.tsx')).ChatRoute,
+}));
 const SettingsRoute = lazy(async () => ({
   default: (await import('./pages/settings.tsx')).SettingsRoute,
 }));
@@ -31,6 +34,7 @@ export function App() {
         <Route path="/account" element={<AccountPage />} />
         <Route path="/:slug" element={<PageListRoute />} />
         <Route path="/:slug/-/new" element={<NewPageRoute />} />
+        <Route path="/:slug/-/chat/:chatId?" element={<ChatRoute />} />
         <Route path="/:slug/-/settings" element={<SettingsRoute />} />
         <Route path="/:slug/-/provisional" element={<ProvisionalRoute />} />
         <Route path="/:slug/-/history/:pageId" element={<HistoryRoute />} />

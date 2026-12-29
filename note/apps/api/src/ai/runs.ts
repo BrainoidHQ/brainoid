@@ -20,6 +20,9 @@ import type { Enqueue } from './queue.ts';
 /** AIが働いた記録と、費用の上限。返事の文章は本文にだけあり、ここには残さない。 */
 
 export type Run = typeof agentRuns.$inferSelect;
+/** ページの中で働いた記録。チャットの答えのほかは、どれもこれになる。 */
+export type PageRun = Run & { pageId: string };
+export const isPageRun = (run: Run): run is PageRun => run.pageId !== null;
 
 export const DOLLAR = 1_000_000;
 /** 1つのプロジェクトで、同時に書ける返事の数。 */
@@ -209,6 +212,20 @@ export const toReply = (run: Run, agent: string | null, reads: Reply['reads']): 
   reads,
 });
 
+/** いまもあるページの、IDとタイトル。 */
+export async function titlesOf(
+  db: Queryable,
+  pageIds: readonly string[],
+): Promise<Map<string, string>> {
+  const ids = [...new Set(pageIds)];
+  if (!ids.length) return new Map();
+  const rows = await db
+    .select({ id: pages.id, title: pages.title })
+    .from(pages)
+    .where(and(inArray(pages.id, ids), isNull(pages.deletedAt)));
+  return new Map(rows.map((page) => [page.id, page.title]));
+}
+
 export async function listReplies(
   db: Database,
   project: ProjectSummary,
@@ -229,18 +246,9 @@ export async function listReplies(
     )
     .orderBy(desc(agentRuns.createdAt))
     .limit(LISTED);
-  const ids = [
-    ...new Set(runs.flatMap((run) => [...run.reads, ...(run.agentId ? [run.agentId] : [])])),
-  ];
-  const titles = new Map(
-    ids.length
-      ? (
-          await db
-            .select({ id: pages.id, title: pages.title })
-            .from(pages)
-            .where(and(inArray(pages.id, ids), sql`${pages.deletedAt} is null`))
-        ).map((page) => [page.id, page.title])
-      : [],
+  const titles = await titlesOf(
+    db,
+    runs.flatMap((run) => [...run.reads, ...(run.agentId ? [run.agentId] : [])]),
   );
   return runs.map((run) =>
     toReply(

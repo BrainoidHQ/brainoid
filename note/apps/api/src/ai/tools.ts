@@ -1,10 +1,10 @@
 import type { ProjectSummary } from '@brainoid/contract';
 import type { Database } from '../db/client.ts';
-import { findPageByTitle } from '../pages/pages.ts';
+import { findPageByTitle, listPages } from '../pages/pages.ts';
 import { searchPages } from '../pages/search.ts';
 import { kindNote, listLinkedFrom, readText } from './context.ts';
 import type { ToolCall } from './model.ts';
-import { clean } from './prompt.ts';
+import { clean, RECENT_PAGES } from './prompt.ts';
 
 export interface ToolOutcome {
   text: string;
@@ -14,6 +14,7 @@ export interface ToolOutcome {
 }
 
 const RESULTS = 12;
+const RECENT = 50;
 /** AIが書いたものを、人が書いたものと同じように、よりどころにしないための印。 */
 const PROVISIONAL = '（AIが書いて、まだ人が確かめていないページ）';
 const READ_CHARACTERS = 12_000;
@@ -52,6 +53,15 @@ export async function readWithTool(
       return page
         ? { text: clean(text), read: page.id, urls: body?.urls ?? [] }
         : { text: clean(text) };
+    }
+    case RECENT_PAGES.name: {
+      const { pages } = await listPages(db, project, null);
+      const lines = pages
+        .slice(0, RECENT)
+        .map(
+          ({ title, excerpt, updatedAt }) => `${updatedAt.slice(0, 10)} [[${title}]] ${excerpt}`,
+        );
+      return { text: clean(lines.join('\n')) || 'まだページがありません。' };
     }
     default:
       return { text: 'その道具はありません。' };

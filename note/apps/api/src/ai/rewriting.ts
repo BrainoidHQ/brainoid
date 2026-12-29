@@ -1,16 +1,15 @@
 import { randomUUID } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
-import type { ProjectSummary, ReplyProblem, Rewrite, RewriteRequest } from '@brainoid/contract';
+import type { ProjectSummary, Rewrite, RewriteRequest } from '@brainoid/contract';
 import { tidyRewrite } from '@brainoid/document';
 import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { agentRuns, rewrites } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
 import { getPage } from '../pages/pages.ts';
 import { requireAi } from './agents.ts';
 import { readText } from './context.ts';
-import { type Model, ModelError } from './model.ts';
+import type { Model } from './model.ts';
+import { runInPrivate } from './private-talk.ts';
 import { buildRewritePrompt, REWRITE_SYSTEM } from './prompt.ts';
 import {
   type AskingDependencies,
@@ -21,7 +20,6 @@ import {
   lockBudget,
   type Run,
   type RunResult,
-  renewRun,
   requireBudget,
   requireRoom,
 } from './runs.ts';
@@ -36,8 +34,6 @@ import type { Place } from './work.ts';
 
 /** 押した人が、画面の前で待っている。 */
 const TIME_LIMIT_MS = 90_000;
-/** 届いた文字を、見せられるようにする間隔。 */
-const SHOW_INTERVAL_MS = 500;
 /** 言葉づかいを合わせるために渡す、前後の文章の量。 */
 const AROUND_CHARACTERS = 6_000;
 
@@ -140,7 +136,7 @@ export async function rewrite(
 
   let written = '';
   const stopping = new AbortController();
-  const signal = AbortSignal.any([stopping.signal, AbortSignal.timeout(TIME_LIMIT_MS)]);
+  const timeout = AbortSignal.timeout(TIME_LIMIT_MS);
   const talk = new Talk({
     model,
     system: REWRITE_SYSTEM,
@@ -148,62 +144,28 @@ export async function rewrite(
     tools: [],
     limit: run.cost,
     turnsMax: 1,
-    signal,
+    signal: AbortSignal.any([stopping.signal, timeout]),
     onText: (part) => {
       written += part;
     },
     runTool: async () => 'その道具はありません。',
   });
-
-  const showing = showAsWritten(db, run, () => written, stopping);
-  let problem: ReplyProblem | null = null;
-  try {
-    problem = await talk.run();
-  } catch (error) {
-    if (error instanceof ModelError) {
-      problem = error.problem;
-      log.warn({ err: error, runId: run.id }, '文章を直すAIを、呼び出せませんでした');
-    } else if (!signal.aborted) throw error;
-    else if (!stopping.signal.aborted) problem = 'too_long';
-  } finally {
-    await showing.end();
-  }
-
-  const spent = { usage: talk.total(), cost: talk.cost() };
-  if (stopping.signal.aborted) return { status: 'stopped', ...spent };
+  const save = (result: string) =>
+    db.update(rewrites).set({ result }).where(eq(rewrites.runId, run.id));
+  const { isStopped, problem, ...spent } = await runInPrivate(db, run, {
+    talk,
+    stopping,
+    timeout,
+    read: () => written,
+    save,
+  });
+  if (isStopped) return { status: 'stopped', ...spent };
   const request = order.action === 'custom' ? order.request : '';
   // 途中までの文章に置き換えると、残りが消えてしまう。終わりまで書けたものだけを、案にする。
   const result = problem ? '' : tidyRewrite(written, text, request);
-  await db.update(rewrites).set({ result }).where(eq(rewrites.runId, run.id));
-  if (!problem && !result) problem = 'busy';
-  return { status: problem ? 'failed' : 'done', problem, ...spent };
-}
-
-/** 書いている途中の文章を見せながら、やめるように頼まれていないかを見る。 */
-function showAsWritten(db: Database, run: Run, read: () => string, stopping: AbortController) {
-  const ending = new AbortController();
-  const show = async () => {
-    let shown = '';
-    while (!ending.signal.aborted) {
-      await sleep(SHOW_INTERVAL_MS, undefined, { signal: ending.signal }).catch(() => {});
-      if (ending.signal.aborted) return;
-      const { stopRequested } = await renewRun(db, run.id);
-      if (stopRequested) return stopping.abort();
-      const result = read();
-      if (result === shown) continue;
-      shown = result;
-      await db.update(rewrites).set({ result }).where(eq(rewrites.runId, run.id));
-    }
-  };
-  const work = show().catch((err: unknown) => {
-    log.warn({ err, runId: run.id }, '書きかけの変更案を見せられませんでした');
-  });
-  return {
-    end: async () => {
-      ending.abort();
-      await work;
-    },
-  };
+  await save(result);
+  if (!result) return { status: 'failed', problem: problem ?? 'busy', ...spent };
+  return { status: 'done', ...spent };
 }
 
 /** ページのうち、選んだ文章の近くだけ。見つからなければ、先頭から。 */

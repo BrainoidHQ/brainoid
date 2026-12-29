@@ -92,6 +92,22 @@ export async function listPages(
   };
 }
 
+/** 最近書かれたページのタイトルと、すべてのページの数。AIが書いた仮のページは入らない。 */
+export async function listTitles(
+  db: Queryable,
+  project: ProjectSummary,
+  limit: number,
+): Promise<{ titles: string[]; total: number }> {
+  const isListed = and(inProject(project), isNull(pages.provisionalRunId));
+  const rows = await db
+    .select({ title: pages.title })
+    .from(pages)
+    .where(isListed)
+    .orderBy(desc(pages.updatedAt), desc(pages.id))
+    .limit(limit);
+  return { titles: rows.map(({ title }) => title), total: await db.$count(pages, isListed) };
+}
+
 const countProvisional = (db: Queryable, project: ProjectSummary) =>
   db.$count(pages, and(inProject(project), isNotNull(pages.provisionalRunId)));
 

@@ -25,11 +25,11 @@ import {
 } from '@brainoid/document';
 import type { Database } from '../db/client.ts';
 import { fillProperty } from '../pages/filling.ts';
-import { findPageByTitle, listPages } from '../pages/pages.ts';
+import { findPageByTitle } from '../pages/pages.ts';
 import { createProvisionalPage } from '../pages/provisional.ts';
 import type { Tool, ToolCall } from './model.ts';
 import type { FindPicture } from './pictures.ts';
-import { clean, TOOLS } from './prompt.ts';
+import { clean, RECENT_PAGES, TOOLS } from './prompt.ts';
 import type { Run } from './runs.ts';
 import { suggestLink } from './suggestions.ts';
 import { readWithTool, type ToolOutcome, textOf } from './tools.ts';
@@ -44,11 +44,7 @@ const IMAGE_VALUE = '画像';
 
 export const AGENT_TOOLS: readonly Tool[] = [
   ...TOOLS,
-  {
-    name: 'recent_pages',
-    description: 'このノートで、最近書かれたページの一覧を見る。',
-    input: {},
-  },
+  RECENT_PAGES,
   {
     name: 'create_page',
     description:
@@ -225,15 +221,6 @@ export class AgentHands {
         return { text: await this.fillProperty(value('name'), value('value', BODY_MAX)) };
       case 'find_image':
         return { text: await this.findImage(value('url', 2_000)) };
-      case 'recent_pages': {
-        const { pages } = await listPages(this.db, this.project, null);
-        const lines = pages
-          .slice(0, 50)
-          .map(
-            ({ title, excerpt, updatedAt }) => `${updatedAt.slice(0, 10)} [[${title}]] ${excerpt}`,
-          );
-        return { text: clean(lines.join('\n')) || 'まだページがありません。' };
-      }
       case ALLOW_URL.name:
         return { text: this.urls.allow(value('url', 2_000)) };
       default: {

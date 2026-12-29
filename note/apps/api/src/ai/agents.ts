@@ -40,7 +40,9 @@ import {
   finishRun,
   giveUpAbandoned,
   handOver,
+  isPageRun,
   lockBudget,
+  type PageRun,
   type Run,
   requireAgentBudget,
 } from './runs.ts';
@@ -164,12 +166,13 @@ async function countWaiting(db: Queryable, agentPageId: string): Promise<number>
 }
 
 async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
-  const runs = await db
+  const found = await db
     .select()
     .from(agentRuns)
     .where(and(eq(agentRuns.agentId, pageId), isNull(agentRuns.checked)))
     .orderBy(desc(agentRuns.createdAt))
     .limit(SHOWN_RUNS);
+  const runs = found.filter(isPageRun);
   const written = [...new Set(runs.flatMap((run) => [run.pageId, ...run.writes]))];
   const alive = written.length
     ? await db
@@ -198,7 +201,7 @@ async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
         )
         .orderBy(pages.title)
     : [];
-  const placeOf = ({ pageId: id }: Run) => {
+  const placeOf = ({ pageId: id }: PageRun) => {
     const page = byId.get(id);
     return page ? { id, title: page.title } : null;
   };

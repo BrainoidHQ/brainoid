@@ -1,7 +1,8 @@
 import type { Me } from '@brainoid/contract';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, matchPath, useMatch, useNavigate, useSearchParams } from 'react-router';
-import { newPagePath, searchPath } from '../links.ts';
+import { canAsk } from '../ai.ts';
+import { chatPath, newPagePath, searchPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { Logo } from '../parts/logo.tsx';
 import { useProject } from './in-project.tsx';
@@ -30,6 +31,11 @@ function ProjectTools({ slug }: { slug: string }) {
   return (
     <>
       <SearchField slug={slug} />
+      {canAsk(project.data) && (
+        <Link className="button ask-ai" to={chatPath(slug)} aria-label="AIに聞く">
+          AI<span>に聞く</span>
+        </Link>
+      )}
       <button
         type="button"
         className="primary new-page"

@@ -7,6 +7,9 @@ export const newPagePath = (slug: string) => `/${slug}/-/new`;
 export const settingsPath = (slug: string) => `/${slug}/-/settings`;
 export const provisionalPath = (slug: string) => `/${slug}/-/provisional`;
 export const pagePath = (slug: string, title: string) => `/${slug}/${encodeURIComponent(title)}`;
+/** AIに聞くチャット。IDを省くと、新しい会話。 */
+export const chatPath = (slug: string, chatId?: string) =>
+  `/${slug}/-/chat${chatId ? `/${chatId}` : ''}`;
 export const historyPath = (slug: string, pageId: string) => `/${slug}/-/history/${pageId}`;
 
 /** リンクの行き先。`[[/別のプロジェクト/ページ]]` と明示したときだけ、プロジェクトの外へ出る。 */
