@@ -64,8 +64,13 @@ module "environment" {
   alert_email          = var.alert_email
   ai_anthropic         = var.ai_anthropic
 
-  database_tier = "db-custom-1-3840"
-  min_instances = 1
+  # 使う人が少ない間の、小さい構成。大きくする手順は docs/setup-google-cloud.md の「prodを大きくする」。
+  database_tier = "db-f1-micro"
+  max_instances = 2
+  # db-f1-microは、25個までしかつながらない。
+  max_sync_instances   = 1
+  max_worker_instances = 1
+  database_pool        = 2
 }
 
 output "app_url" {

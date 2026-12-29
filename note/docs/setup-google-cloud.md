@@ -7,7 +7,7 @@
 - **ログイン**：利用者の一覧と、ログインの画面に出るアプリ名。使ってよい人かどうかは、Noteが自分で確かめる
 - **AIのモデルの割り当て**：ほかの製品がたくさん呼ぶと、Noteの返事が待たされることがある
 
-データベースは、製品と環境ごとに1つずつ作ります。環境を増やすと、その分の費用も増えます。まず1〜4で `dev` だけを作り、動くことを確かめてから、5で `staging` と `prod` を足すのがおすすめです。
+データベースは、製品と環境ごとに1つずつ作ります。環境を増やすと、その分の費用も増えます。まず1〜4で `dev` だけを作り、動くことを確かめてから、5で `staging` と `prod` を足すのがおすすめです。使う人が少ない間は、`staging` を作らず、`dev` から `prod` へ直接進めても構いません。
 
 必要なもの：
 
@@ -137,7 +137,7 @@ AIを使わないなら、`environments/` にある、その環境の `main.tf` 
 
 環境ごとに、1〜3と、4の手順1・2を繰り返します。フォルダは `environments/staging` と `environments/prod`、GitHubの環境は `note-staging` と `note-prod` です。4の手順3・4は、もう済んでいます。
 
-そのあと、1つ前の環境から版を受け取れるようにします。`staging` の1つ前は `dev`、`prod` の1つ前は `staging` です。
+そのあと、1つ前の環境から版を受け取れるようにします。`staging` の1つ前は `dev`、`prod` の1つ前は `staging` です。`staging` を作らないなら、`prod` の1つ前は `dev` です。
 
 1. 足した環境で `terraform output deployer` を見る。その値を、1つ前の環境の `terraform.tfvars` に `next_deployer` として書き、1つ前の環境で `terraform apply` する
 2. 足した環境の、GitHubの Variables に、次の2つを足す
@@ -146,6 +146,8 @@ AIを使わないなら、`environments/` にある、その環境の `main.tf` 
 | ------------------------- | ----------------------------------------- |
 | `SOURCE_APP_URL`          | 1つ前の環境の `APP_URL` と同じ値          |
 | `SOURCE_IMAGE_REPOSITORY` | 1つ前の環境の `IMAGE_REPOSITORY` と同じ値 |
+
+`staging` をあとから間に足すときは、`staging` で上の1と2を行ってから、`prod` でも、`staging` を1つ前として、もう一度行います。
 
 ## 6. 構成の変更も、GitHub Actionsで反映する
 
@@ -209,6 +211,23 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 進むのは、1つ前の環境でいま動いている版です。作り直さず、確かめたものと同じイメージを使います。1つ前の環境で配備が最後まで通っていない版は、進めません。同じ版をもう一度進めても、困ることは起きません。
 
 版は、`note/` を最後に変えたコミットです。ほかの製品の変更がmainに入っても、版は変わりません。
+
+## prodを大きくする
+
+`prod` は、`dev` と同じ小さい構成で始まります。データベースはいちばん小さいもの（`db-f1-micro`）で、サーバーは、使われていない間は止まります。止まっていたあとの最初の1回は、少し待ちます。
+
+**`db-f1-micro` は試すためのもので、Google Cloudの稼働の保証（SLA）に入りません**（[公式の説明](https://docs.cloud.google.com/sql/docs/postgres/instance-settings)）。知り合いのほかにも使ってもらう前か、遅いと感じるようになったら、大きくしてください。
+
+1. `infra/terraform/environments/prod/main.tf` の、`database_tier` から `database_pool` までを、次の2行に替える。書かなかったものは、`modules/environment/variables.tf` の値になる
+
+   ```hcl
+   database_tier = "db-custom-1-3840"
+   min_instances = 1
+   ```
+
+2. 使う人の少ない時間に、mainに入れて、「Note: 構成を反映する」を `prod` で動かす。6を済ませていなければ、`terraform apply` する。データベースは作り直されず、中身は残るが、1分ほどつながらなくなる
+
+使われなくても、月に100ドルを超える費用がかかるようになります（おおよその見込み）。台数や接続の数だけを変えるときは、`variables.tf` の `database_pool` の説明にある上限に収めてください。
 
 ## 構成が増えた版に上げる
 

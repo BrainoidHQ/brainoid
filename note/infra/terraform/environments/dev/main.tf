@@ -55,7 +55,7 @@ variable "ai_anthropic" {
 }
 
 variable "next_deployer" {
-  description = "次の環境（staging）の配備用サービスアカウント。ここで確かめたイメージを写すために、読むことだけを許す"
+  description = "次の環境（staging。作らないならprod）の配備用サービスアカウント。ここで確かめたイメージを写すために、読むことだけを許す"
   type        = string
   default     = null
 }
