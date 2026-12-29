@@ -378,6 +378,53 @@ describe('誰が開けるか', () => {
     await ok(call(alice, 'DELETE', `/projects/${project.slug}`));
     await a.reaches('gone');
   });
+
+  it.each([
+    [
+      '参加者から外す',
+      (id: string) => call(alice, 'DELETE', `/projects/${project.slug}/members/${id}`),
+    ],
+    ['ページを消す', () => call(alice, 'DELETE', `/projects/${project.slug}/pages/${page.id}`)],
+  ])('開いている途中の人も、%sと開けない', async (_, revoke) => {
+    const on = await line();
+    const bobId = await invite(bob);
+    // 権限を確かめたあと、本文を読むところで待たせる。
+    const blocker = await database.pool.connect();
+    let b: Writer;
+    try {
+      await blocker.query('begin; lock table page_snapshots in access exclusive mode');
+      b = open(on, bob);
+      await until(async () => {
+        const { rows } = await blocker.query(
+          "select 1 from pg_locks where relation = 'page_snapshots'::regclass and not granted",
+        );
+        return rows.length > 0;
+      }, '本文を読もうとする');
+      await ok(revoke(bobId));
+      await sleep(100);
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+    }
+    await b.reaches('gone');
+    expect(b.ready).toBe(false);
+  });
+
+  it('外した知らせが届いていなくても、外れた人が書いた分は保存せず、その人だけを切る', async () => {
+    const on = await line();
+    const bobId = await invite(bob);
+    const [a, b] = [open(on), open(on, bob)] as const;
+    await Promise.all([a.opened(), b.opened()]);
+    typeAtEnd(b, '前');
+    await agree([a, b]);
+    await database.pool.query('delete from project_members where user_id = $1', [bobId]);
+    typeAtEnd(b, '後');
+    await b.reaches('gone');
+    typeAtEnd(a, 'も書ける');
+    await a.saved();
+    expect(await storedText()).toBe('前も書ける');
+    expect(a.status.state).toBe('online');
+  });
 });
 
 describe('今いる人', () => {

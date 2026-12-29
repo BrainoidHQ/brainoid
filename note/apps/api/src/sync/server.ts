@@ -46,6 +46,15 @@ const MAX_MESSAGES_PER_CHECK = 1_000;
 const LINK_BATCH = 50;
 const REBUILD_BATCH = 50;
 
+/** 開いている人と、開いている途中の人。 */
+interface Visit {
+  userId: string;
+  pageId: string;
+  /** 権限を確かめ終わるまでは、わからない。 */
+  projectId: string | null;
+  ws: WebSocket;
+}
+
 interface Presence {
   sessionId: string;
   user: PresenceUser;
@@ -68,6 +77,8 @@ export class SyncServer {
     perMessageDeflate: false,
   });
   private readonly rooms = new Map<string, Room>();
+  /** 権限が変わったときに、確かめ直す相手。部屋に入る前の人も、ここにはいる。 */
+  private readonly visits = new Set<Visit>();
   /** ほかのサーバーにつないでいる人も含めた、今いる場所。 */
   private readonly presences = new Map<string, Map<string, Presence>>();
   private readonly alive = new WeakSet<WebSocket>();
@@ -175,11 +186,22 @@ export class SyncServer {
     const { db } = this.database;
     const { pageId } = message;
     const user = await findUser(db, await this.verify(message.token));
-    const projectId = user && (await findOpenablePage(db, user.id, pageId));
-    if (!user || !projectId) {
+    if (ws.readyState !== ws.OPEN) return null;
+    if (!user) {
       ws.close(CLOSE.gone);
       return null;
     }
+
+    // 載せてから確かめる。逆にすると、確かめてから載せるまでの間に外された人を、見落とす。
+    const visit: Visit = { userId: user.id, pageId, projectId: null, ws };
+    this.visits.add(visit);
+    ws.once('close', () => this.visits.delete(visit));
+    const projectId = await findOpenablePage(db, user.id, pageId);
+    if (!projectId) {
+      ws.close(CLOSE.gone);
+      return null;
+    }
+    visit.projectId = projectId;
 
     const presenceUser = await toPresenceUser(db, user);
     if (ws.readyState !== ws.OPEN) return null;
@@ -211,6 +233,8 @@ export class SyncServer {
     }, PING_INTERVAL_MS);
     ws.once('close', () => clearInterval(counting));
     return (data: RawData, isBinary: boolean) => {
+      // 切ると伝えたあとも、相手が閉じるまでは届く。
+      if (ws.readyState !== ws.OPEN) return;
       if (isBinary) {
         const bytes = toBytes(data);
         // 画面は、返事を待ってから次を送る。溜め込んでくる相手は、画面ではない。
@@ -302,9 +326,7 @@ export class SyncServer {
 
   private hear(message: BusMessage): void {
     if (message.type === 'access') {
-      for (const room of this.rooms.values()) {
-        if (room.projectId === message.projectId) void this.recheck(room);
-      }
+      void this.recheck(({ projectId }) => projectId === null || projectId === message.projectId);
       return;
     }
     if (message.type === 'links') {
@@ -312,7 +334,10 @@ export class SyncServer {
       return;
     }
     if ('from' in message && message.from === this.instanceId) return;
-    if (message.type === 'page') void this.rewriteLinks();
+    if (message.type === 'page') {
+      void this.rewriteLinks();
+      void this.recheck(({ pageId }) => pageId === message.pageId);
+    }
     const room = this.rooms.get(message.pageId);
     if (!room) return;
     switch (message.type) {
@@ -321,7 +346,6 @@ export class SyncServer {
         break;
       case 'page':
         room.broadcast({ type: 'page-changed' });
-        void this.recheck(room);
         break;
       case 'presence':
         this.see(message.pageId, {
@@ -381,22 +405,25 @@ export class SyncServer {
   }
 
   /** 参加者でなくなった人と、消えたページを開いている人を、その場で切る。 */
-  private async recheck(room: Room): Promise<void> {
-    for (const session of [...room.sessions.values()]) {
-      try {
-        const allowed = await findOpenablePage(this.database.db, session.user.id, room.pageId);
-        if (!allowed) session.dismiss();
-      } catch (err) {
-        log.error({ err, pageId: room.pageId }, '権限を確かめられないので、つなぎ直してもらいます');
-        session.askToReconnect();
-      }
-    }
+  private async recheck(isAffected: (visit: Visit) => boolean): Promise<void> {
+    const affected = [...this.visits].filter(isAffected);
+    await Promise.all(
+      affected.map(async ({ userId, pageId, ws }) => {
+        try {
+          const allowed = await findOpenablePage(this.database.db, userId, pageId);
+          if (!allowed) ws.close(CLOSE.gone);
+        } catch (err) {
+          log.error({ err, pageId }, '権限を確かめられないので、つなぎ直してもらいます');
+          ws.close(CLOSE.tryAgain);
+        }
+      }),
+    );
   }
 
   /** 連絡が途切れていた間の、更新と権限の変更を拾う。 */
   private checkMissed(): void {
     void this.catchUpAll();
-    for (const room of this.rooms.values()) void this.recheck(room);
+    void this.recheck(() => true);
   }
 
   private async catchUpAll(): Promise<void> {

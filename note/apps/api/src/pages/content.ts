@@ -1,7 +1,14 @@
 import { type Bytes, ServerDocument } from '@brainoid/document/server';
 import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
-import { pageSnapshots, pages, pageUpdates } from '../db/schema.ts';
+import {
+  pageSnapshots,
+  pages,
+  pageUpdates,
+  projectMembers,
+  projects,
+  users,
+} from '../db/schema.ts';
 import { pageNotFound } from '../http/errors.ts';
 
 /** 本文の保存と読み出し。画面からの更新も、サーバーの編集も、必ずここを通る。 */
@@ -11,8 +18,17 @@ export interface StoredUpdate {
   update: Bytes;
 }
 
+/** このページのプロジェクトに、この人がいま参加しているか。開くときも、保存するときも、同じ決まりで確かめる。 */
+export const isOpenableBy = (userId: string) => sql`exists (
+  select 1 from ${projectMembers}
+  join ${projects} on ${projects.id} = ${projectMembers.projectId}
+  join ${users} on ${users.id} = ${projectMembers.userId}
+  where ${projectMembers.projectId} = ${pages.projectId} and ${projectMembers.userId} = ${userId}
+    and ${projects.deletedAt} is null and ${users.disabledAt} is null
+)`;
+
 /**
- * 更新を1つ足して、その通し番号を返す。ページが消えていればnull。
+ * 更新を1つ足して、その通し番号を返す。ページが消えているか、書いた人がもう参加者でなければnull。
  * ページの行を押さえてから番号を振るので、何台で動いていても番号は飛ばず、前後しない。
  */
 export async function appendUpdate(
@@ -25,12 +41,14 @@ export async function appendUpdate(
 ): Promise<number | null> {
   // 誰も書いていない書き換えでは、一覧の「新しく書いた順」を動かさない。
   const updatedAt = userId ? sql`now()` : pages.updatedAt;
+  // 権限は、保存と同じ1文で確かめる。先に確かめると、保存するまでの間に外された人の分が残る。
+  const isAllowed = userId ? isOpenableBy(userId) : sql`true`;
   const value = Buffer.from(update.buffer, update.byteOffset, update.byteLength);
   // 知らせも同じ1文で送る。保存が確定しなければ、知らせも届かない。
   const { rows } = await db.execute<{ seq: string }>(sql`
     with page as (
       update ${pages} set last_seq = last_seq + 1, updated_at = ${updatedAt}
-      where id = ${pageId} and deleted_at is null
+      where ${pages.id} = ${pageId} and ${pages.deletedAt} is null and ${isAllowed}
       returning id, last_seq
     ), saved as (
       insert into ${pageUpdates} (page_id, seq, update, user_id, run_id)

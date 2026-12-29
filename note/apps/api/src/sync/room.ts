@@ -124,8 +124,9 @@ export class Room {
 
       const seq = await appendUpdate(this.db, this.pageId, added, session.user.id);
       if (seq === null) {
+        // 保存しなかった分を、手元の本文から取り除く。ページが消えたときは、ほかの人にも知らせが届く。
         this.reset();
-        for (const each of this.sessions.values()) each.dismiss();
+        session.dismiss();
         return;
       }
       // ほかのサーバーが先に保存した更新があれば、番号の順になるように、先に配る。
