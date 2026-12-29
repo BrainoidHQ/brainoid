@@ -31,6 +31,7 @@ export const ERROR_CODES = [
   'invite_invalid',
   'coupon_invalid',
   'too_large',
+  'too_many_requests',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -361,12 +362,14 @@ export const existingTitlesSchema = z.strictObject({
 });
 
 export const IMPORT_BATCH_MAX = 100;
+/** 取り込む1ページの文字数。これより長いと、同期サーバーが受け持てる大きさ（MAX_PAGE_BYTES）を超える。 */
+export const IMPORT_PAGE_MAX = 300_000;
 export const importSchema = z.strictObject({
   pages: z
     .array(
       z.strictObject({
         title: pageTitleSchema,
-        markdown: z.string().max(2_000_000, '1ページが大きすぎます'),
+        markdown: z.string().max(IMPORT_PAGE_MAX, '長すぎるページがあります'),
         kind: pageKindSchema.optional(),
         facts: z
           .strictObject({
@@ -394,6 +397,8 @@ export interface ImportResult {
   created: number;
   /** すでに同じタイトルのページがあったので、手を付けなかったもの。 */
   skipped: string[];
+  /** 長すぎて、入れられなかったもの。 */
+  tooLong: string[];
 }
 
 export interface PageSummary {

@@ -101,6 +101,13 @@ run "without_domain" {
     condition     = length(google_monitoring_alert_policy.down) == 0
     error_message = "知らせ先がなければ、見張りを作らないこと"
   }
+  assert {
+    condition = !anytrue(flatten([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync] :
+      [for env in service.template[0].containers[0].env : env.name == "CLIENT_IP_HEADER"]
+    ]))
+    error_message = "ロードバランサーがなければ、だれも上書きしないヘッダーを信じないこと"
+  }
 }
 
 run "repository_name_instead_of_id" {
@@ -143,6 +150,8 @@ run "ai" {
         AI_FREE_MONTHLY_USD = "0.5"
         AI_PLAN_MONTHLY_USD = "5"
         AI_AGENT_DAILY_USD  = "1"
+        # 書かなければ、全体の4割になる。
+        AI_FREE_TOTAL_MONTHLY_USD = "20"
         } : alltrue([
           for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.worker] :
           { for env in service.template[0].containers[0].env : env.name => env.value }[name] == value
@@ -299,6 +308,16 @@ run "with_domain" {
   assert {
     condition     = output.github_variables.SYNC_URL == "https://note.example.com/sync" && google_cloud_run_v2_service.sync.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
     error_message = "同期も、同じドメインを通ること"
+  }
+  assert {
+    condition = alltrue(flatten([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync] :
+      { for env in service.template[0].containers[0].env : env.name => env.value }["CLIENT_IP_HEADER"] == "x-client-ip"
+      ])) && alltrue([
+      for backend in [google_compute_backend_service.app[0], google_compute_backend_service.sync[0]] :
+      contains(backend.custom_request_headers, "x-client-ip:{client_ip_address}")
+    ])
+    error_message = "ロードバランサーが書いたIPアドレスで、相手を見分けること"
   }
   assert {
     condition     = contains(flatten(google_compute_url_map.app[0].path_matcher[0].path_rule[*].paths), "/sync")

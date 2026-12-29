@@ -11,7 +11,7 @@ import type { Bytes } from '@brainoid/document/server';
 import { Client } from '../../../packages/document/test/client.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
 import { type SyncOptions, SyncServer } from '../src/sync/server.ts';
-import { DATABASE_URL, type Person, signToken, verify } from './setup.ts';
+import { DATABASE_URL, NO_LIMITS, type Person, signToken, verify } from './setup.ts';
 
 /** 1台の同期サーバーと、その手前の回線。サーバーを入れ替えても、回線を切っても、URLは変わらない。 */
 export class Line {
@@ -52,7 +52,13 @@ export class Line {
     }
     this.database = await openDatabase({ DATABASE_URL, DB_POOL_MAX: 4 });
     const { database } = this;
-    this.server = new SyncServer({ database, verify, version: 'test', ...this.options });
+    this.server = new SyncServer({
+      database,
+      verify,
+      version: 'test',
+      limits: NO_LIMITS,
+      ...this.options,
+    });
     this.target = await this.server.start(0);
   }
 

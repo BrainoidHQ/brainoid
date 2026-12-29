@@ -1,5 +1,6 @@
 import {
   IMPORT_BATCH_MAX,
+  IMPORT_PAGE_MAX,
   type ImportPages,
   PAGE_TITLE_MAX,
   pageTitleSchema,
@@ -15,28 +16,36 @@ import {
 
 export type ImportPage = ImportPages['pages'][number];
 
-/** 1回に送る大きさ。サーバーの上限（24MB）に、余裕を持って収める。 */
-const BATCH_CHARACTERS = 4_000_000;
+/** 1回に送る大きさ。サーバーの上限（8MB）に収める。大きいと、時間内に終わらず、ほかの人の取り込みも待たせる。 */
+const BATCH_CHARACTERS = 1_000_000;
 
 /** 選んだファイルを読み、取り込むページにする。変換はブラウザの中で済ませる。 */
 export async function readImportFiles(
   files: readonly File[],
 ): Promise<{ pages: ImportPage[]; problem: string | null }> {
-  const pages: ImportPage[] = [];
+  const found: ImportPage[] = [];
   const failed: string[] = [];
   for (const file of files) {
     try {
       const text = await file.text();
-      if (file.name.endsWith('.json')) pages.push(...readCosense(text));
-      else pages.push(readMarkdown(file, text));
+      if (file.name.endsWith('.json')) found.push(...readCosense(text));
+      else found.push(readMarkdown(file, text));
     } catch {
       failed.push(file.name);
     }
   }
-  const problem = failed.length
-    ? `読み取れないファイルがありました：${failed.join('、')}。Cosenseの「Export pages」で書き出したJSONか、Markdownのファイルを選んでください`
-    : null;
-  return { pages, problem };
+  const isLong = ({ markdown }: ImportPage) => markdown.length > IMPORT_PAGE_MAX;
+  const long = found.filter(isLong).map(({ title }) => title);
+  const problems = [
+    failed.length &&
+      `読み取れないファイルがありました：${failed.join('、')}。Cosenseの「Export pages」で書き出したJSONか、Markdownのファイルを選んでください`,
+    long.length &&
+      `長すぎて取り込めないページがありました：${long.join('、')}。1ページは${IMPORT_PAGE_MAX / 10_000}万文字までです。分けてから、もう一度選んでください`,
+  ].filter(Boolean);
+  return {
+    pages: found.filter((page) => !isLong(page)),
+    problem: problems.length ? problems.join('。') : null,
+  };
 }
 
 function readCosense(text: string): ImportPage[] {

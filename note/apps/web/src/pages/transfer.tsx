@@ -2,12 +2,28 @@ import type { DeletedPage, ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { api } from '../api.ts';
+import { api, isBriefWait } from '../api.ts';
 import { pagePath } from '../links.ts';
 import { saveFile } from '../parts/download.ts';
 import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { type ImportPage, readImportFiles, splitIntoBatches } from './import-files.ts';
+
+/** 多くのページを続けて取り込むと、ときどき待たされる。続きから、自分で送り直す。 */
+const WAIT_MAX_MS = 60_000;
+const WAIT_TIMES = 20;
+
+async function importBatch(slug: string, batch: ImportPage[]) {
+  for (let times = 0; ; times++) {
+    try {
+      return await api.importPages(slug, batch);
+    } catch (error) {
+      if (times >= WAIT_TIMES || !isBriefWait(error, WAIT_MAX_MS)) throw error;
+      const wait = Math.max(error.retryAfterMs, 1_000);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
 
 /** ほかの道具からの取り込みと、全ページの書き出し。 */
 export function Transfer({ project }: { project: ProjectSummary }) {
@@ -18,12 +34,13 @@ export function Transfer({ project }: { project: ProjectSummary }) {
 
   const load = useMutation({
     mutationFn: async () => {
-      const total = { created: 0, skipped: [] as string[] };
+      const total = { created: 0, skipped: [] as string[], tooLong: [] as string[] };
       setDone(0);
       for (const batch of splitIntoBatches(pages)) {
-        const result = await api.importPages(project.slug, batch);
+        const result = await importBatch(project.slug, batch);
         total.created += result.created;
         total.skipped.push(...result.skipped);
+        total.tooLong.push(...result.tooLong);
         setDone((count) => count + batch.length);
       }
       return total;
@@ -94,6 +111,8 @@ export function Transfer({ project }: { project: ProjectSummary }) {
           {load.data.created}ページを取り込みました。
           {load.data.skipped.length > 0 &&
             `${load.data.skipped.length}ページは、同じタイトルのページがあるので、そのままにしました。`}
+          {load.data.tooLong.length > 0 &&
+            `長すぎて取り込めなかったページがあります：${load.data.tooLong.join('、')}。分けてから、もう一度選んでください。`}
         </p>
       )}
       <Notice error={load.error ?? save.error} />

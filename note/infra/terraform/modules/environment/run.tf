@@ -23,7 +23,11 @@ locals {
     AI_PLAN_MONTHLY_USD  = tostring(var.ai_limits_usd.plan_month)
     AI_AGENT_DAILY_USD   = tostring(var.ai_limits_usd.agent_day)
     AI_TOTAL_MONTHLY_USD = tostring(var.ai_limits_usd.total_month)
+    # 書かなければ、全体の4割。無料の登録がいくら増えても、AIプランの人の分は残る。
+    AI_FREE_TOTAL_MONTHLY_USD = tostring(coalesce(var.ai_limits_usd.free_total_month, var.ai_limits_usd.total_month * 0.4))
   } : {}
+  # 相手のIPアドレスが入るヘッダー（domain.tf）。ロードバランサーがなければ、Cloud Runが書くものを見る。
+  visitor_env = var.domain == null ? {} : { CLIENT_IP_HEADER = local.client_ip_header }
   anthropic_env = var.ai_anthropic == null ? {} : {
     ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id
     ANTHROPIC_FEDERATION_RULE_ID = var.ai_anthropic.federation_rule_id
@@ -41,7 +45,10 @@ locals {
     }
     purge = {
       account = google_service_account.api.email
-      env     = merge(local.database_env, { DB_USER = google_sql_user.api.name })
+      env = merge(local.database_env, {
+        DB_USER           = google_sql_user.api.name
+        DATABASE_ALERT_GB = tostring(var.database_alert_gb)
+      })
     }
   }
 }
@@ -77,7 +84,7 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.ai_env, {
+        for_each = merge(local.database_env, local.ai_env, local.visitor_env, {
           DB_USER         = google_sql_user.api.name
           AUTH_PROJECT_ID = var.project_id
           AUTH_API_KEY    = google_apikeys_key.web.key_string
@@ -96,7 +103,7 @@ resource "google_cloud_run_v2_service" "app" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "512Mi"
+          memory = "1Gi" # いちばん大きなページを読み書きしても足りる大きさ
         }
         cpu_idle          = true
         startup_cpu_boost = true
@@ -159,7 +166,7 @@ resource "google_cloud_run_v2_service" "sync" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, {
+        for_each = merge(local.database_env, local.visitor_env, {
           DB_USER         = google_sql_user.api.name
           AUTH_PROJECT_ID = var.project_id
         })

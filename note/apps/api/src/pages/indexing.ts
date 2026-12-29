@@ -27,6 +27,8 @@ import {
   pages,
   pageUpdates,
 } from '../db/schema.ts';
+import { timed } from '../limits/work.ts';
+import { recordWriting } from '../limits/writing.ts';
 import { log } from '../log.ts';
 import { noteArrival, noteChanges, type PropertyChange } from './arrivals.ts';
 import { loadDocument } from './content.ts';
@@ -66,17 +68,24 @@ export async function indexPage(
     let isRewritten = false;
     if (page.lastSeq > 0) {
       const { document, seq } = await loadDocument(tx, pageId);
-      const state = document.encode();
-      facts = document.facts();
+      const read = timed(() => {
+        const state = document.encode();
+        const lines = readDocument(state);
+        return { state, facts: document.facts(), lines, markdown: formatMarkdown(lines) };
+      });
       document.destroy();
-      lines = readDocument(state);
+      ({ facts, lines } = read);
       for (const warning of takeDocumentWarnings()) {
         log.warn({ pageId, warning }, '本文を読むときの警告');
       }
-      const version = await saveVersion(tx, pageId, seq, state, formatMarkdown(lines));
+      const version = await saveVersion(tx, pageId, seq, read.state, read.markdown);
       ({ isByHuman, isRewritten } = version);
     }
-    const { added, newType } = await saveLinks(tx, page, findLinks(facts, lines, page.kind));
+    const { added, newType } = await saveLinks(
+      tx,
+      page,
+      timed(() => findLinks(facts, lines, page.kind)),
+    );
     const changes = await saveProperties(tx, page, facts);
     if (isByHuman) await keepTouched(tx, page, added);
     // AIが付けた型や、AIが入れた値では働かせない。エージェントが、互いを動かし続けないように。
@@ -144,13 +153,26 @@ async function saveVersion(
     .limit(1);
   // 写しの作り方が変わって作り直すときは、本文は変わっていない。
   if (latest?.seq === seq) return { isByHuman: false, isRewritten: false };
+  const byAi = sql<boolean>`${pageUpdates.runId} is not null`;
   const authors = await tx
-    .selectDistinct({ userId: pageUpdates.userId, byAi: sql<boolean>`run_id is not null` })
+    .select({
+      userId: pageUpdates.userId,
+      byAi,
+      bytes: sql`sum(octet_length(${pageUpdates.update}))`.mapWith(Number),
+    })
     .from(pageUpdates)
-    .where(and(eq(pageUpdates.pageId, pageId), gt(pageUpdates.seq, latest?.seq ?? 0)));
-  const userIds = authors.flatMap(({ userId }) => userId ?? []);
+    .where(and(eq(pageUpdates.pageId, pageId), gt(pageUpdates.seq, latest?.seq ?? 0)))
+    .groupBy(pageUpdates.userId, byAi);
+  const userIds = [...new Set(authors.flatMap(({ userId }) => userId ?? []))];
   const withAi = authors.some(({ byAi }) => byAi);
   const isSameVersion = latest && Date.now() - latest.startedAt.getTime() < VERSION_WINDOW_MS;
+  // 版が増えると、1文字の編集でも、本文の全体がもう1つ残る。
+  const kept = isSameVersion ? 0 : state.length + Buffer.byteLength(markdown);
+  const written = new Map(userIds.map((userId) => [userId, kept]));
+  for (const { userId, bytes } of authors) {
+    if (userId) written.set(userId, (written.get(userId) ?? 0) + bytes);
+  }
+  await recordWriting(tx, written);
   if (isSameVersion) {
     const merged = [...new Set([...latest.userIds, ...userIds])];
     await tx
@@ -404,6 +426,8 @@ export async function findUnsearchable(db: Queryable, limit = 50): Promise<strin
 }
 
 const OWN_PAGES_MAX = 10;
+/** 大きなページが続いても、一覧を待たせすぎない。残りは、同期サーバーが反映する。 */
+const OWN_PAGES_LIMIT_MS = 5_000;
 
 /**
  * この人が書いてまだ反映されていない分を、いま反映する。
@@ -426,5 +450,9 @@ export async function indexOwnEdits(db: Database, projectId: string, userId: str
     .where(and(eq(pages.projectId, projectId), gt(pages.lastSeq, pages.indexedSeq), exists(own)))
     .orderBy(desc(pages.updatedAt))
     .limit(OWN_PAGES_MAX);
-  for (const { id } of rows) await indexPage(db, id);
+  const deadline = Date.now() + OWN_PAGES_LIMIT_MS;
+  for (const { id } of rows) {
+    if (Date.now() > deadline) return;
+    await indexPage(db, id);
+  }
 }

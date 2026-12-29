@@ -40,6 +40,7 @@ import type { Identity, VerifyToken } from '../auth/verify.ts';
 import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
 import type { ServerEnv } from '../env.ts';
+import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { log } from '../log.ts';
 import { findClass, suggestProperties } from '../pages/classes.ts';
 import { getVersion, listVersions, restoreVersion } from '../pages/history.ts';
@@ -87,6 +88,7 @@ import {
   updateProject,
 } from '../projects/projects.ts';
 import { AppError } from './errors.ts';
+import { HttpLimits } from './limiting.ts';
 import { serveWeb } from './web.ts';
 
 export interface AppDependencies {
@@ -95,21 +97,30 @@ export interface AppDependencies {
   env: ServerEnv;
   /** AIの仕事の渡し先。省くと、設定から決める。 */
   enqueue?: Enqueue | null;
+  /** 相手ごとの上限。試験で差し替える。 */
+  limits?: Limits;
 }
 
-type Env = { Variables: { identity: Identity; user: User } };
+export type AppEnv = {
+  Bindings: { incoming?: { socket: { remoteAddress?: string } } };
+  Variables: { identity: Identity; user: User };
+};
+type Env = AppEnv;
 
 const MAX_BODY_BYTES = 64 * 1024;
-// Cloud Runが受け取れるのは32MBまで。
-const MAX_IMPORT_BYTES = 24 * 1024 * 1024;
+// 画面は、130万文字までに分けて送ってくる。Cloud Runが受け取れるのは32MBまで。
+const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 
 export function createApp({
   db,
   verify,
   env,
   enqueue = createQueue(env),
+  limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
+  const limited = new HttpLimits(limits, env.CLIENT_IP_HEADER);
+  const { visiting } = limited;
 
   app.use(secureHeaders(securityHeaders(env)));
   app.onError((error, c) => respondWithError(c, error));
@@ -120,23 +131,21 @@ export function createApp({
     c.header('Cache-Control', 'no-store');
     await next();
   });
-  const limitBody = (maxSize: number) =>
-    bodyLimit({
-      maxSize,
-      onError: () => {
-        throw new AppError('too_large', '送られた内容が大きすぎます');
-      },
-    });
   const small = limitBody(MAX_BODY_BYTES);
-  const large = limitBody(MAX_IMPORT_BYTES);
-  api.use((c, next) => (c.req.path.endsWith('/import') ? large : small)(c, next));
+  // 取り込みの大きさは、だれが送ってきたかがわかってから、その道の中で確かめる。
+  api.use((c, next) => (c.req.path.endsWith('/import') ? next() : small(c, next)));
 
   /** 本人確認だけを済ませる。招待を受ける前の人も通る。 */
   const authenticated = createMiddleware<Env>(async (c, next) => {
-    const token = readBearer(c.req.header('Authorization'));
-    if (!token) throw new AppError('unauthenticated', 'ログインしてください');
-    c.set('identity', await verify(token));
-    await next();
+    try {
+      const token = readBearer(c.req.header('Authorization'));
+      if (!token) throw new AppError('unauthenticated', 'ログインしてください');
+      c.set('identity', await verify(token));
+    } catch (error) {
+      limited.countStranger(c);
+      throw error;
+    }
+    await limited.inTurn(c, next);
   });
 
   /** Brainoid Noteの利用者であることを確かめる。 */
@@ -155,12 +164,12 @@ export function createApp({
     await next();
   });
 
-  api.get('/health', (c) => c.json({ ok: true, version: env.APP_VERSION }));
-  api.get('/ready', async (c) => {
+  api.get('/health', visiting, (c) => c.json({ ok: true, version: env.APP_VERSION }));
+  api.get('/ready', visiting, async (c) => {
     await db.execute(sql`select 1`);
     return c.json({ ok: true, version: env.APP_VERSION });
   });
-  api.get('/config', (c) =>
+  api.get('/config', visiting, (c) =>
     c.json({
       auth: {
         apiKey: env.AUTH_API_KEY,
@@ -175,7 +184,7 @@ export function createApp({
   );
 
   // 招待のトークンはURLに載せない。URLはアクセスログに残るため、本文で受け取る。
-  api.post('/invites/preview', async (c) => {
+  api.post('/invites/preview', visiting, async (c) => {
     const { token } = await readJson(c, inviteTokenSchema);
     return c.json(await previewInvite(db, token));
   });
@@ -185,7 +194,7 @@ export function createApp({
   });
 
   // クーポンのトークンも、招待と同じ理由で、本文で受け取る。
-  api.post('/coupons/preview', async (c) => {
+  api.post('/coupons/preview', visiting, async (c) => {
     const { token } = await readJson(c, couponTokenSchema);
     return c.json(await previewCoupon(db, token));
   });
@@ -206,13 +215,15 @@ export function createApp({
     });
   api.route('/admin/coupons', coupons);
 
-  api.post('/session', authenticated, async (c) =>
-    c.json(await toMe(db, await openSession(db, c.get('identity'), env), env)),
-  );
+  api.post('/session', authenticated, async (c) => {
+    const user = await openSession(db, c.get('identity'), env, () => limited.countSignup(c));
+    return c.json(await toMe(db, user, env));
+  });
   api.get('/account/plan', authenticated, registered, async (c) =>
     c.json(await getAccountPlan(db, env, c.get('user').id)),
   );
-  api.patch('/account', authenticated, registered, async (c) => {
+  // 前の名前は、ほかの人が使えないように残り続ける。
+  api.patch('/account', authenticated, registered, limited.changing(10), async (c) => {
     const { username } = await readJson(c, updateAccountSchema);
     await changeUsername(db, c.get('user').id, username);
     return c.json(await toMe(db, c.get('user'), env));
@@ -228,7 +239,7 @@ export function createApp({
   const projects = new Hono<Env>()
     .use(authenticated, registered)
     .get('/', async (c) => c.json(await listProjects(db, c.get('user').id)))
-    .post('/', async (c) => {
+    .post('/', limited.changing(10), limited.writing(db), async (c) => {
       const { name } = await readJson(c, createProjectSchema);
       const project = await createProject(db, c.get('user').id, name);
       await addGuide(db, project, c.get('user').id, enqueue !== null);
@@ -263,7 +274,7 @@ export function createApp({
     .get('/:slug/invites', async (c) =>
       c.json(await listInvites(db, c.get('user').id, c.req.param('slug'))),
     )
-    .post('/:slug/invites', async (c) =>
+    .post('/:slug/invites', limited.changing(10), async (c) =>
       c.json(await createInvite(db, c.get('user'), c.req.param('slug')), 201),
     )
     .delete('/:slug/invites/:inviteId', async (c) => {
@@ -271,25 +282,49 @@ export function createApp({
       await revokeInvite(db, c.get('user').id, c.req.param('slug'), inviteId);
       return c.body(null, 204);
     });
-  projects.route('/:slug', pageRoutes({ db, env, enqueue }));
+  projects.route('/:slug', pageRoutes({ db, env, enqueue }, limited));
   api.route('/projects', projects);
 
-  api.all('*', () => {
+  api.all('*', visiting, () => {
     throw new AppError('not_found', 'このAPIはありません');
   });
 
   app.route('/api', api);
-  if (env.WEB_DIST) serveWeb(app, env.WEB_DIST);
+  if (env.WEB_DIST) {
+    app.use(visiting);
+    serveWeb(app, env.WEB_DIST);
+  }
   return app;
 }
+
+const limitBody = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new AppError('too_large', '送られた内容が大きすぎます');
+    },
+  });
 
 const readBearer = (header: string | undefined) => header?.match(/^Bearer (\S+)$/)?.[1];
 
 type PageEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
 
 /** ページの操作。ログインの確認は、つなぎ先のprojectsが済ませている。 */
-function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
+function pageRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<PageEnv> {
   const { db } = asking;
+  const writing = limited.writing(db);
+  // 頼むたびに記録が残り、費用を数える間は、ほかの人が頼むのも待たせる。
+  const asksAi = limited.changing(5);
+  // 改名すると、このページへのリンクを、ほかのページの中でも書き換える。
+  const renames = limited.changing(5);
+  const large = limitBody(MAX_IMPORT_BYTES);
+  // 自分の書いたものが、必ず入っているようにする。働かせすぎの人の分は、同期サーバーの反映を待ってもらう。
+  const fresh = createMiddleware<PageEnv>(async (c, next) => {
+    if (!limited.isTired(c.get('identity').uid)) {
+      await indexOwnEdits(db, c.get('project').id, c.get('user').id);
+    }
+    await next();
+  });
   const routes = new Hono<PageEnv>();
   routes.use(async (c, next) => {
     c.set('project', await getProject(db, c.get('user').id, c.req.param('slug') ?? ''));
@@ -301,16 +336,15 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       const cursor = readCursor(c.req.query('after'));
       return c.json(await listPages(db, c.get('project'), cursor));
     })
-    .post('/pages', async (c) => {
+    .post('/pages', limited.changing(1), writing, async (c) => {
       const { title, kind } = await readJson(c, createPageSchema);
       return c.json(await createPage(db, c.get('project'), title, kind), 201);
     })
     .get('/page-by-title', async (c) =>
       c.json(await findPageByTitle(db, c.get('project'), c.req.query('title') ?? '')),
     )
-    .get('/class', async (c) => {
+    .get('/class', fresh, async (c) => {
       const project = c.get('project');
-      await indexOwnEdits(db, project.id, c.get('user').id);
       return c.json(await findClass(db, project, c.req.query('title') ?? ''));
     })
     .get('/properties', async (c) =>
@@ -327,21 +361,18 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
         ),
       ),
     )
-    .get('/related', async (c) => {
+    .get('/related', fresh, async (c) => {
       const project = c.get('project');
-      await indexOwnEdits(db, project.id, c.get('user').id);
       const isAll = c.req.query('all') === '1';
       return c.json(await findRelated(db, project, c.req.query('title') ?? '', isAll));
     })
-    .get('/collection', async (c) => {
+    .get('/collection', fresh, async (c) => {
       const project = c.get('project');
-      await indexOwnEdits(db, project.id, c.get('user').id);
       const by = c.req.query('by') ?? '';
       return c.json(await collectPages(db, project, c.req.query('title') ?? '', by));
     })
-    .get('/search', async (c) => {
+    .get('/search', fresh, async (c) => {
       const project = c.get('project');
-      await indexOwnEdits(db, project.id, c.get('user').id);
       const skip = z.coerce.number().int().min(0).max(10_000).catch(0).parse(c.req.query('skip'));
       return c.json(await searchPages(db, project, c.req.query('q') ?? '', skip));
     })
@@ -350,17 +381,18 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       return c.json(await existingTitles(db, c.get('project'), titles, from));
     })
     .get('/deleted-pages', async (c) => c.json(await listDeletedPages(db, c.get('project'))))
-    .post('/import', async (c) => {
+    .post('/import', limited.reading, writing, limited.importing, large, async (c) => {
       const { pages } = await readJson(c, importSchema);
       return c.json(await importPages(db, c.get('project'), c.get('user').id, pages));
     })
-    .get('/export', (c) =>
-      c.body(exportProject(db, c.get('project')), 200, { 'Content-Type': 'application/zip' }),
-    )
+    .get('/export', limited.changing(30), (c) => {
+      const zip = exportProject(db, c.get('project'), limited.startExport(c.get('identity').uid));
+      return c.body(zip, 200, { 'Content-Type': 'application/zip' });
+    })
     .get('/pages/:pageId', async (c) =>
       c.json(await getPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
-    .patch('/pages/:pageId', async (c) => {
+    .patch('/pages/:pageId', renames, async (c) => {
       const { title, kind } = await readJson(c, updatePageSchema);
       const project = c.get('project');
       const pageId = readId(c.req.param('pageId'));
@@ -375,11 +407,11 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
     .post('/pages/:pageId/restore', async (c) =>
       c.json(await restorePage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
-    .get('/pages/:pageId/markdown', async (c) =>
+    .get('/pages/:pageId/markdown', limited.reading, async (c) =>
       c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),
     )
     .get('/chats', async (c) => c.json(await listChats(db, c.get('project'), c.get('user').id)))
-    .post('/chats', async (c) => {
+    .post('/chats', asksAi, async (c) => {
       const { question } = await readJson(c, chatQuestionSchema);
       return c.json(await askInChat(asking, c.get('project'), c.get('user').id, question), 202);
     })
@@ -387,7 +419,7 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       const chatId = readId(c.req.param('chatId'));
       return c.json(await getChat(db, c.get('project'), c.get('user').id, chatId));
     })
-    .post('/chats/:chatId', async (c) => {
+    .post('/chats/:chatId', asksAi, async (c) => {
       const { question } = await readJson(c, chatQuestionSchema);
       const chatId = readId(c.req.param('chatId'));
       const userId = c.get('user').id;
@@ -407,7 +439,7 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
     .get('/pages/:pageId/replies', async (c) =>
       c.json(await listReplies(db, c.get('project'), readId(c.req.param('pageId')))),
     )
-    .post('/pages/:pageId/replies', async (c) => {
+    .post('/pages/:pageId/replies', asksAi, async (c) => {
       const { question } = await readJson(c, askSchema);
       const pageId = readId(c.req.param('pageId'));
       const userId = c.get('user').id;
@@ -418,7 +450,7 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       await stopReply(db, c.get('project'), pageId, readId(c.req.param('replyId')));
       return c.body(null, 204);
     })
-    .post('/pages/:pageId/rewrites', async (c) => {
+    .post('/pages/:pageId/rewrites', asksAi, async (c) => {
       const input = await readJson(c, requestRewriteSchema);
       const pageId = readId(c.req.param('pageId'));
       const userId = c.get('user').id;
@@ -442,13 +474,13 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
     .get('/pages/:pageId/agent/check', async (c) =>
       c.json(await findCheck(db, c.get('project'), readId(c.req.param('pageId')))),
     )
-    .post('/pages/:pageId/agent/check', async (c) => {
+    .post('/pages/:pageId/agent/check', asksAi, async (c) => {
       const input = await readJson(c, checkAgentSchema);
       const pageId = readId(c.req.param('pageId'));
       const userId = c.get('user').id;
       return c.json(await requestCheck(asking, c.get('project'), userId, pageId, input), 202);
     })
-    .post('/pages/:pageId/agent/approve', async (c) => {
+    .post('/pages/:pageId/agent/approve', asksAi, async (c) => {
       const input = await readJson(c, approveAgentSchema);
       const pageId = readId(c.req.param('pageId'));
       await approveAgent(asking, c.get('project'), c.get('user').id, pageId, input);
@@ -458,7 +490,7 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       await stopAgent(db, c.get('project'), readId(c.req.param('pageId')));
       return c.body(null, 204);
     })
-    .post('/pages/:pageId/agent/run', async (c) => {
+    .post('/pages/:pageId/agent/run', asksAi, async (c) => {
       const pageId = readId(c.req.param('pageId'));
       await runAgentNow(asking, c.get('project'), c.get('user').id, pageId);
       return c.body(null, 204);
@@ -483,15 +515,15 @@ function pageRoutes(asking: AskingDependencies): Hono<PageEnv> {
       await decideSuggestion(db, c.get('project'), c.get('user').id, pageId, suggestionId, accept);
       return c.body(null, 204);
     })
-    .get('/pages/:pageId/versions', async (c) =>
+    .get('/pages/:pageId/versions', limited.reading, async (c) =>
       c.json(await listVersions(db, c.get('project'), readId(c.req.param('pageId')))),
     )
-    .get('/pages/:pageId/versions/:versionId', async (c) => {
+    .get('/pages/:pageId/versions/:versionId', limited.reading, async (c) => {
       const pageId = readId(c.req.param('pageId'));
       const versionId = readId(c.req.param('versionId'));
       return c.json(await getVersion(db, c.get('project'), pageId, versionId));
     })
-    .post('/pages/:pageId/versions/:versionId/restore', async (c) => {
+    .post('/pages/:pageId/versions/:versionId/restore', limited.changing(5), writing, async (c) => {
       const pageId = readId(c.req.param('pageId'));
       const versionId = readId(c.req.param('versionId'));
       await restoreVersion(db, c.get('project'), c.get('user').id, pageId, versionId);
@@ -530,6 +562,9 @@ function respondWithError(c: Context, error: unknown): Response {
         'サーバーで問題が起きました。少し待ってから、もう一度試してください',
       );
   const body: ErrorBody = { error: { code: shown.code, message: shown.message } };
+  if (shown.retryAfterMs !== undefined) {
+    c.header('Retry-After', String(Math.ceil(shown.retryAfterMs / 1000)));
+  }
   return c.json(body, shown.status);
 }
 

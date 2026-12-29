@@ -57,6 +57,8 @@ export default defineConfig({
         ALLOWED_EMAILS: 'alice@example.com',
         ADMIN_EMAILS: 'alice@example.com',
         ...LIMITS,
+        // 同じ人が、続けていくつものプロジェクトを作る。
+        LIMITS_SCALE: '10',
         WEB_DIST: 'apps/web/dist',
       },
     },

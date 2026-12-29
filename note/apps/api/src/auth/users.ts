@@ -67,14 +67,13 @@ export async function openSession(
   db: Queryable,
   identity: Identity,
   policy: SignupPolicy,
+  /** 許可リストにない人が、招待もクーポンもなしで登録する前に呼ぶ。 */
+  beforeJoin: () => void = () => {},
 ): Promise<User> {
   const user = await findUser(db, identity);
-  const mayJoin =
-    user ||
-    policy.SIGNUP_MODE === 'open' ||
-    policy.ALLOWED_EMAILS.includes(identity.email) ||
-    isAdmin(identity, policy);
-  if (!mayJoin) {
+  const isKnown =
+    user || policy.ALLOWED_EMAILS.includes(identity.email) || isAdmin(identity, policy);
+  if (!isKnown && policy.SIGNUP_MODE !== 'open') {
     throw new AppError(
       'invite_required',
       'いまは招待された人だけが使えます。招待かクーポンのリンクを開いてください',
@@ -82,6 +81,7 @@ export async function openSession(
   }
   // 退会した人のほかの端末は、まだログインしたまま。開いただけで、また登録してしまわないようにする。
   if (!user) requireFreshSignIn(identity);
+  if (!isKnown) beforeJoin();
   const changed =
     user?.email !== identity.email ||
     user.displayName !== identity.displayName ||

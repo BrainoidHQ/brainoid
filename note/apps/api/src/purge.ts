@@ -1,15 +1,19 @@
 import { PROJECT_RETENTION_DAYS } from '@brainoid/contract';
 import { and, desc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm';
+import { monthStart } from './ai/runs.ts';
 import type { Database } from './db/client.ts';
 import {
   agentRuns,
+  dailyWriting,
   pageSnapshots,
   pages,
   pageUpdates,
   projectInvites,
   projects,
   rewrites,
+  withdrawnCosts,
 } from './db/schema.ts';
+import { today } from './limits/writing.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -57,6 +61,10 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
     ),
   };
 
+  // 上限を数えるためだけのもの。数え終わったら残さない。
+  await db.delete(dailyWriting).where(lt(dailyWriting.day, today));
+  await db.delete(withdrawnCosts).where(lt(withdrawnCosts.createdAt, monthStart));
+
   // 古い版は消すが、ページごとのいちばん新しい写しは、今の本文そのものなので残す。
   const newest = db.$with('newest').as(
     db
@@ -90,4 +98,11 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
     )
     .returning({ id: pageSnapshots.id });
   return { ...removed, versions: versions.length, updates: updates.length };
+}
+
+export async function databaseGb(db: Database): Promise<number> {
+  const { rows } = await db.execute<{ bytes: string }>(
+    sql`select pg_database_size(current_database()) as bytes`,
+  );
+  return Math.round(Number(rows[0]?.bytes ?? 0) / 1024 ** 2) / 1024;
 }

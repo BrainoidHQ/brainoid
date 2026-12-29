@@ -26,11 +26,15 @@ export type ConnectionState =
   | 'online'
   /** 切れている。書いた分は手元に控え、つながったら送る。 */
   | 'offline'
+  /** 短い間に多く書きすぎた。書いた分は手元に控え、しばらく待ってから送る。 */
+  | 'limited'
   /** ページが消えたか、参加者でなくなった。 */
   | 'gone'
   | 'signed-out'
   /** 書いた内容をサーバーが受け取れない。画面の内容を控えてから、開き直してもらう。 */
-  | 'rejected';
+  | 'rejected'
+  /** 最後に書いた分を入れると、ページが大きくなりすぎる。 */
+  | 'too-large';
 
 export interface ConnectionStatus {
   state: ConnectionState;
@@ -72,6 +76,7 @@ const PING_INTERVAL_MS = 25_000;
 const SILENCE_LIMIT_MS = 35_000;
 const RETRY_MIN_MS = 500;
 const RETRY_MAX_MS = 15_000;
+const LIMITED_WAIT_MS = 60_000;
 
 interface Unsent {
   update: Bytes;
@@ -238,7 +243,7 @@ export class PageConnection {
     const items = this.queue.splice(0, count);
     const update = merge(items.map((item) => item.update));
     if (update.length > MAX_UPDATE_BYTES) {
-      this.reject(items);
+      this.reject(items, 'too-large');
       return;
     }
     const id = this.nextId++;
@@ -286,8 +291,8 @@ export class PageConnection {
     try {
       this.pageId = await page.create();
       if (!this.pageId) this.end('gone');
-    } catch {
-      this.retryLater();
+    } catch (error) {
+      this.retryLater(isLimited(error));
     } finally {
       this.creating = false;
     }
@@ -337,13 +342,14 @@ export class PageConnection {
       return;
     }
     if (this.paused && !this.queue.length) this.report('offline');
-    else this.retryLater();
+    else this.retryLater(code === CLOSE.limited);
   }
 
-  private retryLater(): void {
-    this.report('offline');
+  private retryLater(limited: boolean): void {
+    this.report(limited ? 'limited' : 'offline');
     // サーバーが入れ替わったときに、全員が同時に押しかけないように、ばらす。
-    const wait = Math.min(RETRY_MIN_MS * 2 ** this.failures++, RETRY_MAX_MS);
+    const usual = Math.min(RETRY_MIN_MS * 2 ** this.failures++, RETRY_MAX_MS);
+    const wait = limited ? LIMITED_WAIT_MS : usual;
     this.retryTimer = setTimeout(() => void this.connect(), wait * (0.5 + Math.random() / 2));
   }
 
@@ -384,7 +390,12 @@ export class PageConnection {
         this.saved(message.id);
         break;
       case 'rejected':
-        if (this.inFlight?.id === message.id) this.reject(this.inFlight.items);
+        if (this.inFlight?.id === message.id) {
+          this.reject(
+            this.inFlight.items,
+            message.reason === 'too_large' ? 'too-large' : 'rejected',
+          );
+        }
         break;
       case 'presence':
         this.peers.set(message.sessionId, message);
@@ -443,12 +454,12 @@ export class PageConnection {
     this.disconnectIfIdle();
   }
 
-  private reject(items: readonly Unsent[]): void {
+  private reject(items: readonly Unsent[], state: 'rejected' | 'too-large'): void {
     // 残しておくと、開くたびに断られて、このページをずっと書けなくなる。
     void this.discard([...items, ...this.queue]);
     this.queue = [];
     this.inFlight = null;
-    this.end('rejected');
+    this.end(state);
   }
 
   private report(state: ConnectionState = this.status.state): void {
@@ -459,6 +470,10 @@ export class PageConnection {
     this.answerSavers();
   }
 }
+
+/** まだないページを作るのを、APIに断られたとき。 */
+const isLimited = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === 'too_many_requests';
 
 const merge = (updates: readonly Bytes[]): Bytes =>
   updates.length === 1 ? (updates[0] as Bytes) : (Y.mergeUpdates([...updates]) as Bytes);

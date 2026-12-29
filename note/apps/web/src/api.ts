@@ -44,13 +44,20 @@ import type {
 /** 画面にそのまま出せる失敗。messageはサーバーが書いた文章か、通信の失敗。 */
 export class ApiError extends Error {
   readonly code: ErrorCode | 'offline';
+  /** サーバーが、これだけ待ってから試してほしいと言った時間。言わなければ0。 */
+  readonly retryAfterMs: number;
 
-  constructor(code: ErrorCode | 'offline', message: string) {
+  constructor(code: ErrorCode | 'offline', message: string, retryAfterMs = 0) {
     super(message);
     this.name = 'ApiError';
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
 }
+
+/** 少し待てば通るはずの断られ方か。長く待つものは、待たずに、そのまま伝える。 */
+export const isBriefWait = (error: unknown, limitMs: number): error is ApiError =>
+  error instanceof ApiError && error.code === 'too_many_requests' && error.retryAfterMs <= limitMs;
 
 export interface Identity {
   uid: string;
@@ -82,6 +89,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   throw new ApiError(
     error?.code ?? 'internal',
     error?.message ?? 'サーバーが応答しません。少し待ってから、もう一度試してください',
+    Number(response.headers.get('Retry-After') ?? 0) * 1000,
   );
 }
 

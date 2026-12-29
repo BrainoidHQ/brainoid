@@ -11,17 +11,15 @@ export interface CurrentPlan {
   endsAt: Date | null;
 }
 
+/** まだ終わっていないもの。 */
+export const isGoing = () => or(isNull(planGrants.endsAt), gt(planGrants.endsAt, new Date()));
+
 /** いまのプラン。期限が過ぎれば、何もしなくても無料プランに戻る。 */
 export async function planOf(db: Queryable, userId: string): Promise<CurrentPlan> {
   const [longest] = await db
     .select({ endsAt: planGrants.endsAt })
     .from(planGrants)
-    .where(
-      and(
-        eq(planGrants.userId, userId),
-        or(isNull(planGrants.endsAt), gt(planGrants.endsAt, new Date())),
-      ),
-    )
+    .where(and(eq(planGrants.userId, userId), isGoing()))
     // PostgreSQLは、大きい順に並べると空を先に出す。期限なしが、いちばん長い。
     .orderBy(desc(planGrants.endsAt))
     .limit(1);

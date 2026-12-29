@@ -360,8 +360,12 @@ describe('取り込みと書き出し', () => {
       { title: '空', markdown: '' },
     ];
     const send = () => ok(call<ImportResult>(alice, 'POST', `${root}/import`, { pages }));
-    expect(await send()).toEqual({ created: 3, skipped: [] });
-    expect(await send()).toEqual({ created: 0, skipped: pages.map((page) => page.title) });
+    expect(await send()).toEqual({ created: 3, skipped: [], tooLong: [] });
+    expect(await send()).toEqual({
+      created: 0,
+      skipped: pages.map((page) => page.title),
+      tooLong: [],
+    });
     expect((await list()).at(-1)).toMatchObject({ updatedAt: '2020-01-02T03:04:05.000Z' });
 
     const response = await rawRequest(`/api${root}/export`, {

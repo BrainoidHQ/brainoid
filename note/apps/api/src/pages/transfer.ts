@@ -1,6 +1,7 @@
 import {
   type ImportPages,
   type ImportResult,
+  MAX_PAGE_BYTES,
   type ProjectSummary,
   pageKey,
 } from '@brainoid/contract';
@@ -10,8 +11,12 @@ import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { strToU8, Zip, ZipDeflate } from 'fflate';
 import type { Database, Queryable } from '../db/client.ts';
 import { pageSnapshots, pages, pageUpdates } from '../db/schema.ts';
+import { asNow, timed } from '../limits/work.ts';
 import { indexPage } from './indexing.ts';
 import { getPage } from './pages.ts';
+
+/** 1ページに入れられる、行と、行の中の部分（リンクや太字など）の、おおよその数。 */
+const IMPORT_PIECES_MAX = 30_000;
 
 /**
  * Markdownのページをまとめて入れる。すでにあるページには手を付けない。
@@ -23,12 +28,20 @@ export async function importPages(
   userId: string,
   input: ImportPages['pages'],
 ): Promise<ImportResult> {
-  const result: ImportResult = { created: 0, skipped: [] };
+  const result: ImportResult = { created: 0, skipped: [], tooLong: [] };
   for (const page of input) {
     const kind = page.kind ?? 'page';
-    const lines = parseMarkdown(page.markdown);
-    const found = takeFacts(lines, page.facts, kind);
-    const state = createDocument(withoutTaken(lines, found), found.facts);
+    const state = timed(() => {
+      // 作り終えてから大きさを測ると、細かい行ばかりの長いページで、メモリが足りなくなる。
+      if (page.markdown.split(/[\n[*`~]/).length > IMPORT_PIECES_MAX) return null;
+      const lines = parseMarkdown(page.markdown);
+      const found = takeFacts(lines, page.facts, kind);
+      return createDocument(withoutTaken(lines, found), found.facts);
+    });
+    if (!state || state.length > MAX_PAGE_BYTES) {
+      result.tooLong.push(page.title);
+      continue;
+    }
     const pageId = await db.transaction(async (tx) => {
       const updatedAt = page.updatedAt ? new Date(page.updatedAt) : new Date();
       const [created] = await tx
@@ -77,39 +90,53 @@ async function readLatest(db: Queryable, pageId: string) {
     .where(eq(pageSnapshots.pageId, pageId))
     .orderBy(desc(pageSnapshots.seq))
     .limit(1);
-  return { facts: readFacts(row?.state ?? null), markdown: row?.markdown ?? '' };
+  return { facts: timed(() => readFacts(row?.state ?? null)), markdown: row?.markdown ?? '' };
 }
 
 /** 全ページを1つのzipにして、作りながら送る。ページが多くても、メモリに溜めない。 */
-export function exportProject(db: Database, project: ProjectSummary): ReadableStream<Uint8Array> {
+export function exportProject(
+  db: Database,
+  project: ProjectSummary,
+  /** 送り終えるか、相手が切ったときに呼ぶ。 */
+  onEnd: () => void,
+): ReadableStream<Uint8Array> {
   const used = new Set<string>();
   let after = '00000000-0000-0000-0000-000000000000';
   let zip: Zip;
+  // 作るのは、呼び終えてから、読まれるたびに少しずつになる。
+  const withPayer = asNow();
+  const pull = async () => {
+    const batch = await db
+      .select({ id: pages.id, title: pages.title, kind: pages.kind, updatedAt: pages.updatedAt })
+      .from(pages)
+      .where(and(eq(pages.projectId, project.id), isNull(pages.deletedAt), gt(pages.id, after)))
+      .orderBy(asc(pages.id))
+      .limit(50);
+    for (const page of batch) {
+      await indexPage(db, page.id);
+      const file = new ZipDeflate(fileName(page.title, used), { level: 6 });
+      file.mtime = page.updatedAt;
+      zip.add(file);
+      file.push(strToU8(formatPageFile({ ...page, ...(await readLatest(db, page.id)) })), true);
+      after = page.id;
+    }
+    if (batch.length < 50) zip.end();
+  };
   return new ReadableStream<Uint8Array>({
     start(controller) {
       zip = new Zip((error, chunk, final) => {
-        if (error) return controller.error(error);
+        if (error) {
+          onEnd();
+          return controller.error(error);
+        }
         controller.enqueue(chunk);
-        if (final) controller.close();
+        if (!final) return;
+        onEnd();
+        controller.close();
       });
     },
-    async pull() {
-      const batch = await db
-        .select({ id: pages.id, title: pages.title, kind: pages.kind, updatedAt: pages.updatedAt })
-        .from(pages)
-        .where(and(eq(pages.projectId, project.id), isNull(pages.deletedAt), gt(pages.id, after)))
-        .orderBy(asc(pages.id))
-        .limit(50);
-      for (const page of batch) {
-        await indexPage(db, page.id);
-        const file = new ZipDeflate(fileName(page.title, used), { level: 6 });
-        file.mtime = page.updatedAt;
-        zip.add(file);
-        file.push(strToU8(formatPageFile({ ...page, ...(await readLatest(db, page.id)) })), true);
-        after = page.id;
-      }
-      if (batch.length < 50) zip.end();
-    },
+    cancel: onEnd,
+    pull: () => withPayer(pull),
   });
 }
 

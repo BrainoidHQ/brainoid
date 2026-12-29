@@ -34,6 +34,19 @@ const optional = <T extends z.ZodType>(schema: T) =>
 
 const queueName = z.string().regex(/^projects\/[^/]+\/locations\/[^/]+\/queues\/[^/]+$/);
 
+/**
+ * 相手のIPアドレスが書かれるヘッダー。手前の装置が必ず書くものだけを指定する。空なら、つないできた相手をそのまま見る。
+ * Cloud Runなら、何も書かなくてよい（下の withCloudRun）。
+ */
+const CLIENT_IP_HEADER = z
+  .string()
+  .toLowerCase()
+  .optional()
+  .transform((value) => value || undefined);
+
+/** 1人や1つの回線ごとの上限（limits/limits.ts）を、何倍にするか。仲間内だけで使うときや、試験で緩める。 */
+const LIMITS_SCALE = z.coerce.number().positive().default(1);
+
 const askingSchema = z.object({
   /** AIを動かすサーバー。なければ、AIは使えない。 */
   WORKER_URL: optional(z.url()),
@@ -53,6 +66,8 @@ const askingSchema = z.object({
   AI_PLAN_MONTHLY_USD: dollars.default(5),
   /** 全員を合わせた月の上限。人が増えても、費用がここを超えないようにする。 */
   AI_TOTAL_MONTHLY_USD: dollars.default(50),
+  /** そのうち、無料プランの人の全員が使える分。無料の登録がいくら増えても、AIプランの人の分は残る。 */
+  AI_FREE_TOTAL_MONTHLY_USD: dollars.default(20),
 });
 export type AskingEnv = z.infer<typeof askingSchema>;
 
@@ -75,6 +90,8 @@ const serverSchema = askingSchema.extend({
   /** このサービスを運営する人。登録でき、クーポンを作れる。 */
   ADMIN_EMAILS: emails,
   WEB_DIST: z.string().optional(),
+  CLIENT_IP_HEADER,
+  LIMITS_SCALE,
 });
 export type ServerEnv = z.infer<typeof serverSchema>;
 
@@ -84,6 +101,8 @@ const syncSchema = serverSchema.pick({
   APP_VERSION: true,
   AUTH_PROJECT_ID: true,
   AUTH_EMULATOR_URL: true,
+  CLIENT_IP_HEADER: true,
+  LIMITS_SCALE: true,
 });
 export type SyncEnv = z.infer<typeof syncSchema>;
 
@@ -119,8 +138,17 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 }
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
-  return withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(source)));
+  return withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(withCloudRun(source))));
 }
+
+/**
+ * Cloud Runは、つないできた相手のIPアドレスを、X-Forwarded-Forの最後に書き足す。
+ * 何も指定しないと、手前の装置を1人の相手とみなし、全員をまとめて数えてしまう。K_SERVICEは、Cloud Runがいつも入れる。
+ */
+const withCloudRun = (source: NodeJS.ProcessEnv): NodeJS.ProcessEnv => ({
+  ...source,
+  CLIENT_IP_HEADER: source.CLIENT_IP_HEADER || (source.K_SERVICE ? 'x-forwarded-for' : ''),
+});
 
 /** 列の設定が半端だと、頼んだ仕事が、だれにも渡らないまま残る。 */
 function withWholeQueue<T extends AskingEnv>(env: T): T {
@@ -155,8 +183,12 @@ export function parseWorkerEnv(source: NodeJS.ProcessEnv): WorkerEnv {
   return env;
 }
 
+/** 掃除のジョブ。データベースがこの大きさ（GB）を超えたら知らせる。 */
+export const parsePurgeEnv = (source: NodeJS.ProcessEnv) =>
+  z.object({ DATABASE_ALERT_GB: z.coerce.number().positive().default(20) }).parse(source);
+
 export function parseSyncEnv(source: NodeJS.ProcessEnv): SyncEnv {
-  return withoutEmulatorInProduction(syncSchema.parse(source));
+  return withoutEmulatorInProduction(syncSchema.parse(withCloudRun(source)));
 }
 
 /** エミュレーターのトークンには署名がない。本番で受け付けると、誰にでもなりすませる。 */

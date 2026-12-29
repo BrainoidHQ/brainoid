@@ -517,7 +517,11 @@ describe('壊れた相手', () => {
     const valid = createDocument(parseMarkdown('x'));
     for (const broken of [new Uint8Array([1, 2, 3, 4, 5]), valid.slice(0, valid.length / 2)]) {
       bad.socket.send(encodeUpdate(7, broken));
-      expect(await bad.next('rejected')).toEqual({ type: 'rejected', id: 7 });
+      expect(await bad.next('rejected')).toEqual({
+        type: 'rejected',
+        id: 7,
+        reason: 'broken',
+      });
     }
     typeAtEnd(writer, 'に書ける');
     await writer.saved();

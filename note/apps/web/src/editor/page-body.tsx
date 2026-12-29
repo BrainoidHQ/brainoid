@@ -185,7 +185,7 @@ export function PageBody(props: PageBodyProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、返事の状態を渡す
   useEffect(() => opened.current?.references.setReplies(replies.list), [replies.list, editor]);
 
-  const isStopped = ['gone', 'signed-out', 'rejected'].includes(status.state);
+  const isStopped = ['gone', 'signed-out', 'rejected', 'too-large'].includes(status.state);
   useEffect(() => {
     if (isStopped) editor?.setEditable(false);
   }, [editor, isStopped]);

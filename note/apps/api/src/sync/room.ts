@@ -1,9 +1,16 @@
-import { encodeFrame, type PresenceUser, type ServerMessage } from '@brainoid/contract';
+import {
+  encodeFrame,
+  MAX_PAGE_BYTES,
+  type PresenceUser,
+  type ServerMessage,
+} from '@brainoid/contract';
 import { InvalidUpdateError, type ServerDocument } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
+import { addWork, timed, workingFor } from '../limits/work.ts';
 import { log } from '../log.ts';
 import { appendUpdate, loadDocument, updatesAfter } from '../pages/content.ts';
 import { indexPage } from '../pages/indexing.ts';
+import { Shelf } from './shelf.ts';
 
 /** 1つの接続。1人が2つの画面で開けば、2つになる。 */
 export interface Session {
@@ -22,6 +29,15 @@ const INDEX_DELAY_MS = 2_000;
 const INDEX_MAX_DELAY_MS = 15_000;
 /** 足りない更新がこれより多ければ、1つずつではなく、まとめて送る。 */
 const CATCH_UP_LIMIT = 500;
+/** 開くときと、1つの更新を保存するときの、本文を読み書きするほかにかかる時間の目安。 */
+const JOIN_WORK_MS = 20;
+const SAVE_WORK_MS = 5;
+
+export interface RoomOptions {
+  /** この人のために働いた時間（ミリ秒）を受け取る。 */
+  onWork?: (userId: string, ms: number) => void;
+  shelf?: Shelf;
+}
 
 /**
  * 開かれている1ページ。
@@ -37,21 +53,34 @@ export class Room {
   /** 開いている途中の人も含めた人数。0になるまで、部屋を片付けない。 */
   visitors = 0;
   private readonly db: Database;
+  private readonly onWork: (userId: string, ms: number) => void;
+  private readonly shelf: Shelf;
   private document: ServerDocument | null = null;
+  /** 手元の本文の大きさ。測り直すまでは、足した更新の分だけ増える。 */
+  private bytes = 0;
   private seq = 0;
   private work: Promise<void> = Promise.resolve();
   private indexTimer: NodeJS.Timeout | undefined;
-  private unindexedSince: number | null = null;
+  /** まだ反映していない分を、いつから、だれが書き始めたか。 */
+  private unindexed: { since: number; userId: string } | null = null;
 
-  constructor(db: Database, pageId: string, projectId: string) {
+  constructor(
+    db: Database,
+    pageId: string,
+    projectId: string,
+    { onWork = () => {}, shelf = new Shelf() }: RoomOptions = {},
+  ) {
     this.db = db;
     this.pageId = pageId;
     this.projectId = projectId;
+    this.onWork = onWork;
+    this.shelf = shelf;
   }
 
-  /** 部屋の仕事は、必ず1つずつ順に行う。 */
-  private enqueue(task: () => Promise<void>): Promise<void> {
-    const run = this.work.then(task).catch((err: unknown) => {
+  /** 部屋の仕事は、必ず1つずつ順に行う。だれかに頼まれた仕事なら、その人の分として数える。 */
+  private enqueue(task: () => Promise<void>, userId?: string): Promise<void> {
+    const paid = () => (userId ? workingFor((ms) => this.onWork(userId, ms), task) : task());
+    const run = this.work.then(paid).catch((err: unknown) => {
       log.error({ err, pageId: this.pageId }, '同期の処理に失敗しました');
       this.reset();
       for (const session of this.sessions.values()) session.askToReconnect();
@@ -61,9 +90,14 @@ export class Room {
   }
 
   private async open(): Promise<ServerDocument> {
-    if (this.document) return this.document;
+    if (this.document) {
+      this.shelf.keep(this, this.bytes);
+      return this.document;
+    }
     const { document, seq } = await loadDocument(this.db, this.pageId);
     this.document = document;
+    this.bytes = timed(() => document.encode().length);
+    this.shelf.keep(this, this.bytes);
     // 作り直す間に進んだ分は、いる人にはまだ届いていない。
     if (this.sessions.size > 0) await this.distributeUpTo(document, seq);
     this.seq = seq;
@@ -73,11 +107,18 @@ export class Room {
   private reset(): void {
     this.document?.destroy();
     this.document = null;
+    this.shelf.remove(this);
+  }
+
+  /** メモリを空けるために、本文を手放す。次に使うときに、読み直す。 */
+  putDown(): void {
+    void this.enqueue(async () => this.reset());
   }
 
   /** 足りない分を送ってから、配る相手に加える。その間に来た更新は、順番待ちになる。 */
   join(session: Session, since: number | null): Promise<void> {
     return this.enqueue(async () => {
+      addWork(JOIN_WORK_MS);
       const document = await this.open().catch((error: unknown) => {
         session.askToReconnect();
         throw error;
@@ -87,11 +128,12 @@ export class Room {
         for (const { seq, update } of missing)
           session.sendFrame(encodeFrame('update', seq, update));
       } else {
-        session.sendFrame(encodeFrame('state', this.seq, document.encode()));
+        const state = timed(() => document.encode());
+        session.sendFrame(encodeFrame('state', this.seq, state));
       }
       this.sessions.set(session.id, session);
       session.send({ type: 'synced', seq: this.seq, sessionId: session.id });
-    });
+    }, session.user.id);
   }
 
   private async missingSince(since: number | null) {
@@ -105,15 +147,19 @@ export class Room {
   /** 画面からの更新。保存してから返事をし、ほかの人へ配る。 */
   receive(session: Session, id: number, update: Uint8Array<ArrayBuffer>): Promise<void> {
     return this.enqueue(async () => {
+      addWork(SAVE_WORK_MS);
       const document = await this.open();
+      const refuse = (reason: 'broken' | 'too_large') => {
+        this.reset();
+        session.send({ type: 'rejected', id, reason });
+      };
       let added: Uint8Array<ArrayBuffer> | null;
       try {
-        added = document.apply(update);
+        added = timed(() => document.apply(update));
       } catch (error) {
         if (!(error instanceof InvalidUpdateError)) throw error;
         log.warn({ err: error, pageId: this.pageId }, '壊れた更新を断りました');
-        this.reset();
-        session.send({ type: 'rejected', id });
+        refuse('broken');
         return;
       }
       if (!added) {
@@ -121,6 +167,14 @@ export class Room {
         session.send({ type: 'saved', id, seq: this.seq });
         return;
       }
+
+      const bytes = this.bytesWith(document, added);
+      // 大きすぎるページでも、減らす書き換えは受け取る。
+      if (bytes > MAX_PAGE_BYTES && bytes > this.bytes) {
+        refuse('too_large');
+        return;
+      }
+      this.bytes = bytes;
 
       const seq = await appendUpdate(this.db, this.pageId, added, session.user.id);
       if (seq === null) {
@@ -137,8 +191,14 @@ export class Room {
         if (other !== session) other.sendFrame(frame);
       }
       session.send({ type: 'saved', id, seq });
-      this.scheduleIndex();
-    });
+      this.scheduleIndex(session.user.id);
+    }, session.user.id);
+  }
+
+  /** 更新を足したあとの大きさ。消した分は減るので、上限に近いときは、測り直す。 */
+  private bytesWith(document: ServerDocument, added: Uint8Array): number {
+    const atMost = this.bytes + added.length;
+    return atMost > MAX_PAGE_BYTES ? timed(() => document.encode().length) : atMost;
   }
 
   /** ほかのサーバーが保存した更新を取り込んで配る。 */
@@ -156,6 +216,7 @@ export class Room {
       for (const { seq, update } of rows) {
         if (seq > last) return;
         document.apply(update);
+        this.bytes += update.length;
         this.seq = seq;
         const frame = encodeFrame('update', seq, update);
         for (const session of this.sessions.values()) session.sendFrame(frame);
@@ -163,10 +224,10 @@ export class Room {
     }
   }
 
-  private scheduleIndex(): void {
+  private scheduleIndex(userId: string): void {
     const now = Date.now();
-    this.unindexedSince ??= now;
-    const wait = Math.min(INDEX_DELAY_MS, this.unindexedSince + INDEX_MAX_DELAY_MS - now);
+    this.unindexed ??= { since: now, userId };
+    const wait = Math.min(INDEX_DELAY_MS, this.unindexed.since + INDEX_MAX_DELAY_MS - now);
     clearTimeout(this.indexTimer);
     this.indexTimer = setTimeout(() => void this.index(), Math.max(0, wait));
   }
@@ -174,9 +235,13 @@ export class Room {
   /** 本文から、一覧、リンク、履歴を作り直す。失敗しても本文は無事で、見回りが拾う。 */
   async index(): Promise<void> {
     clearTimeout(this.indexTimer);
-    if (this.unindexedSince === null) return;
-    this.unindexedSince = null;
-    await indexPage(this.db, this.pageId).catch((err: unknown) =>
+    if (!this.unindexed) return;
+    const { userId } = this.unindexed;
+    this.unindexed = null;
+    await workingFor(
+      (ms) => this.onWork(userId, ms),
+      () => indexPage(this.db, this.pageId),
+    ).catch((err: unknown) =>
       log.error({ err, pageId: this.pageId }, '一覧やリンクに反映できませんでした'),
     );
   }

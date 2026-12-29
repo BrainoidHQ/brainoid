@@ -15,6 +15,7 @@ import {
   boolean,
   check,
   customType,
+  date,
   index,
   integer,
   jsonb,
@@ -262,6 +263,21 @@ export const pageUpdates = pgTable(
   ],
 );
 
+/**
+ * 1人が1日に書いた量（limits/writing.ts）。使うのはその日だけで、古いものは1日1回の片付けで消す。
+ * 利用者の表とはつながない。書き込むたびに利用者の行を押さえると、退会と待ち合って止まることがある。
+ */
+export const dailyWriting = pgTable(
+  'daily_writing',
+  {
+    userId: uuid().notNull(),
+    /** 日本時間の日付。 */
+    day: date().notNull(),
+    bytes: bigint({ mode: 'number' }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+);
+
 /** ある番号までの更新をまとめた本文。早く開くためと、履歴のため。 */
 export const pageSnapshots = pgTable(
   'page_snapshots',
@@ -414,6 +430,24 @@ export const agentRuns = pgTable(
       .on(table.pageId, table.question)
       .where(sql`${table.status} in ('waiting', 'writing')`),
   ],
+);
+
+/**
+ * 退会した人が、その月に使ったAIの費用。退会して登録し直しても、使える量が元に戻らないようにする。
+ * だれのものかは、登録し直したときにだけわかる。次の月になったら消す。
+ */
+export const withdrawnCosts = pgTable(
+  'withdrawn_costs',
+  {
+    id: id(),
+    /** ログインの番号（authUid）から作った、元に戻せない文字。 */
+    payerHash: text().notNull(),
+    cost: bigint({ mode: 'number' }).notNull(),
+    /** もとの記録が、プロジェクトと一緒に消えたか。残っていれば、全体の合計には、そちらを数える。 */
+    isErased: boolean().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('withdrawn_costs_payer_idx').on(table.payerHash)],
 );
 
 /**

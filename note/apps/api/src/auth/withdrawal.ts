@@ -1,9 +1,16 @@
 import type { Withdrawal } from '@brainoid/contract';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { active } from '../ai/runs.ts';
+import { and, asc, eq, gte, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { active, monthStart, payerHash } from '../ai/runs.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, projectMembers, projects, rewrites, users } from '../db/schema.ts';
+import {
+  agentRuns,
+  projectMembers,
+  projects,
+  rewrites,
+  users,
+  withdrawnCosts,
+} from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { requireFreshSignIn } from './users.ts';
 import type { Identity } from './verify.ts';
@@ -61,15 +68,38 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
       .where(inArray(rewrites.runId, tx.select({ id: agentRuns.id }).from(agentRuns).where(own)));
     await tx.update(agentRuns).set({ stopRequested: true }).where(and(own, active));
 
-    await tx.delete(projects).where(
-      inArray(
-        projects.id,
-        vanishing.map(({ id }) => id),
-      ),
+    const isVanishing = inArray(
+      projects.id,
+      vanishing.map(({ id }) => id),
     );
+    await keepCosts(tx, userId, isVanishing);
+    await tx.delete(projects).where(isVanishing);
     await tx.delete(users).where(eq(users.id, userId));
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
   });
+}
+
+/**
+ * 今月のAIの費用を、だれのものかがすぐにはわからない形で残す。残さないと、退会と登録を繰り返すだけで、
+ * 1人の上限も、全体の上限も、なくなってしまう。一緒に消えるプロジェクトで、ほかの人が使った分も残す。
+ */
+async function keepCosts(tx: Queryable, userId: string, isVanishing: SQL): Promise<void> {
+  const isErased = inArray(
+    agentRuns.projectId,
+    tx.select({ id: projects.id }).from(projects).where(isVanishing),
+  );
+  const spent = await tx
+    .select({
+      payerHash: sql<string>`${payerHash}`,
+      isErased: sql<boolean>`${isErased}`.as('is_erased'),
+      cost: sql`sum(${agentRuns.cost})`.mapWith(Number),
+    })
+    .from(agentRuns)
+    .innerJoin(users, eq(users.id, agentRuns.payerId))
+    .where(and(gte(agentRuns.createdAt, monthStart), or(eq(agentRuns.payerId, userId), isErased)))
+    .groupBy(users.id, sql`is_erased`);
+  const rows = spent.filter(({ cost }) => cost > 0);
+  if (rows.length) await tx.insert(withdrawnCosts).values(rows);
 }
 
 type Owned = { id: string; slug: string; name: string };

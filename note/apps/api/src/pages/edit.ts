@@ -1,6 +1,7 @@
 import type { FactsStore } from '@brainoid/document';
 import { editDocument } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
+import { timed } from '../limits/work.ts';
 import { appendUpdate, loadDocument, lockPage } from './content.ts';
 import { indexPage } from './indexing.ts';
 
@@ -15,9 +16,8 @@ export async function editPage(
   const edited = await db.transaction(async (tx) => {
     await lockPage(tx, pageId);
     const { document, seq } = await loadDocument(tx, pageId);
-    const state = seq > 0 ? document.encode() : null;
+    const update = timed(() => editDocument(seq > 0 ? document.encode() : null, $edit, editFacts));
     document.destroy();
-    const update = editDocument(state, $edit, editFacts);
     return update !== null && (await appendUpdate(tx, pageId, update, userId)) !== null;
   });
   if (edited) await indexPage(db, pageId);

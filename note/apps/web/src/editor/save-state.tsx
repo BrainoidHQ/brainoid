@@ -46,6 +46,11 @@ function describe({ state, unsaved }: ConnectionStatus): string | null {
       ? 'オフラインです。変更はこの端末に残り、つながると保存されます'
       : 'オフラインです。このまま書き続けられます';
   }
+  if (state === 'limited') {
+    return unsaved
+      ? '短い間に多く書いたため、保存を待っています。変更はこの端末に残り、しばらくすると保存されます'
+      : '短い間に多く使ったため、しばらく待ってからつなぎ直します。このまま書き続けられます';
+  }
   if (state === 'connecting') return '開いています';
   return unsaved ? '保存しています' : null;
 }
@@ -65,6 +70,12 @@ function describeProblem(
     case 'rejected':
       return {
         message: '最後に書いた分を保存できませんでした。本文をコピーしてから、開き直してください',
+        rescue: true,
+      };
+    case 'too-large':
+      return {
+        message:
+          'ページが長くなりすぎたため、最後に書いた分を保存できませんでした。本文をコピーしてから開き直し、続きは新しいページに書いてください',
         rescue: true,
       };
   }

@@ -155,14 +155,16 @@ variable "ai_limits_usd" {
     free_month と plan_month：1人が1か月に使える分。無料プランとAIプラン
     agent_day：1人が承認したエージェントを合わせた1日。上の月の分に含まれる
     total_month：すべての人を合わせた月
+    free_total_month：そのうち、無料プランの人の全員が使える分。書かなければ、total_month の4割
   EOT
   type = object({
-    reply       = optional(number, 0.3)
-    agent_run   = optional(number, 0.5)
-    free_month  = optional(number, 0.5)
-    plan_month  = optional(number, 5)
-    agent_day   = optional(number, 1)
-    total_month = optional(number, 50)
+    reply            = optional(number, 0.3)
+    agent_run        = optional(number, 0.5)
+    free_month       = optional(number, 0.5)
+    plan_month       = optional(number, 5)
+    agent_day        = optional(number, 1)
+    total_month      = optional(number, 50)
+    free_total_month = optional(number)
   })
   default = {}
 }
@@ -171,6 +173,12 @@ variable "alert_email" {
   description = "止まったときやエラーが出たときの知らせ先。nullなら知らせない"
   type        = string
   default     = null
+}
+
+variable "database_alert_gb" {
+  description = "データベースがこの大きさ（GB）を超えたら、毎日知らせる。ディスクは自動で増え、減らすことはできない"
+  type        = number
+  default     = 20
 }
 
 variable "image_readers" {

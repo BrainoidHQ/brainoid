@@ -16,6 +16,7 @@ import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
 import { pageAliases, pageSearch, pages } from '../db/schema.ts';
 import { AppError, pageNotFound } from '../http/errors.ts';
+import { addWork } from '../limits/work.ts';
 import { log } from '../log.ts';
 import { findCovers } from './covers.ts';
 import { editPage } from './edit.ts';
@@ -24,6 +25,10 @@ import { announcePage, saveSearch } from './indexing.ts';
 const PAGE_SIZE = 100;
 const SUGGESTIONS = 12;
 const DAY = 24 * 60 * 60 * 1000;
+/** 改名した人を待たせて、リンクを書き換える量。 */
+const REWRITE_MAX = 20;
+const REWRITE_BATCH = 5;
+const REWRITE_LIMIT_MS = 3_000;
 const TITLE_CONSTRAINT = 'pages_title_key_idx';
 /** プロパティの名前に使えるタイトル。isRelationNameと同じ決まり。 */
 const RELATION_NAME = '^[^\\s:：\\[\\]]([^:：\\[\\]]{0,39}[^\\s:：\\[\\]])?$';
@@ -320,8 +325,35 @@ export async function renamePage(
     return toSummary(after as SummaryRow);
   });
   // 待たせない分だけ、ここで書き換える。残りは、同期サーバーが続ける。
-  await rewriteOldLinks(db, 20);
+  const deadline = Date.now() + REWRITE_LIMIT_MS;
+  for (let done = 0; done < REWRITE_MAX && Date.now() < deadline; done += REWRITE_BATCH) {
+    if ((await rewriteOldLinks(db, REWRITE_BATCH)) < REWRITE_BATCH) return page;
+  }
+  addWork(await workLeft(db, project, pageId));
   return page;
+}
+
+/** まだ書き換えていないリンクを、書き換えるのにかかる時間の目安（ミリ秒）。同期サーバーが、改名した人の代わりに働く。 */
+async function workLeft(db: Queryable, project: ProjectSummary, pageId: string): Promise<number> {
+  const { rows } = await db.execute<{ count: string; kb: string }>(sql`
+    select count(*) as count, coalesce(sum(latest.bytes), 0) / 1024 as kb
+    from (
+      select distinct l.source_id from page_aliases a
+      join links l on l.project_id = a.project_id and l.target_key = a.alias_key
+      where a.project_id = ${project.id} and a.page_id = ${pageId}
+        and not exists (
+          select 1 from pages newer
+          where newer.project_id = a.project_id and newer.title_key = a.alias_key
+            and newer.deleted_at is null
+        )
+    ) linking
+    left join lateral (
+      select octet_length(state) as bytes from page_snapshots
+      where page_id = linking.source_id order by seq desc limit 1
+    ) latest on true
+  `);
+  const { count = 0, kb = 0 } = rows[0] ?? {};
+  return Number(count) * 10 + Number(kb) * 2;
 }
 
 /**

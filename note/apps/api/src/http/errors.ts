@@ -21,17 +21,21 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   invite_invalid: 410,
   coupon_invalid: 410,
   too_large: 413,
+  too_many_requests: 429,
   internal: 500,
 };
 
 /** 利用者にそのまま見せてよいエラー。messageは画面に表示される。 */
 export class AppError extends Error {
   readonly code: ErrorCode;
+  /** これだけ待てば、もう一度試してよい。わからなければundefined。 */
+  readonly retryAfterMs: number | undefined;
 
-  constructor(code: ErrorCode, message: string) {
+  constructor(code: ErrorCode, message: string, retryAfterMs?: number) {
     super(message);
     this.name = 'AppError';
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
 
   get status(): ContentfulStatusCode {

@@ -1,0 +1,170 @@
+import type { Context, MiddlewareHandler } from 'hono';
+import { createMiddleware } from 'hono/factory';
+import type { Database } from '../db/client.ts';
+import { type Limits, SMALLEST_KB } from '../limits/limits.ts';
+import { Meter, Turns } from '../limits/meter.ts';
+import { Refusals } from '../limits/refusals.ts';
+import { visitorFrom } from '../limits/visitor.ts';
+import { workingFor } from '../limits/work.ts';
+import { writtenToday } from '../limits/writing.ts';
+import type { AppEnv } from './app.ts';
+import { AppError } from './errors.ts';
+
+const HOUR_MS = 60 * 60 * 1000;
+/** 取り込みは、本文を丸ごとメモリに載せる。1台で同時に進めるのは1つだけにする。 */
+const IMPORT_WAIT_MS = 3_000;
+/** 1つの返事は、Cloud Runが30秒で打ち切る。送り終えた合図が来なくても、この時間で終わったとみなす。 */
+const EXPORT_LIMIT_MS = 60_000;
+
+/** 短い間に多くのことをした相手に、いつ試せばよいかを伝える。 */
+function tooMany(waitMs: number): AppError {
+  const minutes = Math.ceil(waitMs / 60_000);
+  const wait = minutes <= 1 ? '少し' : `${minutes}分ほど`;
+  return new AppError(
+    'too_many_requests',
+    `短い間に多くの操作がありました。${wait}待ってから、もう一度試してください`,
+    waitMs,
+  );
+}
+
+/** APIの、相手ごとの上限。ログインした人は人ごとに、していない相手は回線ごとに数える。 */
+export class HttpLimits {
+  private readonly limits: Limits;
+  private readonly ipHeader: string | undefined;
+  private readonly visitors: Meter;
+  private readonly signups: Meter;
+  private readonly requests: Meter;
+  private readonly changes: Meter;
+  private readonly turns: Turns;
+  private readonly work: Meter;
+  private readonly exports = new Turns(1);
+  private readonly imports = new Turns(1);
+  private readonly refusals = new Refusals();
+
+  constructor(limits: Limits, ipHeader: string | undefined) {
+    this.limits = limits;
+    this.ipHeader = ipHeader;
+    this.visitors = new Meter(limits.visitor);
+    this.signups = new Meter(limits.signup);
+    this.requests = new Meter(limits.request);
+    this.changes = new Meter(limits.change);
+    this.work = new Meter(limits.work);
+    this.turns = new Turns(limits.requestsAtOnce, limits.requestsWaiting);
+  }
+
+  private visitorOf(c: Context): string | null {
+    const header = this.ipHeader ? c.req.header(this.ipHeader) : undefined;
+    return visitorFrom(header, c.env?.incoming?.socket?.remoteAddress);
+  }
+
+  private note(c: Context<AppEnv>): void {
+    const uid = c.get('identity')?.uid;
+    this.refusals.add(uid ? { uid } : null);
+  }
+
+  private refuse(c: Context<AppEnv>, waitMs: number): AppError {
+    this.note(c);
+    return tooMany(waitMs);
+  }
+
+  /** だれでも呼べるものに付ける。返した大きさに合わせて数える。 */
+  readonly visiting: MiddlewareHandler<AppEnv> = createMiddleware<AppEnv>(async (c, next) => {
+    const visitor = this.visitorOf(c);
+    if (!visitor) return next();
+    const wait = this.visitors.take(visitor, SMALLEST_KB);
+    if (wait) throw this.refuse(c, wait);
+    await next();
+    const size = Number(c.res.headers.get('Content-Length') ?? 0) / 1024;
+    if (size > SMALLEST_KB) this.visitors.spend(visitor, size - SMALLEST_KB);
+  });
+
+  /** 本人確認に失敗した相手は、だれでもない相手として数える。ログインした人は、同じ回線でも巻き込まない。 */
+  countStranger(c: Context<AppEnv>): void {
+    const visitor = this.visitorOf(c);
+    const wait = visitor ? this.visitors.take(visitor, SMALLEST_KB) : 0;
+    if (wait) throw this.refuse(c, wait);
+  }
+
+  /** 招待もクーポンもない人が、登録する前に呼ぶ。 */
+  countSignup(c: Context<AppEnv>): void {
+    const visitor = this.visitorOf(c);
+    const wait = visitor ? this.signups.take(visitor) : 0;
+    if (wait) throw this.refuse(c, wait);
+  }
+
+  /** 本人確認のあとに通す。1人の操作が、ほかの人の分のデータベースの接続まで使い切らないようにする。 */
+  async inTurn(c: Context<AppEnv>, work: () => Promise<void>): Promise<void> {
+    const { uid } = c.get('identity');
+    const wait = this.requests.take(uid);
+    if (wait) throw this.refuse(c, wait);
+    const leave = await this.turns.enter(uid);
+    if (!leave) throw this.refuse(c, 1_000);
+    try {
+      await workingFor((ms) => this.work.spend(uid, ms), work);
+    } finally {
+      leave();
+    }
+  }
+
+  /** 本文を長く読み書きしすぎて、休んでもらっている人か。 */
+  isTired(uid: string): boolean {
+    return this.work.waitFor(uid) > 0;
+  }
+
+  /** 本文を丸ごと読む操作に付ける。 */
+  readonly reading: MiddlewareHandler<AppEnv> = createMiddleware<AppEnv>(async (c, next) => {
+    const wait = this.work.waitFor(c.get('identity').uid);
+    if (wait) throw this.refuse(c, wait);
+    await next();
+  });
+
+  /** 行が増えたり、ほかのページまで書き換えたりする操作に付ける。 */
+  changing(weight: number): MiddlewareHandler<AppEnv> {
+    return createMiddleware<AppEnv>(async (c, next) => {
+      const { uid } = c.get('identity');
+      const wait = this.work.waitFor(uid) || this.changes.take(uid, weight);
+      if (wait) throw this.refuse(c, wait);
+      await next();
+    });
+  }
+
+  /** 本文を増やす操作に付ける。 */
+  writing(db: Database): MiddlewareHandler<AppEnv> {
+    return createMiddleware<AppEnv>(async (c, next) => {
+      if ((await writtenToday(db, c.get('user').id)) >= this.limits.dailyBytes) {
+        this.note(c);
+        throw new AppError(
+          'too_many_requests',
+          '今日書ける量を使い切りました。明日になると、また書けます',
+          HOUR_MS,
+        );
+      }
+      await next();
+    });
+  }
+
+  /** まとめて取り込む操作に付ける。 */
+  readonly importing: MiddlewareHandler<AppEnv> = createMiddleware<AppEnv>(async (_c, next) => {
+    const leave = this.imports.tryEnter('');
+    if (!leave) throw tooMany(IMPORT_WAIT_MS);
+    try {
+      await next();
+    } finally {
+      leave();
+    }
+  });
+
+  /** 書き出しを1つ始める。送り終えるか、相手が切ったら、返したものを呼ぶ。 */
+  startExport(uid: string): () => void {
+    const leave = this.exports.tryEnter(uid);
+    if (leave) {
+      setTimeout(leave, EXPORT_LIMIT_MS).unref();
+      return leave;
+    }
+    throw new AppError(
+      'too_many_requests',
+      '前の書き出しが終わってから、もう一度試してください',
+      IMPORT_WAIT_MS,
+    );
+  }
+}

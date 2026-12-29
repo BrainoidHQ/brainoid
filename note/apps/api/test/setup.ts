@@ -8,8 +8,9 @@ import type { AskingDependencies } from '../src/ai/runs.ts';
 import { createVerifier } from '../src/auth/verify.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
 import { runMigrations } from '../src/db/migrate.ts';
-import { parseServerEnv } from '../src/env.ts';
+import { parseServerEnv, type ServerEnv } from '../src/env.ts';
 import { createApp } from '../src/http/app.ts';
+import type { Limits } from '../src/limits/limits.ts';
 
 export const DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_test';
@@ -60,6 +61,23 @@ export function signToken(
 
 export const verify = createVerifier({ projectId: PROJECT_ID, keys });
 
+const plenty = { burst: 1e12, perSecond: 1e9 };
+/** 届かない上限。上限そのものは、limits.test.tsで確かめる。 */
+export const NO_LIMITS: Limits = {
+  visitor: plenty,
+  signup: plenty,
+  request: plenty,
+  change: plenty,
+  requestsAtOnce: 1_000,
+  requestsWaiting: 1_000,
+  work: plenty,
+  connect: plenty,
+  openingAtOnce: 1_000,
+  connectionsPerPerson: 1_000,
+  syncTraffic: plenty,
+  dailyBytes: 1e15,
+};
+
 export let database: DatabaseHandle;
 /** AIに渡された仕事。failsをtrueにすると、渡せなくなる。 */
 export const queue = { runs: [] as string[], fails: false };
@@ -90,14 +108,25 @@ export function useApi(): void {
         queue.runs.push(id);
       },
     };
-    app = createApp({ ...asking, env, verify });
+    app = createApp({ ...asking, env, verify, limits: NO_LIMITS });
   });
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
-    await database.pool.query('truncate users, projects, coupons cascade');
+    await database.pool.query(
+      'truncate users, projects, coupons, daily_writing, withdrawn_costs cascade',
+    );
   });
   afterAll(() => database.close());
 }
+
+/** 上限や設定を変えたAPIを、もう1つ用意する。渡すのは、変えるものだけでよい。 */
+export const startApi = (limits: Partial<Limits>, env: Partial<ServerEnv> = {}) =>
+  createApp({
+    ...asking,
+    env: { ...(asking.env as ServerEnv), ...env },
+    verify,
+    limits: { ...NO_LIMITS, ...limits },
+  });
 
 export interface Reply<T> {
   status: number;

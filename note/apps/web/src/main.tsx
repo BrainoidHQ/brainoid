@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { prepareAi } from './ai.ts';
-import { ApiError, api } from './api.ts';
+import { ApiError, api, isBriefWait } from './api.ts';
 import { App } from './app.tsx';
 import { AuthProvider, connectAuth } from './auth.tsx';
 import { Notice } from './parts/notice.tsx';
@@ -20,7 +20,12 @@ const queries = new QueryClient({
       staleTime: 30_000,
       // 権限や「見つからない」は、繰り返しても変わらない。通信と障害だけやり直す。
       retry: (count, error) =>
-        count < 2 && (!(error instanceof ApiError) || ['offline', 'internal'].includes(error.code)),
+        count < 2 &&
+        (!(error instanceof ApiError) ||
+          ['offline', 'internal'].includes(error.code) ||
+          isBriefWait(error, 10_000)),
+      retryDelay: (count, error) =>
+        Math.max(1_000 * 2 ** count, error instanceof ApiError ? error.retryAfterMs : 0),
     },
   },
 });

@@ -10,6 +10,7 @@ import {
   users,
 } from '../db/schema.ts';
 import { pageNotFound } from '../http/errors.ts';
+import { timed } from '../limits/work.ts';
 
 /** 本文の保存と読み出し。画面からの更新も、サーバーの編集も、必ずここを通る。 */
 
@@ -89,12 +90,12 @@ export async function loadDocument(db: Queryable, pageId: string): Promise<Loade
     .where(eq(pageSnapshots.pageId, pageId))
     .orderBy(desc(pageSnapshots.seq))
     .limit(1);
-  const document = new ServerDocument(snapshot?.state);
+  const document = timed(() => new ServerDocument(snapshot?.state));
   let seq = snapshot?.seq ?? 0;
   for (;;) {
     const batch = await updatesAfter(db, pageId, seq);
     for (const row of batch) {
-      document.apply(row.update);
+      timed(() => document.apply(row.update));
       seq = row.seq;
     }
     if (batch.length < 1_000) return { document, seq };

@@ -1,6 +1,8 @@
 # 独自ドメインを使うときだけ作る。CDNは、APIが付けたCache-Controlに従う。
 locals {
   with_domain = var.domain == null ? 0 : 1
+  # ロードバランサーが、相手のIPアドレスで必ず上書きする。相手が同じ名前のヘッダーを送ってきても、届かない。
+  client_ip_header = "x-client-ip"
 }
 
 resource "google_compute_global_address" "web" {
@@ -27,6 +29,8 @@ resource "google_compute_backend_service" "app" {
   name                  = local.name
   load_balancing_scheme = "EXTERNAL_MANAGED"
   enable_cdn            = true
+  # APIが、ログインしていない相手を数えるために使う。
+  custom_request_headers = ["${local.client_ip_header}:{client_ip_address}"]
   cdn_policy {
     cache_mode = "USE_ORIGIN_HEADERS"
     cache_key_policy {
@@ -52,10 +56,11 @@ resource "google_compute_region_network_endpoint_group" "sync" {
 }
 
 resource "google_compute_backend_service" "sync" {
-  count                 = local.with_domain
-  project               = var.project_id
-  name                  = "${local.name}-sync"
-  load_balancing_scheme = "EXTERNAL_MANAGED"
+  count                  = local.with_domain
+  project                = var.project_id
+  name                   = "${local.name}-sync"
+  load_balancing_scheme  = "EXTERNAL_MANAGED"
+  custom_request_headers = ["${local.client_ip_header}:{client_ip_address}"]
   backend {
     group = google_compute_region_network_endpoint_group.sync[0].id
   }

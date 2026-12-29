@@ -1,4 +1,5 @@
 import {
+  type AccountPlan,
   type Chat,
   CLOSE,
   type CreatedInvite,
@@ -15,6 +16,7 @@ import { describe, expect, it } from 'vitest';
 import { createStandIn } from '../src/ai/stand-in.ts';
 import { work } from '../src/ai/work.ts';
 import { appendUpdate } from '../src/pages/content.ts';
+import { purgeExpired } from '../src/purge.ts';
 import {
   alice,
   bob,
@@ -206,6 +208,63 @@ describe('退会したあと', () => {
     expect(back.username).toBe('alice2');
     // 前のプロジェクトには、招待されるまで戻れない。
     expect(await ok(call(alice, 'GET', '/projects'))).toEqual([]);
+  });
+
+  it('登録し直しても、今月使ったAIの分は戻らない。月が替わると、記録も消える', async () => {
+    const aliceId = await enter(alice);
+    const { slug } = await createBlankProject(alice, '自分だけのノート');
+    // 無料プランで使えるのは、試験では5ドル。
+    await database.pool.query(
+      `insert into agent_runs (id, project_id, question, status, cost, payer_id)
+       select gen_random_uuid(), id, '聞く', 'done', 5000000, $1 from projects where slug = $2`,
+      [aliceId, slug],
+    );
+    await ok(withdraw(alice));
+    expect(await count('agent_runs')).toBe(0);
+
+    await enter(alice);
+    const again = await createBlankProject(alice, '2つ目');
+    const ask = () =>
+      call(alice, 'POST', `/projects/${again.slug}/chats`, { question: 'まとめて' });
+    await expectError(ask(), 429, 'ai_limit');
+    expect(await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).toMatchObject({ used: 1 });
+    // だれのものかは、番号からしか確かめられない形で残す。
+    const { rows } = await database.pool.query('select * from withdrawn_costs');
+    expect(rows).toMatchObject([{ cost: '5000000', is_erased: true }]);
+    expect(JSON.stringify(rows)).not.toContain(alice.uid);
+
+    await database.pool.query("update withdrawn_costs set created_at = now() - interval '32 days'");
+    await ok(ask());
+    await purgeExpired(database.db);
+    expect(await count('withdrawn_costs')).toBe(0);
+  });
+
+  it('退会で消えるプロジェクトで、ほかの人が使った分も、残るプロジェクトの分も、1回だけ数える', async () => {
+    const aliceId = await enter(alice);
+    const mine = await createBlankProject(alice, '消えるノート');
+    const bobId = await join(mine.slug, bob);
+    const shared = await createBlankProject(alice, '残るノート');
+    await promote(shared.slug, await join(shared.slug, bob));
+    await ok(call(alice, 'DELETE', `/projects/${mine.slug}`));
+    const spend = (slug: string, payerId: string, cost: number) =>
+      database.pool.query(
+        `insert into agent_runs (id, project_id, question, status, cost, payer_id)
+         select gen_random_uuid(), id, '聞く', 'done', $3, $1 from projects where slug = $2`,
+        [payerId, slug, cost],
+      );
+    await spend(mine.slug, aliceId, 1);
+    await spend(mine.slug, bobId, 20);
+    await spend(shared.slug, aliceId, 300);
+    await spend(shared.slug, bobId, 4_000);
+    await ok(withdraw(alice));
+    const { rows } = await database.pool.query(
+      'select cost::int, is_erased from withdrawn_costs order by cost',
+    );
+    expect(rows).toEqual([
+      { cost: 1, is_erased: true },
+      { cost: 20, is_erased: true },
+      { cost: 300, is_erased: false },
+    ]);
   });
 
   it('ログインし直したばかりでなければ、退会も登録もできない', async () => {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
 import {
@@ -19,16 +19,26 @@ import { type BusMessage, publish, type Subscription, subscribe } from '../bus.t
 import type { DatabaseHandle } from '../db/client.ts';
 import { pages } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { LIMITS, type Limits } from '../limits/limits.ts';
+import { Meter, Turns } from '../limits/meter.ts';
+import { Refusals } from '../limits/refusals.ts';
+import { visitorFrom } from '../limits/visitor.ts';
+import { writtenToday } from '../limits/writing.ts';
 import { log } from '../log.ts';
-import { findUnindexed, findUnsearchable, indexPage } from '../pages/indexing.ts';
+import { CatchingUp } from '../pages/catching-up.ts';
+import { findUnsearchable, indexPage } from '../pages/indexing.ts';
 import { rewriteOldLinks } from '../pages/pages.ts';
 import { findOpenablePage, toPresenceUser } from './access.ts';
 import { Room, type Session } from './room.ts';
+import { Shelf } from './shelf.ts';
 
 export interface SyncOptions {
   database: DatabaseHandle;
   verify: VerifyToken;
   version: string;
+  limits?: Limits;
+  /** つないできた相手のIPアドレスが入るヘッダー。なければ、直接つないできた相手を見る。 */
+  ipHeader?: string | undefined;
 }
 
 /** つないでから、どのページかを名乗るまでに待つ時間。 */
@@ -52,6 +62,12 @@ const MAX_CURSOR_CHARS = 2_000;
 const MAX_WAITING_UPDATES = 8;
 /** 画面は1秒に10回までしか知らせてこない。これより多い相手は、画面ではない。 */
 const MAX_MESSAGES_PER_CHECK = 1_000;
+/** 今いる場所を、ほかの人とほかのサーバーに知らせるのにかかる時間の目安。 */
+const MOVE_WORK_MS = 0.5;
+/** 書きすぎている人の更新を、つないだまま待たせる長さ。これより長くなるなら切り、あとで送り直してもらう。 */
+const HOLD_MAX_MS = 60_000;
+/** 今日書いた量を、確かめ直す間隔。 */
+const WRITTEN_TTL_MS = 60_000;
 const LINK_BATCH = 50;
 const REBUILD_BATCH = 50;
 
@@ -62,6 +78,15 @@ interface Visit {
   /** 権限を確かめ終わるまでは、わからない。 */
   projectId: string | null;
   ws: WebSocket;
+}
+
+/** 1つの接続から届いた更新。必ず1つずつ、届いた順に保存する。 */
+interface Inbox {
+  waiting: number;
+  last: Promise<void>;
+  /** 今日書ける量を使い切ったか。いつ確かめたか。 */
+  isFull: boolean;
+  checkedAt: number;
 }
 
 interface Presence {
@@ -94,13 +119,30 @@ export class SyncServer {
   private subscription: Subscription | undefined;
   private timers: NodeJS.Timeout[] = [];
   private readonly telling = new Set<Promise<void>>();
+  private readonly receiving = new Set<Promise<void>>();
+  private readonly limits: Limits;
+  private readonly ipHeader: string | undefined;
+  private readonly connects: Meter;
+  private readonly openings: Turns;
+  private readonly work: Meter;
+  private readonly traffic: Meter;
+  private readonly refusals = new Refusals();
+  private readonly shelf = new Shelf();
+  private readonly catchingUp: CatchingUp;
   private stopping = false;
   private isRewriting = false;
   private rebuilding: Promise<void> = Promise.resolve();
 
-  constructor({ database, verify, version }: SyncOptions) {
+  constructor({ database, verify, version, limits = LIMITS, ipHeader }: SyncOptions) {
     this.database = database;
     this.verify = verify;
+    this.catchingUp = new CatchingUp(database.db);
+    this.limits = limits;
+    this.ipHeader = ipHeader;
+    this.connects = new Meter(limits.connect);
+    this.openings = new Turns(limits.openingAtOnce);
+    this.work = new Meter(limits.work);
+    this.traffic = new Meter(limits.syncTraffic);
     this.http = createServer((request, response) => {
       const isHealth = request.url === `${SYNC_PATH}/health`;
       response.writeHead(isHealth ? 200 : 404, { 'Content-Type': 'application/json' });
@@ -112,7 +154,16 @@ export class SyncServer {
         socket.end(`HTTP/1.1 ${status}\r\n\r\n`);
         return;
       }
-      this.sockets.handleUpgrade(request, socket as Socket, head, (ws) => this.accept(ws, socket));
+      const opened = this.welcome(request);
+      if (!opened) {
+        this.refusals.add(null);
+        socket.end('HTTP/1.1 429 Too Many Requests\r\n\r\n');
+        return;
+      }
+      socket.once('close', opened);
+      this.sockets.handleUpgrade(request, socket as Socket, head, (ws) =>
+        this.accept(ws, socket, opened),
+      );
     });
   }
 
@@ -146,6 +197,8 @@ export class SyncServer {
     });
     const limit = new Promise((resolve) => setTimeout(resolve, GOODBYE_LIMIT_MS).unref());
     await Promise.race([Promise.all(closed), limit]);
+    for (const ws of this.sockets.clients) ws.terminate();
+    await Promise.all(this.receiving);
     await Promise.all([...this.rooms.values()].map((room) => room.close()));
     await this.rebuilding;
     await Promise.all(this.telling);
@@ -155,7 +208,24 @@ export class SyncServer {
 
   // ---- 接続 ----
 
-  private accept(ws: WebSocket, socket: Duplex): void {
+  /** まだ誰だかわからない相手を、回線ごとに数える。開き終えるか、切れたら、返したものを呼ぶ。 */
+  private welcome(request: IncomingMessage): (() => void) | null {
+    const header = this.ipHeader && request.headers[this.ipHeader.toLowerCase()];
+    const visitor = visitorFrom(
+      Array.isArray(header) ? header.at(-1) : header || undefined,
+      request.socket.remoteAddress,
+    );
+    if (!visitor) return () => {};
+    return this.connects.take(visitor) > 0 ? null : this.openings.tryEnter(visitor);
+  }
+
+  /** 使いすぎている人を切る。画面は、しばらく待ってからつなぎ直す。 */
+  private refuse({ ws, userId }: Pick<Visit, 'ws' | 'userId'>): void {
+    ws.close(CLOSE.limited);
+    this.refusals.add({ userId });
+  }
+
+  private accept(ws: WebSocket, socket: Duplex, opened: () => void): void {
     this.alive.add(ws);
     ws.on('pong', () => this.alive.add(ws));
     ws.on('error', (err) => log.info({ err }, '接続が途中で切れました'));
@@ -187,6 +257,7 @@ export class SyncServer {
       void this.open(ws, message)
         .then((handle) => {
           if (!handle) return;
+          opened();
           clearTimeout(timeout);
           socket.off('data', measure);
           ws.off('message', hold);
@@ -215,6 +286,13 @@ export class SyncServer {
       return null;
     }
 
+    const isBusy = this.work.waitFor(user.id) > 0 || this.traffic.waitFor(user.id) > 0;
+    const own = [...this.visits].filter(({ userId }) => userId === user.id);
+    if (isBusy || own.length >= this.limits.connectionsPerPerson) {
+      this.refuse({ ws, userId: user.id });
+      return null;
+    }
+
     // 載せてから確かめる。逆にすると、確かめてから載せるまでの間に外された人を、見落とす。
     const visit: Visit = { userId: user.id, pageId, projectId: null, ws };
     this.visits.add(visit);
@@ -226,21 +304,25 @@ export class SyncServer {
     }
     visit.projectId = projectId;
 
-    const presenceUser = await toPresenceUser(db, user);
+    const [presenceUser, isFull] = await Promise.all([
+      toPresenceUser(db, user),
+      this.isFull(user.id),
+    ]);
     if (ws.readyState !== ws.OPEN) return null;
+    const inbox: Inbox = { waiting: 0, last: Promise.resolve(), isFull, checkedAt: Date.now() };
 
     const session: Session = {
       id: randomUUID(),
       user: presenceUser,
-      send: (outgoing) => this.deliver(ws, JSON.stringify(outgoing)),
-      sendFrame: (frame) => this.deliver(ws, frame),
+      send: (outgoing) => this.deliver(visit, JSON.stringify(outgoing)),
+      sendFrame: (frame) => this.deliver(visit, frame),
       askToReconnect: () => ws.close(CLOSE.tryAgain),
       dismiss: () => ws.close(CLOSE.gone),
     };
     const room = this.enter(pageId, projectId);
     ws.once('close', () => {
       this.leave(room, session);
-      this.release(room);
+      void inbox.last.then(() => this.release(room));
     });
     await room.join(session, message.since);
     if (ws.readyState !== ws.OPEN) {
@@ -249,7 +331,6 @@ export class SyncServer {
     }
     this.greet(room, session);
 
-    let waiting = 0;
     let messages = 0;
     const counting = setInterval(() => {
       messages = 0;
@@ -261,29 +342,81 @@ export class SyncServer {
       if (isBinary) {
         const bytes = toBytes(data);
         // 画面は、返事を待ってから次を送る。溜め込んでくる相手は、画面ではない。
-        if (bytes.length <= 4 || waiting >= MAX_WAITING_UPDATES) return ws.close(CLOSE.badMessage);
+        if (bytes.length <= 4 || inbox.waiting >= MAX_WAITING_UPDATES) {
+          return ws.close(CLOSE.badMessage);
+        }
         const { id, body } = decodeUpdate(bytes);
-        waiting++;
-        void room.receive(session, id, body).finally(() => waiting--);
+        this.takeIn(visit, inbox, () => room.receive(session, id, body));
         return;
       }
       const next = ++messages > MAX_MESSAGES_PER_CHECK ? null : readMessage(data);
       if (next?.type === 'ping') session.send({ type: 'pong' });
-      else if (next?.type === 'presence') this.move(room, session, next.cursor ?? null);
-      else ws.close(CLOSE.badMessage);
+      else if (next?.type === 'presence') {
+        if (this.work.take(visit.userId, MOVE_WORK_MS) === 0) {
+          this.move(room, session, next.cursor ?? null);
+        }
+      } else ws.close(CLOSE.badMessage);
     };
   }
 
-  private deliver(ws: WebSocket, data: string | Uint8Array): void {
+  /** 届いた更新を、順番に保存する。 */
+  private takeIn(visit: Visit, inbox: Inbox, save: () => Promise<void>): void {
+    inbox.waiting++;
+    const taken = inbox.last
+      .then(async () => {
+        if (await this.mayWrite(visit, inbox)) await save();
+      })
+      .catch((err: unknown) => {
+        log.error({ err, pageId: visit.pageId }, '更新を受け取れませんでした');
+        visit.ws.close(CLOSE.tryAgain);
+      })
+      .finally(() => {
+        inbox.waiting--;
+        this.receiving.delete(taken);
+      });
+    inbox.last = taken;
+    this.receiving.add(taken);
+  }
+
+  /** 書いてよければtrue。書きすぎている人には、待ってもらう。断っても、画面は手元に控えていて、送り直す。 */
+  private async mayWrite(visit: Visit, inbox: Inbox): Promise<boolean> {
+    const wait = this.work.waitFor(visit.userId);
+    if (wait > HOLD_MAX_MS) {
+      this.refuse(visit);
+      return false;
+    }
+    if (wait > 0 && !(await staysOpen(visit.ws, wait))) return false;
+    if (Date.now() - inbox.checkedAt > WRITTEN_TTL_MS) {
+      inbox.isFull = await this.isFull(visit.userId);
+      inbox.checkedAt = Date.now();
+    }
+    if (inbox.isFull) this.refuse(visit);
+    return !inbox.isFull;
+  }
+
+  private async isFull(userId: string): Promise<boolean> {
+    return (await writtenToday(this.database.db, userId)) >= this.limits.dailyBytes;
+  }
+
+  private deliver(visit: Visit, data: string | Uint8Array): void {
+    const { ws, userId } = visit;
     if (ws.readyState !== ws.OPEN) return;
-    if (ws.bufferedAmount > MAX_BUFFERED_BYTES) ws.terminate();
-    else ws.send(data);
+    if (ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      ws.terminate();
+      return;
+    }
+    ws.send(data);
+    this.traffic.spend(userId, data.length / 1024);
+    if (this.traffic.waitFor(userId) > 0) this.refuse(visit);
   }
 
   private enter(pageId: string, projectId: string): Room {
     let room = this.rooms.get(pageId);
     if (!room) {
-      room = new Room(this.database.db, pageId, projectId);
+      room = new Room(this.database.db, pageId, projectId, {
+        onWork: (userId, ms) => this.work.spend(userId, ms),
+        shelf: this.shelf,
+      });
       this.rooms.set(pageId, room);
       this.tell({ type: 'who', from: this.instanceId, pageId });
     }
@@ -486,17 +619,9 @@ export class SyncServer {
   }
 
   private async sweep(): Promise<void> {
-    const { db } = this.database;
-    const before = new Date(Date.now() - SWEEP_INTERVAL_MS);
-    const stale = await findUnindexed(db, before).catch((err: unknown) => {
-      log.error({ err }, '反映の遅れを調べられませんでした');
-      return [];
-    });
-    for (const pageId of stale) {
-      await indexPage(db, pageId).catch((err: unknown) =>
-        log.error({ err, pageId }, '反映の遅れを取り戻せませんでした'),
-      );
-    }
+    await this.catchingUp
+      .run(new Date(Date.now() - SWEEP_INTERVAL_MS))
+      .catch((err: unknown) => log.error({ err }, '反映の遅れを調べられませんでした'));
     await this.rewriteLinks();
   }
 
@@ -537,6 +662,21 @@ export class SyncServer {
       this.isRewriting = false;
     }
   }
+}
+
+/** この時間だけ待つ。待つ間に切れたら、すぐにfalse。 */
+function staysOpen(ws: WebSocket, ms: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const finish = (isOpen: boolean) => {
+      clearTimeout(timer);
+      ws.off('close', closed);
+      resolve(isOpen);
+    };
+    const closed = () => finish(false);
+    const timer = setTimeout(() => finish(ws.readyState === ws.OPEN), ms);
+    ws.once('close', closed);
+    if (ws.readyState === ws.CLOSED) closed();
+  });
 }
 
 function toBytes(data: RawData): Uint8Array {

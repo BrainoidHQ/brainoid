@@ -202,4 +202,29 @@ describe('プランと、使えるAIの量', () => {
     await expectError(ask(alice), 429, 'ai_limit');
     await ok(ask(bob));
   });
+
+  it('無料プランの人の全員で使える分がなくなっても、AIプランの人は使える', async () => {
+    await ok(apply(bob, await create()));
+    const { slug } = await createBlankProject(alice, 'みんなのノート');
+    const root = `/projects/${slug}`;
+    const { token } = await ok(call<{ token: string }>(alice, 'POST', `${root}/invites`));
+    for (const who of [bob, carol]) await ok(call(who, 'POST', '/invites/accept', { token }));
+    // 無料プランの人の全員で使える分は、20ドル。
+    await spend((await ok(call<Me>(carol, 'POST', '/session'))).id, 20);
+    const ask = (who: Person) => call(who, 'POST', `${root}/chats`, { question: 'まとめて' });
+    const refused = await ask(alice);
+    expect(refused).toMatchObject({ status: 429, body: { error: { code: 'ai_limit' } } });
+    expect(JSON.stringify(refused.body)).toContain('全員の分を合わせて');
+    await ok(ask(bob));
+  });
+
+  it('1人が、いくつものプロジェクトで同時に頼んで、ほかの人を待たせることはできない', async () => {
+    await ok(call(alice, 'POST', '/session'));
+    const ask = async (name: string) => {
+      const { slug } = await createBlankProject(alice, name);
+      return call(alice, 'POST', `/projects/${slug}/chats`, { question: 'まとめて' });
+    };
+    for (let n = 1; n <= 5; n++) await ok(ask(`${n}つ目`));
+    await expectError(ask('6つ目'), 429, 'ai_busy');
+  });
 });
