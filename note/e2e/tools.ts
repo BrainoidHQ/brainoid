@@ -135,3 +135,18 @@ export const stored = async (title: string): Promise<string> => {
   );
   return row?.markdown ?? '';
 };
+
+/** 本文の文字の数を、画面が描き直されるたびに見て、変わるたびに控える。返す関数を呼ぶと、そこまでの分がわかる。 */
+export async function watchGrowth(page: Page): Promise<() => Promise<number[]>> {
+  const sizes = await page.evaluateHandle(() => {
+    const seen: number[] = [];
+    const look = () => {
+      const size = document.querySelector('.text')?.textContent?.length ?? 0;
+      if (size !== seen.at(-1)) seen.push(size);
+      requestAnimationFrame(look);
+    };
+    look();
+    return seen;
+  });
+  return () => sizes.jsonValue();
+}

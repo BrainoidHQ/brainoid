@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import { REPLY_END, REPLY_START } from './agent-reply.ts';
 import {
   type Conversation,
   type Model,
@@ -20,7 +21,7 @@ const CHUNK = 7;
  * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
  * 「検索」と書くとWebを調べたふりを、URLを付けて「読んで」と書くと記事を読んだふりをする。
  * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
- * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
+ * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。「長く」と書くと長い返事になる。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
  * ページが追加されたり、変わったりして働くときは、空のプロパティを、代わりの値で埋める。
  * チャットでは、質問に名前が出てくるページを読んで答える。
@@ -165,11 +166,21 @@ function agentOf(options: StartOptions, delay: number): Conversation {
   const title = `代役のまとめ ${written.length + 1}`;
   const request = lineIn(prompt, 'request');
   const isAnswerOnly = request !== null && !request.includes('作って');
-  const report = isAnswerOnly
-    ? `代役が、頼まれたことに答えます。頼みは「${request}」です。`
-    : request === null
+  const rest = Array.from(
+    { length: request?.includes('長く') ? 40 : 0 },
+    (_, n) => `- ${n + 1}行目`,
+  );
+  const report =
+    request === null
       ? 'ページを1つ作りました。'
-      : `[[${title}]]を作りました。`;
+      : [
+          REPLY_START,
+          isAnswerOnly
+            ? `代役が、頼まれたことに答えます。頼みは「${request}」です。`
+            : `[[${title}]]を作りました。`,
+          ...rest,
+          REPLY_END,
+        ].join('\n');
   const work: ToolCall[] = [
     {
       id: 'page',
@@ -202,7 +213,10 @@ function agentOf(options: StartOptions, delay: number): Conversation {
       await sleep(delay * 10, undefined, { signal });
       if (isFirst && webSearch) yield { type: 'found', urls: [FOUND], tokens: 100 };
       const isLast = !isFirst || !calls.length;
-      if (isLast) yield { type: 'text', text: report };
+      for (let at = 0; isLast && at < report.length; at += CHUNK) {
+        await sleep(delay, undefined, { signal });
+        yield { type: 'text', text: report.slice(at, at + CHUNK) };
+      }
       yield { type: 'usage', usage };
       yield { type: 'end', reason: isLast ? 'done' : 'tools', calls: isLast ? [] : calls };
     },

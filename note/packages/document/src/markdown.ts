@@ -154,6 +154,30 @@ function escapeText(text: string, symbols = /[*`_]/g): string {
 
 export const FENCE = /^(`{3,}|~{3,})\s*([^`]*)$/;
 
+/** 囲んだコードを閉じる行。開いた記号と同じか、それより長い。 */
+export const closingFence = (mark: string) => new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`);
+
+/**
+ * 少しずつ届く文章のうち、続きに何が来ても読み方が変わらない、行の終わりまでの長さ。
+ * 囲んだコードは、閉じるまでをひとまとまりにする。
+ */
+export function finishedLength(markdown: string): number {
+  let finished = 0;
+  let close: RegExp | null = null;
+  for (let from = 0; ; ) {
+    const end = markdown.indexOf('\n', from);
+    if (end === -1) return finished;
+    const row = markdown.slice(from, end);
+    from = end + 1;
+    if (close) close = close.test(row) ? null : close;
+    else {
+      const [, mark] = splitIndent(row).text.match(FENCE) ?? [];
+      if (mark) close = closingFence(mark);
+    }
+    if (!close) finished = from;
+  }
+}
+
 export function parseMarkdown(markdown: string): Line[] {
   const rows = markdown.replace(/\r\n?/g, '\n').split('\n');
   const lines: Line[] = [];
@@ -166,7 +190,7 @@ export function parseMarkdown(markdown: string): Line[] {
     }
     const [, mark = '', info = ''] = fence;
     const language = info.trim().split(/\s+/)[0] ?? '';
-    const close = new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`);
+    const close = closingFence(mark);
     const body: string[] = [];
     while (++i < rows.length && !close.test(rows[i] as string)) {
       body.push(stripIndent(rows[i] as string, width));

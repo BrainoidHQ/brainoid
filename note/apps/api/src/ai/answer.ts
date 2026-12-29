@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { PageSummary, ReplyProblem } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
@@ -7,6 +8,7 @@ import { getPage } from '../pages/pages.ts';
 import { AGENT_TIME_LIMIT_MS, hasWritten, noteOf, prepareAgent } from './agent-work.ts';
 import { contextLimit, gatherContext } from './context.ts';
 import { type Model, ModelError } from './model.ts';
+import { Pacer } from './pacer.ts';
 import { PageParticipant } from './participant.ts';
 import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
@@ -17,8 +19,8 @@ import { readWithTool, textOf } from './tools.ts';
 import { ALLOW_URL, SEARCHES_MAX, SeenUrls, webFor } from './web.ts';
 import type { Place } from './work.ts';
 
-/** 届いた文字を、本文に書き足す間隔。 */
-const WRITE_INTERVAL_MS = 300;
+/** 届いた文字を、本文に書き足す間隔。1回ごとに保存するので、短くするほどデータベースの仕事が増える。 */
+const WRITE_INTERVAL_MS = 100;
 /** 書くものがなくても、消されていないか、止められていないかを見る間隔。 */
 const CHECK_INTERVAL_MS = 1_000;
 /** 考えている間も、ここにいると知らせ続ける間隔。 */
@@ -64,9 +66,9 @@ class Answering {
   private readonly urls: SeenUrls;
   private readonly findPicture: FindPicture;
   private readonly abort = new AbortController();
-  /** 届いた返事の全体と、そのうちまだ書いていない分。 */
+  /** 書くと決まった返事の全体と、そのうちまだ書いていない分。 */
   private text = '';
-  private pending = '';
+  private readonly pending = new Pacer();
   private isStopped = false;
   private failure: unknown = null;
   private work: Promise<void> = Promise.resolve();
@@ -118,6 +120,8 @@ class Answering {
     let problem: ReplyProblem | null = null;
     try {
       problem = await (this.agent ? this.workAs(this.agent) : this.talk());
+      clearTimeout(timeout);
+      await this.showAll();
     } catch (error) {
       if (this.failure) throw this.failure;
       if (error instanceof ModelError) {
@@ -140,7 +144,7 @@ class Answering {
     await participant.sync(async (writer) => {
       if (writer.isRemoved()) this.isStopped = true;
       else {
-        await writer.write(this.takePending());
+        await writer.write(this.pending.takeAll());
         await writer.end();
         isEmpty = !writer.hasStarted();
         if (isEmpty) await writer.withdraw();
@@ -201,7 +205,7 @@ class Answering {
     return this.conversation.run();
   }
 
-  /** エージェントとして働く。書いてよい返事かを、最後まで読んでから確かめるので、少しずつは見せない。 */
+  /** エージェントとして働く。返事は、書いてよいと確かめ終わった行から順に見せる（agent-reply.ts）。 */
   private async workAs(agent: PageSummary): Promise<ReplyProblem | null> {
     const { db, model, run, participant, place } = this;
     if (run.userId) await indexOwnEdits(db, place.project.id, run.userId);
@@ -220,14 +224,14 @@ class Answering {
       signal: this.abort.signal,
       urls: this.urls,
       remember: (pageIds) => this.remember(pageIds),
+      onReply: (text) => this.append(text),
     });
     if (!work) {
       this.isStopped = true;
       return null;
     }
     this.conversation = work.talk;
-    const problem = await work.talk.run();
-    this.append(work.report());
+    const problem = await work.run();
     this.note = noteOf(this.text);
     return problem;
   }
@@ -242,18 +246,17 @@ class Answering {
 
   private append(text: string): void {
     this.text += text;
-    this.pending += text;
+    this.pending.push(text);
   }
 
-  private takePending(): string {
-    const text = this.pending;
-    this.pending = '';
-    return text;
+  /** 届き終えたあとも、残りを同じ調子で書き終えるまで待つ。止められたら、待たない。 */
+  private async showAll(): Promise<void> {
+    while (!this.pending.isEmpty && !this.abort.signal.aborted) await sleep(WRITE_INTERVAL_MS);
   }
 
   /** 前の書き込みが終わっていなければ、次の回にまとめる。 */
   private tick(): void {
-    const isDue = this.pending || Date.now() - this.checkedAt >= CHECK_INTERVAL_MS;
+    const isDue = !this.pending.isEmpty || Date.now() - this.checkedAt >= CHECK_INTERVAL_MS;
     if (!isDue || this.isWorking || this.abort.signal.aborted) return;
     this.isWorking = true;
     this.work = this.step()
@@ -273,7 +276,7 @@ class Answering {
       const { stopRequested } = await renewRun(this.db, this.run.id);
       if (stopRequested) return this.stop();
     }
-    const text = this.takePending();
+    const text = this.pending.take();
     await participant.sync(async (writer) => {
       if (writer.isRemoved()) this.stop();
       else if (text) await writer.write(text);

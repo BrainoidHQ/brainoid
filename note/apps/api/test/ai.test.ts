@@ -187,6 +187,18 @@ describe('AIに聞く', () => {
     expect(prompt).toContain('<b>文字</b>');
   });
 
+  it('まとまって届いた短い返事も、少しずつ書き足す', async () => {
+    const page = await write('問い', QUESTION);
+    const text = 'これは、一度に届いた短い返事です。';
+    const { id } = await askAndAnswer(page, scripted([text]));
+    expect((await markdown(page))[1]).toBe(`- [[AI.icon]] ${text}`);
+    const { rows } = await database.pool.query(
+      'select count(*)::int as count from page_updates where run_id = $1',
+      [id],
+    );
+    expect(rows[0].count).toBeGreaterThanOrEqual(5);
+  });
+
   it('履歴にAIの名前が残り、一覧の順番は動かさない', async () => {
     const page = await write('問い', QUESTION);
     await write('あとで書いたページ', 'あ');
@@ -684,7 +696,10 @@ describe('返事の途中で、人が書く', () => {
           const all = $lines();
           const index = n % all.length;
           const size = all[index]?.getTextContentSize() ?? 0;
-          $type(index, name === 'a' ? size : Math.floor(size / 2), word);
+          // アイコンの中には打たない。アイコンが壊れると、返事を消したのと同じで、AIは書くのをやめる。
+          const icon = $findReference(`reply:${id}`);
+          const from = icon?.line.is(all[index]) ? icon.node.getTextContentSize() : 0;
+          $type(index, name === 'a' ? size : Math.max(from, Math.floor(size / 2)), word);
         });
       }
       if (n === 8) await lines[0]?.restart();

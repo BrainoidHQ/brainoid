@@ -32,7 +32,7 @@ export {
   type Span,
   textLine,
 } from './lines.ts';
-export { formatMarkdown, parseMarkdown } from './markdown.ts';
+export { finishedLength, formatMarkdown, parseMarkdown } from './markdown.ts';
 export {
   $isCodeLineNode,
   $isQuoteLineNode,

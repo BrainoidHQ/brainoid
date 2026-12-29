@@ -1,5 +1,6 @@
 import { FORMATS, type Line, type Span } from './lines.ts';
 import {
+  closingFence,
   FENCE,
   markerToken,
   parseLine,
@@ -62,7 +63,7 @@ export class MarkdownStream {
     const fence = text.match(FENCE);
     if (fence) {
       const [, mark = '', info = ''] = fence;
-      const close = new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`);
+      const close = closingFence(mark);
       this.code = { indent, width, close, language: info.trim().split(/\s+/)[0] ?? '' };
       return [];
     }

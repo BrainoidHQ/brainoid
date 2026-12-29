@@ -12,6 +12,7 @@ import {
   start,
   startSync,
   stored,
+  watchGrowth,
 } from './tools.ts';
 
 let sync: Sync | null = null;
@@ -106,6 +107,19 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
   await lines(page).nth(2).locator('.ref-icon').click();
   await panel(page).getByRole('link').click();
   await expect(page.getByLabel('タイトル')).toHaveValue('宮沢賢治');
+  expect(problems).toEqual([]);
+});
+
+test('短い返事も、一度に現れずに、打つように少しずつ増える', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, '相談');
+  await body(page).click();
+  await typeQuestion(page, 'どう思う？');
+  const growth = await watchGrowth(page);
+  await page.keyboard.press('Enter');
+  await expect(body(page)).toContainText('以上です。');
+  const sizes = await growth();
+  expect(sizes.length, sizes.join(' ')).toBeGreaterThan(7);
   expect(problems).toEqual([]);
 });
 

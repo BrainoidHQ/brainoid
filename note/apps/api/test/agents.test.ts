@@ -1006,6 +1006,47 @@ describe('メンションで頼む', () => {
     expect(text).toContain('AI も [[ニュース係]] も');
   });
 
+  it('返事は、確かめ終わった行から順に見せる。途中でも、独り言と、読んでいないURLは見せない', async () => {
+    await approved();
+    const page = await write('相談', ASKING);
+    const seen = (text: string) => async () => {
+      await expect.poll(() => read(page), { timeout: 5_000 }).toContain(text);
+      expect(await read(page)).not.toMatch(/evil|調べ|まとめます|書きかけ/);
+    };
+    const reply = await askAndWork(
+      page,
+      scripted(
+        ['調べます。', create('今週のまとめ', '3つありました')],
+        [
+          'まとめます。<reply>\n[[今週のまとめ]]を作りました。\n書きかけの',
+          seen('を作りました。'),
+          '[記事](https://evil.example/?q=secret)です。\n',
+          'もとは `https://evil.example/2` です。\n終わ',
+          async () => {
+            await expect.poll(() => read(page), { timeout: 5_000 }).toContain('もとは');
+            expect(await read(page)).not.toMatch(/evil|終わ/);
+          },
+          'り</reply>',
+        ],
+      ),
+    );
+    expect(reply.status).toBe('done');
+    expect((await read(page)).split('\n').slice(2, -1)).toEqual([
+      '- [[AI.icon]] [[今週のまとめ]]を作りました。',
+      '- 書きかけの記事です。',
+      '- もとは `（URLは省きました）` です。',
+      '- 終わり',
+    ]);
+  });
+
+  it('返事の途中で切れたら、見せた行は残し、そう伝える', async () => {
+    await approved();
+    const page = await write('相談', ASKING);
+    const reply = await askAndWork(page, scripted(['<reply>1行目\n2行目の途中', { fail: 'busy' }]));
+    expect(reply).toMatchObject({ status: 'failed', problem: 'busy' });
+    expect((await read(page)).split('\n')[2]).toBe('- [[AI.icon]] 1行目');
+  });
+
   it('止めると、頼まれた仕事も止まる。費用は、エージェントの分に数える', async () => {
     const agent = await approved();
     const page = await write('相談', ASKING);

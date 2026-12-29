@@ -5,6 +5,7 @@ import {
   type RewriteOrder,
 } from '@brainoid/contract';
 import { iconLink, mention } from '@brainoid/document';
+import { REPLY_END, REPLY_START } from './agent-reply.ts';
 import { type AskedContext, kindNote, REPLY_PLACE, type Source } from './context.ts';
 import type { Tool } from './model.ts';
 
@@ -147,7 +148,8 @@ ${AGENT_FILLING}
 ${AGENT_READING}
 
 終わりに
-- 頼んだ人への返事を書いて終わる。返事は <request> の行のすぐ下に入り、そのままページの本文になる。
+- 頼んだ人への返事を、${REPLY_START} と ${REPLY_END} で囲んで書いて終わる。囲んだ中だけが <request> の行のすぐ下に入り、そのままページの本文になる。
+- 返事は、書いたところから順に見え、取り消せない。${REPLY_START} は、調べものも、ページを作ることも、すべて済んでから1回だけ書く。
 - 返事はふつう1〜5行。頼まれたことにまっすぐ応え、前置き、頼みの繰り返し、あいさつは書かない。
 - ページを作ったら、返事の中に [[ページ名]] と書いて示す。できなかったことがあれば、その理由を書く。
 
@@ -183,7 +185,7 @@ export function buildAgentPrompt(options: {
   if (about?.reason === 'asked') {
     parts.push(
       `<request>\n${clean(about.question.trim())}\n</request>`,
-      `「${about.title}」の <request> の行で頼まれました。<instructions> の役割で応え、最後に、${REPLY_PLACE} の場所に入る返事を書いてください。頼みが短いときは、その行の上に書かれていることについて頼んでいます。`,
+      `「${about.title}」の <request> の行で頼まれました。<instructions> の役割で応え、最後に、${REPLY_PLACE} の場所に入る返事を、${REPLY_START} と ${REPLY_END} で囲んで書いてください。頼みが短いときは、その行の上に書かれていることについて頼んでいます。`,
     );
   } else if (about) {
     parts.push(
@@ -382,7 +384,7 @@ const page = (title: string, relation: string, text: string) =>
 /** 本文に区切りと同じ文字が書かれていても、資料の外に出られないようにする。 */
 export const clean = (text: string) =>
   text.replace(
-    /<(?=\/?(?:page|change|question|request|selection|history|titles|linked_from|instructions|written|fillable)\b)/g,
+    /<(?=\/?(?:page|change|question|request|selection|history|titles|linked_from|instructions|written|fillable|reply)\b)/g,
     '＜',
   );
 

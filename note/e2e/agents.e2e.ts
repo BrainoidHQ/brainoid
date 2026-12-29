@@ -13,6 +13,7 @@ import {
   start,
   startSync,
   stored,
+  watchGrowth,
 } from './tools.ts';
 
 let sync: Sync | null = null;
@@ -300,10 +301,15 @@ test('ページの中で「@エージェント名」と書いてEnterを押す�
   await expect(asked).toHaveClass(/asking/);
   await expect(asked.locator('.to-ai')).toHaveText('@[[ニュース係]]');
   await expectAccessible(guest.page);
+  const growth = await watchGrowth(guest.page);
   await guest.page.keyboard.press('Enter');
   await expect(bar(guest.page)).toContainText('「ニュース係」');
   await expect(lines(guest.page).nth(1)).toContainText('代役が、頼まれたことに答えます');
   await expect(bar(guest.page)).toHaveCount(0);
+  // 返事は、一度に現れずに、打つように少しずつ増える。囲む印は、本文に残らない。
+  const sizes = await growth();
+  expect(sizes.length, sizes.join(' ')).toBeGreaterThan(5);
+  await expect(body(guest.page)).not.toContainText('reply');
 
   await lines(guest.page).nth(1).locator('.ref-icon').click();
   const about = guest.page.getByRole('dialog', { name: 'AIの返事' });

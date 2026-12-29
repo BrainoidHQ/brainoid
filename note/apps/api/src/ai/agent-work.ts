@@ -8,6 +8,7 @@ import { log } from '../log.ts';
 import { loadDocument } from '../pages/content.ts';
 import { listEmptyProperties } from '../pages/filling.ts';
 import { getPage } from '../pages/pages.ts';
+import { AgentReply } from './agent-reply.ts';
 import { AgentHands, agentTools, type FillTask } from './agent-tools.ts';
 import { agentStatus, findAgent, isTriggered, readAgentPage } from './agents.ts';
 import { contextLimit, gatherContext } from './context.ts';
@@ -44,11 +45,15 @@ interface AgentTask {
   urls: SeenUrls;
   /** 読んだページを記録に残す。 */
   remember(pageIds: readonly string[]): Promise<void>;
+  /** メンションで頼まれた仕事の返事。本文に書いてよいと確かめた行から順に届く。 */
+  onReply?(text: string): void;
 }
 
 export interface AgentWork {
   talk: Talk;
-  /** 最後に書いた文章。予定の仕事では報告に、頼まれた仕事では返事になる。 */
+  /** 最後まで働く。終わりまで届かなかったら、その理由を返す。 */
+  run(): Promise<ReplyProblem | null>;
+  /** 最後に書いた文章。どこにも見せずに働いた仕事の、報告になる。 */
   report(): string;
 }
 
@@ -88,10 +93,15 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
   for (const source of sources) urls.learnNoted(source.urls);
 
   let report = '';
+  const reply = new AgentReply(
+    (markdown) => hands.tidyReply(markdown),
+    (text) => task.onReply?.(text),
+  );
   // 最後に書いた文章だけを残す。道具を使う前の独り言は、出典も一緒に、そのつど捨てる。
   const restart = () => {
     report = '';
-    urls.forgetCited();
+    reply.restart();
+    if (!reply.hasWritten) urls.forgetCited();
   };
   const talk = new Talk({
     model,
@@ -113,6 +123,7 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
     signal,
     onText: (text) => {
       report += text;
+      reply.push(text);
     },
     onFound: (found) => {
       restart();
@@ -128,7 +139,12 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
   });
   return {
     talk,
-    report: () => (about?.reason === 'asked' ? hands.tidyReply(report) : report),
+    async run() {
+      const problem = await talk.run();
+      reply.end();
+      return problem;
+    },
+    report: () => report,
   };
 }
 
@@ -191,7 +207,7 @@ export async function workAsAgent(
   const timeout = setTimeout(() => abort.abort(new TooLong()), AGENT_TIME_LIMIT_MS);
   let problem: ReplyProblem | null = null;
   try {
-    problem = await work.talk.run();
+    problem = await work.run();
   } catch (error) {
     if (error instanceof ModelError) {
       problem = error.problem;
