@@ -1,9 +1,11 @@
 import {
+  type Agent,
   type AgentRun,
   type AgentStatus,
   describeSchedule,
   isActiveReply,
   nextRunAt,
+  parseAdded,
   parseSchedule,
   type ReplyProblem,
   SCHEDULE_EXAMPLES,
@@ -57,7 +59,7 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
     <section className="agent" aria-label="エージェント">
       <h2>頼みたいことを、このページに書いてください</h2>
       <p>
-        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻に実行します。ほかのページから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」や「[[本]]にページが追加されたら」のように書くと、そのときに実行します。ほかのページから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
       </p>
     </section>
   );
@@ -101,6 +103,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
 
   const status = data.status === 'active' && !isSame ? 'changed' : data.status;
   const isWorking = data.runs.some(isActiveReply);
+  const added = agent.when === null ? null : parseAdded(agent.when);
   const stop = () => change.mutate((id) => api.stopAgent(slug, id));
   return (
     <section className="agent" aria-label="エージェント">
@@ -109,20 +112,26 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
       {status === 'active' ? (
         <>
           <p>
-            {data.nextRunAt
-              ? `次は、${formatTime(data.nextRunAt)}に実行します。`
-              : '「今すぐ実行」を押すか、ページの中で「@」のメンションで頼まれると、実行します。'}
+            {added !== null
+              ? `${describeAdded(added)}${data.waiting ? `いまは、${data.waiting}ページが順番を待っています。` : ''}`
+              : data.nextRunAt
+                ? `次は、${formatTime(data.nextRunAt)}に実行します。`
+                : '「今すぐ実行」を押すか、ページの中で「@」のメンションで頼まれると、実行します。'}
+            {data.fillsProperties && '空のプロパティを埋めます。'}
             {data.webSearch ? 'Webも調べます。' : 'Webは調べません。'}
           </p>
           {isOwner && (
             <div className="choices">
-              <button
-                type="button"
-                disabled={isWorking || change.isPending}
-                onClick={() => change.mutate((id) => api.runAgent(slug, id))}
-              >
-                {isWorking ? '実行中です' : '今すぐ実行'}
-              </button>
+              {/* 追加されたページがないと、何をするのかが決まらない。 */}
+              {added === null && (
+                <button
+                  type="button"
+                  disabled={isWorking || change.isPending}
+                  onClick={() => change.mutate((id) => api.runAgent(slug, id))}
+                >
+                  {isWorking ? '実行中です' : '今すぐ実行'}
+                </button>
+              )}
               <button type="button" className="quiet" disabled={change.isPending} onClick={stop}>
                 止める
               </button>
@@ -134,7 +143,8 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
           slug={slug}
           pageId={pageId}
           agent={agent}
-          before={data.webSearch}
+          added={added}
+          before={data}
           isPending={change.isPending}
           onSend={change.mutate}
         />
@@ -155,39 +165,51 @@ const STATUS: Record<AgentStatus, string> = {
   stopped: '停止しています',
 };
 
+/** 入力が落ち着くのを1分待ち、1分ごとに見回るので、少し遅れて始まる。 */
+const describeAdded = (type: string) =>
+  `型が「${type}」のページが追加されると、入力が止まってから1〜2分後に実行します。`;
+
 interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'pageId' | 'agent'> {
-  /** 前に承認したときに、Webも調べるようにしていたか。 */
-  before: boolean;
+  /** ページが追加されるのを待つなら、その型の名前。 */
+  added: string | null;
+  /** 前に承認したときに許したこと。 */
+  before: Pick<Agent, 'webSearch' | 'fillsProperties'>;
   isPending: boolean;
   onSend(send: (savedId: string) => Promise<void>): void;
 }
 
 /** 何を許すことになるのかを、動かす前に見せる。 */
-function Approval({ slug, pageId, agent, before, isPending, onSend }: ApprovalProps) {
-  const [webSearch, setWebSearch] = useState(before);
-  const { text } = agent;
+function Approval(props: ApprovalProps) {
+  const { slug, pageId, agent, added, before, isPending, onSend } = props;
+  const [webSearch, setWebSearch] = useState(before.webSearch);
+  // 自分で選ぶまでは、前に許したとおりにする。初めてなら、ページの追加を待つときだけ許す。
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const fillsProperties = chosen ?? before.fillsProperties ?? added !== null;
+  const input = { text: agent.text, webSearch, fillsProperties };
   const queryKey = [...agentKey(slug, pageId), 'check'];
-  const check = useInstructionCheck({ slug, pageId, queryKey, text, webSearch });
+  const check = useInstructionCheck({ slug, pageId, queryKey, input });
   const schedule = agent.when === null ? null : parseSchedule(agent.when);
-  const isUnreadable = agent.when !== null && !schedule;
+  const isUnreadable = agent.when !== null && !schedule && added === null;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onSend(async (id) => {
-      if (await check.confirm(id)) {
-        await api.approveAgent(slug, id, { text, webSearch, timeZone });
-      }
+      if (await check.confirm(id)) await api.approveAgent(slug, id, { ...input, timeZone });
     });
   }
   return (
     <form onSubmit={submit}>
       <p>
-        できるのは、このプロジェクトを読むこと、新しいページを「仮」として作ること、つながりを提案することだけです。いまあるページは書き換えません。
+        できるのは、このプロジェクトを読むこと、新しいページを「仮」として作ること、つながりを提案すること
+        {fillsProperties && '、空のプロパティを埋めること'}だけです。
+        {fillsProperties ? '人が書いた値と本文は' : 'いまあるページは'}書き換えません。
       </p>
       {isUnreadable ? (
         <p className="notice">
           「いつ」の欄の「{agent.when}」を読み取れません。{SCHEDULE_EXAMPLES}
           のように書いてください。
         </p>
+      ) : added !== null ? (
+        <p>{describeAdded(added)}もう型が付いているページでは、実行しません。</p>
       ) : schedule ? (
         <p>
           {describeSchedule(schedule)}に実行します。次は
@@ -195,12 +217,27 @@ function Approval({ slug, pageId, agent, before, isPending, onSend }: ApprovalPr
         </p>
       ) : (
         <p>
-          「今すぐ実行」を押したときに実行します。上の「いつ」の欄に「毎朝7時」のように書くと、その時刻にも実行します。
+          「今すぐ実行」を押したときに実行します。上の「いつ」の欄に「毎朝7時」や「[[本]]にページが追加されたら」のように書くと、そのときに実行します。
         </p>
       )}
       <p>
         承認すると、参加者はだれでも、ページの中で「@」のメンションを使って頼めるようになります。
       </p>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={fillsProperties}
+          disabled={isPending}
+          onChange={(event) => setChosen(event.currentTarget.checked)}
+        />
+        <span>
+          空のプロパティを埋める
+          <small>
+            {added === null ? '' : '追加されたページと、'}
+            メンションで頼まれたページだけ。書いてある値は変えません
+          </small>
+        </span>
+      </label>
       <label className="check">
         <input
           type="checkbox"
@@ -303,7 +340,9 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
   const canUndo =
     !isActiveReply(run) &&
     !run.isUndone &&
-    (run.pages.some((page) => page.isProvisional) || run.suggested.length > 0);
+    (run.pages.some((page) => page.isProvisional) ||
+      run.filled.length > 0 ||
+      run.suggested.length > 0);
   return (
     <li>
       <div className="line">
@@ -313,7 +352,16 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
               <Link to={pagePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> で頼まれた仕事
             </small>
           )}
+          {run.addedPage && (
+            <small>
+              <Link to={pagePath(slug, run.addedPage.title)}>{run.addedPage.title}</Link>{' '}
+              が追加されたときの仕事
+            </small>
+          )}
           {describeRun(run)}
+          {run.filled.length > 0 && !run.isUndone && (
+            <small>埋めたプロパティ：{run.filled.join('、')}</small>
+          )}
           {run.pages.length > 0 && (
             <ul className="written">
               {run.pages.map((page) => (

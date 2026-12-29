@@ -64,6 +64,7 @@ const request = async (change: object = {}, who: Person = alice) =>
   call<AgentCheck>(who, 'POST', `${path()}/check`, {
     text: await read(),
     webSearch: true,
+    fillsProperties: true,
     ...change,
   });
 const found = (who: Person = alice) => ok(call<AgentCheck | null>(who, 'GET', `${path()}/check`));
@@ -94,6 +95,7 @@ describe('指示を確かめる', () => {
     expect((await request()).body).toEqual({
       text: await read(),
       webSearch: true,
+      fillsProperties: true,
       status: 'waiting',
       impossible: null,
     });
@@ -102,6 +104,7 @@ describe('指示を確かめる', () => {
     expect(await found(bob)).toEqual({
       text: await read(),
       webSearch: true,
+      fillsProperties: true,
       status: 'done',
       impossible: [{ quote: MAIL, reason: 'メールは送れません。' }],
     });
@@ -115,17 +118,18 @@ describe('指示を確かめる', () => {
     expect(await check(scripted(['なし']))).toMatchObject({ status: 'done', impossible: [] });
   });
 
-  it('同じ指示なら、確かめ直さない。指示か、Webを調べるかが変わると、前の結果は使わない', async () => {
+  it('同じ指示なら、確かめ直さない。指示か、許すことが変わると、前の結果は使わない', async () => {
     await check(mail());
     expect((await request()).body).toMatchObject({ status: 'done', impossible: [{ quote: MAIL }] });
     expect(queue.runs).toHaveLength(1);
 
     expect((await request({ webSearch: false })).body.status).toBe('waiting');
-    expect(queue.runs).toHaveLength(2);
+    expect((await request({ fillsProperties: false })).body.status).toBe('waiting');
+    expect(queue.runs).toHaveLength(3);
     await write('短く書く');
     expect(await found()).toBeNull();
     expect((await request()).body.status).toBe('waiting');
-    expect(queue.runs).toHaveLength(3);
+    expect(queue.runs).toHaveLength(4);
   });
 
   it('時間がたつと、もう一度確かめる', async () => {
@@ -136,16 +140,22 @@ describe('指示を確かめる', () => {
   });
 
   it('エージェントの道具と、できないことの全部を、AIに渡す', async () => {
-    const model = scripted(['なし'], ['なし']);
+    const model = scripted(['なし'], ['なし'], ['なし']);
     await check(model);
     await check(model, { webSearch: false });
-    const [withWeb, withoutWeb] = model.started.map(({ system }) => system);
+    await check(model, { fillsProperties: false });
+    const [withWeb, withoutWeb, withoutFilling] = model.started.map(({ system }) => system);
     for (const { name, description } of AGENT_TOOLS) {
       expect(withWeb).toContain(`- ${name}：${description}`);
     }
-    expect(withWeb).toContain(describeAgent(true));
-    expect(withoutWeb).toContain(describeAgent(false));
+    expect(withWeb).toContain(describeAgent({ webSearch: true, fillsProperties: true }));
+    expect(withoutWeb).toContain(describeAgent({ webSearch: false, fillsProperties: true }));
     expect(withoutWeb).toContain('Webは調べられない');
+    expect(withoutWeb).toContain('- fill_property：');
+    expect(withoutWeb).not.toContain('find_image');
+    // 許していないことは、できないこととして、許し方と一緒に伝える。
+    expect(withoutFilling).not.toMatch(/fill_property|find_image/);
+    expect(withoutFilling).toContain('「空のプロパティを埋める」を選べば');
   });
 
   it('指示にない文字は、引用として見せない。理由のない指摘と、多すぎる指摘は捨てる', async () => {

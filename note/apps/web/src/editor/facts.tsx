@@ -6,6 +6,9 @@ import {
   type PropertyDefinition,
   pageKey,
   pageTitleSchema,
+  parseAdded,
+  parseSchedule,
+  whenAdded,
 } from '@brainoid/contract';
 import {
   type FactsStore,
@@ -429,13 +432,15 @@ function ValueField(props: ValueFieldProps) {
   const wasText = before !== '' && !linkedTitles(before).length;
   const isText = wasText || isPlainText(kind, definition, typed);
   const isLinked = linkedTitles(typed).length > 0;
+  const isWhen = definition === WHEN;
   const image = toImage(kind, definition, typed);
   // クラスのページでは、値の代わりに、何が入るかを選ぶ。候補はほかのクラスになる。
+  // エージェントの「いつ」では、どのクラスにページが追加されたときかを選べる。
   const pages = usePageChoices(
     slug,
-    kind === 'class' ? '型' : name,
-    isActive && !isLinked && !image && (typed || !isText) ? draft : null,
-    pageLink,
+    kind === 'class' || isWhen ? '型' : name,
+    isActive && !isLinked && !image && (typed || !isText || isWhen) ? draft : null,
+    isWhen ? whenAdded : pageLink,
   );
   const title = isText || isLinked ? null : (pageTitleSchema.safeParse(typed).data ?? null);
 
@@ -450,7 +455,11 @@ function ValueField(props: ValueFieldProps) {
     : [];
   const fixed = fixedChoices(kind, definition, typed);
   const links = isText ? pages.map((page) => ({ note: 'リンク', ...page })) : pages;
-  const choices = isText ? [...fixed, ...own, ...links] : [...links, ...fixed, ...own];
+  const choices = isWhen
+    ? whenChoices(typed, own, pages)
+    : isText
+      ? [...fixed, ...own, ...links]
+      : [...links, ...fixed, ...own];
 
   /** 書きかけのまま離れても、書いた文字をなくさない。 */
   function leave() {
@@ -491,6 +500,15 @@ function describe(definition: PropertyDefinition | null): string | undefined {
   if (isImageField(definition)) return '画像のURLを貼り付け';
   const what = definition?.target ?? definition?.value;
   return what && `${what === '数' ? '数値' : what}を入力`;
+}
+
+/** クラスの名前を書きかけたら、きっかけを先に出す。時刻として読めるなら、書いたままを先に出す。 */
+function whenChoices(typed: string, own: FieldChoice[], pages: FieldChoice[]): FieldChoice[] {
+  const added = pages
+    .filter(({ note }) => note === undefined)
+    .map(({ name, value }) => ({ name: `「${name}」にページが追加されたら`, value }));
+  const isReadable = parseSchedule(typed) !== null || parseAdded(typed) !== null;
+  return isReadable ? [...own, ...added] : [...added, ...own];
 }
 
 /** クラスのページで選べる、ページではないもの。 */

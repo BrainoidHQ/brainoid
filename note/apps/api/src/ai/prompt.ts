@@ -1,4 +1,4 @@
-import { AI_NAME } from '@brainoid/contract';
+import { AI_NAME, type PropertyDefinition } from '@brainoid/contract';
 import { iconLink, mention } from '@brainoid/document';
 import { type AskedContext, kindNote, REPLY_PLACE, type Source } from './context.ts';
 import type { Tool } from './model.ts';
@@ -61,7 +61,14 @@ const AGENT_ABILITIES = `できること
 - ノートの中を探して読む（search_pages、read_page、recent_pages）
 - 新しいページを作る（create_page）。すでにあるページは書き換えられない
 - すでにあるページに、つながりを提案する（suggest_link）
-- web_search があれば、Webを検索する`;
+- <fillable> があれば、そこに並ぶ空のプロパティに値を入れる（fill_property）
+- web_search があれば、Webを検索する。find_image があれば、Webのページから表紙や写真を見つける`;
+
+const AGENT_FILLING = `プロパティの埋め方（<fillable> があるとき）
+- <instructions> で頼まれたものだけを埋める。どれを埋めるかが書かれていなければ、わかるものをすべて埋める。
+- 確かめられた値だけを入れる。同じ名前の別のものや、別の版と取り違えていないかを、ページに書いてあることと見比べる。決められなければ、空のままにする。
+- 読んだ日や感想のように、書いた人にしかわからないものは埋めない。
+- 画像の欄は、検索で見つけた出版社や公式のページを find_image で調べ、題が合っているときだけ、返ってきた画像のURLを入れる。`;
 
 const AGENT_WRITING = `書き方
 - 使えるのは、ふつうの行、「- 」の箇条書き、**太字**、コード、URL。見出しと表は使わない。
@@ -85,6 +92,8 @@ ${AGENT_ABILITIES}
 ${AGENT_WRITING}
 - 指示に合うものがなければ、何も作らない。数を合わせるために書かない。
 
+${AGENT_FILLING}
+
 ${AGENT_READING}
 
 終わりに
@@ -101,6 +110,8 @@ ${AGENT_ABILITIES}
 ${AGENT_WRITING}
 - 新しいページを作るのは、<instructions> か <request> で頼まれているときだけ。答えるだけで済むなら、作らない。
 
+${AGENT_FILLING}
+
 ${AGENT_READING}
 
 終わりに
@@ -116,25 +127,38 @@ export function buildAgentPrompt(options: {
   instructions: string;
   sources: readonly Source[];
   written: readonly string[];
-  /** メンションで頼まれたなら、そのページと行。 */
-  request: AskedContext | null;
+  /** 働くきっかけになったページ。メンションで頼まれたか、追加されたか。 */
+  about: (AskedContext & { reason: 'asked' | 'added' }) | null;
+  /** そのページの、埋めてよい空のプロパティ。 */
+  fillable: readonly PropertyDefinition[];
   today: Date;
   timeZone: string;
 }): string {
-  const { name, instructions, sources, written, request, today, timeZone } = options;
+  const { name, instructions, sources, written, about, fillable, today, timeZone } = options;
   const parts = [`今日は${dayOf(today, timeZone)}です。あなたの名前は「${name}」です。`];
   for (const { title, relation, text } of sources) parts.push(page(title, relation, text));
-  if (request) parts.push(...describePage(request, '頼まれたページ'));
+  if (about) {
+    const relation = about.reason === 'asked' ? '頼まれたページ' : '追加されたページ';
+    parts.push(...describePage(about, relation));
+  }
+  if (fillable.length) {
+    const names = fillable.map(({ name, value }) => `- ${name}${value ? `（${value}）` : ''}`);
+    parts.push(`<fillable>\n${clean(names.join('\n'))}\n</fillable>`);
+  }
   if (written.length) {
     parts.push(
       `<written>\n${clean(written.map((title) => `[[${title}]]`).join('\n'))}\n</written>`,
     );
   }
   parts.push(`<instructions>\n${clean(instructions)}\n</instructions>`);
-  if (request) {
+  if (about?.reason === 'asked') {
     parts.push(
-      `<request>\n${clean(request.question.trim())}\n</request>`,
-      `「${request.title}」の <request> の行で頼まれました。<instructions> の役割で応え、最後に、${REPLY_PLACE} の場所に入る返事を書いてください。頼みが短いときは、その行の上に書かれていることについて頼んでいます。`,
+      `<request>\n${clean(about.question.trim())}\n</request>`,
+      `「${about.title}」の <request> の行で頼まれました。<instructions> の役割で応え、最後に、${REPLY_PLACE} の場所に入る返事を書いてください。頼みが短いときは、その行の上に書かれていることについて頼んでいます。`,
+    );
+  } else if (about) {
+    parts.push(
+      `「${clean(about.title)}」が追加されました。<instructions> のとおりに、このページについての仕事をしてください。`,
     );
   } else parts.push('<instructions> のとおりに、今回の仕事をしてください。');
   return parts.join('\n\n');
@@ -192,7 +216,10 @@ const page = (title: string, relation: string, text: string) =>
 
 /** 本文に区切りと同じ文字が書かれていても、資料の外に出られないようにする。 */
 export const clean = (text: string) =>
-  text.replace(/<(?=\/?(?:page|question|request|linked_from|instructions|written)\b)/g, '＜');
+  text.replace(
+    /<(?=\/?(?:page|question|request|linked_from|instructions|written|fillable)\b)/g,
+    '＜',
+  );
 
 const dayOf = (date: Date, timeZone = 'Asia/Tokyo') =>
   new Intl.DateTimeFormat('ja-JP', { dateStyle: 'full', timeZone }).format(date);

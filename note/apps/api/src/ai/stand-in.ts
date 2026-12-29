@@ -7,6 +7,7 @@ import {
   type StartOptions,
   type ToolCall,
 } from './model.ts';
+import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
 
 const DELAY_MS = 60;
@@ -19,6 +20,7 @@ const CHUNK = 7;
  * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
+ * ページが追加されて働くときは、空のプロパティを、代わりの値で埋める。
  */
 export function createStandIn(delay = DELAY_MS): Model {
   return {
@@ -49,8 +51,13 @@ export function createStandIn(delay = DELAY_MS): Model {
 }
 
 const FOUND = 'https://example.com/news';
+const PICTURE = 'https://example.com/cover.png';
 
-function agentOf({ prompt, webSearch }: StartOptions, delay: number): Conversation {
+export const standInPicture: FindPicture = async () => ({ url: PICTURE, title: '代役の画像' });
+
+function agentOf(options: StartOptions, delay: number): Conversation {
+  const { prompt, webSearch } = options;
+  if (prompt.includes('relation="追加されたページ')) return fillerOf(options, delay);
   const written = prompt.match(/<written>\n([\s\S]*?)\n<\/written>/)?.[1]?.split('\n') ?? [];
   const [source] = titlesIn(prompt);
   const title = `代役のまとめ ${written.length + 1}`;
@@ -125,6 +132,38 @@ function checkerOf({ prompt }: StartOptions, delay: number): Conversation {
       yield { type: 'usage', usage: { ...NO_USAGE, input: prompt.length } };
       if (!isAsking) yield { type: 'text', text: 'なし' };
       yield { type: 'end', reason: isAsking ? 'tools' : 'done', calls: isAsking ? calls : [] };
+    },
+  };
+}
+
+/** 1回目で検索と画像探しをし、2回目で欄を埋め、3回目で報告する。 */
+function fillerOf({ prompt, tools, webSearch }: StartOptions, delay: number): Conversation {
+  const canLook = tools.some((tool) => tool.name === 'find_image');
+  const list = prompt.match(/<fillable>\n([\s\S]*?)\n<\/fillable>/)?.[1] ?? '';
+  const names = [...list.matchAll(/^- (.*?)(（画像）|（.*）)?$/gm)].map(([, name = '', what]) => ({
+    name,
+    isImage: what === '（画像）',
+  }));
+  const fills = names
+    .filter(({ isImage }) => !isImage || canLook)
+    .map(({ name, isImage }, index): ToolCall => {
+      const input = { name, value: isImage ? PICTURE : `代役の${name}` };
+      return { id: `fill-${index}`, name: 'fill_property', input };
+    });
+  const look: ToolCall = { id: 'look', name: 'find_image', input: { url: FOUND } };
+  const steps = [...(canLook ? [[look]] : []), ...(fills.length ? [fills] : [])];
+  let turn = 0;
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      const isFirst = turn === 0;
+      const calls = steps[turn++] ?? [];
+      await sleep(delay * 10, undefined, { signal });
+      if (isFirst && webSearch) yield { type: 'found', urls: [FOUND], tokens: 100 };
+      if (!calls.length) {
+        yield { type: 'text', text: `空の欄を${fills.length}つ埋めました。` };
+      }
+      yield { type: 'usage', usage: { ...NO_USAGE, input: prompt.length } };
+      yield { type: 'end', reason: calls.length ? 'tools' : 'done', calls };
     },
   };
 }

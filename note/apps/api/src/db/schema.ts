@@ -1,6 +1,8 @@
 import {
+  type AgentPermission,
   type ImpossiblePart,
   PAGE_KINDS,
+  type PageProperty,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
   ROLES,
@@ -323,13 +325,15 @@ export const agentRuns = pgTable(
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
     /** 働かずに、指示だけを確かめた記録なら入る（checking.ts）。questionは、何を確かめたかの印になる。 */
-    checked: jsonb().$type<{ webSearch: boolean; impossible: ImpossiblePart[] | null }>(),
+    checked: jsonb().$type<AgentPermission & { impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
     problem: runProblem(),
     /** 読んだページ。いま開いているページは入れない。 */
     reads: uuid().array().notNull().default([]),
     /** エージェントが作ったページ。通常のページになったあとも残す。 */
     writes: uuid().array().notNull().default([]),
+    /** エージェントが、空だった欄に入れた値。書いた先は、いつもpageIdのページ。 */
+    fills: jsonb().$type<PageProperty[]>().notNull().default([]),
     /** 何をしたかの、エージェントによる一言。 */
     note: text().notNull().default(''),
     /** まとめて取り消した日時。 */
@@ -376,6 +380,10 @@ export const agents = pgTable(
     /** 承認した指示の全文。いまの本文と1文字でも違えば、動かさない。 */
     approvedText: text().notNull(),
     webSearch: boolean().notNull(),
+    /** 追加されたページと、頼まれたページの、空のプロパティに値を入れてよいか。 */
+    fillsProperties: boolean().notNull().default(false),
+    /** ページが追加されたら働くなら、その型の名前。`pageKey` で比べる。 */
+    addedTypeKey: text(),
     timeZone: text().notNull(),
     isStopped: boolean().notNull().default(false),
     /** 次に働く時刻。予定がないか、止めていれば空。 */
@@ -383,6 +391,29 @@ export const agents = pgTable(
   },
   (table) => [
     index('agents_next_run_at_idx').on(table.nextRunAt).where(sql`${table.nextRunAt} is not null`),
+    index('agents_added_type_idx')
+      .on(table.projectId, table.addedTypeKey)
+      .where(sql`${table.addedTypeKey} is not null`),
+  ],
+);
+
+/**
+ * 型が付いて、エージェントの番を待っているページ。始めたあとも残し、同じページで2度は働かせない。
+ */
+export const agentArrivals = pgTable(
+  'agent_arrivals',
+  {
+    agentId: uuid()
+      .notNull()
+      .references(() => agents.pageId, { onDelete: 'cascade' }),
+    pageId: pageId(),
+    createdAt: createdAt(),
+    startedAt: time(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.agentId, table.pageId] }),
+    index('agent_arrivals_page_id_idx').on(table.pageId),
+    index('agent_arrivals_waiting_idx').on(table.createdAt).where(sql`${table.startedAt} is null`),
   ],
 );
 

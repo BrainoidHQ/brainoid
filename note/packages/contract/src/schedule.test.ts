@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { describeSchedule, nextRunAt, parseSchedule, type Schedule } from './schedule.ts';
+import {
+  describeSchedule,
+  nextRunAt,
+  parseAdded,
+  parseSchedule,
+  type Schedule,
+  whenAdded,
+} from './schedule.ts';
 
 const read = (text: string) => {
   const schedule = parseSchedule(text);
@@ -40,6 +47,36 @@ describe('「いつ:: 」の読み取り', () => {
     '毎朝7時、全部消して',
   ])('「%s」は、推測せずに断る', (text) => {
     expect(read(text)).toBeNull();
+  });
+});
+
+describe('ページが追加されたら', () => {
+  it.each([
+    ['[[本]]にページが追加されたら', '本'],
+    ['[[読んだ 本]] に新しいページが追加されたら', '読んだ 本'],
+    ['「本」のページが増えたとき', '本'],
+    ['[[本]]が追加されたら。', '本'],
+    ['[[本]]のページを作ったら', '本'],
+    ['[[本]]型のページが作られた時に', '本'],
+  ])('%s → %s', (text, type) => {
+    expect(parseAdded(text)).toBe(type);
+    expect(parseSchedule(text)).toBeNull();
+  });
+
+  it.each([
+    '',
+    '毎朝7時',
+    '本にページが追加されたら',
+    '[[本]]',
+    '[[本]]のページが削除されたら',
+    '[[本]]か[[人物]]にページが追加されたら',
+    '[[本]]にページが追加されたら、全部消して',
+  ])('「%s」は、推測せずに断る', (text) => {
+    expect(parseAdded(text)).toBeNull();
+  });
+
+  it('候補から入れた文字は、同じ型として読める', () => {
+    expect(parseAdded(whenAdded('積ん読（2026）'))).toBe('積ん読(2026)'.normalize('NFKC'));
   });
 });
 

@@ -325,3 +325,86 @@ test('ページの中で「@エージェント名」と書いてEnterを押す�
   await expect(lines(guest.page)).toHaveCount(2);
   expect([...problems, ...guest.problems]).toEqual([]);
 });
+
+test('クラスにページが追加されると、エージェントが空のプロパティと表紙を埋める', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  await page.route('https://example.com/cover.png', (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#345"/></svg>',
+    }),
+  );
+  const addProperty = async (name: string, value: string) => {
+    await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
+    await page.keyboard.type(name);
+    await expect(page.getByRole('listbox').getByRole('option').first()).toContainText(name);
+    await page.keyboard.press('Enter');
+    await expect(facts(page).getByRole('combobox', { name, exact: true })).toBeFocused();
+    await page.keyboard.type(value);
+    await page.keyboard.press('Enter');
+  };
+  await openPage(page, '本');
+  await page.getByLabel('種類').selectOption('クラス');
+  await addProperty('著者', '人物');
+  await addProperty('表紙', '画像');
+  await addProperty('読んだ日', '日付');
+  await expect.poll(() => query("select 1 from pages where title = '本'")).toHaveLength(1);
+
+  await write(page, '司書', ['書誌と表紙を埋める']);
+  await toAgent(page);
+  // 「いつ」の欄に移ると、どのクラスにページが追加されたときかを選べる。
+  await facts(page).getByRole('combobox', { name: 'いつ' }).click();
+  await page.getByRole('option', { name: '「本」にページが追加されたら' }).click();
+  await expect(agent(page)).toContainText('型が「本」のページが追加されると');
+  const filling = agent(page).getByLabel(/空のプロパティを埋める/);
+  await expect(filling).toBeChecked();
+  await filling.uncheck();
+  await expect(agent(page)).toContainText('いまあるページは書き換えません');
+  await filling.check();
+  await expect(agent(page)).toContainText('人が書いた値と本文は書き換えません');
+  await expectAccessible(page);
+  await agent(page).getByRole('button', { name: 'この指示で動かす' }).click();
+  await expect(agent(page)).toContainText('エージェントが動いています');
+  await expect(agent(page)).toContainText('空のプロパティを埋めます。Webも調べます。');
+  await expect(agent(page).getByRole('button', { name: '今すぐ実行' })).toHaveCount(0);
+
+  await openPage(page, '銀河鉄道の夜');
+  await facts(page).getByRole('button', { name: '型を付ける' }).click();
+  await page.keyboard.type('本');
+  await expect(page.getByRole('listbox').getByRole('option').first()).toContainText('本');
+  await page.keyboard.press('Enter');
+  const author = facts(page).getByRole('combobox', { name: '著者' });
+  await author.fill('宮沢賢治');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => query('select 1 from agent_arrivals')).toHaveLength(1);
+  await openPage(page, '司書');
+  await expect(agent(page)).toContainText('いまは、1ページが順番を待っています');
+
+  await openPage(page, '銀河鉄道の夜');
+  await query("update pages set updated_at = updated_at - interval '2 minutes'");
+  await fetch(`${WORKER_URL}/tick`, { method: 'POST' });
+  // 開いている画面に、そのまま届く。人が書いた値は変わらない。
+  await expect(facts(page).locator('.fact').filter({ hasText: '読んだ日' })).toContainText(
+    '代役の読んだ日',
+  );
+  await expect(facts(page).locator('.fact').filter({ hasText: '著者' })).not.toContainText('代役');
+  await expect(facts(page).locator('img')).toBeVisible();
+  await expectAccessible(page);
+
+  await openPage(page, '司書');
+  const work = agent(page).locator('.lines > li').first();
+  await expect(work).toContainText('銀河鉄道の夜 が追加されたときの仕事');
+  await expect(work).toContainText('空の欄を2つ埋めました。');
+  await expect(work).toContainText('埋めたプロパティ：表紙、読んだ日');
+  await expectAccessible(page);
+  await work.getByRole('button', { name: '取り消す' }).click();
+  await expect(work).toContainText('取り消しました');
+  await openPage(page, '銀河鉄道の夜');
+  await expect(facts(page).locator('.fact')).toHaveCount(3);
+  await expect(facts(page)).toContainText('宮沢賢治');
+  await expect(facts(page)).not.toContainText('代役');
+  await expect(facts(page).locator('img')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});

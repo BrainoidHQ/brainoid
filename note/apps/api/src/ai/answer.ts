@@ -8,6 +8,7 @@ import { AGENT_TIME_LIMIT_MS, hasWritten, noteOf, prepareAgent } from './agent-w
 import { contextLimit, gatherContext } from './context.ts';
 import { type Model, ModelError } from './model.ts';
 import { PageParticipant } from './participant.ts';
+import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
 import { buildPrompt, SYSTEM, TOOLS } from './prompt.ts';
 import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
@@ -31,11 +32,13 @@ export async function answer(
   model: Model,
   run: Run,
   place: Place,
+  findPicture: FindPicture,
 ): Promise<RunResult> {
   const agent = run.agentId ? await getPage(db, place.project, run.agentId) : null;
   const participant = await PageParticipant.join(db, { ...run, agent });
   try {
-    return await new Answering(db, model, run, place, participant, agent).complete();
+    const answering = new Answering(db, model, run, place, participant, agent, findPicture);
+    return await answering.complete();
   } finally {
     await participant.leave().catch((err: unknown) => log.warn({ err }, '退出を知らせられません'));
     await indexPage(db, run.pageId).catch((err: unknown) =>
@@ -52,6 +55,7 @@ class Answering {
   private readonly participant: PageParticipant;
   /** 頼まれたエージェントのページ。AIに聞いたのならnull。 */
   private readonly agent: PageSummary | null;
+  private readonly findPicture: FindPicture;
   private readonly abort = new AbortController();
   private pending = '';
   private isStopped = false;
@@ -71,6 +75,7 @@ class Answering {
     place: Place,
     participant: PageParticipant,
     agent: PageSummary | null,
+    findPicture: FindPicture,
   ) {
     this.db = db;
     this.model = model;
@@ -78,6 +83,7 @@ class Answering {
     this.place = place;
     this.participant = participant;
     this.agent = agent;
+    this.findPicture = findPicture;
   }
 
   async complete(): Promise<RunResult> {
@@ -182,7 +188,12 @@ class Answering {
       run,
       project: place.project,
       page: agent,
-      request: { page: place.page, asked: readAsked(participant.state(), run.question, run.id) },
+      about: {
+        reason: 'asked',
+        page: place.page,
+        asked: readAsked(participant.state(), run.question, run.id),
+      },
+      findPicture: this.findPicture,
       signal: this.abort.signal,
       remember: (pageIds) => this.remember(pageIds),
     });

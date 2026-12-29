@@ -13,7 +13,8 @@ export interface Schedule {
   times: { hour: number; minute: number }[];
 }
 
-export const SCHEDULE_EXAMPLES = '「毎朝7時」「平日18時30分」「毎週月曜9時」「毎月1日8時」';
+export const SCHEDULE_EXAMPLES =
+  '「毎朝7時」「平日18時30分」「毎週月曜9時」「毎月1日8時」「[[本]]にページが追加されたら」';
 
 const WEEKDAYS = '日月火水木金土';
 const SEPARATOR = '(?:[・、,/]|と)';
@@ -52,6 +53,22 @@ export function parseSchedule(source: string): Schedule | null {
     times: unique(minutes).map((value) => ({ hour: Math.floor(value / 60), minute: value % 60 })),
   };
 }
+
+const ADDED = new RegExp(
+  String.raw`^(?:\[\[(?<link>[^[\]]+)\]\]|「(?<name>[^「」[\]]+)」)\s*` +
+    String.raw`(?:(?:の|に)\s*(?:新しい)?\s*ページ|の?型のページ|に)?[がを]?\s*` +
+    '(?:追加された|追加した|作成された|作成した|作られた|作った|できた|増えた)(?:ら|とき|時)[には]?。?$',
+  'u',
+);
+
+/** 「[[本]]にページが追加されたら」と書いてあれば、その型の名前。違えばnull。 */
+export function parseAdded(source: string): string | null {
+  const { link, name } = source.normalize('NFKC').trim().match(ADDED)?.groups ?? {};
+  return (link ?? name)?.trim() || null;
+}
+
+/** 「いつ」の欄に、候補から入れる文字。 */
+export const whenAdded = (type: string) => `[[${type}]]にページが追加されたら`;
 
 function parseTime(text: string, daily: string) {
   const match = text.match(

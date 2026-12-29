@@ -137,7 +137,9 @@ describe('承認', () => {
       status: 'new',
       approvedText: null,
       webSearch: true,
+      fillsProperties: null,
       nextRunAt: null,
+      waiting: 0,
       runs: [],
     });
     await expectError(call(alice, 'POST', `${agentPath(page)}/run`), 409, 'agent_changed');

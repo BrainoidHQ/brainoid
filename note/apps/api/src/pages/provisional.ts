@@ -14,6 +14,7 @@ import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, linkSuggestions, pages, pageUpdates } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { clearFills } from './filling.ts';
 import { indexPage } from './indexing.ts';
 import { keepPages } from './keeping.ts';
 import { deletePage, getPage, inProject, summaryColumns, toSummary } from './pages.ts';
@@ -104,7 +105,7 @@ export async function getOrigin(
   return row ? { agent: row.agent, createdAt: new Date(row.created_at).toISOString() } : null;
 }
 
-/** その回に作ったページと提案を、まとめて取り消す。人が使い始めたページは残す。 */
+/** その回に作ったページと提案と、入れた値を、まとめて取り消す。人が使い始めたページと、直した値は残す。 */
 export async function undoRun(
   db: Database,
   project: ProjectSummary,
@@ -129,6 +130,13 @@ export async function undoRun(
   const kept = written.filter((page) => page.provisionalRunId === null);
   const gone = written.filter((page) => page.provisionalRunId !== null);
   for (const { id } of gone) await deletePage(db, project, id);
+  if (run.fills.length) {
+    const [filled] = await db
+      .select({ id: pages.id })
+      .from(pages)
+      .where(and(eq(pages.id, run.pageId), isNull(pages.deletedAt)));
+    if (filled) await clearFills(db, filled.id, run.fills);
+  }
   const withdrawn = await db
     .update(linkSuggestions)
     .set({ status: 'declined' })

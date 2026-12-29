@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
-import type { AgentCheck, ImpossiblePart, ProjectSummary } from '@brainoid/contract';
+import type {
+  AgentCheck,
+  AgentPermission,
+  ImpossiblePart,
+  ProjectSummary,
+} from '@brainoid/contract';
 import { and, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns } from '../db/schema.ts';
@@ -44,13 +49,22 @@ const FRESH = sql`now() - interval '1 hour'`;
 const QUOTE_MAX = 200;
 const REASON_MAX = 300;
 
-const systemFor = (webSearch: boolean) => buildCheckSystem(describeAgent(webSearch));
+const systemFor = (permission: AgentPermission) => buildCheckSystem(describeAgent(permission));
 
 /** 何を確かめたかの印。指示か、エージェントにできることが変わると、違う印になる。 */
-const markOf = (text: string, webSearch: boolean): string =>
+const markOf = (text: string, permission: AgentPermission): string =>
   `check:${createHash('sha256')
-    .update(JSON.stringify([systemFor(webSearch), CHECK_TOOLS, text]))
+    .update(JSON.stringify([systemFor(permission), CHECK_TOOLS, text]))
     .digest('hex')}`;
+
+/** 記録に残した、確かめたときの許し方。前の版の記録には、欄を埋めてよいかがない。 */
+const permissionOf = ({ checked }: Run): AgentPermission => ({
+  webSearch: checked?.webSearch ?? false,
+  fillsProperties: checked?.fillsProperties ?? false,
+});
+const PERMISSIONS: readonly AgentPermission[] = [true, false].flatMap((webSearch) =>
+  [true, false].map((fillsProperties) => ({ webSearch, fillsProperties })),
+);
 
 /** いまの指示を、確かめている途中か、確かめ終わった記録。 */
 async function findRun(
@@ -74,11 +88,11 @@ async function findRun(
   return run ?? null;
 }
 
-const toCheck = (text: string, { status, checked }: Run): AgentCheck => ({
+const toCheck = (text: string, run: Run): AgentCheck => ({
   text,
-  webSearch: checked?.webSearch ?? false,
-  status,
-  impossible: checked?.impossible ?? null,
+  ...permissionOf(run),
+  status: run.status,
+  impossible: run.checked?.impossible ?? null,
 });
 
 /** いまの指示を確かめた結果。まだ確かめていないか、確かめられなかったか、そのあとに指示が変わっていればnull。 */
@@ -94,7 +108,7 @@ export async function findCheck(
   const run = await findRun(
     db,
     pageId,
-    [true, false].map((webSearch) => markOf(page.text, webSearch)),
+    PERMISSIONS.map((permission) => markOf(page.text, permission)),
   );
   return run && toCheck(page.text, run);
 }
@@ -105,7 +119,7 @@ export async function requestCheck(
   project: ProjectSummary,
   userId: string,
   pageId: string,
-  { text, webSearch }: { text: string; webSearch: boolean },
+  { text, ...permission }: { text: string } & AgentPermission,
 ): Promise<AgentCheck> {
   requireOwner(project);
   const enqueue = requireAi(deps, project);
@@ -118,7 +132,7 @@ export async function requestCheck(
       '確かめている間に、指示が変わりました。もう一度読んでから、承認してください',
     );
   }
-  const question = markOf(text, webSearch);
+  const question = markOf(text, permission);
   const { run, isNew } = await deps.db.transaction(async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
@@ -133,7 +147,7 @@ export async function requestCheck(
         agentId: pageId,
         userId,
         question,
-        checked: { webSearch, impossible: null },
+        checked: { ...permission, impossible: null },
         cost: Math.min(CHECK_USD, deps.env.AI_AGENT_RUN_USD) * DOLLAR,
       })
       .returning();
@@ -154,15 +168,16 @@ export async function requestCheck(
 
 /** 働く側。指示を読むだけで、ページやWebは読まず、何も書かない。 */
 export async function checkInstructions(db: Database, model: Model, run: Run): Promise<RunResult> {
-  const webSearch = run.checked?.webSearch ?? false;
+  const permission = permissionOf(run);
   const page = await readAgentPage(db, run.pageId);
-  if (!page || markOf(page.text, webSearch) !== run.question) return { status: 'stopped', cost: 0 };
+  if (!page || markOf(page.text, permission) !== run.question)
+    return { status: 'stopped', cost: 0 };
 
   const impossible: ImpossiblePart[] = [];
   const signal = AbortSignal.timeout(TIME_LIMIT_MS);
   const talk = new Talk({
     model,
-    system: systemFor(webSearch),
+    system: systemFor(permission),
     prompt: buildCheckPrompt(page.text),
     tools: CHECK_TOOLS,
     limit: run.cost,
@@ -191,7 +206,7 @@ export async function checkInstructions(db: Database, model: Model, run: Run): P
   return {
     status: isDone ? 'done' : 'failed',
     problem: isDone ? null : problem,
-    ...(isDone ? { checked: { webSearch, impossible } } : {}),
+    ...(isDone ? { checked: { ...permission, impossible } } : {}),
     usage: talk.total(),
     cost: talk.cost(),
   };

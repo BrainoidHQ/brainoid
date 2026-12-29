@@ -1,4 +1,9 @@
-import { type AgentCheck, type ImpossiblePart, isActiveReply } from '@brainoid/contract';
+import {
+  type AgentCheck,
+  type AgentPermission,
+  type ImpossiblePart,
+  isActiveReply,
+} from '@brainoid/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ApiError, api } from '../api.ts';
@@ -8,13 +13,14 @@ import { ApiError, api } from '../api.ts';
  * 見つかれば、どこがなぜできないかを見せて、もう一度押すまで動かさない。
  */
 
+/** 画面に見えている指示と、許すこと。どれかが変わると、前の結果は使わない。 */
+type CheckInput = { text: string } & AgentPermission;
+
 interface CheckOptions {
   slug: string;
   pageId: string | null;
   queryKey: readonly unknown[];
-  /** いま画面に見えている指示と、Webも調べるか。どちらかが変わると、前の結果は使わない。 */
-  text: string;
-  webSearch: boolean;
+  input: CheckInput;
 }
 
 export interface InstructionCheck {
@@ -33,7 +39,7 @@ const WAIT_MS = 1_000;
 const TRIES = 40;
 
 export function useInstructionCheck(options: CheckOptions): InstructionCheck {
-  const { slug, pageId, queryKey, text, webSearch } = options;
+  const { slug, pageId, queryKey, input } = options;
   const queries = useQueryClient();
   const { data } = useQuery({
     queryKey,
@@ -41,10 +47,12 @@ export function useInstructionCheck(options: CheckOptions): InstructionCheck {
     enabled: pageId !== null,
     staleTime: 0,
   });
-  const [unknown, setUnknown] = useState<Pick<CheckOptions, 'text' | 'webSearch'> | null>(null);
+  const [unknown, setUnknown] = useState<CheckInput | null>(null);
   const [isChecking, setIsChecking] = useState(false);
-  const isCurrent = (one: Pick<CheckOptions, 'text' | 'webSearch'> | null | undefined) =>
-    one?.text === text && one.webSearch === webSearch;
+  const isCurrent = (one: CheckInput | null | undefined) =>
+    one?.text === input.text &&
+    one.webSearch === input.webSearch &&
+    one.fillsProperties === input.fillsProperties;
   const impossible = (isCurrent(data) && data?.impossible) || null;
   const isUnknown = !impossible && isCurrent(unknown);
 
@@ -52,8 +60,8 @@ export function useInstructionCheck(options: CheckOptions): InstructionCheck {
   async function look(savedId: string): Promise<boolean> {
     setIsChecking(true);
     try {
-      const check = await askForCheck(slug, savedId, { text, webSearch });
-      setUnknown(check?.impossible ? null : { text, webSearch });
+      const check = await askForCheck(slug, savedId, input);
+      setUnknown(check?.impossible ? null : input);
       if (check?.impossible) queries.setQueryData(queryKey, check);
       return check?.impossible?.length === 0;
     } finally {
@@ -75,7 +83,7 @@ export function useInstructionCheck(options: CheckOptions): InstructionCheck {
 async function askForCheck(
   slug: string,
   pageId: string,
-  input: { text: string; webSearch: boolean },
+  input: CheckInput,
 ): Promise<AgentCheck | null> {
   let check: AgentCheck | null;
   try {

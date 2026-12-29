@@ -50,7 +50,7 @@ export async function importPages(
       return created.id;
     });
     if (pageId) {
-      await indexPage(db, pageId);
+      await indexPage(db, pageId, true);
       result.created++;
     } else {
       result.skipped.push(page.title);

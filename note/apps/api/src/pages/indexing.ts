@@ -1,4 +1,10 @@
-import { NO_FACTS, type PageFacts, type PageKind, pageKey } from '@brainoid/contract';
+import {
+  isTypeRelation,
+  NO_FACTS,
+  type PageFacts,
+  type PageKind,
+  pageKey,
+} from '@brainoid/contract';
 import {
   formatMarkdown,
   type Line,
@@ -22,6 +28,7 @@ import {
   pageUpdates,
 } from '../db/schema.ts';
 import { log } from '../log.ts';
+import { noteArrival } from './arrivals.ts';
 import { loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepPages } from './keeping.ts';
@@ -37,7 +44,12 @@ const VERSION_WINDOW_MS = 10 * 60 * 1000;
  * 写しを、いまの本文に合わせる。途中で落ちても本文は無事で、
  * 次の回か、毎分の見回りが追いつく。
  */
-export async function indexPage(db: Database, pageId: string): Promise<void> {
+export async function indexPage(
+  db: Database,
+  pageId: string,
+  /** まとめて取り込んだページでは、エージェントを働かせない。一度に、費用の上限まで使ってしまう。 */
+  isImported = false,
+): Promise<void> {
   await db.transaction(async (tx) => {
     const [before] = await tx.select().from(pages).where(eq(pages.id, pageId)).for('update');
     if (!before) return;
@@ -62,9 +74,11 @@ export async function indexPage(db: Database, pageId: string): Promise<void> {
       }
       isByHuman = await saveVersion(tx, pageId, seq, state, formatMarkdown(lines));
     }
-    const added = await saveLinks(tx, page, findLinks(facts, lines, page.kind));
+    const { added, newType } = await saveLinks(tx, page, findLinks(facts, lines, page.kind));
     await saveProperties(tx, page, facts);
     if (isByHuman) await keepTouched(tx, page, added);
+    // AIが付けた型では働かせない。エージェントが作ったページで、次のエージェントが働き続けないように。
+    if (isByHuman && !isImported && newType !== null) await noteArrival(tx, page, newType);
     await saveSearch(tx, page, page.lastSeq, bodyText(withFacts(withoutImages(facts), lines)));
     await tx
       .update(pages)
@@ -202,8 +216,12 @@ export function findLinks(
 
 type PageRow = typeof pages.$inferSelect;
 
-/** リンクを入れ替え、この回に増えた分を返す。 */
-async function saveLinks(tx: Queryable, page: PageRow, found: FoundLink[]): Promise<FoundLink[]> {
+/** リンクを入れ替え、この回に増えた分と、この回に付いた型を返す。 */
+async function saveLinks(
+  tx: Queryable,
+  page: PageRow,
+  found: FoundLink[],
+): Promise<{ added: FoundLink[]; newType: string | null }> {
   const before = await tx.delete(links).where(eq(links.sourceId, page.id)).returning();
   if (found.length) {
     await tx
@@ -218,7 +236,13 @@ async function saveLinks(tx: Queryable, page: PageRow, found: FoundLink[]): Prom
     await announceLinks(tx, page.projectId, [...before, ...found], page.titleKey);
   }
   const known = new Set(before.map((link) => link.targetKey));
-  return found.filter((link) => !known.has(link.targetKey));
+  const typeOf = (list: readonly { relationKey: string; targetKey: string }[]) =>
+    list.find((link) => isTypeRelation(link.relationKey))?.targetKey ?? null;
+  const type = typeOf(found);
+  return {
+    added: found.filter((link) => !known.has(link.targetKey)),
+    newType: type === typeOf(before) ? null : type,
+  };
 }
 
 async function saveProperties(

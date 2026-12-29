@@ -5,10 +5,13 @@ import type { Database } from '../db/client.ts';
 import { agentRuns, linkSuggestions, pages } from '../db/schema.ts';
 import { log } from '../log.ts';
 import { loadDocument } from '../pages/content.ts';
-import { AGENT_TOOLS, AgentHands } from './agent-tools.ts';
-import { agentStatus, findAgent, readAgentPage } from './agents.ts';
+import { listEmptyProperties } from '../pages/filling.ts';
+import { getPage } from '../pages/pages.ts';
+import { AgentHands, agentTools, type FillTask } from './agent-tools.ts';
+import { agentStatus, findAgent, isForAddedPage, readAgentPage } from './agents.ts';
 import { contextLimit, gatherContext } from './context.ts';
 import { type Model, ModelError } from './model.ts';
+import type { FindPicture } from './pictures.ts';
 import { AGENT_REPLY_SYSTEM, AGENT_SYSTEM, buildAgentPrompt } from './prompt.ts';
 import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
 import { Talk } from './talk.ts';
@@ -30,8 +33,13 @@ interface AgentTask {
   project: ProjectSummary;
   /** エージェントのページ。 */
   page: { id: string; title: string; kind: PageKind };
-  /** メンションで頼まれたなら、そのページと行。 */
-  request: { page: { id: string; title: string; kind: PageKind }; asked: AskedDocument } | null;
+  /** 働くきっかけになったページ。メンションで頼まれたか、追加されたか。予定の仕事ならnull。 */
+  about: {
+    reason: 'asked' | 'added';
+    page: { id: string; title: string; kind: PageKind };
+    asked: AskedDocument;
+  } | null;
+  findPicture: FindPicture;
   signal: AbortSignal;
   /** 読んだページを記録に残す。 */
   remember(pageIds: readonly string[]): Promise<void>;
@@ -45,24 +53,21 @@ export interface AgentWork {
 
 /**
  * エージェントの1回分の仕事を支度する。いま動かしてはいけなければnull。
- * 予定の仕事でも、頼まれた仕事でも、指示、道具、守ることは同じ。頼みの行は、承認された指示に加わるだけ。
+ * どのきっかけでも、指示と、守ることは同じ。頼みの行は、承認された指示に加わるだけ。
+ * 空のプロパティを埋められるのは、きっかけになったページだけ。
  */
 export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
-  const { db, model, run, project, page, request, signal, remember } = task;
+  const { db, model, run, project, page, about, signal, remember } = task;
   // 頼まれてから始まるまでの間にも、指示や権限は変わりうる。始める直前に、もう一度確かめる。
   const agent = await findAgent(db, page.id);
   if (!agent || (await agentStatus(db, agent, await readAgentPage(db, page.id))) !== 'active') {
     return null;
   }
-  const { document, seq } = await loadDocument(db, page.id);
-  const facts = document.facts();
-  const lines = seq > 0 ? readDocument(document.encode()) : [];
-  document.destroy();
-  const own = { facts, lines, question: -1, agent: null, reply: -1 };
-  const limit = contextLimit(run.cost, model) / (request ? 2 : 1);
+  const own = await readWhole(db, page.id);
+  const limit = contextLimit(run.cost, model) / (about ? 2 : 1);
   const context = await gatherContext(db, project, page, own, limit);
-  const asked = request && (await gatherContext(db, project, request.page, request.asked, limit));
-  const known = new Set([page.id, request?.page.id]);
+  const asked = about && (await gatherContext(db, project, about.page, about.asked, limit));
+  const known = new Set([page.id, about?.page.id]);
   const sources = [...context.sources, ...(asked?.sources ?? [])].filter(({ id }) => {
     const isNew = !known.has(id);
     known.add(id);
@@ -70,7 +75,13 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
   });
   await remember(sources.map((source) => source.id));
 
-  const hands = new AgentHands(db, project, run);
+  const canFill = agent.fillsProperties && about?.page.kind === 'page';
+  const fillable = canFill ? await listEmptyProperties(db, project, about.page.id) : [];
+  const fill: FillTask | null =
+    canFill && fillable.length
+      ? { pageId: about.page.id, findPicture: agent.webSearch ? task.findPicture : null }
+      : null;
+  const hands = new AgentHands(db, project, run, fill, signal);
   hands.learnFrom(agent.approvedText);
   if (asked) hands.learnFrom(asked.own);
   for (const source of sources) hands.learnFrom(source.text);
@@ -78,17 +89,18 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
   let report = '';
   const talk = new Talk({
     model,
-    system: request ? AGENT_REPLY_SYSTEM : AGENT_SYSTEM,
+    system: about?.reason === 'asked' ? AGENT_REPLY_SYSTEM : AGENT_SYSTEM,
     prompt: buildAgentPrompt({
       name: page.title,
       instructions: agent.approvedText,
       sources,
       written: await listWritten(db, page.id),
-      request: asked,
+      about: about && asked && { ...asked, reason: about.reason },
+      fillable,
       today: new Date(),
       timeZone: agent.timeZone,
     }),
-    tools: AGENT_TOOLS,
+    tools: agentTools(fill),
     ...(agent.webSearch
       ? { webSearch: { maxUses: SEARCHES_PER_TURN, timeZone: agent.timeZone } }
       : {}),
@@ -106,22 +118,40 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
     runTool: async (call) => {
       report = '';
       const { text, read } = await hands.use(call);
-      if (read && read !== request?.page.id) await remember([read]);
+      if (read && read !== about?.page.id) await remember([read]);
       return text;
     },
   });
-  return { talk, report: () => (request ? hands.tidyReply(report) : report) };
+  return {
+    talk,
+    report: () => (about?.reason === 'asked' ? hands.tidyReply(report) : report),
+  };
 }
 
-/** 予定の時刻が来たか、「今すぐ実行」を押されたエージェントを、1回働かせる。書いたものは、すべて仮のページか、提案になる。 */
+/** どの行で頼まれたのでもない、ページの全体。 */
+async function readWhole(db: Database, pageId: string): Promise<AskedDocument> {
+  const { document, seq } = await loadDocument(db, pageId);
+  const facts = document.facts();
+  const lines = seq > 0 ? readDocument(document.encode()) : [];
+  document.destroy();
+  return { facts, lines, question: -1, agent: null, reply: -1 };
+}
+
+/**
+ * 予定の時刻が来たか、ページが追加されたか、「今すぐ実行」を押されたエージェントを、1回働かせる。
+ * 書いたものは、仮のページ、提案、追加されたページの空だった欄のどれかになる。
+ */
 export async function workAsAgent(
   db: Database,
   model: Model,
   run: Run,
-  { project, page }: Place,
+  { project, page: place }: Place,
+  findPicture: FindPicture,
 ): Promise<RunResult> {
   // 前の回が、途中で落ちている。やり直すと、同じことを2回書いてしまう。
   if (await hasWritten(db, run)) return { status: 'failed', problem: 'interrupted' };
+  const isAdded = isForAddedPage(run);
+  const page = isAdded ? await getPage(db, project, run.agentId ?? '') : place;
   const abort = new AbortController();
   const reads = new Set<string>();
   const work = await prepareAgent({
@@ -130,7 +160,8 @@ export async function workAsAgent(
     run,
     project,
     page,
-    request: null,
+    about: isAdded ? { reason: 'added', page: place, asked: await readWhole(db, place.id) } : null,
+    findPicture,
     signal: abort.signal,
     remember: async (pageIds) => {
       const before = reads.size;
@@ -180,7 +211,7 @@ export const noteOf = (report: string) =>
 
 /** 途中で落ちた回が、もう何かを書いていたか。 */
 export async function hasWritten(db: Database, run: Run): Promise<boolean> {
-  if (run.writes.length) return true;
+  if (run.writes.length || run.fills.length) return true;
   const [suggested] = await db
     .select({ id: linkSuggestions.id })
     .from(linkSuggestions)

@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentCheck,
+  AgentPermission,
   AiUsage,
   CreatedInvite,
   DeletedPage,
@@ -176,12 +177,12 @@ export const api = {
   getAgent: (slug: string, pageId: string) => request<Agent>('GET', `${page(slug, pageId)}/agent`),
   getAgentCheck: (slug: string, pageId: string) =>
     request<AgentCheck | null>('GET', `${page(slug, pageId)}/agent/check`),
-  checkAgent: (slug: string, pageId: string, input: { text: string; webSearch: boolean }) =>
+  checkAgent: (slug: string, pageId: string, input: { text: string } & AgentPermission) =>
     request<AgentCheck>('POST', `${page(slug, pageId)}/agent/check`, input),
   approveAgent: (
     slug: string,
     pageId: string,
-    input: { text: string; webSearch: boolean; timeZone: string },
+    input: { text: string; timeZone: string } & AgentPermission,
   ) => request<void>('POST', `${page(slug, pageId)}/agent/approve`, input),
   stopAgent: (slug: string, pageId: string) =>
     request<void>('POST', `${page(slug, pageId)}/agent/stop`),

@@ -406,6 +406,8 @@ export interface AgentRun {
   id: string;
   /** メンションで頼まれたなら、そのページ。もうなければnull。 */
   askedIn: { id: string; title: string } | null;
+  /** ページが追加されて働いたなら、そのページ。もうなければnull。 */
+  addedPage: { id: string; title: string } | null;
   startedAt: string;
   status: ReplyStatus;
   problem: ReplyProblem | null;
@@ -413,6 +415,8 @@ export interface AgentRun {
   note: string;
   /** 作ったページのうち、いまもあるもの。 */
   pages: { id: string; title: string; isProvisional: boolean }[];
+  /** 値を入れた、空だったプロパティの名前。 */
+  filled: string[];
   /** つながりを提案し、まだ人が決めていないページ。 */
   suggested: { id: string; title: string }[];
   isUndone: boolean;
@@ -423,8 +427,12 @@ export interface Agent {
   /** 前に承認した指示。変わったときに、見比べるため。 */
   approvedText: string | null;
   webSearch: boolean;
+  /** 追加されたページと、頼まれたページの、空のプロパティに値を入れてよいか。まだ承認されていなければnull。 */
+  fillsProperties: boolean | null;
   /** 動いていて、予定があるときだけ入る。 */
   nextRunAt: string | null;
+  /** 追加されたページのうち、まだ始めていないものの数。 */
+  waiting: number;
   runs: AgentRun[];
 }
 
@@ -432,8 +440,16 @@ export interface Agent {
 export const approveAgentSchema = z.strictObject({
   text: z.string().min(1, '頼みたいことを、本文に書いてください').max(200_000),
   webSearch: z.boolean(),
+  /** 前の版の画面は送ってこない。そのときは、許さない。 */
+  fillsProperties: z.boolean().default(false),
   timeZone: z.string().max(64).refine(isTimeZone, '時刻の地域を読み取れません'),
 });
+
+/** 承認するときに、エージェントに許すこと。 */
+export type AgentPermission = Pick<
+  z.infer<typeof approveAgentSchema>,
+  'webSearch' | 'fillsProperties'
+>;
 
 /** 承認する前に、できないことが書かれていないかを確かめる。 */
 export const checkAgentSchema = approveAgentSchema.omit({ timeZone: true });
@@ -446,10 +462,9 @@ export interface ImpossiblePart {
 }
 
 /** いまの指示を確かめた結果。指示か、エージェントにできることが変わったら、なかったことになる。 */
-export interface AgentCheck {
+export interface AgentCheck extends AgentPermission {
   /** 確かめた指示。画面で書き足した分は、まだ確かめていない。 */
   text: string;
-  webSearch: boolean;
   status: ReplyStatus;
   /** 最後まで確かめられたときだけ入る。空なら、できないことは見つからなかった。 */
   impossible: ImpossiblePart[] | null;

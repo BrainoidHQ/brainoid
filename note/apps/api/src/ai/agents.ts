@@ -4,17 +4,21 @@ import {
   type AgentStatus,
   nextRunAt,
   type ProjectSummary,
+  pageKey,
+  parseAdded,
   parseSchedule,
   SCHEDULE_EXAMPLES,
 } from '@brainoid/contract';
 import { type AgentPage, readAgent, readWhen } from '@brainoid/document';
 import { readDocument } from '@brainoid/document/server';
-import { and, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, lte, not, or, sql } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import {
+  agentArrivals,
   agentRuns,
   agents,
   linkSuggestions,
+  links,
   pages,
   projectMembers,
   projects,
@@ -22,9 +26,10 @@ import {
 } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
+import { forgetArrivals } from '../pages/arrivals.ts';
 import { loadDocument } from '../pages/content.ts';
 import { indexPage } from '../pages/indexing.ts';
-import { findPageByTitle, getPage, inProject } from '../pages/pages.ts';
+import { findPageByTitle, getPage, inProject, TYPES } from '../pages/pages.ts';
 import { requireOwner } from '../projects/projects.ts';
 import {
   type AskingDependencies,
@@ -141,9 +146,20 @@ export async function getAgent(
     status,
     approvedText: agent?.approvedText ?? null,
     webSearch: agent?.webSearch ?? true,
+    fillsProperties: agent?.fillsProperties ?? null,
     nextRunAt: status === 'active' ? (agent?.nextRunAt?.toISOString() ?? null) : null,
+    waiting: await countWaiting(db, pageId),
     runs: await listRuns(db, pageId),
   };
+}
+
+async function countWaiting(db: Queryable, agentPageId: string): Promise<number> {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(agentArrivals)
+    .innerJoin(pages, and(eq(pages.id, agentArrivals.pageId), isNull(pages.deletedAt)))
+    .where(and(eq(agentArrivals.agentId, agentPageId), isNull(agentArrivals.startedAt)));
+  return row?.count ?? 0;
 }
 
 async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
@@ -181,22 +197,28 @@ async function listRuns(db: Database, pageId: string): Promise<AgentRun[]> {
         )
         .orderBy(pages.title)
     : [];
-  const placeOf = ({ pageId: id, question }: Run) => {
-    const page = question ? byId.get(id) : undefined;
+  const placeOf = ({ pageId: id }: Run) => {
+    const page = byId.get(id);
     return page ? { id, title: page.title } : null;
   };
   return runs.map((run) => ({
     id: run.id,
-    askedIn: placeOf(run),
+    askedIn: run.question ? placeOf(run) : null,
+    addedPage: isForAddedPage(run) ? placeOf(run) : null,
     startedAt: run.createdAt.toISOString(),
     status: run.status,
     problem: run.problem,
     note: run.note,
     pages: run.writes.flatMap((id) => byId.get(id) ?? []),
+    filled: run.fills.map(({ name }) => name),
     suggested: suggested.flatMap(({ runId, id, title }) => (runId === run.id ? { id, title } : [])),
     isUndone: run.undoneAt !== null,
   }));
 }
+
+/** 頼まれたのでも、時刻が来たのでもなく、ページが追加されて働いた記録か。 */
+export const isForAddedPage = ({ question, pageId, agentId }: Run) =>
+  question === '' && agentId !== null && pageId !== agentId;
 
 // ---- 所有者が決めること ----
 
@@ -213,7 +235,7 @@ export async function approveAgent(
   project: ProjectSummary,
   userId: string,
   pageId: string,
-  input: { text: string; webSearch: boolean; timeZone: string },
+  input: { text: string; webSearch: boolean; fillsProperties: boolean; timeZone: string },
 ): Promise<void> {
   requireOwner(project);
   requireAi(deps, project);
@@ -227,26 +249,33 @@ export async function approveAgent(
       '確かめている間に、指示が変わりました。もう一度読んでから、承認してください',
     );
   }
+  const added = page.when === null ? null : parseAdded(page.when);
   const values = {
     projectId: project.id,
     approvedBy: userId,
     approvedAt: new Date(),
     approvedText: page.text,
     webSearch: input.webSearch,
+    fillsProperties: input.fillsProperties,
+    addedTypeKey: added === null ? null : pageKey(added),
     timeZone: input.timeZone,
     isStopped: false,
     nextRunAt: planNext(page.when, input.timeZone, new Date()),
   };
-  await deps.db
-    .insert(agents)
-    .values({ pageId, ...values })
-    .onConflictDoUpdate({ target: agents.pageId, set: values });
+  await deps.db.transaction(async (tx) => {
+    const before = await findAgent(tx, pageId);
+    if (before && before.addedTypeKey !== values.addedTypeKey) await forgetArrivals(tx, pageId);
+    await tx
+      .insert(agents)
+      .values({ pageId, ...values })
+      .onConflictDoUpdate({ target: agents.pageId, set: values });
+  });
   await announce(deps.db, { pageId, agentId: pageId });
 }
 
-/** 「いつ」の欄が空なら、手で動かしたときだけ働く。 */
+/** 次に働く時刻。「いつ」の欄が空か、ページが追加されるのを待つなら、時刻では働かない。 */
 function planNext(when: string | null, timeZone: string, after: Date): Date | null {
-  if (when === null) return null;
+  if (when === null || parseAdded(when) !== null) return null;
   const schedule = parseSchedule(when);
   if (!schedule) {
     throw new AppError(
@@ -274,6 +303,7 @@ export async function haltAgent(db: Queryable, pageId: string): Promise<void> {
     .update(agents)
     .set({ isStopped: true, nextRunAt: null })
     .where(eq(agents.pageId, pageId));
+  await forgetArrivals(db, pageId);
   await db
     .update(agentRuns)
     .set({ stopRequested: true })
@@ -319,18 +349,23 @@ export async function runAgentNow(
 /** 朝の同じ時刻に予定が重なると、列で待つ。これだけたっても始まらなければ、あきらめる。 */
 const QUEUE_WAIT = '3 hours';
 
-/** 働いた記録を作る。もう働いていればnull。予定の仕事と「今すぐ実行」が、同時に2つ動くことはない。 */
+/**
+ * 働いた記録を作る。同じページで、もう働いていればnull。
+ * 予定の仕事と「今すぐ実行」が同時に2つ動くことも、2つのエージェントが同時に同じ欄を埋めることもない。
+ */
 async function startRun(
   tx: Queryable,
   agent: ApprovedAgent,
   userId: string,
   cost: number,
+  /** ページが追加されて働くなら、そのページ。 */
+  pageId = agent.pageId,
 ): Promise<Run | null> {
   const [run] = await tx
     .insert(agentRuns)
     .values({
       projectId: agent.projectId,
-      pageId: agent.pageId,
+      pageId,
       agentId: agent.pageId,
       userId,
       question: '',
@@ -351,6 +386,7 @@ const UNSENT = sql`now() - interval '1 minute'`;
 
 /**
  * 1分ごとに呼ばれる。時刻の来たエージェントを1回ずつ働かせ、次の時刻に進める。
+ * ページが追加されるのを待っているエージェントは、増えたページごとに働かせる。
  * 同時に2回呼ばれても、止まっていた間に何回分が過ぎていても、働くのは1回だけ。
  */
 export async function runDueAgents(
@@ -378,6 +414,7 @@ export async function runDueAgents(
     started.push(run.id);
     await announce(db, run);
   }
+  for (const run of await startArrivals(db, env)) started.push(run.id);
 
   const unsent = await db
     .select()
@@ -401,6 +438,16 @@ export async function runDueAgents(
   return started.length;
 }
 
+/** エージェントのページもプロジェクトも削除されておらず、AIを使う設定になっているか。 */
+async function isInUse(tx: Queryable, agentPageId: string): Promise<boolean> {
+  const [place] = await tx
+    .select({ id: pages.id })
+    .from(pages)
+    .innerJoin(projects, and(eq(projects.id, pages.projectId), isNull(projects.deletedAt)))
+    .where(and(eq(pages.id, agentPageId), isNull(pages.deletedAt), eq(projects.aiEnabled, true)));
+  return place !== undefined;
+}
+
 /** 1つのエージェントの番を進める。働かせるなら、その記録を返す。 */
 async function takeTurn(
   db: Database,
@@ -420,12 +467,9 @@ async function takeTurn(
     const moveOn = () =>
       tx.update(agents).set({ nextRunAt: next }).where(eq(agents.pageId, pageId));
 
-    const [place] = await tx
-      .select({ id: pages.id })
-      .from(pages)
-      .innerJoin(projects, and(eq(projects.id, pages.projectId), isNull(projects.deletedAt)))
-      .where(and(eq(pages.id, pageId), isNull(pages.deletedAt), eq(projects.aiEnabled, true)));
-    const status = place && (await agentStatus(tx, agent, await readAgentPage(tx, pageId)));
+    const status =
+      (await isInUse(tx, pageId)) &&
+      (await agentStatus(tx, agent, await readAgentPage(tx, pageId)));
     if (status !== 'active' || !agent.approvedBy) {
       await moveOn();
       return null;
@@ -443,5 +487,88 @@ async function takeTurn(
       return null;
     }
     return startRun(tx, agent, agent.approvedBy, env.AI_AGENT_RUN_USD * DOLLAR);
+  });
+}
+
+// ---- ページが追加されたら動かす ----
+
+/** 書いている途中の値を、空とみなさないように、これだけ手が止まるのを待つ。 */
+const SETTLED = sql`now() - interval '1 minute'`;
+/** 書き続けていても、これだけたったら始める。 */
+const WAITED = sql`now() - interval '10 minutes'`;
+
+/** 待っているページがあるエージェントを、費用の上限の中で働かせる。始められない分は、次の回まで残す。 */
+async function startArrivals(db: Database, env: AskingDependencies['env']): Promise<Run[]> {
+  const started: Run[] = [];
+  const waiting = await db
+    .selectDistinct({ agentId: agentArrivals.agentId })
+    .from(agentArrivals)
+    .where(isNull(agentArrivals.startedAt))
+    .limit(DUE_MAX);
+  for (const { agentId } of waiting) {
+    try {
+      for (;;) {
+        const run = await takeArrival(db, env, agentId);
+        if (!run) break;
+        started.push(run);
+        await announce(db, run);
+      }
+    } catch (err) {
+      log.error({ err, pageId: agentId }, '追加されたページで、エージェントを動かせませんでした');
+    }
+  }
+  return started;
+}
+
+/** 待っているページを1つ選び、その記録を返す。指示が変わって休んでいる間は、承認し直すまで待たせる。 */
+async function takeArrival(
+  db: Database,
+  env: AskingDependencies['env'],
+  agentPageId: string,
+): Promise<Run | null> {
+  return db.transaction(async (tx) => {
+    const [agent] = await tx
+      .select()
+      .from(agents)
+      .where(eq(agents.pageId, agentPageId))
+      .for('update', { skipLocked: true });
+    if (!agent?.approvedBy || agent.addedTypeKey === null) return null;
+    if (!(await isInUse(tx, agentPageId))) return null;
+    if ((await agentStatus(tx, agent, await readAgentPage(tx, agentPageId))) !== 'active') {
+      return null;
+    }
+
+    const own = and(eq(agentArrivals.agentId, agentPageId), isNull(agentArrivals.startedAt));
+    const typed = tx
+      .select({ one: sql`1` })
+      .from(links)
+      .where(
+        and(
+          eq(links.sourceId, agentArrivals.pageId),
+          eq(links.targetKey, agent.addedTypeKey),
+          sql`${links.relationKey} in ${TYPES}`,
+        ),
+      );
+    // 待っている間に型を外したページは、列からも外す。付け直せば、また並ぶ。
+    await tx.delete(agentArrivals).where(and(own, not(exists(typed))));
+    const [arrival] = await tx
+      .select({ pageId: agentArrivals.pageId })
+      .from(agentArrivals)
+      .innerJoin(pages, and(eq(pages.id, agentArrivals.pageId), isNull(pages.deletedAt)))
+      .where(and(own, or(lte(pages.updatedAt, SETTLED), lte(agentArrivals.createdAt, WAITED))))
+      .orderBy(asc(agentArrivals.createdAt), asc(agentArrivals.pageId))
+      .limit(1);
+    if (!arrival) return null;
+
+    await lockBudget(tx);
+    if ((await agentBudget(tx, env, agent.projectId)) !== 'open') return null;
+    const { pageId } = arrival;
+    const run = await startRun(tx, agent, agent.approvedBy, env.AI_AGENT_RUN_USD * DOLLAR, pageId);
+    if (!run) return null;
+    await tx
+      .update(agentArrivals)
+      .set({ startedAt: new Date() })
+      .where(and(eq(agentArrivals.agentId, agentPageId), eq(agentArrivals.pageId, pageId)));
+    return run;
   });
 }

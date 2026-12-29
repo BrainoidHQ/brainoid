@@ -8,6 +8,7 @@ import { workAsAgent } from './agent-work.ts';
 import { answer } from './answer.ts';
 import { checkInstructions } from './checking.ts';
 import type { Model } from './model.ts';
+import { type FindPicture, findPicture } from './pictures.ts';
 import { claimRun, finishRun, type Run, releaseRun } from './runs.ts';
 
 /** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、指示を確かめるのも、ここから始まる。 */
@@ -25,6 +26,7 @@ export async function work(
   db: Database,
   model: Model,
   runId: string,
+  lookForPicture: FindPicture = findPicture,
 ): Promise<'finished' | 'taken'> {
   const run = await claimRun(db, runId);
   if (!run) return 'finished';
@@ -36,7 +38,7 @@ export async function work(
       return 'finished';
     }
     const start = run.checked ? checkInstructions : run.question ? answer : workAsAgent;
-    const result = await start(db, model, run, place);
+    const result = await start(db, model, run, place, lookForPicture);
     await finishRun(db, run, { model: model.name, ...result });
     const { status, problem, cost, usage } = result;
     log.info({ runId, status, problem, cost, ...usage }, 'AIが仕事を終えました');

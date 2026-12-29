@@ -1,7 +1,8 @@
 import { serve } from '@hono/node-server';
 import { createClaude } from './ai/claude.ts';
+import { findPicture } from './ai/pictures.ts';
 import { createQueue } from './ai/queue.ts';
-import { createStandIn } from './ai/stand-in.ts';
+import { createStandIn, standInPicture } from './ai/stand-in.ts';
 import { createWorker } from './ai/worker.ts';
 import { openDatabase } from './db/client.ts';
 import { parseDatabaseEnv, parseWorkerEnv } from './env.ts';
@@ -26,6 +27,7 @@ run(async () => {
     env,
     enqueue,
     model,
+    findPicture: env.AI_PROVIDER === 'stand-in' ? standInPicture : findPicture,
     version: env.APP_VERSION,
   });
   const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) =>
