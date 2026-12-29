@@ -57,6 +57,7 @@ export {
   type Relation,
   readRelation,
   scanReferences,
+  scanUrls,
 } from './references.ts';
 export {
   $addresseeOf,

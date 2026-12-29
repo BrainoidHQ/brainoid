@@ -98,8 +98,7 @@ function toReference(match: RegExpExecArray): Reference | null {
     return { start, end, target, parts: around(start, end, 1, href.length + 3) };
   }
   if (bare === undefined) return null;
-  // 文の終わりの句読点は、URLに含めない。
-  const url = bare.replace(/[.,;:!?']+$/, '');
+  const url = trimUrl(bare);
   if (!/^https?:\/\/./.test(url)) return null;
   const stop = start + url.length;
   return {
@@ -108,6 +107,19 @@ function toReference(match: RegExpExecArray): Reference | null {
     target: { kind: 'url', url },
     parts: [{ start, end: stop, syntax: false }],
   };
+}
+
+/** 文の終わりの句読点は、URLに含めない。 */
+const trimUrl = (url: string) => url.replace(/[.,;:!?']+$/, '');
+
+const ANY_URL = new RegExp(URL_BODY, 'gu');
+
+/** 文字として書かれた、すべてのURL。コードや [[ ]] の中のように、リンクにならないものも含む。 */
+export function scanUrls(text: string): { start: number; end: number; url: string }[] {
+  return [...text.matchAll(ANY_URL)].map(({ 0: found, index: start }) => {
+    const url = trimUrl(found);
+    return { start, end: start + url.length, url };
+  });
 }
 
 function around(start: number, end: number, before: number, after: number): ReferencePart[] {

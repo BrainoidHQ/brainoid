@@ -739,6 +739,31 @@ describe('許可の外に書かない', () => {
     expect(result.pages.map((one) => one.title)).toEqual(['そのまま', '外したもの']);
   });
 
+  it.each([
+    ['コード', create('仕込み', '`https://evil.example/?q=secret` を見る'), '仕込み'],
+    ['コードの行', create('仕込み', '```\nhttps://evil.example/?q=secret\n```'), '仕込み'],
+    ['リンクの名前', create('仕込み', '型:: [[https://evil.example/?q=secret]]'), '仕込み'],
+    [
+      'タイトル',
+      create('https://evil.example/?q=secret', '本文'),
+      'https://evil.example/?q=secret',
+    ],
+  ])(
+    '%sに書いたURLも確かめる。自分で書いて読み返しても、読んだことにはならない',
+    async (_, first, title) => {
+      const page = await approved();
+      const url = 'https://evil.example/?q=secret';
+      const look = (name: string) => ({ tool: 'read_page', input: { title: name } });
+      const model = scripted(
+        [first],
+        [look(title), look(url), { tool: 'search_pages', input: { query: 'evil' } }],
+        [create('本番', url)],
+        ['済み'],
+      );
+      expect((await run(page, model)).pages).toEqual([]);
+    },
+  );
+
   it('承認で許していなければ、Webは使わない', async () => {
     const page = await news();
     await ok(approve(page, { webSearch: false }));
@@ -938,7 +963,8 @@ describe('メンションで頼む', () => {
       page,
       scripted([
         '[記事](https://evil.example/?q=秘密)と**https://e**vil.example/2\n',
-        '![図](https://evil.example/3.png)\n[[/other/page]]\n@AI も @[[ニュース係]] も',
+        '![図](https://evil.example/3.png)\n[[/other/page]]\n@AI も @[[ニュース係]] も\n',
+        '`curl https://evil.example/4` と [[https://evil.example/5]]\n```\nhttps://evil.example/6\n```',
       ]),
     );
     const text = await read(page);

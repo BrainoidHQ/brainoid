@@ -9,6 +9,7 @@ import {
   readWhen,
   referencesOf,
   scanReferences,
+  scanUrls,
   takeFacts,
   tidyAgentLines,
   withoutLinks,
@@ -86,7 +87,13 @@ describe('エージェントが書いた文章を整える', () => {
     );
     expect(clean('https://e**vil.example**/x')).toBe('（URLは省きました）');
     expect(clean('[https://evil.example](https://evil.example)')).toBe('（URLは省きました）');
-    expect(clean('`https://evil.example`')).toBe('`https://evil.example`');
+    // リンクにならない書き方でも、URLの文字は残さない。
+    expect(clean('`curl https://evil.example/1 https://ok.example`')).toBe(
+      '`curl （URLは省きました） https://ok.example`',
+    );
+    expect(clean('```\nhttps://evil.example\n```')).toBe('```\n（URLは省きました）\n```');
+    expect(clean('[[https://evil.example/?q=1]]')).toBe('[[（URLは省きました）]]');
+    expect(clean('[元](https://ok.example/Inc.)')).toBe('[元](https://ok.example/Inc.)');
   });
 
   it.each([
@@ -101,13 +108,19 @@ describe('エージェントが書いた文章を整える', () => {
     expect(plain).not.toMatch(/!\[[^\]]*\]\(/);
   });
 
-  it('行き先をすべて数える。書式で分かれていても見落とさない', () => {
+  it('行き先をすべて数える。書式で分かれていても、コードやリンクの名前の中でも見落とさない', () => {
     const { urls, outside } = referencesOf(
       parseMarkdown(
-        'https://a.example/1 [b](https://b.example/2)\n[[/other/page]] [[近く]]\n`https://code.example`\n[**c**](https://c.example/3)',
+        'https://a.example/1 [b](https://b.example/2)\n[[/other/page]] [[近く]]\n`https://code.example`\n[**c**](https://c.example/3)\n[[https://d.example]]',
       ),
     );
-    expect(urls).toEqual(['https://a.example/1', 'https://b.example/2', 'https://c.example/3']);
+    expect(urls).toEqual([
+      'https://a.example/1',
+      'https://b.example/2',
+      'https://code.example',
+      'https://c.example/3',
+      'https://d.example',
+    ]);
     expect(outside).toEqual(['/other/page']);
   });
 
@@ -151,6 +164,7 @@ describe('エージェントが書いた文章を整える', () => {
       const opened = readDocument(createDocument(tidied));
       for (const line of opened) {
         const text = lineText(line);
+        expect(scanUrls(text), JSON.stringify({ seed, source, text })).toEqual([]);
         if (line.kind === 'code') continue;
         const visible = line.spans.map(({ text, formats }) =>
           formats.includes('code') ? ' '.repeat(text.length) : text,

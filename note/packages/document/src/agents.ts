@@ -2,7 +2,7 @@ import { isAiName, type PageFacts, pageKey, WHEN_RELATIONS } from '@brainoid/con
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, type Span } from './lines.ts';
 import { parseMarkdown } from './markdown.ts';
-import { type Reference, type ReferenceTarget, scanReferences } from './references.ts';
+import { type Reference, type ReferenceTarget, scanReferences, scanUrls } from './references.ts';
 import { addresseeOf } from './replies.ts';
 
 /** エージェントのページの読み取りと、エージェントが書いた文章の手入れ。 */
@@ -128,15 +128,35 @@ export function withoutLinks(
     for (;;) {
       const text = maskedLine(next);
       const found = scanReferences(text).find(({ target }) => isUnwanted(target));
-      if (!found) return next;
-      next = { ...next, spans: replaceText(next.spans, found, labelOf(found, text)) };
+      if (found) {
+        next = { ...next, spans: replaceText(next.spans, found, labelOf(found, text)) };
+        continue;
+      }
+      const hidden = hiddenUrls(next).find(({ url }) => isUnwanted({ kind: 'url', url }));
+      if (!hidden) return next;
+      next = { ...next, spans: replaceText(next.spans, hidden, OMITTED) };
     }
   });
 }
 
+const OMITTED = '（URLは省きました）';
+
+/**
+ * コードや [[ ]] の中に、文字として書かれたURL。押しても開かないが、
+ * あとでAIが検索の結果などで読み返すと、ふつうのURLと見分けられない。
+ */
+function hiddenUrls(line: Line) {
+  const links = scanReferences(maskedLine(line)).flatMap(({ target }) =>
+    target.kind === 'url' || target.kind === 'image'
+      ? scanUrls(target.url).map(({ url }) => url)
+      : [],
+  );
+  return scanUrls(lineText(line)).filter(({ url }) => !links.includes(url));
+}
+
 function labelOf({ target, parts }: Reference, text: string): string {
   if (target.kind === 'image') return target.alt;
-  if (target.kind === 'url' && parts.length === 1) return '（URLは省きました）';
+  if (target.kind === 'url' && parts.length === 1) return OMITTED;
   return parts.map(({ start, end, syntax }) => (syntax ? '' : text.slice(start, end))).join('');
 }
 
@@ -159,6 +179,7 @@ function replaceText(
 }
 
 export interface AgentReferences {
+  /** リンクにならない書き方のものも含む。 */
   urls: string[];
   /** 「[[/ほかのプロジェクト/ページ]]」のように、外を指すリンク。 */
   outside: string[];
@@ -172,6 +193,7 @@ export function referencesOf(lines: readonly Line[]): AgentReferences {
       if (target.kind === 'url' || target.kind === 'image') found.urls.push(target.url);
       if (target.kind === 'page' && target.title.startsWith('/')) found.outside.push(target.title);
     }
+    found.urls.push(...hiddenUrls(line).map(({ url }) => url));
   }
   return found;
 }

@@ -4,6 +4,7 @@ import {
   parseMarkdown,
   referencesOf,
   scanReferences,
+  scanUrls,
   tidyAgentLines,
   withoutLinks,
 } from '@brainoid/document';
@@ -144,7 +145,8 @@ export class AgentHands {
     if (!lines.length) return '本文がありません。';
     const { urls, outside } = referencesOf(lines);
     if (outside.length) return 'ほかのプロジェクトのページには、リンクできません。';
-    const unknown = urls.filter((url) => !this.urls.has(normalize(url)));
+    const written = [...scanUrls(title).map(({ url }) => url), ...urls];
+    const unknown = written.filter((url) => !this.urls.has(normalize(url)));
     if (unknown.length) {
       // 記憶で書いた、存在しない出典を防ぐ。ノートの中身を載せたURLで持ち出すことも防ぐ。
       return `検索結果や読んだページにないURLは書けません（# から後ろも、同じにしてください）：${unknown.join(' ')}`;
