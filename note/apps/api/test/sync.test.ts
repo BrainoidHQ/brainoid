@@ -10,7 +10,7 @@ import {
 } from '@brainoid/contract';
 import { $lines, lineText, parseMarkdown } from '@brainoid/document';
 import { type Bytes, createDocument, readDocument } from '@brainoid/document/server';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $split, $type } from '../../../packages/document/test/client.ts';
 import { appendUpdate, loadDocument } from '../src/pages/content.ts';
 import { indexPage } from '../src/pages/indexing.ts';
@@ -53,8 +53,8 @@ afterEach(async () => {
   expect(errors).toEqual([]);
 });
 
-async function line(): Promise<Line> {
-  const added = new Line();
+async function line(options?: ConstructorParameters<typeof Line>[0]): Promise<Line> {
+  const added = new Line(options);
   await added.start();
   lines.push(added);
   return added;
@@ -544,5 +544,57 @@ describe('壊れた相手', () => {
     socket.send('{"type":"unknown"}');
     await until(() => closed() !== null, '切られる');
     expect(closed()).toBe(CLOSE.badMessage);
+  });
+
+  /** ログインを確かめ終わらないサーバーに、つないだだけの相手。 */
+  async function unverified() {
+    let ask = () => {};
+    const asked = new Promise<void>((resolve) => {
+      ask = resolve;
+    });
+    const verify = () => {
+      ask();
+      return new Promise<never>(() => {});
+    };
+    const on = await line({ verify });
+    const socket = new WebSocket(on.url);
+    const closed = new Promise<number>((resolve) => {
+      socket.onclose = (event) => resolve(event.code);
+    });
+    await new Promise((resolve) => {
+      socket.onopen = resolve;
+    });
+    const hello = JSON.stringify({ type: 'open', token: 'x', pageId: page.id, since: null });
+    return { socket, closed, asked, hello };
+  }
+
+  it('ログインを確かめる前に、たくさん送ってくる相手は切る', async () => {
+    const many = await unverified();
+    many.socket.send(many.hello);
+    for (let n = 0; n < 100; n++) many.socket.send('{"type":"ping"}');
+    expect(await many.closed).toBe(1006);
+
+    const large = await unverified();
+    large.socket.send(large.hello);
+    large.socket.send(new Uint8Array(1024 * 1024));
+    expect(await large.closed).toBe(1006);
+
+    // 名乗る前の、最初の1つが大きすぎるとき。
+    const first = await unverified();
+    first.socket.send(new Uint8Array(1024 * 1024));
+    expect(await first.closed).toBe(1006);
+  });
+
+  it('ログインを確かめ終わらないまま、いつまでも待たせない', async () => {
+    const { socket, closed, asked, hello } = await unverified();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      socket.send(hello);
+      await asked;
+      vi.advanceTimersByTime(30_000);
+      expect(await closed).toBe(CLOSE.tryAgain);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

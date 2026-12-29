@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { Socket } from 'node:net';
+import type { Duplex } from 'node:stream';
 import {
   CLOSE,
   type ClientMessage,
@@ -32,6 +33,14 @@ export interface SyncOptions {
 
 /** つないでから、どのページかを名乗るまでに待つ時間。 */
 const OPEN_TIMEOUT_MS = 10_000;
+/** 名乗ってから、ログインと権限を確かめ、本文を送り終えるまでに待つ時間。 */
+const PREPARE_TIMEOUT_MS = 30_000;
+/**
+ * 開き終えるまでに受け取る量。まだ誰だかわからない相手なので、小さく抑える。
+ * 画面が開き終える前に送るのは、名乗りと、ときどきのpingだけ。
+ */
+const MAX_OPENING_BYTES = 64 * 1024;
+const MAX_OPENING_MESSAGES = 8;
 const PING_INTERVAL_MS = 30_000;
 const SWEEP_INTERVAL_MS = 60_000;
 const PRESENCE_TTL_MS = 90_000;
@@ -103,7 +112,7 @@ export class SyncServer {
         socket.end(`HTTP/1.1 ${status}\r\n\r\n`);
         return;
       }
-      this.sockets.handleUpgrade(request, socket as Socket, head, (ws) => this.accept(ws));
+      this.sockets.handleUpgrade(request, socket as Socket, head, (ws) => this.accept(ws, socket));
     });
   }
 
@@ -146,12 +155,20 @@ export class SyncServer {
 
   // ---- 接続 ----
 
-  private accept(ws: WebSocket): void {
+  private accept(ws: WebSocket, socket: Duplex): void {
     this.alive.add(ws);
     ws.on('pong', () => this.alive.add(ws));
     ws.on('error', (err) => log.info({ err }, '接続が途中で切れました'));
 
-    const timeout = setTimeout(() => ws.close(CLOSE.badMessage), OPEN_TIMEOUT_MS);
+    // 届いたバイトをそのまま数える。1つのメッセージを少しずつ送られても、溜め込まない。
+    let received = 0;
+    const measure = (chunk: Buffer) => {
+      received += chunk.length;
+      if (received > MAX_OPENING_BYTES) ws.terminate();
+    };
+    socket.on('data', measure);
+
+    let timeout = setTimeout(() => ws.close(CLOSE.badMessage), OPEN_TIMEOUT_MS);
     ws.once('message', (data, isBinary) => {
       clearTimeout(timeout);
       const message = isBinary ? null : readMessage(data);
@@ -159,14 +176,20 @@ export class SyncServer {
         ws.close(CLOSE.badMessage);
         return;
       }
+      timeout = setTimeout(() => ws.close(CLOSE.tryAgain), PREPARE_TIMEOUT_MS);
       // 開く準備をしている間に届いたものを、取りこぼさない。
       const early: [RawData, boolean][] = [];
-      const hold = (next: RawData, binary: boolean) => void early.push([next, binary]);
+      const hold = (next: RawData, binary: boolean) => {
+        if (early.length < MAX_OPENING_MESSAGES) early.push([next, binary]);
+        else ws.terminate();
+      };
       ws.on('message', hold);
       void this.open(ws, message)
         .then((handle) => {
-          ws.off('message', hold);
           if (!handle) return;
+          clearTimeout(timeout);
+          socket.off('data', measure);
+          ws.off('message', hold);
           for (const [next, binary] of early) handle(next, binary);
           ws.on('message', handle);
         })

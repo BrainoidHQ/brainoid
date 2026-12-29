@@ -10,7 +10,7 @@ import {
 import type { Bytes } from '@brainoid/document/server';
 import { Client } from '../../../packages/document/test/client.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
-import { SyncServer } from '../src/sync/server.ts';
+import { type SyncOptions, SyncServer } from '../src/sync/server.ts';
 import { DATABASE_URL, type Person, signToken, verify } from './setup.ts';
 
 /** 1台の同期サーバーと、その手前の回線。サーバーを入れ替えても、回線を切っても、URLは変わらない。 */
@@ -20,10 +20,12 @@ export class Line {
   private target = 0;
   private readonly sockets = new Set<Socket>();
   private readonly tcp: Server;
+  private readonly options: Partial<SyncOptions>;
   /** falseの間は、つなぎに来ても切る。 */
   up = true;
 
-  constructor() {
+  constructor(options: Partial<SyncOptions> = {}) {
+    this.options = options;
     this.tcp = createServer((near) => {
       if (!this.up || !this.target) {
         near.destroy();
@@ -49,7 +51,8 @@ export class Line {
       await new Promise<void>((resolve) => this.tcp.listen(0, '127.0.0.1', resolve));
     }
     this.database = await openDatabase({ DATABASE_URL, DB_POOL_MAX: 4 });
-    this.server = new SyncServer({ database: this.database, verify, version: 'test' });
+    const { database } = this;
+    this.server = new SyncServer({ database, verify, version: 'test', ...this.options });
     this.target = await this.server.start(0);
   }
 
