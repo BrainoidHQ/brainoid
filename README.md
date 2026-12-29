@@ -28,7 +28,9 @@ Google Cloudのプロジェクトは、製品で共用します。ほかの製�
 - 権限は、その製品のサービスとデータベースだけに絞る。AIを呼ぶ権限のように絞れないものだけ、プロジェクト全体に付ける
 - ログインは共通なので、ログインできた人でも、その製品を使ってよいかは製品ごとに確かめる
 
-GitHub Actionsを動かすのは、その製品が変わったときだけにします。`note-ci.yml`、`note-deploy.yml`、`note-promote.yml` をまねてください。pull requestの確かめを `on.pull_request.paths` で絞ると、ほかの製品だけを変えたときに「待ち」のまま残り、マージできなくなります。
+構成を反映するための、承認の要る環境は、後ろに `-terraform` を付けます（`note-dev-terraform`）。
+
+GitHub Actionsを動かすのは、その製品が変わったときだけにします。`note-ci.yml`、`note-terraform.yml`、`note-deploy.yml`、`note-promote.yml` をまねてください。pull requestの確かめを `on.pull_request.paths` で絞ると、ほかの製品だけを変えたときに「待ち」のまま残り、マージできなくなります。
 
 ## ライセンス
 

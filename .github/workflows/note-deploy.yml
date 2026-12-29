@@ -9,6 +9,7 @@ on:
       - note/**
       - .github/workflows/note-ci.yml
       - .github/workflows/note-deploy.yml
+      - .github/workflows/note-terraform.yml
   # 最初の1回と、やり直したいときのため。
   workflow_dispatch:
 
@@ -25,10 +26,26 @@ jobs:
   ci:
     uses: ./.github/workflows/note-ci.yml
 
-  dev:
+  # 構成に変更があれば、承認を待って、配備の前に反映する。変更がなければ、そのまま配備へ進む。
+  # 準備ができたら、リポジトリの変数 NOTE_TERRAFORM_ENABLED を true にする。
+  terraform:
     needs: ci
+    if: vars.NOTE_TERRAFORM_ENABLED == 'true'
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/note-terraform.yml
+    with:
+      environment: dev
+
+  dev:
+    needs: [ci, terraform]
     # Google Cloudの準備ができたら、リポジトリの変数 NOTE_DEPLOY_ENABLED を true にする。
-    if: vars.NOTE_DEPLOY_ENABLED == 'true'
+    if: >-
+      !cancelled() && needs.ci.result == 'success' &&
+      (needs.terraform.result == 'success' || needs.terraform.result == 'skipped') &&
+      vars.NOTE_DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: note-dev

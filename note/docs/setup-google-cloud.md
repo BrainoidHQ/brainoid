@@ -147,6 +147,61 @@ AIを使わないなら、`environments/` にある、その環境の `main.tf` 
 | `SOURCE_APP_URL`          | 1つ前の環境の `APP_URL` と同じ値          |
 | `SOURCE_IMAGE_REPOSITORY` | 1つ前の環境の `IMAGE_REPOSITORY` と同じ値 |
 
+## 6. 構成の変更も、GitHub Actionsで反映する
+
+ここまでで、アプリの配備はGitHub Actionsに任せられます。構成（`infra/terraform`）と値（`terraform.tfvars`）の変更も任せると、だれがいつ何を変えたかが残り、`terraform.tfvars` のあるPCに頼らずに済みます。
+
+反映は、次の順に進みます。変更がなければ、1で終わります。
+
+1. **調べる**：変更の一覧を出す。ここで使うのは、読むだけの権限
+2. **承認を待つ**：GitHubの画面で、承認する人が「Approve」を押すまで止まる
+3. **反映する**：もう一度調べて、承認した内容と同じときだけ反映する
+
+**反映する側には、Google Cloudの構成をほぼ何でも変えられる、強い権限を渡します。** そのため、使えるのを、このリポジトリのmainにある `note-terraform.yml` の、承認を通った処理だけに絞ります。フォークやpull request、ほかのブランチからは使えません。それでも、mainに書き込める人と承認する人は、信頼できる人だけにしてください。
+
+リポジトリが公開なら、GitHub Actionsのログもだれでも読めます。ログに出すのは、変わるものの種類と名前だけです。メールアドレスなどの値やエラーのくわしい内容は、Google Cloudのプロジェクトを見られる人だけが開ける場所に置き、90日で消します。
+
+### 準備
+
+環境ごとに行います。4は、1回だけです。
+
+1. PCで、その環境の `terraform plan` が「No changes」になることを確かめる。変更が残っていたら、`terraform apply` を済ませる
+2. PCで、`note/` に入って次を動かす。GitHub Actions用の権限を作り、手元の `terraform.tfvars` をSecret Managerに預ける
+
+   ```sh
+   infra/bootstrap-actions.sh dev
+   ```
+
+3. リポジトリの Settings → Environments で、次の2つを設定する
+   - `note-dev`：2の最後に出た2つの値を、Variables に登録する。`GCP_PROJECT_ID` は、4の手順2で登録したものと同じ
+   - `note-dev-terraform`：新しく作る。「Required reviewers」に承認する人を入れ、「Deployment branches and tags」を「Selected branches and tags」にして `main` だけを足す。1人で使うなら、「Prevent self-review」は外しておく
+4. リポジトリの Variables に `NOTE_TERRAFORM_ENABLED` = `true` を登録する
+5. GitHubのActionsで「Note: 構成を反映する」を選び、mainで、環境を選んで動かす。「変更はありません」と出たら、移し終わり
+6. PCの `terraform.tfvars` を消す。残しておくと、預けた値と食い違ったときに、どちらが正しいか分からなくなる
+
+このあとは、PCから `terraform apply` をしないでください。
+
+### 値や構成を変える
+
+この手順書の「`terraform.tfvars` に書いて `terraform apply` する」は、次のように読み替えます。
+
+1. Google Cloudの「Secret Manager」で `brainoid-note-tfvars` を開き、いまの値を写して、直したものを「新しいバージョン」として足す。コマンドなら次のとおり
+
+   ```sh
+   cd infra/terraform/environments/dev
+   gcloud secrets versions access latest --secret=brainoid-note-tfvars --project=<プロジェクトID> --out-file=terraform.tfvars
+   # terraform.tfvars を直す
+   gcloud secrets versions add brainoid-note-tfvars --project=<プロジェクトID> --data-file=terraform.tfvars
+   rm terraform.tfvars
+   ```
+
+2. GitHubのActionsで「Note: 構成を反映する」を動かす
+3. 「くわしい内容」を開いて読み、よければ「Review deployments」から承認する。**「消す」と「作り直す」があるときは、とくに注意する**
+
+`infra/terraform` を変えたときは、mainに入れると、`dev` には配備の前に自動で同じ処理が動きます。`staging` と `prod` は、版を進める前に手で動かします。
+
+承認を待つ間は、同じ環境への配備も待ちます。反映しないなら、「Reject」で断ってください。預けた値や `infra/terraform` が変わったままだと、次の配備でもう一度承認を求められます。
+
 ## 次の環境へ進める
 
 GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、行き先を選んで動かします。
@@ -158,6 +213,8 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 ## 構成が増えた版に上げる
 
 新しい版の説明に「構成が増えた」とあったら、その版が入る前に、その環境で `terraform apply` をしてください。`dev` はmainに入れる前、`staging` と `prod` は進める前です。先に配備すると、まだないサーバーに出そうとして失敗します。
+
+6を済ませていれば、`dev` は何もしなくて構いません。mainに入れると、構成の反映、配備の順に進みます。`staging` と `prod` は、進める前に「Note: 構成を反映する」を動かします。
 
 ## 独自ドメインを使う
 
@@ -180,4 +237,9 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。`ai_anthropic` を入れたあとなら、Claude Consoleの「Limits」で、いまの上限を確かめます。
 - **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。
 - **データを過去の時刻に戻す**：Cloud SQLの「特定の時点に復元」で、7日以内の時刻を選び、別のインスタンスとして作ります。元のものを上書きしないので、中身を確かめてから切り替えられます。
+- **「承認する人を登録してください」と出て止まる**：6の準備の手順3の、`note-<環境>-terraform` に「Required reviewers」が入っていません。環境の名前も確かめます。
+- **「くわしい内容」が開けない**：Google Cloudのプロジェクトを見られるアカウントで開いているか確かめます。複数のアカウントでログインしているなら、URLの最後に `?authuser=1`（2つ目のアカウント）を付けます。
+- **「承認を待つ間に変更の内容が変わった」と出る**：何も反映していません。「Re-run all jobs」で調べ直し、新しい内容を承認します。
+- **構成の反映が、権限が足りないと言って止まる**：Terraformに新しい種類のものや権限を足したときは、`infra/bootstrap-actions.sh` の役割の一覧にも足し、オーナーがもう一度動かします。`terraform.tfvars` が要るので、先に取り出しておきます。
+- **「Error acquiring the state lock」と出る**：反映の途中で処理が止まり、鍵が残っています。ほかに動いている反映がないことを確かめ、PCのその環境のフォルダで `terraform force-unlock <表示されたID>` を動かします。
 - **構成を消す**：データベースは、設定の画面とTerraformの両方で守られています。`database.tf` の2つの `deletion_protection` を `false` にして適用してから、消してください。
