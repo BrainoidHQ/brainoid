@@ -16,7 +16,7 @@ import type { FindPicture } from './pictures.ts';
 import { AGENT_REPLY_SYSTEM, AGENT_SYSTEM, buildAgentPrompt } from './prompt.ts';
 import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
 import { Talk } from './talk.ts';
-import { SEARCHES_MAX, SeenUrls } from './web.ts';
+import { SeenUrls, webFor } from './web.ts';
 import type { Place } from './work.ts';
 
 export const AGENT_TIME_LIMIT_MS = 8 * 60_000;
@@ -83,9 +83,9 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
       ? { pageId: about.page.id, findPicture: agent.webSearch ? task.findPicture : null }
       : null;
   const hands = new AgentHands(db, project, run, urls, fill, signal);
-  urls.learn(referencesOf(parseMarkdown(agent.approvedText)).links);
-  if (asked) urls.learn(asked.urls);
-  for (const source of sources) urls.learn(source.urls);
+  urls.learnNoted(referencesOf(parseMarkdown(agent.approvedText)).links);
+  if (asked) urls.learnNoted(asked.urls);
+  for (const source of sources) urls.learnNoted(source.urls);
 
   let report = '';
   // 最後に書いた文章だけを残す。道具を使う前の独り言は、出典も一緒に、そのつど捨てる。
@@ -107,7 +107,7 @@ export async function prepareAgent(task: AgentTask): Promise<AgentWork | null> {
       timeZone: agent.timeZone,
     }),
     tools: agentTools(fill),
-    ...(agent.webSearch ? { webSearch: { maxUses: SEARCHES_MAX, timeZone: agent.timeZone } } : {}),
+    ...(agent.webSearch ? webFor(model, agent.timeZone) : {}),
     limit: run.cost,
     turnsMax: TURNS_MAX,
     signal,

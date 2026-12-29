@@ -4,5 +4,12 @@ project_id = "my-brainoid-staging"
 github_repository_id = "123456789"
 allowed_emails       = ["you@example.com"]
 alert_email          = "you@example.com"
+# 記事も丸ごと読ませるなら、Claude Consoleで作ったIDを書く。docs/setup-google-cloud.md の3
+# ai_anthropic = {
+#   organization_id    = "00000000-0000-0000-0000-000000000000"
+#   federation_rule_id = "fdrl_..."
+#   service_account_id = "svac_..."
+#   workspace_id       = "wrkspc_..."
+# }
 # domain = "staging.example.com"
 # next_deployer = "brainoid-note-deployer@my-brainoid-prod.iam.gserviceaccount.com"

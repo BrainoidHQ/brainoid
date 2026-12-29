@@ -2,7 +2,7 @@
  * 100万トークンあたりの、ドルでの料金。1トークンあたりの100万分の1ドルと同じ数になる。
  *
  * 2026年12月に https://platform.claude.com/docs/en/about-claude/pricing で確かめた値。
- * 請求の正しい額は、Google Cloudの料金表で決まる。
+ * Google Cloudでつなぐときの正しい額は、Google Cloudの料金表で決まる。
  * 上限の計算に使うので、モデルを足すときは、ここに料金も足す。
  */
 export interface Price {
@@ -19,7 +19,8 @@ const search = 10_000;
 const PRICES: Record<string, Price> = {
   'claude-sonnet-5-6': { input: 2, cacheWrite: 2.5, cacheRead: 0.1, output: 10, search },
   'claude-opus-5-6': { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20, search },
-  // 10万トークンを超えると5倍になる。渡す量は、必ずそれより少なくしている（context.ts）。
+  // 10万トークンを超えると5倍になる。最初に渡す量は必ずそれより少ないが、Webの記事を続けて読むと超えることがあり、
+  // その分は数えていない。
   'claude-haiku-5-5': { input: 0.1, cacheWrite: 0.125, cacheRead: 0.01, output: 0.5, search },
 };
 

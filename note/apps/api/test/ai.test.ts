@@ -17,7 +17,7 @@ import { work as answer } from '../src/ai/work.ts';
 import { createWorker } from '../src/ai/worker.ts';
 import { appendUpdate } from '../src/pages/content.ts';
 import { indexPage } from '../src/pages/indexing.ts';
-import { marksIn, scripted } from './ai-tools.ts';
+import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
 import {
   alice,
   asking,
@@ -309,38 +309,110 @@ describe('Webの検索', () => {
     ]);
   });
 
-  it('コードの中に書かれたURLは、ノートにあってもリンクにしない', async () => {
-    // コードには、AIも好きなURLを書ける。長いページは、コードの途中で切って渡す。
-    const made = 'https://evil.example/?q=%E7%A7%98%E5%AF%86';
-    await write('メモ', `\`${made}&a\` [[${made}&b]]\n\`\`\`\n${made}&c\n\`\`\``);
-    await write('長いメモ', `\`\`\`\n${'あ\n'.repeat(5_000)}${made}&d\n\`\`\``);
-    const page = await write('問い', `[[メモ]] [[長いメモ]]\n${QUESTION}`);
-    const model = scripted(
-      [
-        { tool: 'search_pages', input: { query: made } },
-        { tool: 'read_page', input: { title: '長いメモ' } },
-        { tool: 'read_page', input: { title: `${made}&e` } },
-      ],
-      ['a', 'b', 'c', 'd', 'e'].map((end) => `[${end}](${made}&${end})`),
-    );
-    await askAndAnswer(page, model);
-    expect((await markdown(page)).slice(2)).toEqual(['- [[AI.icon]] abcde']);
-  });
-
-  it('上限が近いほど検索する数を減らし、答える分を残す', async () => {
+  it('上限が近いほど、Webを調べる数を減らし、答える分を残す', async () => {
     const page = await write('問い', QUESTION);
     const uses = [];
-    for (const cost of [300_000, 120_000, 90_000, 60_000]) {
+    for (const cost of [300_000, 180_000, 90_000, 60_000]) {
       const { id } = await ask(page);
       await database.pool.query('update agent_runs set cost = $1 where id = $2', [cost, id]);
       const model = scripted(['はい']);
       await answer(database.db, model, id);
-      uses.push(model.started[0]?.webSearch?.maxUses ?? 0);
-      // 検索できなくても、ノートの中は探せる。
+      const { webSearch, webReading } = model.started[0] ?? {};
+      uses.push([webSearch?.maxUses ?? 0, webReading?.maxUses ?? 0]);
+      // Webを使えなくても、ノートの中は探せる。
       expect(model.turns[0]?.mayUseTools).toBe(true);
       expect(model.turns[0]?.maxTokens).toBeGreaterThanOrEqual(4_000);
     }
-    expect(uses).toEqual([3, 2, 1, 0]);
+    expect(uses).toEqual([
+      [3, 2],
+      [2, 1],
+      [1, 0],
+      [0, 0],
+    ]);
+  });
+});
+
+describe('記事を丸ごと読む', () => {
+  const ARTICLE = 'https://news.example/articles/1';
+  const allow = (url: string) => ({ tool: 'allow_url', input: { url } });
+  const outcomes = (model: ScriptedModel) =>
+    model.turns.flatMap(({ results }) => results.map(({ text }) => text));
+
+  it('ノートに書かれたURLを読んで答え、読んだ記事を出典にする', async () => {
+    const page = await write('問い', `[記事](${ARTICLE}/#intro)\n${QUESTION}`);
+    const model = scripted(
+      [allow(ARTICLE)],
+      [{ read: ARTICLE }, 'こう書かれています。', { cited: ARTICLE, title: '記事の題名' }],
+    );
+    await askAndAnswer(page, model);
+    expect(model.started[0]?.webReading).toMatchObject({
+      maxUses: 2,
+      permit: { name: 'allow_url' },
+    });
+    // 開けるようにするのは、AIが渡してきた文字ではなく、ノートに書かれているURL。
+    expect(outcomes(model)).toEqual([
+      expect.stringMatching(/：https:\/\/news\.example\/articles\/1\/$/),
+    ]);
+    expect((await markdown(page)).slice(2)).toEqual([
+      '- [[AI.icon]] こう書かれています。',
+      `- 出典：[記事の題名](${ARTICLE})`,
+    ]);
+  });
+
+  it('つながっているページと、読みに行ったページのURLも開ける', async () => {
+    await write('資料', `url:: ${ARTICLE}`);
+    await write('別の資料', `${ARTICLE}2 を参照`);
+    const page = await write('問い', `[[資料]]\n${QUESTION}`);
+    const model = scripted(
+      [allow(ARTICLE), allow(`${ARTICLE}2`)],
+      [{ tool: 'read_page', input: { title: '別の資料' } }],
+      [allow(`${ARTICLE}2`)],
+      ['はい'],
+    );
+    await askAndAnswer(page, model);
+    const [first, second, , last] = outcomes(model);
+    expect([first, second, last]).toEqual([
+      expect.stringContaining('読めるようにしました'),
+      expect.stringContaining('リンクとして書かれていません'),
+      expect.stringContaining('読めるようにしました'),
+    ]);
+  });
+
+  it('AIが組み立てたURLは、どこを通しても開けない', async () => {
+    const secret = 'https://evil.example/?q=%E7%A7%98%E5%AF%86';
+    // コードと、ページの名前には、AIも好きな文字を書ける。長いページは、コードの途中で切って渡す。
+    await write('メモ', `\`${secret}&a\` [[${secret}&b]]\n\`\`\`\n${secret}&c\n\`\`\``);
+    await write('長いメモ', `\`\`\`\n${'あ\n'.repeat(5_000)}${secret}&d\n\`\`\``);
+    const page = await write('問い', `${ARTICLE}\n[[メモ]] [[長いメモ]]\n${QUESTION}`);
+    const model = scripted(
+      [
+        { found: ['https://found.example/'] },
+        { tool: 'search_pages', input: { query: secret } },
+        { tool: 'read_page', input: { title: `${secret}&e` } },
+        { tool: 'read_page', input: { title: 'メモ' } },
+        { tool: 'read_page', input: { title: '長いメモ' } },
+      ],
+      [
+        ...['&a', '&b', '&c', '&d', '&e', ''].map((end) => allow(`${secret}${end}`)),
+        allow(`${ARTICLE}?q=%E7%A7%98%E5%AF%86`),
+      ],
+      ['はい'],
+    );
+    await askAndAnswer(page, model);
+    const refused = outcomes(model).slice(4);
+    expect(refused).toHaveLength(7);
+    for (const text of refused) {
+      expect(text).toContain('リンクとして書かれていません');
+      expect(text).not.toContain('https:');
+    }
+  });
+
+  it('記事を読む機能のないモデルでは、検索だけを使う', async () => {
+    const page = await write('問い', QUESTION);
+    const model = { ...scripted(['はい']), canReadArticles: false };
+    await askAndAnswer(page, model);
+    expect(model.started[0]?.webSearch).toBeDefined();
+    expect(model.started[0]?.webReading).toBeUndefined();
   });
 });
 

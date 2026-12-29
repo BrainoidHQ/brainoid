@@ -1,9 +1,35 @@
 import { type ReferenceTarget, scanReferences } from '@brainoid/document';
+import type { Model, StartOptions, Tool } from './model.ts';
 
 /** 1つの頼みごとの中で、Webを検索してよい数。 */
 export const SEARCHES_MAX = 3;
+/** 1つの頼みごとの中で、記事を丸ごと読んでよい数。 */
+export const READS_MAX = 2;
+/** 記事1つから読む量（トークン）。長い記事は、ここで切れる。 */
+const READ_TOKENS_MAX = 20_000;
+/** モデルの側が断る、URLの長さ。 */
+const URL_MAX = 250;
 
 const TITLE_MAX = 60;
+
+/** ノートに書かれたURLを、AIが読みに行けるようにする道具。許すのは SeenUrls.allow で決める。 */
+export const ALLOW_URL: Tool = {
+  name: 'allow_url',
+  description:
+    'ノートに書かれているURLを、web_fetch で読めるようにする。ノートのURLを読むときは、web_fetch の前に必ず呼ぶ。web_search で見つけたURLには要らない。',
+  input: { url: 'ノートに書かれているとおりのURL。' },
+};
+
+/** Webの調べ方。モデルに記事を読む機能がなければ、検索だけになる。 */
+export const webFor = (
+  { canReadArticles }: Model,
+  timeZone: string,
+): Pick<StartOptions, 'webSearch' | 'webReading'> => ({
+  webSearch: { maxUses: SEARCHES_MAX, timeZone },
+  ...(canReadArticles
+    ? { webReading: { maxUses: READS_MAX, maxTokens: READ_TOKENS_MAX, permit: ALLOW_URL } }
+    : {}),
+});
 
 export interface WebSource {
   url: string;
@@ -11,22 +37,41 @@ export interface WebSource {
 }
 
 /**
- * AIが書いてよいURLと、Webで調べたことの出典。
+ * AIが書いてよいURL、開いてよいURLと、Webで調べたことの出典。
  *
- * 書いてよいのは、ノートのリンクと、検索で見つかったURLだけ。記憶で書いた存在しない出典と、
- * 読んだ記事に仕込まれた命令に従って、ノートの中身を載せたURLを書くことを防ぐ。
+ * 読んだ記事に仕込まれた命令に従って、ノートの中身を載せたURLを書いたり開いたりすると、中身が外に出る。
+ * だから、AIが組み立てたURLは、どちらにも使わせない。記憶で書いた、存在しない出典も防げる。
+ * どちらに使えるのも、ノートのリンクと、検索で見つかったURLだけ。記事の中のリンクは、記事を書いた人が
+ * 好きなだけ並べられるので、入れない。開くほうの検索結果は、モデルの側が確かめる（claude.ts）。
  */
 export class SeenUrls {
   private readonly seen = new Set<string>();
+  /** ノートのリンク。コードの中の文字はAIも自由に書けるので、入れない（context.ts）。 */
+  private readonly noted = new Map<string, string>();
   private readonly cited = new Map<string, WebSource>();
 
-  /**
-   * ノートのリンクか、Webで見つかったURL。
-   * コードの中のURLは、AIが自由に書けるので、ノートにあってもここには入れない（context.ts）。
-   */
+  /** ノートのリンクになっているURL。 */
+  learnNoted(urls: readonly string[]): void {
+    this.learn(urls);
+    for (const url of urls) this.noted.set(pageOf(url), url);
+  }
+
+  /** Webで見つかったURL。 */
   learn(urls: readonly string[]): void {
     // # から後ろは、外すだけなら、中身を足したことにならない。
     for (const url of urls) this.seen.add(normalize(url)).add(pageOf(url));
+  }
+
+  /**
+   * allow_url の答え。ここに書いたURLだけを、モデルの側が開く。
+   * AIが渡してきた文字は返さず、ノートにあるほうを返す。
+   */
+  allow(url: string): string {
+    const noted = this.noted.get(pageOf(url));
+    if (!noted) return 'このURLは、読んだページのどこにも、リンクとして書かれていません。';
+    const opened = noted.replace(/#.*$/, '');
+    if (opened.length > URL_MAX) return 'URLが長すぎて、読めません。';
+    return `読めるようにしました。web_fetch に、次のURLをそのまま渡してください：${opened}`;
   }
 
   has(url: string): boolean {

@@ -44,6 +44,16 @@ variable "alert_email" {
   default = null
 }
 
+variable "ai_anthropic" {
+  type = object({
+    organization_id    = string
+    federation_rule_id = string
+    service_account_id = string
+    workspace_id       = string
+  })
+  default = null
+}
+
 module "environment" {
   source               = "../../modules/environment"
   environment          = "prod"
@@ -52,6 +62,7 @@ module "environment" {
   allowed_emails       = var.allowed_emails
   domain               = var.domain
   alert_email          = var.alert_email
+  ai_anthropic         = var.ai_anthropic
 
   database_tier = "db-custom-1-3840"
   min_instances = 1

@@ -9,14 +9,15 @@ import { TOOLS } from '../src/ai/prompt.ts';
 import { createQueue } from '../src/ai/queue.ts';
 import { parseServerEnv, parseWorkerEnv } from '../src/env.ts';
 
-/** Google Cloudの外側との約束。本物にはつながず、送る中身と、届く形の読み方を確かめる。 */
+/** 外側との約束。本物にはつながず、送る中身と、届く形の読み方を確かめる。 */
 
 type Block =
   | { type: 'text'; text: string[]; citations?: object[] }
   | { type: 'thinking'; signature: string }
   | { type: 'tool_use'; id: string; name: string; input: unknown }
   | { type: 'server_tool_use'; id: string; name: string; input: unknown }
-  | { type: 'web_search_tool_result'; tool_use_id: string; content: unknown };
+  | { type: 'web_search_tool_result'; tool_use_id: string; content: unknown }
+  | { type: 'web_fetch_tool_result'; tool_use_id: string; content: unknown };
 
 function* streamOf(blocks: Block[], stopReason: string): Generator<string> {
   const event = (type: string, data: object) =>
@@ -39,7 +40,7 @@ function* streamOf(blocks: Block[], stopReason: string): Generator<string> {
       yield event('content_block_start', { index, content_block: start });
       const delta = { type: 'signature_delta', signature: block.signature };
       yield event('content_block_delta', { index, delta });
-    } else if (block.type === 'web_search_tool_result') {
+    } else if (block.type === 'web_search_tool_result' || block.type === 'web_fetch_tool_result') {
       yield event('content_block_start', { index, content_block: block });
     } else {
       const { type, id, name } = block;
@@ -50,7 +51,9 @@ function* streamOf(blocks: Block[], stopReason: string): Generator<string> {
     }
     yield event('content_block_stop', { index });
   }
-  const searches = blocks.filter((block) => block.type === 'server_tool_use').length;
+  const searches = blocks.filter(
+    (block) => block.type === 'server_tool_use' && block.name === 'web_search',
+  ).length;
   yield event('message_delta', {
     delta: { stop_reason: stopReason },
     usage: {
@@ -72,24 +75,40 @@ const USAGE = { input: 1200, cacheWrite: 0, cacheRead: 300, output: 0, searches:
 /** Cloud Runの中で渡される、サービスアカウントの代わり。 */
 const account = new OAuth2Client();
 account.setCredentials({ access_token: 'token', expiry_date: Date.now() + 3_600_000 });
+const identity = { fetchIdToken: async (audience: string) => `${audience}あての身分証明` };
 
-describe('Google CloudのClaude', () => {
+describe('Claude', () => {
   let server: Server;
   let requests: {
-    path: string;
+    url: string;
     headers: IncomingMessage['headers'];
     body: Record<string, unknown>;
   }[];
   let replies: (number | [Block[], string])[];
-  let baseURL: string;
+  let exchanges: Record<string, unknown>[];
+  let exchangeStatus: number;
+  let urls: string[];
+  let client: { fetch: typeof fetch; authClient: OAuth2Client; maxRetries: number };
 
   beforeEach(async () => {
     requests = [];
     replies = [];
+    exchanges = [];
+    exchangeStatus = 200;
+    urls = [];
     server = createServer(async (request, response) => {
       let text = '';
       for await (const chunk of request) text += chunk;
-      requests.push({ path: request.url ?? '', headers: request.headers, body: JSON.parse(text) });
+      const url = urls.at(-1) ?? '';
+      if (url.endsWith('/oauth/token')) {
+        exchanges.push({ url, ...JSON.parse(text) });
+        response.writeHead(exchangeStatus, { 'Content-Type': 'application/json' });
+        response.end(
+          JSON.stringify({ access_token: 'pass', token_type: 'Bearer', expires_in: 600 }),
+        );
+        return;
+      }
+      requests.push({ url, headers: request.headers, body: JSON.parse(text) });
       const reply = replies.shift() ?? 500;
       if (typeof reply === 'number') {
         response.writeHead(reply, { 'Content-Type': 'application/json' });
@@ -101,16 +120,27 @@ describe('Google CloudのClaude', () => {
       response.end();
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    baseURL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
+    const local = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    client = {
+      authClient: Object.assign(account, identity),
+      maxRetries: 0,
+      // 本物に送るはずのURLを控えて、代役に送る。
+      fetch: (input, init) => {
+        urls.push(String(input));
+        return fetch(local, init);
+      },
+    };
   });
   afterEach(() => new Promise((resolve) => server.close(resolve)));
 
-  const claude = (model = 'claude-sonnet-5-6') =>
+  const claude = (options: { model?: string; location?: string } = {}) =>
     createClaude({
-      model,
+      provider: 'google-cloud',
+      model: 'claude-sonnet-5-6',
       projectId: 'my-project',
       location: 'global',
-      client: { baseURL, authClient: account, maxRetries: 0 },
+      client,
+      ...options,
     });
   const turn = (change: Partial<Turn> = {}): Turn => ({
     results: [],
@@ -156,8 +186,8 @@ describe('Google CloudのClaude', () => {
     expect(events.at(-1)).toEqual({ type: 'end', reason: 'done', calls: [] });
 
     const [first, second] = requests;
-    expect(first?.path).toBe(
-      '/v1/projects/my-project/locations/global/publishers/anthropic/models/claude-sonnet-5-6:streamRawPredict',
+    expect(first?.url).toBe(
+      'https://aiplatform.googleapis.com/v1/projects/my-project/locations/global/publishers/anthropic/models/claude-sonnet-5-6:streamRawPredict',
     );
     expect(first?.headers.authorization).toBe('Bearer token');
     expect(first?.body).toMatchObject({
@@ -305,6 +335,172 @@ describe('Google CloudのClaude', () => {
     }
   });
 
+  describe('Anthropicと直接つなぐとき', () => {
+    const direct = (location = 'global') =>
+      createClaude({
+        provider: 'anthropic',
+        model: 'claude-sonnet-5-6',
+        organizationId: 'org',
+        federationRuleId: 'fdrl_1',
+        serviceAccountId: 'svac_1',
+        workspaceId: 'wrkspc_1',
+        location,
+        client,
+      });
+    const permit = { name: 'allow_url', description: '許す', input: { url: 'URL' } };
+    const webReading = { maxUses: 2, maxTokens: 20_000, permit };
+    const webSearch = { maxUses: 3, timeZone: 'Asia/Tokyo' };
+    const ask = { system: '', prompt: 'あ', tools: TOOLS, webSearch, webReading };
+    const done: [Block[], string] = [[{ type: 'text', text: ['はい'] }], 'end_turn'];
+    const toolsOf = (body: Record<string, unknown> | undefined) =>
+      Array.isArray(body?.tools) ? body.tools : [];
+
+    it('鍵を持たずに名乗り、開けるURLを絞って記事を読ませる', async () => {
+      replies = [done, done];
+      const model = direct();
+      expect(model.canReadArticles).toBe(true);
+      await collect(model.start(ask).next(turn()));
+      await collect(model.start(ask).next(turn()));
+      // 身分証明を通行証に替えるのは、切れるまでに1回だけ。
+      expect(exchanges).toEqual([
+        {
+          url: 'https://api.anthropic.com/v1/oauth/token',
+          grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+          assertion: 'https://api.anthropic.comあての身分証明',
+          organization_id: 'org',
+          federation_rule_id: 'fdrl_1',
+          service_account_id: 'svac_1',
+          workspace_id: 'wrkspc_1',
+        },
+      ]);
+      const [request] = requests;
+      expect(request?.url).toBe('https://api.anthropic.com/v1/messages');
+      expect(request?.headers.authorization).toBe('Bearer pass');
+      expect(request?.headers).not.toHaveProperty('x-api-key');
+      expect(request?.body).toMatchObject({
+        model: 'claude-sonnet-5-6',
+        stream: true,
+        inference_geo: 'global',
+      });
+      const tools = toolsOf(request?.body);
+      expect(tools.map((tool) => tool.name)).toEqual([
+        ...TOOLS.map((tool) => tool.name),
+        'web_search',
+        'allow_url',
+        'web_fetch',
+      ]);
+      // どれか1つでも抜けると、AIが組み立てたURLを開けてしまう。
+      const only = (name: string) => ({
+        type: 'only',
+        tools: [{ type: 'tool_reference', name }],
+      });
+      expect(tools.at(-1)).toEqual({
+        type: 'web_fetch_20250910',
+        name: 'web_fetch',
+        max_uses: 2,
+        max_content_tokens: 20_000,
+        citations: { enabled: true },
+        url_sources: {
+          user_input: { type: 'none' },
+          client_tool_results: only('allow_url'),
+          server_tool_results: only('web_search'),
+        },
+      });
+    });
+
+    it('地域を米国に限れる', async () => {
+      replies = [done];
+      await collect(direct('us').start(ask).next(turn()));
+      expect(requests[0]?.body.inference_geo).toBe('us');
+    });
+
+    it('読んだ記事と、読めなかった記事と、出典の番号を読み取る', async () => {
+      const fetching = (id: string, url: string): Block => ({
+        type: 'server_tool_use',
+        id,
+        name: 'web_fetch',
+        input: { url },
+      });
+      const fetched = (id: string, url: string, source: object): Block => ({
+        type: 'web_fetch_tool_result',
+        tool_use_id: id,
+        content: {
+          type: 'web_fetch_result',
+          url,
+          retrieved_at: null,
+          content: { type: 'document', title: `題名${id}`, source, citations: { enabled: true } },
+        },
+      });
+      const [a, b] = ['https://example.com/a', 'https://example.com/b.pdf'];
+      const refused: Block = {
+        type: 'web_fetch_tool_result',
+        tool_use_id: '2',
+        content: { type: 'web_fetch_tool_result_error', error_code: 'url_not_accessible' },
+      };
+      const cites = (index: number) => ({
+        type: 'char_location',
+        document_index: index,
+        document_title: null,
+        cited_text: 'あ',
+        start_char_index: 0,
+        end_char_index: 1,
+        file_id: null,
+      });
+      replies = [
+        [
+          [
+            fetching('1', a),
+            fetched('1', a, { type: 'text', media_type: 'text/plain', data: 'あ'.repeat(500) }),
+            fetching('2', a),
+            refused,
+            fetching('3', b),
+            fetched('3', b, {
+              type: 'base64',
+              media_type: 'application/pdf',
+              data: 'x'.repeat(500_000),
+            }),
+            { type: 'text', text: ['はい'], citations: [cites(1), cites(0)] },
+          ],
+          'end_turn',
+        ],
+      ];
+      const events = await collect(direct().start(ask).next(turn()));
+      expect(events.filter(({ type }) => type === 'read' || type === 'cited')).toEqual([
+        { type: 'read', url: a, tokens: 500 },
+        { type: 'read', url: null, tokens: 0 },
+        // PDFには、読む量の上限が効かない。
+        { type: 'read', url: b, tokens: 100_000 },
+        { type: 'cited', url: b, title: '題名3' },
+        { type: 'cited', url: a, title: '題名1' },
+      ]);
+    });
+
+    it('Webを断られたら、検索も記事を読む道具も外して答える', async () => {
+      replies = [403, done];
+      const events = await collect(direct().start(ask).next(turn()));
+      expect(events).toContainEqual({ type: 'text', text: 'はい' });
+      expect(toolsOf(requests[1]?.body)).toHaveLength(TOOLS.length);
+    });
+
+    it('名乗れないときも、待てば通る失敗と、設定の失敗を分ける', async () => {
+      const problems = [];
+      for (exchangeStatus of [401, 503]) {
+        const failing = collect(direct().start(ask).next(turn()));
+        problems.push(await failing.catch((error: ModelError) => error.problem));
+      }
+      expect(problems).toEqual(['unavailable', 'busy']);
+      expect(requests).toEqual([]);
+    });
+
+    it('Google Cloudでは、記事を読む道具を渡さない', async () => {
+      replies = [done];
+      const model = claude();
+      expect(model.canReadArticles).toBe(false);
+      await collect(model.start(ask).next(turn()));
+      expect(toolsOf(requests[0]?.body).map((tool) => tool.name)).not.toContain('web_fetch');
+    });
+  });
+
   it('終わり方を見分ける', async () => {
     const reasons = ['refusal', 'max_tokens', 'model_context_window_exceeded', 'end_turn'];
     replies = reasons.map((reason) => [[{ type: 'text', text: ['あ'] }], reason]);
@@ -333,7 +529,7 @@ describe('Google CloudのClaude', () => {
   });
 
   it('料金のわからないモデルでは、始めない', () => {
-    expect(() => claude('claude-unknown')).toThrow('料金がわかりません');
+    expect(() => claude({ model: 'claude-unknown' })).toThrow('料金がわかりません');
     const usage = { ...USAGE, input: 1_000_000, cacheRead: 0, output: 100_000 };
     expect(costOf(usage, priceOf('claude-sonnet-5-6', 'global'))).toBe(3_000_000);
     expect(costOf(usage, priceOf('claude-sonnet-5-6', 'us'))).toBe(3_300_000);
@@ -400,5 +596,17 @@ describe('仕事の渡し方', () => {
     expect(() => parseServerEnv({ ...BASE, TASK_QUEUE: QUEUE })).toThrow('TASK_ACCOUNT');
     expect(() => parseWorkerEnv({ AI_PROVIDER: 'google-cloud' })).toThrow('AI_PROJECT_ID');
     expect(() => parseWorkerEnv({ NODE_ENV: 'production' })).toThrow('代役');
+    const direct = {
+      AI_PROVIDER: 'anthropic',
+      ANTHROPIC_ORGANIZATION_ID: 'org',
+      ANTHROPIC_FEDERATION_RULE_ID: 'fdrl_1',
+      ANTHROPIC_SERVICE_ACCOUNT_ID: 'svac_1',
+      ANTHROPIC_WORKSPACE_ID: 'wrkspc_1',
+    };
+    expect(parseWorkerEnv(direct).AI_PROVIDER).toBe('anthropic');
+    expect(() => parseWorkerEnv({ ...direct, AI_LOCATION: 'eu' })).toThrow('AI_LOCATION');
+    expect(() => parseWorkerEnv({ ...direct, ANTHROPIC_WORKSPACE_ID: '' })).toThrow(
+      /^ANTHROPIC_WORKSPACE_ID に/,
+    );
   });
 });

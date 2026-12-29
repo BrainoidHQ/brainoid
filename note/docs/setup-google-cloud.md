@@ -71,6 +71,53 @@ terraform apply
 
 **質問に使う文章は、日本の外でも処理されます。** いまのClaudeは東京だけで動かす選び方がなく、最初の設定（`ai_location = "global"`）では、空いている地域で動きます。`us` か `eu` にすると、その地域の中に限れます（料金は1割増し）。
 
+### 記事も丸ごと読めるようにする
+
+上の手順でつながるのは、Google CloudのClaudeです。Webは検索でき、結果の抜き出しまでは読めますが、記事を丸ごと読むことはできません。**Anthropicに直接つなぐ**と、`@AI` もエージェントも、検索で見つけた記事と、ノートにリンクのある記事を、丸ごと読めるようになります。急がなければ、あとからでも替えられます。
+
+替わるのは次の3つです。
+
+- **質問に使う文章は、Anthropicに直接送られます。** Google Cloudの中では処理されません
+- **AIの請求は、Google Cloudとは別になります。** Claude Consoleで、先にクレジットを買います
+- **動く場所は `global` か `us` だけです。** `eu` は選べません
+
+鍵は作りません。AIのサーバーが、Google Cloudのサービスアカウントとして名乗り、そのたびに短い時間だけ使える通行証を受け取ります（[公式の説明](https://platform.claude.com/docs/en/manage-claude/wif-providers/gcp)）。環境ごとに、次の手順を行います。
+
+1. 名乗るときの番号を調べる
+
+   ```sh
+   gcloud iam service-accounts describe \
+     brainoid-note-worker@<プロジェクトID>.iam.gserviceaccount.com \
+     --project=<プロジェクトID> --format='value(uniqueId)'
+   ```
+
+2. [Claude Console](https://platform.claude.com/)で組織を作り、「Billing」でクレジットを買う。環境ごとにワークスペースを作り、月の上限も付けておく
+3. 「Settings」→「Capabilities」で、Web検索（web search）と記事を読む機能（web fetch）が止められていないか確かめる
+4. [Workload identityの画面](https://platform.claude.com/keys/workload-identity)で「Connect workload」を押し、「Google Cloud」を選ぶ。次の値を入れ、2のワークスペースにつなぐ
+
+   | 項目                | 値                                                              |
+   | ------------------- | --------------------------------------------------------------- |
+   | 発行元（issuer）    | `https://accounts.google.com`                                   |
+   | あて先（audience）  | `https://api.anthropic.com`                                     |
+   | `sub`               | 1で調べた番号                                                   |
+   | `email`             | `brainoid-note-worker@<プロジェクトID>.iam.gserviceaccount.com` |
+   | 権限（OAuth scope） | `workspace:developer`                                           |
+
+5. この機能の入った版が、その環境に配備されていることを確かめてから、`terraform.tfvars` に4つのIDを書いて `terraform apply` する。組織のIDは「Settings」→「Organization」にある
+
+   ```hcl
+   ai_anthropic = {
+     organization_id    = "00000000-0000-0000-0000-000000000000"
+     federation_rule_id = "fdrl_..."
+     service_account_id = "svac_..."
+     workspace_id       = "wrkspc_..."
+   }
+   ```
+
+戻すときは、`ai_anthropic` を消して、もう一度 `terraform apply` します。記事を読む料金は、読んだ長さの分だけです。長い記事は2万トークン（およそ0.05ドル）で切りますが、PDFは切れないので、1回の上限を超えることがあります。
+
+### AIを使わない
+
 AIを使わないなら、`environments/` にある、その環境の `main.tf` のmoduleに `ai_enabled = false` と書きます。AIに関わるものは、画面に何も出ません。
 
 ## 4. GitHubとつなぐ
@@ -126,10 +173,11 @@ GitHubのActionsで「Note: stagingかprodへ進める」を選び、mainで、�
 - **ログインの小窓が開いてすぐ「ログインできませんでした」と出る**：2の手順4の「承認済みドメイン」に、Noteのドメインが入っているか確かめます。
 - **手で前の版に戻す**：`gcloud run services update-traffic brainoid-note --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-note` を `brainoid-note-sync` に変えます。次の配備で、最新の版に切り替わります。
 - **「オフラインです」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-note-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
-- **AIが「つながりません」と言う**：Cloud Runの `brainoid-note-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。
-- **`@AI` やエージェントが、Webを検索しない**：`brainoid-note-worker` のログに「Web検索を断られたので、検索なしで続けました」と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。
+- **AIが「つながりません」と言う**：Cloud Runの `brainoid-note-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。`ai_anthropic` を入れたあとで `Token exchange failed` とあれば、Claude Consoleの「Workload identity」の履歴に、断られた理由が出ています。3の「記事も丸ごと読めるようにする」の手順4の値と見比べます。クレジットが切れていないかも確かめます。
+- **AIが記事を読めないと言う**：会員だけが読める記事や、読み取りを断っているサイト、画面を開いてから中身が出るサイトは読めません。ノートのURLが、コードの中ではなく、リンクになっているかも確かめます。
+- **`@AI` やエージェントが、Webを検索しない**：`brainoid-note-worker` のログに「Webの道具を断られたので、Webなしで続けました」と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。`ai_anthropic` を入れたあとなら、Claude Consoleの「Capabilities」を確かめます。
 - **エージェントが時刻に働かない**：エージェントのページの下に、停止している理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-note-agents` が動いているか、`brainoid-note-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
-- **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。
+- **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。`ai_anthropic` を入れたあとなら、Claude Consoleの「Limits」で、いまの上限を確かめます。
 - **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。
 - **データを過去の時刻に戻す**：Cloud SQLの「特定の時点に復元」で、7日以内の時刻を選び、別のインスタンスとして作ります。元のものを上書きしないので、中身を確かめてから切り替えられます。
 - **構成を消す**：データベースは、設定の画面とTerraformの両方で守られています。`database.tf` の2つの `deletion_protection` を `false` にして適用してから、消してください。

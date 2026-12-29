@@ -19,6 +19,8 @@ type Step =
   | { tool: string; input: Record<string, unknown> }
   /** Webを検索して、このURLが見つかったことにする。 */
   | { found: string[] }
+  /** 記事を丸ごと読んだことにする。nullなら、読めなかったことにする。 */
+  | { read: string | null; tokens?: number }
   /** ここまでの文章のもとにしたページ。 */
   | { cited: string; title?: string }
   | { end: 'refused' | 'too_long' | 'paused' }
@@ -42,6 +44,7 @@ export function scripted(...script: Step[][]): ScriptedModel {
     prompts,
     turns,
     started,
+    canReadArticles: true,
     start(options) {
       started.push(options);
       prompts.push(options.prompt);
@@ -66,6 +69,8 @@ export function scripted(...script: Step[][]): ScriptedModel {
             } else if ('found' in step) {
               searches++;
               yield { type: 'found', urls: step.found, tokens: 1_000 };
+            } else if ('read' in step) {
+              yield { type: 'read', url: step.read, tokens: step.tokens ?? 1_000 };
             } else if ('cited' in step) {
               yield { type: 'cited', url: step.cited, title: step.title ?? null };
             } else if ('end' in step) reason = step.end;

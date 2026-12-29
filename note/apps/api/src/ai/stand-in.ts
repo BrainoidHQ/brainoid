@@ -9,6 +9,7 @@ import {
 } from './model.ts';
 import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
+import type { WebSource } from './web.ts';
 
 const DELAY_MS = 60;
 const CHUNK = 7;
@@ -17,7 +18,7 @@ const CHUNK = 7;
  * 手元の開発と画面の試験で使う、AIの代役。外につながず、費用もかからない。
  * 渡された文章をそのまま使って、本物と同じように少しずつ返す。
  * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
- * 「検索」と書くと、Webを調べたふりをする。
+ * 「検索」と書くとWebを調べたふりを、URLを付けて「読んで」と書くと記事を読んだふりをする。
  * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
@@ -26,30 +27,50 @@ const CHUNK = 7;
 export function createStandIn(delay = DELAY_MS): Model {
   return {
     name: 'stand-in',
+    canReadArticles: true,
     price: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1, search: 1 },
     start(options) {
-      const { prompt, tools, webSearch } = options;
+      const { prompt, tools, webSearch, webReading } = options;
       if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
       const question = lineIn(prompt, 'question') ?? '';
       const isSearching = webSearch !== undefined && question.includes('検索');
+      const link = question.includes('読んで') ? question.match(/https?:[^\s)]+/)?.[0] : undefined;
+      let hasAsked = false;
       return {
-        async *next({ signal }): AsyncGenerator<ModelEvent> {
+        async *next({ results, signal }): AsyncGenerator<ModelEvent> {
           const usage = { ...NO_USAGE, input: prompt.length, searches: isSearching ? 1 : 0 };
           yield { type: 'usage', usage };
           await sleep(delay * 5, undefined, { signal });
           if (question.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
-          if (isSearching) yield { type: 'found', urls: [FOUND, FOUND_TOO], tokens: 100 };
-          const answer = answerTo(question, prompt, isSearching);
+          if (link && webReading && !hasAsked) {
+            hasAsked = true;
+            const call = { id: 'allow', name: webReading.permit.name, input: { url: link } };
+            yield { type: 'end', reason: 'tools', calls: [call] };
+            return;
+          }
+          // 1つは返事の中に書き、もう1つは書き忘れたことにする。
+          const sources: WebSource[] = [];
+          if (isSearching) {
+            yield { type: 'found', urls: [FOUND, FOUND_TOO], tokens: 100 };
+            sources.push({ url: FOUND, title: '代役のニュース' });
+            sources.push({ url: FOUND_TOO, title: '代役の図鑑' });
+          }
+          const isAllowed = link !== undefined && results.some(({ text }) => text.includes(link));
+          if (isAllowed) {
+            yield { type: 'read', url: link, tokens: 100 };
+            sources.push({ url: link, title: '代役の記事' });
+          }
+          const found = [
+            ...(isSearching ? [`Webで調べました。[代役のニュース](${FOUND})`] : []),
+            ...(link ? [isAllowed ? '記事を丸ごと読みました。' : '記事は読めませんでした。'] : []),
+          ];
+          const answer = answerTo(question, prompt, found);
           for (let at = 0; at < answer.length; at += CHUNK) {
             await sleep(delay, undefined, { signal });
             yield { type: 'text', text: answer.slice(at, at + CHUNK) };
           }
-          // 1つは返事の中に書き、もう1つは書き忘れたことにする。
-          if (isSearching) {
-            yield { type: 'cited', url: FOUND, title: '代役のニュース' };
-            yield { type: 'cited', url: FOUND_TOO, title: '代役の図鑑' };
-          }
+          for (const source of sources) yield { type: 'cited', ...source };
           yield { type: 'usage', usage: { ...usage, output: answer.length } };
           yield { type: 'end', reason: 'done', calls: [] };
         },
@@ -186,14 +207,14 @@ const lineIn = (prompt: string, tag: 'question' | 'request') =>
     .match(new RegExp(`<${tag}>\\n([\\s\\S]*?)\\n</${tag}>`))?.[1]
     ?.replace(/\s*@(?:AI|\[\[.*?\]\])\s*/g, '') ?? null;
 
-function answerTo(question: string, prompt: string, isSearching: boolean): string {
+function answerTo(question: string, prompt: string, found: readonly string[]): string {
   const titles = titlesIn(prompt);
   const more = question.includes('長く') ? 24 : 0;
   return [
     `これは代役の返事です。聞かれたことは「${question}」です。`,
     `読んだページは**${titles.length}つ**です。`,
     ...titles.slice(1).map((title) => `- [[${title}]]`),
-    ...(isSearching ? [`Webで調べました。[代役のニュース](${FOUND})`] : []),
+    ...found,
     ...Array.from({ length: more }, (_, n) => `- ${n + 1}行目の、長い返事の続き`),
     '以上です。',
   ].join('\n');

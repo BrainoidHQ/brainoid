@@ -17,6 +17,13 @@ const TOKENS_PER_SEARCH = 8_000;
 export const searchCost = (searches: number, price: Price) =>
   costOf({ ...NO_USAGE, cacheWrite: searches * TOKENS_PER_SEARCH, searches }, price);
 
+/** Webを検索する数と、記事を読む数。 */
+interface WebUses {
+  searches: number;
+  reads: number;
+}
+const NO_WEB: WebUses = { searches: 0, reads: 0 };
+
 interface TalkOptions extends StartOptions {
   model: Model;
   /** 使ってよい費用（100万分の1ドル）。超えそうになったら、調べるのをやめて答えてもらう。 */
@@ -24,6 +31,7 @@ interface TalkOptions extends StartOptions {
   turnsMax: number;
   signal: AbortSignal;
   onText(text: string): void;
+  /** Webで、このURLのページが見つかったか、記事を読んだ。 */
   onFound?(urls: string[]): void;
   onCited?(source: WebSource): void;
   runTool(call: ToolCall): Promise<string>;
@@ -38,36 +46,49 @@ export class Talk {
   private currentText = 0;
   /** 次の回に渡す文章の、およそのトークン数。 */
   private context: number;
-  /** あと何回、Webを検索してよいか。 */
-  private searches: number;
+  /** あと何回、Webを調べてよいか。 */
+  private readonly web: WebUses;
 
   constructor(options: TalkOptions) {
     this.options = options;
-    const { system, prompt, tools, webSearch } = options;
+    const { system, prompt, tools, webSearch, webReading } = options;
     const characters = system.length + prompt.length + JSON.stringify(tools).length;
     this.context = characters * TOKENS_PER_CHARACTER;
-    this.searches = webSearch?.maxUses ?? 0;
-    // 渡す文章が長くて、答える分が残らないなら、検索する数を減らす。
-    while (this.searches > 0 && this.affordable(this.searches) < OUTPUT_TO_GO_ON) this.searches--;
+    this.web = { searches: webSearch?.maxUses ?? 0, reads: webReading?.maxUses ?? 0 };
+    this.fitWeb();
+  }
+
+  /** 答える分が残るように、Webを調べる数を減らす。渡す文章が長いほど、調べられる数は少なくなる。 */
+  private fitWeb(): void {
+    const { web } = this;
+    while (web.searches + web.reads > 0 && this.affordable(web) < OUTPUT_TO_GO_ON) {
+      if (web.reads >= web.searches) web.reads--;
+      else web.searches--;
+    }
+  }
+
+  private startOptions(): StartOptions {
+    const { system, prompt, tools, webSearch, webReading } = this.options;
+    const { searches, reads } = this.web;
+    return {
+      system,
+      prompt,
+      tools,
+      ...(webSearch && searches > 0 ? { webSearch: { ...webSearch, maxUses: searches } } : {}),
+      ...(webReading && reads > 0 ? { webReading: { ...webReading, maxUses: reads } } : {}),
+    };
   }
 
   /** 最後まで進める。終わりまで届かなかったら、その理由を返す。 */
   async run(): Promise<ReplyProblem | null> {
-    const { model, system, prompt, tools, webSearch, turnsMax, signal } = this.options;
-    const conversation = model.start({
-      system,
-      prompt,
-      tools,
-      ...(webSearch && this.searches
-        ? { webSearch: { ...webSearch, maxUses: this.searches } }
-        : {}),
-    });
+    const { model, turnsMax, signal } = this.options;
+    const conversation = model.start(this.startOptions());
     let results: ToolResult[] = [];
     for (let turn = 1; ; turn++) {
-      const maySpend = this.affordable(this.searches);
+      const maySpend = this.affordable(this.web);
       const mayUseTools = turn < turnsMax && maySpend >= OUTPUT_TO_GO_ON;
-      // もう調べないなら、検索のために取っておく分も、答えに回せる。
-      const maxTokens = mayUseTools ? maySpend : this.affordable(0);
+      // もう調べないなら、Webのために取っておく分も、答えに回せる。
+      const maxTokens = mayUseTools ? maySpend : this.affordable(NO_WEB);
       if (maxTokens < OUTPUT_MIN || turn > turnsMax + 1) return 'too_long';
       const calls: ToolCall[] = [];
       let isOver = false;
@@ -77,9 +98,13 @@ export class Talk {
           this.options.onText(event.text);
         } else if (event.type === 'usage') this.current = event.usage;
         else if (event.type === 'found') {
-          this.searches = Math.max(0, this.searches - 1);
+          this.web.searches = Math.max(0, this.web.searches - 1);
           this.context += event.tokens;
           this.options.onFound?.(event.urls);
+        } else if (event.type === 'read') {
+          this.web.reads = Math.max(0, this.web.reads - 1);
+          this.context += event.tokens;
+          this.options.onFound?.(event.url ? [event.url] : []);
         } else if (event.type === 'cited') {
           this.options.onCited?.({ url: event.url, title: event.title });
         } else {
@@ -105,11 +130,12 @@ export class Talk {
     }
   }
 
-  /** この回で書かせてよい長さ。この数だけWebを検索しても、1回の上限に収まるようにする。 */
-  private affordable(searches: number): number {
-    const { limit, model } = this.options;
+  /** この回で書かせてよい長さ。この数だけWebを調べても、1回の上限に収まるようにする。 */
+  private affordable({ searches, reads }: WebUses): number {
+    const { limit, model, webReading } = this.options;
     const { price } = model;
-    const next = costOf({ ...NO_USAGE, cacheWrite: this.context }, price);
+    const articles = reads * (webReading?.maxTokens ?? 0);
+    const next = costOf({ ...NO_USAGE, cacheWrite: this.context + articles }, price);
     const left = limit - costOf(this.spent, price) - next - searchCost(searches, price);
     return Math.min(OUTPUT_MAX, Math.floor(left / price.output));
   }

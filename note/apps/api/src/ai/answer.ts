@@ -13,8 +13,8 @@ import { NO_USAGE } from './pricing.ts';
 import { buildPrompt, SYSTEM, TIME_ZONE, TOOLS } from './prompt.ts';
 import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
 import { searchCost, Talk } from './talk.ts';
-import { readWithTool } from './tools.ts';
-import { SEARCHES_MAX, SeenUrls } from './web.ts';
+import { readWithTool, textOf } from './tools.ts';
+import { ALLOW_URL, SEARCHES_MAX, SeenUrls, webFor } from './web.ts';
 import type { Place } from './work.ts';
 
 /** 届いた文字を、本文に書き足す間隔。 */
@@ -171,28 +171,29 @@ class Answering {
       asked,
       contextLimit(run.cost - searchCost(SEARCHES_MAX, model.price), model),
     );
-    urls.learn(context.urls);
-    for (const source of context.sources) urls.learn(source.urls);
+    urls.learnNoted(context.urls);
+    for (const source of context.sources) urls.learnNoted(source.urls);
     await this.remember(context.sources.map((source) => source.id));
     this.conversation = new Talk({
       model,
       system: SYSTEM,
       prompt: buildPrompt(context, new Date()),
       tools: TOOLS,
-      webSearch: { maxUses: SEARCHES_MAX, timeZone: TIME_ZONE },
+      ...webFor(model, TIME_ZONE),
       limit: run.cost,
       turnsMax: TURNS_MAX,
       signal: this.abort.signal,
       onText: (text) => this.append(text),
       onFound: (found) => {
         urls.learn(found);
-        // 検索の前に何か書いていたら、続きは次の行から。
+        // 調べる前に何か書いていたら、続きは次の行から。
         if (this.text) this.append('\n');
       },
       onCited: (source) => urls.cite(source),
       runTool: async (call) => {
+        if (call.name === ALLOW_URL.name) return urls.allow(textOf(call.input, 'url', 2_000));
         const { text, read, urls: noted = [] } = await readWithTool(db, place.project, call);
-        urls.learn(noted);
+        urls.learnNoted(noted);
         if (read && read !== place.page.id) await this.remember([read]);
         return text;
       },

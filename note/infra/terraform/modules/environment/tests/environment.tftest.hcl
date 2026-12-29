@@ -173,6 +173,73 @@ run "one_limit_changed" {
   }
 }
 
+run "claude_on_google_cloud" {
+  command = plan
+
+  assert {
+    condition = (
+      { for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : env.name => env.value }["AI_PROVIDER"] == "google-cloud" &&
+      !anytrue([for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : startswith(env.name, "ANTHROPIC_")])
+    )
+    error_message = "IDを入れるまでは、GoogleのModel GardenにあるClaudeを使い続けること"
+  }
+}
+
+run "claude_from_anthropic" {
+  command = plan
+
+  variables {
+    ai_anthropic = {
+      organization_id    = "00000000-0000-4000-8000-000000000000"
+      federation_rule_id = "fdrl_01AbCdEf"
+      service_account_id = "svac_01AbCdEf"
+      workspace_id       = "wrkspc_01AbCdEf"
+    }
+  }
+
+  assert {
+    condition = { for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : env.name => env.value if env.name == "AI_PROVIDER" || startswith(env.name, "ANTHROPIC_") } == {
+      AI_PROVIDER                  = "anthropic"
+      ANTHROPIC_ORGANIZATION_ID    = "00000000-0000-4000-8000-000000000000"
+      ANTHROPIC_FEDERATION_RULE_ID = "fdrl_01AbCdEf"
+      ANTHROPIC_SERVICE_ACCOUNT_ID = "svac_01AbCdEf"
+      ANTHROPIC_WORKSPACE_ID       = "wrkspc_01AbCdEf"
+    }
+    error_message = "つなぎ先と4つのIDが、AIのサーバーに渡ること"
+  }
+}
+
+run "claude_from_anthropic_outside_europe" {
+  command = plan
+
+  variables {
+    ai_location = "eu"
+    ai_anthropic = {
+      organization_id    = "00000000-0000-4000-8000-000000000000"
+      federation_rule_id = "fdrl_01AbCdEf"
+      service_account_id = "svac_01AbCdEf"
+      workspace_id       = "wrkspc_01AbCdEf"
+    }
+  }
+
+  expect_failures = [var.ai_anthropic]
+}
+
+run "claude_from_anthropic_swapped_ids" {
+  command = plan
+
+  variables {
+    ai_anthropic = {
+      organization_id    = "00000000-0000-4000-8000-000000000000"
+      federation_rule_id = "svac_01AbCdEf"
+      service_account_id = "fdrl_01AbCdEf"
+      workspace_id       = "wrkspc_01AbCdEf"
+    }
+  }
+
+  expect_failures = [var.ai_anthropic]
+}
+
 run "without_ai" {
   command = plan
 

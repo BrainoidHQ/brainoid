@@ -17,8 +17,16 @@ run(async () => {
       ? createStandIn()
       : createClaude({
           model: env.AI_MODEL,
-          projectId: env.AI_PROJECT_ID,
           location: env.AI_LOCATION,
+          ...(env.AI_PROVIDER === 'anthropic'
+            ? {
+                provider: env.AI_PROVIDER,
+                organizationId: env.ANTHROPIC_ORGANIZATION_ID,
+                federationRuleId: env.ANTHROPIC_FEDERATION_RULE_ID,
+                serviceAccountId: env.ANTHROPIC_SERVICE_ACCOUNT_ID,
+                workspaceId: env.ANTHROPIC_WORKSPACE_ID,
+              }
+            : { provider: env.AI_PROVIDER, projectId: env.AI_PROJECT_ID }),
         });
   const database = await openDatabase(parseDatabaseEnv(process.env));
   const enqueue = createQueue(env);

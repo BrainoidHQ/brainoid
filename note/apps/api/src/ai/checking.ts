@@ -49,9 +49,13 @@ const FRESH = sql`now() - interval '1 hour'`;
 const QUOTE_MAX = 200;
 const REASON_MAX = 300;
 
-const systemFor = (permission: AgentPermission) => buildCheckSystem(describeAgent(permission));
+const systemFor = (permission: AgentPermission, canReadArticles?: boolean) =>
+  buildCheckSystem(describeAgent(permission, canReadArticles));
 
-/** 何を確かめたかの印。指示か、エージェントにできることが変わると、違う印になる。 */
+/**
+ * 何を確かめたかの印。指示か、エージェントにできることが変わると、違う印になる。
+ * APIとworkerの両方で計算する。記事を丸ごと読めるかは、workerしか知らないので、印には入れない。
+ */
 const markOf = (text: string, permission: AgentPermission): string =>
   `check:${createHash('sha256')
     .update(JSON.stringify([systemFor(permission), CHECK_TOOLS, text]))
@@ -177,7 +181,7 @@ export async function checkInstructions(db: Database, model: Model, run: Run): P
   const signal = AbortSignal.timeout(TIME_LIMIT_MS);
   const talk = new Talk({
     model,
-    system: systemFor(permission),
+    system: systemFor(permission, model.canReadArticles),
     prompt: buildCheckPrompt(page.text),
     tools: CHECK_TOOLS,
     limit: run.cost,

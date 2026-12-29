@@ -33,7 +33,7 @@ import { clean, TOOLS } from './prompt.ts';
 import type { Run } from './runs.ts';
 import { suggestLink } from './suggestions.ts';
 import { readWithTool, type ToolOutcome, textOf } from './tools.ts';
-import type { SeenUrls } from './web.ts';
+import { ALLOW_URL, READS_MAX, type SeenUrls } from './web.ts';
 
 const BODY_MAX = 20_000;
 const SUGGESTIONS_MAX = 20;
@@ -112,8 +112,16 @@ const AGENT_TRIGGERS = `- 「いつ」の欄に書いたとき。書けるのは
 - だれかが、ページの中のメンションで頼んだとき
 - ほかのできごと（ページが書き換えられた、消された、など）では動かない`;
 
+const describeWeb = (canReadArticles: boolean) =>
+  canReadArticles
+    ? `Webは検索できる。記事の全文も、1回に${READS_MAX}つまで読める。読めるのは、検索で見つけた記事と、指示やノートにリンクのある記事だけ。会員だけが読める記事や、記事の中のリンクの先は読めない`
+    : 'Webは検索できるが、読めるのは検索結果の抜粋だけ。決まったURLを開いたり、記事の全文を読んだりはできない';
+
 /** 道具の説明だけではわからない、できないこと。守らせているコードを変えたら、ここも直す。 */
-function describeLimits({ webSearch, fillsProperties }: AgentPermission): string {
+function describeLimits(
+  { webSearch, fillsProperties }: AgentPermission,
+  canReadArticles: boolean,
+): string {
   const limits = [
     ...(fillsProperties
       ? [
@@ -130,9 +138,7 @@ function describeLimits({ webSearch, fillsProperties }: AgentPermission): string
       ? '画像を入れられるのは、クラスで「画像」と決めた空のプロパティだけ。入れられるのは、Webのページが紹介用に示している画像だけで、作ることはできない。本文に書いた画像のURLは、ただのリンクになる'
       : '画像は入れられない。画像のURLは、ただのリンクになる',
     '読めるのは、このプロジェクトのページの文章だけ。ほかのプロジェクト、画像やファイルの中身は読めない',
-    webSearch
-      ? 'Webは検索できるが、読めるのは検索結果の抜粋だけ。決まったURLを開いたり、記事の全文を読んだりはできない'
-      : 'Webは調べられない',
+    webSearch ? describeWeb(canReadArticles) : 'Webは調べられない',
     'メール、チャット、カレンダーなど、外のサービスは使えない。人に知らせを送ることもできない',
   ];
   return limits.map((limit) => `- ${limit}`).join('\n');
@@ -142,13 +148,13 @@ function describeLimits({ webSearch, fillsProperties }: AgentPermission): string
  * エージェントにできることの全部。指示に、できないことが書かれていないかを確かめるのに使う（checking.ts）。
  * 1文字でも変わると、前に確かめた結果は使われなくなり、もう一度確かめる。
  */
-export const describeAgent = (permission: AgentPermission): string =>
+export const describeAgent = (permission: AgentPermission, canReadArticles = false): string =>
   [
     `動くきっかけ\n${AGENT_TRIGGERS}`,
     `使える道具\n${toolsFor(permission)
       .map(({ name, description }) => `- ${name}：${description}`)
       .join('\n')}`,
-    `できないこと\n${describeLimits(permission)}`,
+    `できないこと\n${describeLimits(permission, canReadArticles)}`,
   ].join('\n\n');
 
 /**
@@ -228,9 +234,11 @@ export class AgentHands {
           );
         return { text: clean(lines.join('\n')) || 'まだページがありません。' };
       }
+      case ALLOW_URL.name:
+        return { text: this.urls.allow(value('url', 2_000)) };
       default: {
         const outcome = await readWithTool(this.db, this.project, call);
-        this.urls.learn(outcome.urls ?? []);
+        this.urls.learnNoted(outcome.urls ?? []);
         return outcome;
       }
     }

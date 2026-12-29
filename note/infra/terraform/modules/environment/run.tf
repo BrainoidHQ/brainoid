@@ -24,6 +24,12 @@ locals {
     AI_AGENT_MONTHLY_USD   = tostring(var.ai_limits_usd.agent_month)
     AI_TOTAL_MONTHLY_USD   = tostring(var.ai_limits_usd.total_month)
   } : {}
+  anthropic_env = var.ai_anthropic == null ? {} : {
+    ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id
+    ANTHROPIC_FEDERATION_RULE_ID = var.ai_anthropic.federation_rule_id
+    ANTHROPIC_SERVICE_ACCOUNT_ID = var.ai_anthropic.service_account_id
+    ANTHROPIC_WORKSPACE_ID       = var.ai_anthropic.workspace_id
+  }
   # GitHub Actionsが差し替えるので、Terraformは元に戻さない。
   jobs = {
     migrate = {
@@ -230,9 +236,9 @@ resource "google_cloud_run_v2_service" "worker" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.ai_env, {
+        for_each = merge(local.database_env, local.ai_env, local.anthropic_env, {
           DB_USER       = google_sql_user.worker.name
-          AI_PROVIDER   = "google-cloud"
+          AI_PROVIDER   = var.ai_anthropic == null ? "google-cloud" : "anthropic"
           AI_PROJECT_ID = var.project_id
           AI_MODEL      = var.ai_model
           AI_LOCATION   = var.ai_location

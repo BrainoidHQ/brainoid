@@ -148,7 +148,7 @@ describe('指示を確かめる', () => {
     for (const { name, description } of AGENT_TOOLS) {
       expect(withWeb).toContain(`- ${name}：${description}`);
     }
-    expect(withWeb).toContain(describeAgent({ webSearch: true, fillsProperties: true }));
+    expect(withWeb).toContain(describeAgent({ webSearch: true, fillsProperties: true }, true));
     expect(withoutWeb).toContain(describeAgent({ webSearch: false, fillsProperties: true }));
     expect(withoutWeb).toContain('Webは調べられない');
     expect(withoutWeb).toContain('- fill_property：');
@@ -156,6 +156,13 @@ describe('指示を確かめる', () => {
     // 許していないことは、できないこととして、許し方と一緒に伝える。
     expect(withoutFilling).not.toMatch(/fill_property|find_image/);
     expect(withoutFilling).toContain('「空のプロパティを埋める」を選べば');
+  });
+
+  it('記事を丸ごと読めるかは、AIに伝えるだけで、結果の使い回しには関わらない', async () => {
+    const model = { ...scripted(['なし']), canReadArticles: false };
+    expect(await check(model)).toMatchObject({ status: 'done' });
+    expect(model.started[0]?.system).toContain('記事の全文を読んだりはできない');
+    expect((await request()).body.status).toBe('done');
   });
 
   it('指示にない文字は、引用として見せない。理由のない指摘と、多すぎる指摘は捨てる', async () => {

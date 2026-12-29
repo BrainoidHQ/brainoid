@@ -44,6 +44,16 @@ variable "alert_email" {
   default = null
 }
 
+variable "ai_anthropic" {
+  type = object({
+    organization_id    = string
+    federation_rule_id = string
+    service_account_id = string
+    workspace_id       = string
+  })
+  default = null
+}
+
 variable "next_deployer" {
   description = "次の環境（staging）の配備用サービスアカウント。ここで確かめたイメージを写すために、読むことだけを許す"
   type        = string
@@ -58,6 +68,7 @@ module "environment" {
   allowed_emails       = var.allowed_emails
   domain               = var.domain
   alert_email          = var.alert_email
+  ai_anthropic         = var.ai_anthropic
   image_readers        = compact([var.next_deployer])
 
   database_tier = "db-f1-micro"

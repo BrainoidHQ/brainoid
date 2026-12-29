@@ -8,6 +8,8 @@ import type { Price, Usage } from './pricing.ts';
 export interface Model {
   readonly name: string;
   readonly price: Price;
+  /** 記事を丸ごと読む機能（webReading）があるか。 */
+  readonly canReadArticles: boolean;
   start(options: StartOptions): Conversation;
 }
 
@@ -17,9 +19,27 @@ export interface StartOptions {
   tools: readonly Tool[];
   /**
    * 入れると、モデルの側の機能でWebを検索できる。検索では、こちらのサーバーは外のサイトにつながない。
-   * 検索が止められている環境では、検索なしで続ける。
+   * 止められている環境では、Webなしで続ける。
    */
-  webSearch?: { maxUses: number; timeZone: string };
+  webSearch?: WebSearch;
+  /** 入れると、記事を丸ごと読める。読めないモデルでは、何も起きない。 */
+  webReading?: WebReading;
+}
+
+export interface WebSearch {
+  maxUses: number;
+  timeZone: string;
+}
+
+export interface WebReading {
+  maxUses: number;
+  /** 記事1つから読む量の上限。 */
+  maxTokens: number;
+  /**
+   * 開いてよいURLを決める道具。モデルが開けるのは、この道具の答えに書かれたURLと、検索で見つかったURLだけ。
+   * 本文や、ほかの道具の答えや、読んだ記事に書かれているだけのURLは、開けない。
+   */
+  permit: Tool;
 }
 
 export interface Tool {
@@ -60,6 +80,8 @@ export type ModelEvent =
   | { type: 'usage'; usage: Usage }
   /** Web検索で見つかったページ。失敗したら空。tokensは、続きを頼むときに増える分の見積もり。 */
   | { type: 'found'; urls: string[]; tokens: number }
+  /** 丸ごと読んだ記事。読めなかったらnull。 */
+  | { type: 'read'; url: string | null; tokens: number }
   /** いま書いた文章のもとになった、Webのページ。 */
   | { type: 'cited'; url: string; title: string | null }
   /** pausedは、検索が長引いて途中で返ってきた印。そのまま続きを頼む。 */

@@ -85,13 +85,28 @@ const workerSchema = askingSchema.extend({
   NODE_ENV: serverSchema.shape.NODE_ENV,
   PORT: serverSchema.shape.PORT,
   APP_VERSION: serverSchema.shape.APP_VERSION,
-  /** stand-inは、手元と試験で使う代役。 */
-  AI_PROVIDER: z.enum(['google-cloud', 'stand-in']).default('stand-in'),
+  /**
+   * google-cloudは、GoogleのModel GardenにあるClaude。anthropicは、Anthropicと直接契約したClaudeで、記事も丸ごと読める。
+   * stand-inは、手元と試験で使う代役。
+   */
+  AI_PROVIDER: z.enum(['google-cloud', 'anthropic', 'stand-in']).default('stand-in'),
   AI_MODEL: z.string().default('claude-sonnet-5-6'),
   AI_LOCATION: z.string().default('global'),
   AI_PROJECT_ID: z.string().default(''),
+  ANTHROPIC_ORGANIZATION_ID: z.string().default(''),
+  ANTHROPIC_FEDERATION_RULE_ID: z.string().default(''),
+  ANTHROPIC_SERVICE_ACCOUNT_ID: z.string().default(''),
+  ANTHROPIC_WORKSPACE_ID: z.string().default(''),
 });
 export type WorkerEnv = z.infer<typeof workerSchema>;
+
+/** anthropicのときに要る。どれも、鍵ではない。 */
+const ANTHROPIC_IDS = [
+  'ANTHROPIC_ORGANIZATION_ID',
+  'ANTHROPIC_FEDERATION_RULE_ID',
+  'ANTHROPIC_SERVICE_ACCOUNT_ID',
+  'ANTHROPIC_WORKSPACE_ID',
+] as const;
 
 export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
   return databaseSchema.parse(source);
@@ -116,6 +131,16 @@ export function parseWorkerEnv(source: NodeJS.ProcessEnv): WorkerEnv {
   const env = withWholeQueue(workerSchema.parse(source));
   if (env.AI_PROVIDER === 'google-cloud' && !env.AI_PROJECT_ID) {
     throw new Error('AI_PROJECT_ID に、Google CloudのプロジェクトIDを入れてください');
+  }
+  if (env.AI_PROVIDER === 'anthropic') {
+    const missing = ANTHROPIC_IDS.filter((name) => !env[name]);
+    if (missing.length) {
+      throw new Error(`${missing.join('、')} に、Claude Consoleで作ったIDを入れてください`);
+    }
+    // 欧州に限る指定がない。黙って外に出さない。
+    if (!['global', 'us'].includes(env.AI_LOCATION)) {
+      throw new Error('Anthropicに直接つなぐときは、AI_LOCATION を global か us にしてください');
+    }
   }
   // 代役は、聞かれたことに答えない。気づかずに本番で動かさないようにする。
   if (env.AI_PROVIDER === 'stand-in' && env.NODE_ENV === 'production') {
