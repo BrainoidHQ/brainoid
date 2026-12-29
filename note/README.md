@@ -223,7 +223,7 @@ Terraformの `ai_model` を変えます。使えるのは `apps/api/src/ai/prici
 | `e2e`               | ブラウザでの通しのテスト                        |
 | `infra`             | Google Cloudの構成と配備の手順                  |
 
-GitHub Actionsだけは、リポジトリの一番上の `.github/workflows/note-*.yml` にあります。
+GitHub ActionsとDependabotの設定だけは、リポジトリの一番上の `.github/workflows/note-*.yml` と `.github/dependabot.yml` にあります。
 
 ## データベースの表を変える
 

@@ -1,0 +1,44 @@
+# 依存の脆弱性を調べ、直すpull requestを作らせる。リポジトリの Settings > Advanced Security で、
+# 「Dependabot alerts」と「Dependabot security updates」をオンにしておく。
+#
+# npmの依存は、脆弱性が見つかったときだけ直す。
+# GitHub Actions（コミットで固定したもの）とDockerのイメージは、脆弱性の通知の対象にならない。
+# 代わりに、週に1回、新しい版が出ていれば上げる。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # ここから下は、製品ごとに書く。
+  - package-ecosystem: npm
+    directory: /note
+    schedule:
+      interval: weekly
+    # 0にすると、脆弱性の修正だけになる。lexicalとYjsの版は、人が組で上げる（note/README.md）。
+    open-pull-requests-limit: 0
+    groups:
+      # 大きな版の変更は壊れやすいので、まとめずに1つずつ出させる。
+      note-security:
+        applies-to: security-updates
+        update-types: [minor, patch]
+    commit-message:
+      prefix: fix(note)
+      prefix-development: chore(note)
+
+  - package-ecosystem: docker
+    directory: /note
+    schedule:
+      interval: weekly
+    # Node.jsの大きな版は、note/.node-version と一緒に、人が上げる。
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+    commit-message:
+      prefix: build(note)

@@ -16,6 +16,7 @@ GitHubの設定はリポジトリ全体で共有されるので、名前の頭�
 | -------------------------------- | --------------------------------------------- | --------------------- |
 | コード、依存、手順書             | 製品のフォルダの中                            | `note/`               |
 | GitHub Actions                   | `.github/workflows/<製品>-*.yml`              | `note-ci.yml`         |
+| Dependabotの項目                 | `.github/dependabot.yml` に、製品ごとに書く   | `directory: /note`    |
 | 必須にする確かめ（jobの `name`） | `<製品>-*`                                    | `note-check`          |
 | GitHubの環境                     | `<製品>-dev`、`<製品>-staging`、`<製品>-prod` | `note-dev`            |
 | GitHubの、共有の変数             | `<製品>_*`                                    | `NOTE_DEPLOY_ENABLED` |
