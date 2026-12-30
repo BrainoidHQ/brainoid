@@ -266,7 +266,7 @@ function Names({ project }: { project: ProjectSummary }) {
             spellCheck={false}
             aria-describedby="slug-help"
           />
-          <small id="slug-help">変えると、前のURLでは開けなくなります。</small>
+          <small id="slug-help">変えても、前のURLから、このプロジェクトに着きます。</small>
         </label>
         <Notice error={save.error} />
         <button type="submit" disabled={save.isPending}>

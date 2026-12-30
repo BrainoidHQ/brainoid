@@ -95,6 +95,15 @@ test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => 
   await page.getByRole('button', { name: '変更を保存' }).click();
   await expect(page).toHaveURL(/\/projects\/notes\/settings$/);
 
+  // 前に人へ渡したURLからも、開いた続きのまま、今のURLに着く。
+  await page.goto('/projects/my-notes?q=最初');
+  await expect(page).toHaveURL(/\/projects\/notes\?q=/);
+  await page.goto('/projects/my-notes/notes/新しいこと');
+  await expect(page).toHaveURL(/\/projects\/notes\/notes\/[^/]+$/);
+  await expect(page.getByLabel('タイトル')).toHaveValue('新しいこと');
+  await page.goto('/projects/my-notes/settings');
+  await expect(page).toHaveURL(/\/projects\/notes\/settings$/);
+
   await page.getByRole('button', { name: 'プロジェクトから抜ける' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '抜ける' }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText(

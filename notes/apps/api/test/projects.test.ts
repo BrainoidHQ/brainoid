@@ -1,11 +1,12 @@
-import type {
-  CreatedInvite,
-  Invite,
-  InvitePreview,
-  Me,
-  Member,
-  NoteList,
-  ProjectSummary,
+import {
+  type CreatedInvite,
+  type Invite,
+  type InvitePreview,
+  type Me,
+  type Member,
+  type NoteList,
+  PROJECT_SLUGS_MAX,
+  type ProjectSummary,
 } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GUIDE_TITLE, guideText } from '../src/projects/guide.ts';
@@ -87,7 +88,6 @@ describe('プロジェクト', () => {
       }),
     );
     expect(renamed).toMatchObject({ name: '一番目', slug: 'ichiban' });
-    await expectError(call(alice, 'GET', `/projects/${slug}`), 404, 'not_found');
     await expectError(
       call(alice, 'PATCH', '/projects/ichiban', { slug: 'second' }),
       409,
@@ -98,6 +98,41 @@ describe('プロジェクト', () => {
       400,
       'bad_request',
     );
+  });
+
+  it('前のURLの名前でも、同じプロジェクトに着く。ほかのプロジェクトは使えない', async () => {
+    const { slug: before, id } = await create('First');
+    const { slug: other } = await create('Second');
+    const rename = (from: string, slug: string) =>
+      call<ProjectSummary>(alice, 'PATCH', `/projects/${from}`, { slug });
+    await ok(rename(before, 'ichiban'));
+
+    expect(await ok(call(alice, 'GET', `/projects/${before}`))).toMatchObject({
+      id,
+      slug: 'ichiban',
+    });
+    // 参加していない人には、前の名前を使っていたことも伝えない。
+    await join(other, bob);
+    await expectError(call(bob, 'GET', `/projects/${before}`), 404, 'not_found');
+
+    await expectError(rename(other, before), 409, 'slug_taken');
+    expect((await create('First')).slug).toMatch(/^first-[a-z0-9]{6}$/);
+    // 断られた変更は、何も残さない。
+    expect(await ok(call(alice, 'GET', `/projects/${other}`))).toMatchObject({ slug: other });
+
+    // 使っていたプロジェクトは、元の名前に戻せる。そのあとも、両方の名前で着く。
+    expect(await ok(rename('ichiban', before))).toMatchObject({ slug: before });
+    expect(await ok(call(alice, 'GET', '/projects/ichiban'))).toMatchObject({ id, slug: before });
+  });
+
+  it('URLの名前は、いくつも持てない。前の名前には、いつでも戻せる', async () => {
+    const { slug } = await create('First');
+    const rename = (to: string) =>
+      call<ProjectSummary>(alice, 'PATCH', `/projects/${slug}`, { slug: to });
+    for (let n = 2; n <= PROJECT_SLUGS_MAX; n++) await ok(rename(`name-${n}`));
+    await expectError(rename('one-more'), 400, 'bad_request');
+    expect(await ok(rename('name-2'))).toMatchObject({ slug: 'name-2' });
+    await expectError(call(alice, 'GET', '/projects/one-more'), 404, 'not_found');
   });
 });
 
@@ -288,5 +323,8 @@ describe('削除と復元', () => {
     );
     expect(await purgeExpired(database.db)).toMatchObject({ projects: 1, invites: 0 });
     expect((await list(alice)).map((project) => project.slug)).toEqual([recent.slug, 'alive']);
+    // 完全に消えたら、URLの名前も空く。元に戻せる間は、空かない。
+    expect((await create('Old')).slug).toBe('old');
+    expect((await create('Recent')).slug).not.toBe('recent');
   });
 });

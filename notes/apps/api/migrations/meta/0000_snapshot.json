@@ -1,5 +1,5 @@
 {
-  "id": "5dd7b7fb-0571-4ee7-94d0-c4bc2d2944c7",
+  "id": "e1b532d0-fca9-4140-ba7b-03d9d8cbbe13",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2371,6 +2371,73 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.project_slugs": {
+      "name": "project_slugs",
+      "schema": "",
+      "columns": {
+        "slug": {
+          "name": "slug",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "project_id": {
+          "name": "project_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "project_slugs_project_id_idx": {
+          "name": "project_slugs_project_id_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "project_slugs_project_id_projects_id_fk": {
+          "name": "project_slugs_project_id_projects_id_fk",
+          "tableFrom": "project_slugs",
+          "tableTo": "projects",
+          "columnsFrom": [
+            "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "project_slugs_format": {
+          "name": "project_slugs_format",
+          "value": "\"project_slugs\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "public.projects": {
       "name": "projects",
       "schema": "",
@@ -2434,22 +2501,9 @@
       },
       "foreignKeys": {},
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "projects_slug_unique": {
-          "name": "projects_slug_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "slug"
-          ]
-        }
-      },
+      "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {
-        "projects_slug_format": {
-          "name": "projects_slug_format",
-          "value": "\"projects\".\"slug\" ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.publication_stops": {

@@ -1,13 +1,18 @@
 import { randomInt } from 'node:crypto';
-import { PROJECT_RETENTION_DAYS, type ProjectSummary, slugSchema } from '@brainoid/contract';
-import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
+import {
+  PROJECT_RETENTION_DAYS,
+  PROJECT_SLUGS_MAX,
+  type ProjectSummary,
+  slugSchema,
+} from '@brainoid/contract';
+import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
-import { projectMembers, projects } from '../db/schema.ts';
+import { projectMembers, projectSlugs, projects } from '../db/schema.ts';
 import { AppError, projectNotFound } from '../http/errors.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const SLUG_CONSTRAINT = 'projects_slug_unique';
+const SLUG_CONSTRAINT = 'project_slugs_pkey';
 
 const summaryColumns = {
   id: projects.id,
@@ -51,7 +56,10 @@ export interface FindOptions {
   includeDeleted?: boolean;
 }
 
-/** 参加者でなければ「見つからない」になる。プロジェクトを触る処理は必ずここを通す。 */
+/**
+ * 参加者でなければ「見つからない」になる。プロジェクトを触る処理は必ずここを通す。
+ * 前のURLの名前でも見つかる。今の名前は、返した `slug` に入っている。
+ */
 export async function getProject(
   db: Queryable,
   userId: string,
@@ -60,12 +68,13 @@ export async function getProject(
 ): Promise<ProjectSummary> {
   const [row] = await db
     .select(summaryColumns)
-    .from(projects)
+    .from(projectSlugs)
+    .innerJoin(projects, eq(projects.id, projectSlugs.projectId))
     .innerJoin(
       projectMembers,
       and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
     )
-    .where(eq(projects.slug, slug));
+    .where(eq(projectSlugs.slug, slug));
   if (!row || (row.deletedAt && !(includeDeleted && row.role === 'owner'))) throw projectNotFound();
   return toSummary(row);
 }
@@ -87,6 +96,7 @@ export async function createProject(
       return await db.transaction(async (tx) => {
         const [project] = await tx.insert(projects).values({ name, slug }).returning();
         if (!project) throw new Error('プロジェクトを作れませんでした');
+        await tx.insert(projectSlugs).values({ slug, projectId: project.id });
         await tx.insert(projectMembers).values({ projectId: project.id, userId, role: 'owner' });
         return {
           id: project.id,
@@ -126,7 +136,7 @@ function randomSlug(length: number): string {
 }
 
 export async function updateProject(
-  db: Queryable,
+  db: Database,
   userId: string,
   slug: string,
   changes: { name?: string | undefined; slug?: string | undefined; ai?: boolean | undefined },
@@ -134,16 +144,36 @@ export async function updateProject(
   const project = await getProject(db, userId, slug);
   requireOwner(project);
   const { name = project.name, slug: nextSlug = project.slug, ai = project.ai } = changes;
-  try {
-    await db
+  await db.transaction(async (tx) => {
+    await tx
       .update(projects)
       .set({ name, slug: nextSlug, aiEnabled: ai })
       .where(eq(projects.id, project.id));
-  } catch (error) {
-    if (!isUniqueViolation(error, SLUG_CONSTRAINT)) throw error;
-    throw new AppError('slug_taken', 'このURLの名前は、すでに使われています');
-  }
+    if (nextSlug !== project.slug) await holdSlug(tx, project.id, nextSlug);
+  });
   return { ...project, name, slug: nextSlug, ai };
+}
+
+/** URLの名前を、このプロジェクトのものにする。前に使っていた名前なら、そのまま使える。 */
+async function holdSlug(tx: Queryable, projectId: string, slug: string): Promise<void> {
+  await tx.insert(projectSlugs).values({ slug, projectId }).onConflictDoNothing();
+  const [holder] = await tx
+    .select({ projectId: projectSlugs.projectId })
+    .from(projectSlugs)
+    .where(eq(projectSlugs.slug, slug));
+  if (holder?.projectId !== projectId) {
+    throw new AppError('slug_taken', 'このURLの名前は、ほかのプロジェクトが使っています');
+  }
+  const [held] = await tx
+    .select({ count: count() })
+    .from(projectSlugs)
+    .where(eq(projectSlugs.projectId, projectId));
+  if (held && held.count > PROJECT_SLUGS_MAX) {
+    throw new AppError(
+      'bad_request',
+      `URLの名前は、前のものも合わせて${PROJECT_SLUGS_MAX}個までです。前に使った名前になら、変えられます`,
+    );
+  }
 }
 
 export async function deleteProject(db: Queryable, userId: string, slug: string): Promise<void> {

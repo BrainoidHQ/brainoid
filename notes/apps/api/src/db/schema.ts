@@ -67,7 +67,8 @@ export const projects = pgTable(
   'projects',
   {
     id: id(),
-    slug: text().notNull().unique('projects_slug_unique'),
+    /** 今のURLの名前。重ならないことは、前の名前と一緒に、project_slugsが守る。 */
+    slug: text().notNull(),
     name: text().notNull(),
     aiEnabled: boolean().notNull().default(true),
     createdAt: createdAt(),
@@ -76,7 +77,25 @@ export const projects = pgTable(
   },
   (table) => [
     index('projects_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
-    check('projects_slug_format', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'`),
+  ],
+);
+
+/**
+ * プロジェクトのURLの名前。今の名前も、前の名前も入る。前の名前は、ほかのプロジェクトには渡さない。
+ * 人に渡したURLや、ブックマークから、名前を変えたあとも同じプロジェクトに着くようにするため。
+ */
+export const projectSlugs = pgTable(
+  'project_slugs',
+  {
+    slug: text().primaryKey(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('project_slugs_project_id_idx').on(table.projectId),
+    check('project_slugs_format', sql`${table.slug} ~ '^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$'`),
   ],
 );
 

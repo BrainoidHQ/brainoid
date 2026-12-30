@@ -8,6 +8,8 @@ export type Role = (typeof ROLES)[number];
 
 /** 削除したプロジェクトを元に戻せる日数。過ぎると完全に消える。 */
 export const PROJECT_RETENTION_DAYS = 30;
+/** 1つのプロジェクトが持てる、URLの名前の数。前の名前も持ち続けるので、ひとり占めを防ぐ。 */
+export const PROJECT_SLUGS_MAX = 10;
 /** 招待リンクが使える日数。 */
 export const INVITE_VALID_DAYS = 7;
 
@@ -127,6 +129,7 @@ export interface Withdrawal {
 
 export interface ProjectSummary {
   id: string;
+  /** 今のURLの名前。前の名前で開いたときも、今の名前が入る。 */
   slug: string;
   name: string;
   role: Role;
