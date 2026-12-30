@@ -47,7 +47,12 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   // タイトルがないうちは、本文のところを押してもタイトルに戻る。
   await page.getByRole('button', { name: 'タイトルを入力すると、本文を書けます' }).click();
   await expect(page.getByLabel('タイトル')).toBeFocused();
-  await page.keyboard.type('こころ');
+  // リンクできなくなるタイトルは、作る前に、理由を添えて断る。
+  await page.keyboard.type('/etc/hosts');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('タイトルを「/」で始めることはできません')).toBeVisible();
+  await expectAccessible(page);
+  await page.getByLabel('タイトル').fill('こころ');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(`/projects/notes/notes/${encodeURIComponent('こころ')}`);
   await expect(body(page)).toBeFocused();
@@ -530,6 +535,8 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
         lines: ['読書[メモ]', '[** 大事]な本', ' [夏目漱石]の[こころ]', '#文学'],
       },
       { title: '夏目漱石', lines: ['夏目漱石', '作家'] },
+      { title: '/etc/hosts', lines: ['/etc/hosts', '書き方'] },
+      { title: 'ロゴ.icon', lines: ['ロゴ.icon', '使い方'] },
     ],
   };
   await page.getByLabel('ファイルを選んで取り込む').setInputFiles([
@@ -549,8 +556,8 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
     { name: 'broken.json', mimeType: 'application/json', buffer: Buffer.from('{') },
   ]);
   await expect(page.getByText('読み取れないファイルがありました：broken.json')).toBeVisible();
-  await page.getByRole('button', { name: '4件のノートを取り込む' }).click();
-  await expect(page.getByText('4件のノートを取り込みました。')).toBeVisible();
+  await page.getByRole('button', { name: '6件のノートを取り込む' }).click();
+  await expect(page.getByText('6件のノートを取り込みました。')).toBeVisible();
   await expectAccessible(page);
 
   const download = page.waitForEvent('download');
@@ -561,6 +568,12 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
   await expect(lines(page)).toHaveText([/大事な本/, /\[\[夏目漱石\]\]の\[\[こころ\]\]/, /文学/]);
   await expect(page.locator('.ref-note', { hasText: '文学' })).toHaveClass(/missing/);
   await expect(page.locator('.ref-note', { hasText: '夏目漱石' })).not.toHaveClass(/missing/);
+
+  // ほかのプロジェクトや人のアイコンと見分けられないタイトルは、似た文字に替わり、リンクできる。
+  await openNote(page, '入口');
+  await body(page).click();
+  await page.keyboard.type('[[／etc/hosts]]と[[ロゴ．icon]]を見る ');
+  await expect(page.locator('.ref-note:not(.missing)')).toHaveText([/etc/, /ロゴ/]);
 
   // 先頭の「---」の間に書かれたものは、欄に入り、書き出すと元の形に戻る。
   await openNote(page, 'こころ');

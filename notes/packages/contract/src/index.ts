@@ -324,7 +324,13 @@ export const NOTE_TITLE_MAX = 200;
 export const noteKey = (title: string) =>
   title.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
 
-/** 改行と[ ]は、リンクの中に書けなくなるので使えない。 */
+/** `[[名前.icon]]` は、その人の顔になる。 */
+export const ICON_SUFFIX = '.icon';
+
+/**
+ * ノートのタイトル。`[[タイトル]]` と書いて、そのノートへリンクできるものだけを使える。
+ * 改行と[ ]は、リンクの中に書けない。`[[/…]]` はほかのプロジェクトへのリンク、`[[….icon]]` は人の顔になる。
+ */
 export const noteTitleSchema = z
   .string()
   .transform((title) => title.replace(/\s+/gu, ' ').trim())
@@ -334,6 +340,14 @@ export const noteTitleSchema = z
       .min(1, 'タイトルを入力してください')
       .max(NOTE_TITLE_MAX, `タイトルは${NOTE_TITLE_MAX}文字までです`)
       .regex(/^[^[\]]*$/, 'タイトルに [ と ] は使えません')
+      .refine(
+        (title) => !title.startsWith('/'),
+        'タイトルを「/」で始めることはできません。ほかのプロジェクトへのリンクと、見分けられなくなります',
+      )
+      .refine(
+        (title) => title === ICON_SUFFIX || !title.endsWith(ICON_SUFFIX),
+        `タイトルを「${ICON_SUFFIX}」で終えることはできません。人のアイコンと、見分けられなくなります`,
+      )
       .refine((title) => !/^\.{1,2}$/.test(title), 'このタイトルは使えません'),
   );
 

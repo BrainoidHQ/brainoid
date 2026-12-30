@@ -86,7 +86,7 @@ describe('ノート', () => {
   });
 
   it('使えないタイトルを断る', async () => {
-    for (const title of ['', '  ', 'a[b', '.', '..', 'あ'.repeat(201)]) {
+    for (const title of ['', '  ', 'a[b', '.', '..', '/etc', 'a.icon', 'あ'.repeat(201)]) {
       await expectError(call(alice, 'POST', `${root}/notes`, { title }), 400, 'bad_request');
     }
   });

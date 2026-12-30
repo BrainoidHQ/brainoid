@@ -246,7 +246,6 @@ export class AgentHands {
     const parsed = noteTitleSchema.safeParse(rawTitle);
     if (!parsed.success) return parsed.error.issues[0]?.message ?? 'タイトルを直してください。';
     const title = parsed.data;
-    if (title.startsWith('/') || title.endsWith('.icon')) return 'このタイトルは使えません。';
     if (body.length > BODY_MAX) return `本文は${BODY_MAX}文字までです。`;
 
     const lines = tidyAgentLines(parseMarkdown(body), title);

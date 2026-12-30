@@ -86,7 +86,13 @@ const toIso = (time: number) => new Date(time).toISOString();
 
 /** タイトルに使えない文字は、よく似た文字に置き換える。 */
 function toTitle(title: string): string {
-  const cleaned = title.replaceAll('[', '［').replaceAll(']', '］').slice(0, NOTE_TITLE_MAX);
+  const cleaned = title
+    .trim()
+    .replaceAll('[', '［')
+    .replaceAll(']', '］')
+    .replace(/^\//, '／')
+    .slice(0, NOTE_TITLE_MAX)
+    .replace(/(?<=.)\.icon$/, '．icon');
   return noteTitleSchema.catch('無題').parse(cleaned);
 }
 

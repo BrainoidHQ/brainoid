@@ -1,4 +1,4 @@
-import { NOTE_TITLE_MAX, noteKey } from '@brainoid/contract';
+import { ICON_SUFFIX, NOTE_TITLE_MAX, noteKey } from '@brainoid/contract';
 
 /**
  * 本文の中の参照（ノート、メンション、アイコン、URL、画像）。
@@ -48,8 +48,6 @@ const SOURCE = [
 ].join('|');
 const PATTERN = new RegExp(SOURCE, 'gu');
 const STICKY = new RegExp(SOURCE, 'uy');
-
-const ICON_SUFFIX = '.icon';
 
 export function scanReferences(text: string): Reference[] {
   const found: Reference[] = [];
