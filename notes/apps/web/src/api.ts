@@ -61,6 +61,9 @@ export class ApiError extends Error {
   }
 }
 
+export const offline = () =>
+  new ApiError('offline', 'つながりません。通信の状態を確かめて、もう一度試してください');
+
 /** 少し待てば通るはずの断られ方か。長く待つものは、待たずに、そのまま伝える。 */
 export const isBriefWait = (error: unknown, limitMs: number): error is ApiError =>
   error instanceof ApiError && error.code === 'too_many_requests' && error.retryAfterMs <= limitMs;
@@ -87,7 +90,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).catch(() => {
-    throw new ApiError('offline', 'つながりません。通信の状態を確かめて、もう一度試してください');
+    throw offline();
   });
   if (response.ok) return response;
   const json: unknown = await response.json().catch(() => null);

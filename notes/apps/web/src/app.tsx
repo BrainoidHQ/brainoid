@@ -1,7 +1,7 @@
 import type { Me } from '@brainoid/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router';
+import { Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router';
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
 import { AccountPage } from './pages/account.tsx';
@@ -20,16 +20,15 @@ import { ProvisionalRoute } from './pages/provisional.tsx';
 import { InviteRequired, SignIn, Stopped } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
+import { Rescue } from './parts/rescue.tsx';
 
 // 編集画面は大きいので、一覧を先に出してから読み込む。
 const loadNote = () => import('./pages/note.tsx');
+const loadChat = () => import('./pages/chat.tsx');
+const loadSettings = () => import('./pages/settings.tsx');
 const NoteRoute = lazy(async () => ({ default: (await loadNote()).NoteRoute }));
-const ChatRoute = lazy(async () => ({
-  default: (await import('./pages/chat.tsx')).ChatRoute,
-}));
-const SettingsRoute = lazy(async () => ({
-  default: (await import('./pages/settings.tsx')).SettingsRoute,
-}));
+const ChatRoute = lazy(async () => ({ default: (await loadChat()).ChatRoute }));
+const SettingsRoute = lazy(async () => ({ default: (await loadSettings()).SettingsRoute }));
 const PublicNoteRoute = lazy(async () => ({
   default: (await import('./pages/public-note.tsx')).PublicNoteRoute,
 }));
@@ -78,6 +77,7 @@ export const useMe = () => useOutletContext<Me>();
 /** ログインと登録が済んだ人だけを中へ通す。 */
 function Members() {
   const { account, signOut } = useSession();
+  const { pathname } = useLocation();
   const queries = useQueryClient();
   const session = useQuery({
     queryKey: ['session', account?.uid],
@@ -95,7 +95,8 @@ function Members() {
   const userId = session.data?.id;
   useEffect(() => {
     if (!userId) return;
-    void loadNote();
+    // 開く前に読み込んでおく。電波が切れても、サーバーが新しい版に入れ替わっても、開けるように。
+    void Promise.allSettled([loadNote(), loadChat(), loadSettings()]);
     void import('./sync/connect.ts').then(({ sendLeftovers }) => sendLeftovers(userId));
   }, [userId]);
 
@@ -127,9 +128,11 @@ function Members() {
     <>
       <TopBar me={session.data} />
       <main className="page">
-        <Suspense>
-          <Outlet context={session.data} />
-        </Suspense>
+        <Rescue place={pathname}>
+          <Suspense>
+            <Outlet context={session.data} />
+          </Suspense>
+        </Rescue>
       </main>
     </>
   );

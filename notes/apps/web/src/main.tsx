@@ -8,6 +8,7 @@ import { App } from './app.tsx';
 import { AuthProvider, connectAuth } from './auth.tsx';
 import { prepareContact } from './contact.ts';
 import { Notice } from './parts/notice.tsx';
+import { Rescue } from './parts/rescue.tsx';
 import { syncWith } from './sync/url.ts';
 import { prepareTerms } from './terms.ts';
 import './styles.css';
@@ -53,13 +54,15 @@ try {
   prepareTerms(terms);
   root.render(
     <StrictMode>
-      <QueryClientProvider client={queries}>
-        <AuthProvider auth={auth} isLocal={config.emulatorUrl !== null}>
-          <BrowserRouter>
-            <App />
-          </BrowserRouter>
-        </AuthProvider>
-      </QueryClientProvider>
+      <Rescue frame={(notice) => <main className="page">{notice}</main>}>
+        <QueryClientProvider client={queries}>
+          <AuthProvider auth={auth} isLocal={config.emulatorUrl !== null}>
+            <BrowserRouter>
+              <App />
+            </BrowserRouter>
+          </AuthProvider>
+        </QueryClientProvider>
+      </Rescue>
     </StrictMode>,
   );
 } catch (error) {
