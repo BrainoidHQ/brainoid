@@ -1,0 +1,172 @@
+{
+  "madeWith": "DOCUMENT_FORMAT 1, @lexical/y 0.54.0",
+  "state": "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",
+  "draft": "AQH14tmduMf1BAfEobWsvfq72QwHobWsvfq72QwIIe+8iOOCquODleODqeOCpOODs+OBp+ebtOOBl+OBn++8iQA=",
+  "lines": [
+    {
+      "kind": "heading",
+      "level": 1,
+      "indent": 0,
+      "spans": [
+        {
+          "text": "題",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 1,
+      "spans": [
+        {
+          "text": "[[宮沢賢治]]と",
+          "formats": []
+        },
+        {
+          "text": "太字の[[銀河鉄道の夜]]",
+          "formats": ["bold"]
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 2,
+      "spans": [
+        {
+          "text": "斜め",
+          "formats": ["italic"]
+        },
+        {
+          "text": "と",
+          "formats": []
+        },
+        {
+          "text": "取り消し",
+          "formats": ["strikethrough"]
+        },
+        {
+          "text": "と",
+          "formats": []
+        },
+        {
+          "text": "コード",
+          "formats": ["code"]
+        }
+      ]
+    },
+    {
+      "kind": "quote",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "引用した行",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "code",
+      "language": "ts",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "[[リンクではない]]",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "@[[調べる係]] これを調べて",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "![](https://example.com/a.png)",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "1. 数字で始めた行",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 1,
+      "spans": [
+        {
+          "text": "[ ] かっこで始めた行",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "| 項目 | 値段 |",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "| --- | --- |",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "---",
+          "formats": []
+        }
+      ]
+    },
+    {
+      "kind": "text",
+      "indent": 0,
+      "spans": [
+        {
+          "text": "最後の行に書き足す",
+          "formats": ["bold"]
+        }
+      ]
+    }
+  ],
+  "facts": {
+    "type": "本",
+    "properties": [
+      {
+        "name": "著者",
+        "values": ["[[宮沢賢治]]"]
+      },
+      {
+        "name": "読んだ日",
+        "values": []
+      }
+    ]
+  }
+}

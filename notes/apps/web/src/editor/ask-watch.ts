@@ -1,12 +1,11 @@
 import {
   $addresseeOf,
   $caretLine,
-  $readLine,
+  $readFactLine,
   $requestAtCaret,
   $requestIn,
   type Addressee,
   type ReferenceNode,
-  readFactLine,
 } from '@brainoid/document';
 import {
   $getNodeByKey,
@@ -100,4 +99,4 @@ export class AskWatch {
 }
 
 /** 「担当:: @[[調べもの係]]」のような行は、頼みごとではなく、欄に移す行。 */
-const $isFactLine = (line: ElementNode) => readFactLine($readLine(line)) !== null;
+const $isFactLine = (line: ElementNode) => $readFactLine(line) !== null;

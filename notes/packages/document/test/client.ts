@@ -17,9 +17,10 @@ import {
   formatMarkdown,
   MAX_INDENT,
   registerReferences,
+  registerTables,
 } from '../src/index.ts';
 import { $createCodeLineNode, $createQuoteLineNode } from '../src/nodes.ts';
-import { $lines, $placeCaret, $textsBetween } from '../src/positions.ts';
+import { $placeCaret, $textLines, $textsBetween } from '../src/positions.ts';
 
 const REMOTE = 'remote';
 
@@ -37,6 +38,7 @@ export class Client {
       onError: (error) => this.errors.push(String(error)),
     });
     registerReferences(this.editor);
+    registerTables(this.editor);
     // 新しいノートは、空の1行から始まる。全員が同じ1行を書くので、1つになる。
     this.edit(() => $getRoot().append($createParagraphNode()));
     this.binding = createYBinding(this.editor, {
@@ -73,7 +75,7 @@ export class Client {
 
   text(): string {
     return this.editor.getEditorState().read(() =>
-      $lines()
+      $textLines()
         .map((line) => line.getTextContent())
         .join(''),
     );
@@ -114,8 +116,9 @@ export async function connect(count: number, lines: readonly string[]): Promise<
   return clients;
 }
 
-function $line(index: number): ElementNode {
-  const line = $lines()[index];
+/** 表の中では、セルを1行と数える。 */
+export function $line(index: number): ElementNode {
+  const line = $textLines()[index];
   if (!line) throw new Error(`行がありません: ${index}`);
   return line;
 }

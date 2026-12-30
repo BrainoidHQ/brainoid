@@ -12,6 +12,7 @@ export class Carets {
   private frame = 0;
   private readonly remove: () => void;
   private readonly resize = new ResizeObserver(() => this.redraw());
+  private readonly onScroll = () => this.redraw();
 
   constructor(editor: LexicalEditor, collab: YCollabBinding, layer: HTMLElement) {
     this.editor = editor;
@@ -19,6 +20,8 @@ export class Carets {
     this.layer = layer;
     this.remove = editor.registerUpdateListener(() => this.redraw());
     this.resize.observe(layer);
+    // 幅に収まらない表があると、本文が横に動く。
+    editor.getRootElement()?.addEventListener('scroll', this.onScroll);
   }
 
   show(peers: readonly Peer[]): void {
@@ -29,6 +32,7 @@ export class Carets {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();
+    this.editor.getRootElement()?.removeEventListener('scroll', this.onScroll);
     this.remove();
     this.layer.replaceChildren();
   }

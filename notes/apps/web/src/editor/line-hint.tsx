@@ -1,4 +1,4 @@
-import { $caret, $readLine, readFactLine } from '@brainoid/document';
+import { $caret, $readFactLine } from '@brainoid/document';
 import {
   $getRoot,
   $getSelection,
@@ -57,11 +57,11 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
     );
   return (
     <div className="line-hint" style={{ top }}>
-      <span aria-hidden="true">入力するか、「/」で見出しや引用を追加</span>
+      <span aria-hidden="true">入力するか、「/」で見出しや表を追加</span>
       <button
         type="button"
         className="quiet"
-        aria-label="見出しや引用などを入れる"
+        aria-label="見出しや表などを入れる"
         onMouseDown={(event) => event.preventDefault()}
         onClick={open}
       >
@@ -93,7 +93,7 @@ function findFactEnd(editor: LexicalEditor, root: HTMLElement) {
   const isMovable = editor.getEditorState().read(() => {
     const caret = $caret();
     if (!caret || caret.offset < caret.line.getTextContentSize()) return false;
-    return readFactLine($readLine(caret.line)) !== null;
+    return $readFactLine(caret.line) !== null;
   });
   const { left, top } = caretPosition(root);
   return isMovable && left + FACT_HINT_WIDTH < root.clientWidth ? { left, top } : null;

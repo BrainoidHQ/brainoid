@@ -7,6 +7,7 @@ import {
   noteKey,
 } from '@brainoid/contract';
 import {
+  CELL_BREAK,
   formatMarkdown,
   type Line,
   lineText,
@@ -346,11 +347,14 @@ export async function saveSearch(
     .onConflictDoUpdate({ target: noteSearch.noteId, set: values });
 }
 
+/** 表の行は、セルの文字を空白でつなぐ。 */
+const readableText = (line: Line) => lineText(line).replaceAll(CELL_BREAK, ' ');
+
 /** 画面で読めるとおりの文字。URLも探せるように、リンクの文字の後ろに残す。 */
 const bodyText = (lines: readonly Line[]): string =>
   lines
     .map((line) =>
-      lineText(line)
+      readableText(line)
         .replace(/\[\[([^\]]+)\]\]/g, '$1')
         .replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, '$1 $2')
         .trim(),
@@ -363,7 +367,7 @@ function excerptOf(lines: readonly Line[]): string {
   let excerpt = '';
   for (const line of lines) {
     // 記号、アイコン、長いURLは、一覧では読みにくいだけなので外す。
-    const text = lineText(line)
+    const text = readableText(line)
       .replace(/!\[[^\]]*\]\([^)]*\)|\[\[[^\]]+\.icon\]\]/g, '')
       .replace(/\[\[([^\]]+)\]\]/g, '$1')
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')

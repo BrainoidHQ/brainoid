@@ -1,5 +1,6 @@
 import type { NoteFacts } from '@brainoid/contract';
 import type { Bytes } from '../src/server.ts';
+import format1 from './format-1.json' with { type: 'json' };
 import layout3 from './layout-3.json' with { type: 'json' };
 
 const bytes = (base64: string): Bytes => new Uint8Array(Buffer.from(base64, 'base64'));
@@ -13,4 +14,11 @@ export const OLD_BODY = {
   draft: bytes(layout3.draft),
   markdown: layout3.markdown,
   facts: layout3.facts satisfies NoteFacts,
+};
+
+/** 番号1の形式の本文。表や番号付きリストが、記号のまま、ふつうの行に書いてある。 */
+export const FORMAT_1 = {
+  state: bytes(format1.state),
+  draft: bytes(format1.draft),
+  facts: format1.facts satisfies NoteFacts,
 };

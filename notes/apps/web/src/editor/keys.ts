@@ -2,19 +2,22 @@ import {
   $caret,
   $copyAsMarkdown,
   $insertMarkdown,
+  $isAcrossCells,
   $moveLines,
   $onBackspace,
+  $onDelete,
   $onEnter,
   $onSpace,
   $onTab,
-  $readLine,
+  $readFactLine,
+  $removeSelection,
+  $toggleDone,
   $toggleSelectedFormat,
   $turnIntoImage,
   FORMATS,
   type Format,
   iconLink,
   imageSource,
-  readFactLine,
 } from '@brainoid/document';
 import type { YCollabBinding } from '@lexical/y';
 import {
@@ -27,6 +30,8 @@ import {
   COPY_COMMAND,
   CUT_COMMAND,
   DELETE_CHARACTER_COMMAND,
+  DELETE_LINE_COMMAND,
+  DELETE_WORD_COMMAND,
   DRAGSTART_COMMAND,
   DROP_COMMAND,
   type ElementNode,
@@ -36,6 +41,7 @@ import {
   KEY_ARROW_DOWN_COMMAND,
   KEY_ARROW_UP_COMMAND,
   KEY_BACKSPACE_COMMAND,
+  KEY_DELETE_COMMAND,
   KEY_DOWN_COMMAND,
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
@@ -47,10 +53,12 @@ import {
   PASTE_COMMAND,
   PASTE_TAG,
   REDO_COMMAND,
+  REMOVE_TEXT_COMMAND,
   UNDO_COMMAND,
 } from 'lexical';
-
 import type { AskedLine } from './ask-watch.ts';
+import { readPastedTable } from './pasted-table.ts';
+import { $deleteInCell, $moveInColumn } from './table-keys.ts';
 
 interface KeyOptions {
   collab: YCollabBinding;
@@ -85,13 +93,15 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     // 頼む行も含めて送り終えてから頼むので、この編集が済んだあとに知らせる。
     if (request && !isLineKept) $onUpdate(() => options.onAsk(request));
     else if (!isLineKept && $takeFact()) return true;
+    // 記号を、表やコードに変えるとき。元に戻すと、まず打った記号が見える。
+    if (/^(?:`{3}|~{3}|-{3}|\|)/.test($caret()?.line.getTextContent() ?? '')) separate();
     return $onEnter();
   };
   /** 行の終わりで改行したときだけ移す。 */
   const $takeFact = () => {
     const caret = $caret();
     if (!caret || caret.offset < caret.line.getTextContentSize()) return false;
-    if (!readFactLine($readLine(caret.line))) return false;
+    if (!$readFactLine(caret.line)) return false;
     separate();
     return options.$takeFact(caret.line);
   };
@@ -124,6 +134,14 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       );
     });
   };
+  /** 表をまたいで選んだ文字は、いつもの消し方では、セルどうしがつながってしまう。 */
+  const $removeAcross = () => {
+    if (!$isAcrossCells()) return false;
+    separate();
+    $removeSelection();
+    return true;
+  };
+  const $delete = (isBackward: boolean) => (isBackward ? $onBackspace() : $onDelete());
   const plain = (event: KeyboardEvent) => !event.ctrlKey && !event.metaKey && !event.altKey;
 
   return mergeRegister(
@@ -136,21 +154,38 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     }),
     key(KEY_SPACE_COMMAND, (event) => plain(event) && $onSpace()),
     on(CONTROLLED_TEXT_INSERTION_COMMAND, (input) => {
-      if (typeof input === 'string' || !input.dataTransfer) return false;
+      if (typeof input === 'string' || !input.dataTransfer) {
+        $removeAcross();
+        return false;
+      }
       // ブラウザのメニューからの貼り付けや、つづりの修正。
       $paste(input.dataTransfer.getData('text/plain') || (input.data ?? ''));
       return true;
     }),
 
     on(KEY_ENTER_COMMAND, (event) => {
-      if (event && (event.ctrlKey || event.metaKey)) return options.openLink(false);
+      if (event && (event.ctrlKey || event.metaKey)) {
+        if (options.openLink(false)) return true;
+        separate();
+        return $toggleDone();
+      }
       event?.preventDefault();
       return $enter(event?.shiftKey);
     }),
     on(INSERT_PARAGRAPH_COMMAND, () => $enter()),
     on(INSERT_LINE_BREAK_COMMAND, $onEnter),
     key(KEY_BACKSPACE_COMMAND, (event) => plain(event) && $onBackspace()),
-    on(DELETE_CHARACTER_COMMAND, (isBackward) => isBackward && $onBackspace()),
+    key(KEY_DELETE_COMMAND, (event) => plain(event) && $onDelete()),
+    on(DELETE_CHARACTER_COMMAND, $delete),
+    on(
+      DELETE_WORD_COMMAND,
+      (isBackward) => $delete(isBackward) || $deleteInCell(isBackward, 'word'),
+    ),
+    on(
+      DELETE_LINE_COMMAND,
+      (isBackward) => $delete(isBackward) || $deleteInCell(isBackward, 'lineboundary'),
+    ),
+    on(REMOVE_TEXT_COMMAND, $removeAcross),
     key(KEY_TAB_COMMAND, (event) => plain(event) && $onTab(event.shiftKey)),
     // Tabは字下げに使うので、キーボードだけで本文から出る道を残す。
     key(KEY_ESCAPE_COMMAND, () => {
@@ -159,6 +194,8 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     }),
     key(KEY_ARROW_UP_COMMAND, move('up')),
     key(KEY_ARROW_DOWN_COMMAND, move('down')),
+    key(KEY_ARROW_UP_COMMAND, (event) => plain(event) && !event.shiftKey && $moveInColumn(-1)),
+    key(KEY_ARROW_DOWN_COMMAND, (event) => plain(event) && !event.shiftKey && $moveInColumn(1)),
 
     on(FORMAT_TEXT_COMMAND, (format) => {
       // Markdownで表せない書式は、持たない。
@@ -175,16 +212,15 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
     on(COPY_COMMAND, (event) => $copy(event)),
     on(CUT_COMMAND, (event) => {
       if (!$copy(event)) return false;
-      const selection = $getSelection();
       separate();
-      if ($isRangeSelection(selection)) selection.removeText();
+      $removeSelection();
       return true;
     }),
     on(PASTE_COMMAND, (event) => {
       const data = 'clipboardData' in event ? event.clipboardData : null;
       if (!data) return false;
       event.preventDefault();
-      const text = data.getData('text/plain');
+      const text = readPastedTable(data) ?? data.getData('text/plain');
       separate();
       if (text) $paste(text);
       return true;

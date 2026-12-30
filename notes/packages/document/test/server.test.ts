@@ -40,6 +40,14 @@ describe('サーバーでの本文', () => {
     expect(markdownOf(document.encode())).toBe('@[[新しい係]] と [[新しい係]] と @旧');
   });
 
+  it('表のセルの中のリンクも、改名で変わる', () => {
+    const table = '| 本 | 著者 |\n| --- | --- |\n| 銀河 | [[宮沢 賢治]] |';
+    const state = createDocument(parseMarkdown(table));
+    const document = new ServerDocument(state);
+    document.apply(editDocument(state, () => $renameReferences('宮沢 賢治', '賢治')) as Bytes);
+    expect(markdownOf(document.encode())).toBe(table.replace('宮沢 賢治', '賢治'));
+  });
+
   it('まだ何もない本文にも書ける', () => {
     const update = editDocument(null, () => $setLines(parseMarkdown('あ')));
     expect(markdownOf(update)).toBe('あ');

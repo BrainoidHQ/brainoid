@@ -10,6 +10,7 @@ import {
   type RangeSelection,
   type TextNode,
 } from 'lexical';
+import { $isTableCellNode, $isTableRowNode } from './nodes.ts';
 
 /** 行の中の位置を、リンクや書式の区切りを無視した「先頭からの文字数」で扱うための道具。 */
 
@@ -19,11 +20,27 @@ export interface Leaf {
   end: number;
 }
 
+/** 本文に並ぶ行。表は、1行が、セルの並びを持つ1つの行になる。 */
 export const $lines = (): ElementNode[] => $getRoot().getChildren().filter($isElementNode);
 
+/** 文字が並ぶところ。表の中ではセル、ほかでは行。 */
+export const $textLines = (): ElementNode[] =>
+  $lines().flatMap((line) => ($isTableRowNode(line) ? line.getCells() : [line]));
+
+/** この場所の文字が並ぶところ。表の中ならセル、ほかなら行。 */
 export function $lineOf(node: LexicalNode): ElementNode | null {
+  for (let at: LexicalNode | null = node; at; at = at.getParent()) {
+    if ($isTableCellNode(at)) return at;
+    if ($isTableRowNode(at)) return at.getCells()[0] ?? null;
+  }
   const line = node.getTopLevelElement();
   return $isElementNode(line) ? line : null;
+}
+
+/** セルなら、それがある表の行。ほかの行なら、そのまま。 */
+export function $blockOf(line: ElementNode): ElementNode {
+  const parent = line.getParent();
+  return $isTableRowNode(parent) ? parent : line;
 }
 
 /** 行の中の文字を、先頭から順に。 */
@@ -128,17 +145,20 @@ const $endsOf = (selection: RangeSelection): { from: PointType; to: PointType } 
     ? { from: selection.focus, to: selection.anchor }
     : { from: selection.anchor, to: selection.focus };
 
-/** 選んでいる行。カーソルだけなら、その1行。 */
+/** 選んでいる行。カーソルだけなら、その1行。表の中では、セルを1つずつ数える。 */
 export function $selectedLines(): ElementNode[] {
   const selection = $getSelection();
   if (!$isRangeSelection(selection)) return [];
   const { from, to } = $endsOf(selection);
   const first = $lineOf(from.getNode());
   const last = $lineOf(to.getNode());
-  if (!first || !last) return $lines().slice(0, 1);
-  const lines = $lines();
+  const lines = $textLines();
+  if (!first || !last) return lines.slice(0, 1);
   return lines.slice(
     lines.findIndex((line) => line.is(first)),
     lines.findIndex((line) => line.is(last)) + 1,
   );
 }
+
+/** 選んでいる行。表は、1つのセルだけを選んでいても、その行の全体になる。 */
+export const $selectedBlocks = (): ElementNode[] => [...new Set($selectedLines().map($blockOf))];

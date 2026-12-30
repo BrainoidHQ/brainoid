@@ -10,8 +10,9 @@ import {
 } from '@brainoid/contract';
 import type { ElementNode } from 'lexical';
 import { type FactsStore, isShortEnough, toName } from './facts.ts';
-import { $readLine, type Line, lineText, textLine } from './lines.ts';
+import { $readLine, CELL_BREAK, type Line, lineText, textLine } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
+import { $isTableCellNode } from './nodes.ts';
 import { maskText } from './reference-sync.ts';
 import { findRelation, linkedTitles, noteLink, noteMention, scanReferences } from './references.ts';
 
@@ -20,11 +21,17 @@ import { findRelation, linkedTitles, noteLink, noteMention, scanReferences } fro
  * 本文に残っている行は、ただの文章として扱う。欄に移して、はじめてプロパティになる。
  */
 
-/** 書式を無視した行の文字。コードの中は隠す。参照を探すときに使う。 */
-export const maskedLine = (line: Line): string =>
-  line.kind === 'code'
-    ? ''
-    : line.spans.map((span) => maskText(span.text, span.formats.includes('code'))).join('');
+/**
+ * 書式を無視した行の文字。コードの中は隠す。参照を探すときに使う。
+ * 表のセルの区切りは、改行にする。参照は改行をまたがないので、隣のセルとつながらない。
+ */
+export function maskedLine(line: Line): string {
+  if (line.kind === 'code') return '';
+  const text = line.spans
+    .map((span) => maskText(span.text, span.formats.includes('code')))
+    .join('');
+  return line.kind === 'row' ? text.replaceAll(CELL_BREAK, '\n') : text;
+}
 
 /**
  * 欄に移せる行。字下げした行、引用、見出しの中のものは、文章の一部なので移さない。
@@ -40,6 +47,10 @@ export function readFactLine(line: Line): NoteProperty | null {
   const values = isTypeRelation(relation.name) ? typesIn(value) : splitValues(value);
   return values.length && values.every(isShortEnough) ? { name: relation.name, values } : null;
 }
+
+/** 欄に移せる行なら、その名前と値。表のセルは、表の一部なので移さない。 */
+export const $readFactLine = (line: ElementNode): NoteProperty | null =>
+  $isTableCellNode(line) ? null : readFactLine($readLine(line));
 
 /** 「[[A]]、[[B]]」のように、リンクやメンションだけが並んでいたら、1つずつの値に分ける。 */
 function splitValues(value: string): string[] {
@@ -67,7 +78,7 @@ function typesIn(value: string): string[] {
 
 /** いまカーソルのある行を、欄に移す。移したら、その名前を返す。行は空になって残る。 */
 export function $takeFactLine(line: ElementNode, facts: FactsStore): string | null {
-  const found = readFactLine($readLine(line));
+  const found = $readFactLine(line);
   if (!found) return null;
   const { name, values } = found;
   const [first = ''] = values;
@@ -123,7 +134,7 @@ export function takeFacts(lines: readonly Line[], before: NoteFacts = NO_FACTS):
       return;
     }
     const text = maskedLine(line);
-    const relation = findRelation(text);
+    const relation = line.kind === 'row' ? null : findRelation(text);
     const titles = relation ? linkedTitles(text.slice(relation.stop)) : [];
     if (relation && titles.length) {
       const values = isTypeRelation(relation.name) ? titles : titles.map(noteLink);

@@ -4,10 +4,11 @@ import { createYWriter, editYState, readYState, seedYState } from '@lexical/y/he
 import { createYDoc, prepareYRoom } from '@lexical/y/server';
 import * as Y from '@y/y';
 import { $getRoot, $isTextNode, type ElementNode } from 'lexical';
+import { $adoptNotation } from './adoption.ts';
 import { FACTS_ROOT, FactsStore, hasFacts } from './facts.ts';
 import { $createLineNode, $readLines, type Line } from './lines.ts';
 import { $isReferenceNode, $isSyntaxNode, documentNodes } from './nodes.ts';
-import { $lines } from './positions.ts';
+import { $lines, $textLines } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
 import { $addresseeOf, $findReference, replyMark } from './replies.ts';
 
@@ -92,7 +93,9 @@ type Migration = (state: Bytes) => Bytes | null;
  * 私たちが決めた形を変えたときの、移し方。鍵は、移す前の番号。
  * `@lexical/y` が書く形式は、部品が自分で移すので、ここには要らない。
  */
-const MIGRATIONS: Record<number, Migration | undefined> = {};
+const MIGRATIONS: Record<number, Migration | undefined> = {
+  1: (state) => editDocument(state, $adoptNotation),
+};
 
 /**
  * 古い形式の本文を、今の形式に移す更新を作る。変える所がなければnull。
@@ -186,7 +189,7 @@ export function $setLines(lines: readonly Line[]): void {
 
 /** 改名したノートへのリンクを、新しい名前に書き換える。 */
 export function $renameReferences(oldKey: string, newTitle: string): void {
-  for (const line of $lines()) {
+  for (const line of $textLines()) {
     // 同時に書かれた直後は、リンクの印がまだ付いていないことがある。
     $syncReferences(line);
     for (const reference of line.getChildren().filter($isReferenceNode)) {

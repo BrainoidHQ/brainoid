@@ -8,9 +8,11 @@ export {
   tidyAnswer,
   withoutLinks,
 } from './agents.ts';
+export { $codeBlockOf, $codeBlocks, $codeText, $toggleDone } from './code-blocks.ts';
 export * from './connection.ts';
 export { type CosenseExport, type CosensePage, convertCosensePage } from './cosense.ts';
 export {
+  $readFactLine,
   $takeFactLine,
   formatFacts,
   maskedLine,
@@ -26,18 +28,30 @@ export {
   $createLineNode,
   $readLine,
   $readLines,
+  arrangeLines,
+  CELL_BREAK,
   FORMATS,
   type Format,
   type Line,
   lineText,
+  type RowLine,
+  rowLine,
   type Span,
+  splitCells,
   textLine,
 } from './lines.ts';
 export { finishedLength, formatMarkdown, parseMarkdown } from './markdown.ts';
 export {
   $isCodeLineNode,
+  $isDividerLineNode,
+  $isNumberLineNode,
   $isQuoteLineNode,
   $isReferenceNode,
+  $isTableCellNode,
+  $isTableRowNode,
+  $isTaskLineNode,
+  type Align,
+  CodeLineNode,
   documentNodes,
   MAX_INDENT,
   ReferenceNode,
@@ -53,6 +67,7 @@ export {
   readNoteFile,
   type Writer,
 } from './note-file.ts';
+export { countNumbers } from './numbers.ts';
 export {
   $insertBelowPassage,
   $isPassageUnchanged,
@@ -60,7 +75,15 @@ export {
   $selectedPassage,
   type Passage,
 } from './passages.ts';
-export { $caret, $lineOf, $lines, $offsetOf } from './positions.ts';
+export {
+  $caret,
+  $lineOf,
+  $lines,
+  $offsetOf,
+  $placeCaret,
+  $selectedLines,
+  $textLines,
+} from './positions.ts';
 export { HIDDEN_NAME, hideNames, namesIn } from './publishing.ts';
 export { $relationRange, registerReferences } from './reference-sync.ts';
 export {
@@ -93,6 +116,7 @@ export {
 export { tidyRewrite } from './rewriting.ts';
 export {
   $canLinkSelection,
+  $canStyleLines,
   $linkSelection,
   $selectedFormats,
   $selectedLineStyle,
@@ -102,12 +126,29 @@ export {
   type LineStyle,
 } from './styling.ts';
 export {
+  $addColumn,
+  $addRow,
+  $alignColumn,
+  $cellPlace,
+  $insertTable,
+  $isAcrossCells,
+  $lineBelow,
+  $placeOfCell,
+  $removeColumn,
+  $removeRow,
+  $removeSelection,
+  $removeTable,
+  type CellPlace,
+  registerTables,
+} from './tables.ts';
+export {
   $commandBeingTyped,
   $completeLink,
   $completeMention,
   $convertTypedSpace,
   $copyAsMarkdown,
   $countLines,
+  $insertDivider,
   $insertImage,
   $insertMarkdown,
   $linkBeingTyped,
@@ -115,6 +156,7 @@ export {
   $mentionJustTyped,
   $moveLines,
   $onBackspace,
+  $onDelete,
   $onEnter,
   $onSpace,
   $onTab,

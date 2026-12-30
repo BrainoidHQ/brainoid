@@ -38,7 +38,8 @@ export function registerConversions(
     if (!before || !/[ \u3000]$/.test(before)) return;
     const name = editorState.read($mentionJustTyped);
     const agent = name !== null && isAgent(name) ? name : null;
-    if (agent === null && !/^\S*.$/.test(before)) return;
+    // 「[ ] 」だけは、記号の中に空白がある。
+    if (agent === null && !/^(?:\S*|[[［][ \u3000][\]］]).$/.test(before)) return;
     // 元に戻すと、まず変換だけが戻り、打った文字が見える。
     collab.binding.undoManager?.stopCapturing();
     editor.update(

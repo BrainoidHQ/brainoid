@@ -12,71 +12,110 @@ import {
   $createLineNode,
   $createSpanNodes,
   $readLine,
+  joinLines,
   type Line,
   lineText,
+  rowLine,
   type Span,
+  splitCells,
+  textLine,
 } from './lines.ts';
-import { formatMarkdown, parseMarkdown } from './markdown.ts';
+import { formatMarkdown, parseMarkdown, parseRow } from './markdown.ts';
+import { isTableRule } from './markdown-rows.ts';
 import {
   $createCodeLineNode,
+  $createDividerLineNode,
+  $createNumberLineNode,
   $createQuoteLineNode,
+  $createTaskLineNode,
+  $indentOf,
   $isCodeLineNode,
+  $isDividerLineNode,
+  $isNumberLineNode,
   $isQuoteLineNode,
-  MAX_INDENT,
+  $isTableCellNode,
+  $isTableRowNode,
+  $isTaskLineNode,
+  $setIndentOf,
+  type TableRowNode,
 } from './nodes.ts';
 import {
   $caret,
   $deleteBetween,
+  $getSelectedRange,
   $leaves,
   $lines,
   $offsetOf,
   $placeCaret,
+  $selectedBlocks,
   $selectedLines,
   $splitAt,
 } from './positions.ts';
 import { $maskedText, $syncReferences } from './reference-sync.ts';
 import { readRelation, scanReferences } from './references.ts';
+import {
+  $fillCells,
+  $keepApart,
+  $moveCell,
+  $onCellBackspace,
+  $onCellEnter,
+  $placeCaretAtEnd,
+  $placeOfCell,
+  $removeDivider,
+  $removeSelection,
+  $tableOf,
+  $turnIntoTable,
+} from './tables.ts';
 
 /**
  * 打っている最中の決まり。画面に依存しないので、そのままテストできる。
  * trueを返したら、その操作は済んだという意味。falseなら、いつもの動きに任せる。
  */
 
-const setIndent = (line: ElementNode, indent: number) =>
-  line.setIndent(Math.max(0, Math.min(MAX_INDENT, indent)));
+const $isListLine = (line: ElementNode) => $isTaskLineNode(line) || $isNumberLineNode(line);
 
-/** 行頭の空白は字下げ、「- 」は箇条書き、「> 」は引用、「# 」は見出しになる。 */
+/** 行を、文字を残したまま、別の形に変える。 */
+function $turnInto(line: ElementNode, next: ElementNode, indent = line.getIndent()): void {
+  $setIndentOf(next, indent);
+  line.replace(next, true);
+  $syncReferences(next);
+}
+
+// 日本語入力のままの「＞」「１．」「［］」でもよい。
+const NUMBER_MARK = /^([0-9０-９]{1,3})[.)．）]$/;
+const TASK_MARK = /^[[［]([ \u3000xXｘＸ]?)[\]］]$/;
+const LINE_MARKS = [/^$/, /^-$/, /^[>＞]$/, /^#{1,3}$/, NUMBER_MARK, TASK_MARK];
+
+/** 行頭の空白は字下げ、「- 」は箇条書き、「1. 」は番号、「[] 」はチェックリスト、「> 」は引用、「# 」は見出しになる。 */
 export function $onSpace(): boolean {
   const caret = $caret();
-  if (!caret || $isCodeLineNode(caret.line)) return false;
+  if (!caret || $isCodeLineNode(caret.line) || $isTableCellNode(caret.line)) return false;
   const { line, offset } = caret;
+  if ($isDividerLineNode(line)) return false;
   if (offset === 0) {
-    setIndent(line, line.getIndent() + 1);
+    $setIndentOf(line, line.getIndent() + 1);
     return true;
   }
   const before = line.getTextContent().slice(0, offset);
-  if (before === '-' && $isParagraphNode(line)) {
-    $deleteBetween(line, 0, 1);
-    setIndent(line, line.getIndent() + 1);
+  if (!$isParagraphNode(line) || !LINE_MARKS.some((mark) => mark.test(before))) return false;
+  $deleteBetween(line, 0, offset);
+  if (before === '-') {
+    $setIndentOf(line, line.getIndent() + 1);
     return true;
   }
-  // 日本語入力のままの「＞」でもよい。
-  if (/^[>＞]$/.test(before) && $isParagraphNode(line)) {
-    $deleteBetween(line, 0, 1);
-    const quote = $createQuoteLineNode();
-    quote.setIndent(line.getIndent());
-    line.replace(quote, true);
-    $placeCaret(quote, 0);
-    return true;
-  }
-  if (/^#{1,3}$/.test(before) && $isParagraphNode(line)) {
-    $deleteBetween(line, 0, offset);
-    const heading = $createHeadingNode(`h${before.length as 1 | 2 | 3}`);
-    line.replace(heading, true);
-    $placeCaret(heading, 0);
-    return true;
-  }
-  return false;
+  const [next, indent] = $createMarked(before.normalize('NFKC'), line.getIndent());
+  $turnInto(line, next, indent);
+  $placeCaret(next, 0);
+  return true;
+}
+
+function $createMarked(mark: string, indent: number): [line: ElementNode, indent: number] {
+  const [, number] = mark.match(NUMBER_MARK) ?? [];
+  if (number) return [$createNumberLineNode(Number(number)), Math.max(1, indent)];
+  const [task, check = ''] = mark.match(TASK_MARK) ?? [];
+  if (task) return [$createTaskLineNode(/x/i.test(check)), Math.max(1, indent)];
+  if (mark === '>') return [$createQuoteLineNode(), indent];
+  return [$createHeadingNode(`h${mark.length as 1 | 2 | 3}`), 0];
 }
 
 /**
@@ -85,22 +124,30 @@ export function $onSpace(): boolean {
  */
 export function $convertTypedSpace(): boolean {
   const caret = $caret();
-  if (!caret || $isCodeLineNode(caret.line)) return false;
+  if (!caret || $isCodeLineNode(caret.line) || $isTableCellNode(caret.line)) return false;
   const { line, offset } = caret;
-  if (!/^(?:[->＞]|#{1,3})?[ \u3000]$/.test(line.getTextContent().slice(0, offset))) return false;
+  const before = line.getTextContent().slice(0, offset);
+  const mark = before.slice(0, -1);
+  if (!/[ \u3000]$/.test(before) || !LINE_MARKS.some((pattern) => pattern.test(mark))) return false;
+  if (mark && !$isParagraphNode(line)) return false;
   $deleteBetween(line, offset - 1, offset);
   $placeCaret(line, offset - 1);
   return $onSpace();
 }
 
 export function $onEnter(): boolean {
+  $removeSelection();
   const selection = $getSelection();
-  if ($isRangeSelection(selection) && !selection.isCollapsed()) selection.removeText();
   const caret = $caret();
   if (!caret) return false;
   const { line, offset } = caret;
   const text = line.getTextContent();
 
+  const cell = $placeOfCell(line);
+  if (cell) {
+    $onCellEnter(cell);
+    return true;
+  }
   if ($isCodeLineNode(line)) {
     // 空のコード行でもう一度Enterを押したら、コードを終える。
     if (!text.trim() && !$isCodeLineNode(line.getNextSibling())) {
@@ -123,6 +170,8 @@ export function $onEnter(): boolean {
     return true;
   }
 
+  if ($isParagraphNode(line) && offset === text.length && $finishMarks(line, text)) return true;
+
   // 空の引用でもう一度Enterを押したら、引用を終える。
   if (!text && $isQuoteLineNode(line)) {
     $toParagraph(line);
@@ -130,11 +179,70 @@ export function $onEnter(): boolean {
   }
   // 空の箇条書きでEnterを押したら、1段戻る。
   if (!text && line.getIndent() > 0) {
-    setIndent(line, line.getIndent() - 1);
+    $stepBack(line);
+    return true;
+  }
+  // 済んだ行の先頭で改行したら、上に空の行を足す。文字と一緒に、印も下へ動く。
+  if (text && offset === 0 && $isTaskLineNode(line)) {
+    const above = $createTaskLineNode();
+    above.setIndent(line.getIndent());
+    line.insertBefore(above);
     return true;
   }
   $splitLine(line);
   return true;
+}
+
+/** 「---」は区切り線に、「| 項目 | 値段 |」は表の見出しにする。 */
+function $finishMarks(line: ElementNode, text: string): boolean {
+  if (line.getIndent() === 0 && /^(?:-{3,}|\*{3,}|_{3,})$/.test(text)) {
+    $deleteBetween(line, 0, text.length);
+    $insertDivider();
+    return true;
+  }
+  if (!/^\|(?:[^|]*[^|\s][^|]*\|){2,}$/.test(text) || isTableRule(text)) return false;
+  const { spans } = $readLine(line);
+  const markdown = formatMarkdown([{ kind: 'text', indent: 0, spans }]);
+  $turnIntoTable(line, parseRow(markdown, { aligns: [], hasEdge: true }, line.getIndent()));
+  return true;
+}
+
+/** カーソルのある行に、区切り線を入れて、次の行へ進む。行に文字があれば、その下に入れる。 */
+export function $insertDivider(): boolean {
+  const caret = $caret();
+  if (!caret || $isTableCellNode(caret.line) || $isCodeLineNode(caret.line)) return false;
+  const { line } = caret;
+  const divider = $createDividerLineNode();
+  if (line.getTextContentSize()) line.insertAfter(divider);
+  else line.replace(divider);
+  const next = divider.getNextSibling();
+  if ($isParagraphNode(next) && !next.getTextContentSize()) {
+    $placeCaret(next, 0);
+    return true;
+  }
+  const below = $createParagraphNode();
+  divider.insertAfter(below);
+  $placeCaret(below, 0);
+  return true;
+}
+
+/** 空の行を、1段戻す。上の段が番号やチェックリストなら、その続きにする。 */
+function $stepBack(line: ElementNode): void {
+  const indent = line.getIndent() - 1;
+  let above = line.getPreviousSibling();
+  while ($isElementNode(above) && $indentOf(above) > indent) above = above.getPreviousSibling();
+  const isListed = indent > 0 && $isElementNode(above) && $indentOf(above) === indent;
+  const next =
+    isListed && $isNumberLineNode(above)
+      ? $createNumberLineNode()
+      : isListed && $isTaskLineNode(above)
+        ? $createTaskLineNode()
+        : $createParagraphNode();
+  if (next.getType() === line.getType()) $setIndentOf(line, indent);
+  else {
+    $turnInto(line, next, indent);
+    $placeCaret(next, 0);
+  }
 }
 
 /** カーソルの後ろを次の行に分ける。新しい行は、同じ深さから始まる。 */
@@ -155,40 +263,97 @@ function $splitLine(line: ElementNode): ElementNode | null {
 
 export function $onBackspace(): boolean {
   const caret = $caret();
-  if (caret?.offset !== 0) return false;
+  if (!caret) return $removeAcross();
+  if (caret.offset !== 0) return false;
   const { line } = caret;
+  const cell = $placeOfCell(line);
+  if (cell) {
+    $onCellBackspace(cell);
+    return true;
+  }
   if (line.getIndent() > 0) {
-    setIndent(line, line.getIndent() - 1);
+    $shift(line, -1);
     return true;
   }
   if (
     $isHeadingNode(line) ||
     $isQuoteLineNode(line) ||
+    $isDividerLineNode(line) ||
     ($isCodeLineNode(line) && !$isCodeLineNode(line.getPreviousSibling()))
   ) {
     $toParagraph(line);
     return true;
   }
-  return false;
+  const before = line.getPreviousSibling();
+  if ($isDividerLineNode(before)) {
+    $removeDivider(before);
+    return true;
+  }
+  return $isTableRowNode(before) && $leaveLine(line, before);
+}
+
+/** 後ろの文字を消す。行の終わりで押したときの、いつもと違うところだけ。 */
+export function $onDelete(): boolean {
+  const caret = $caret();
+  if (!caret) return $removeAcross();
+  const { line, offset } = caret;
+  if (offset < line.getTextContentSize()) return false;
+  if ($isTableCellNode(line)) return true;
+  const next = line.getNextSibling();
+  if ($isDividerLineNode(next)) {
+    $removeDivider(next);
+    return true;
+  }
+  return $isTableRowNode(next) && $leaveLine(line, next);
+}
+
+/** 表の隣の行は、表とはつなげられない。空なら消して、カーソルを表の中へ移す。 */
+function $leaveLine(line: ElementNode, row: TableRowNode): boolean {
+  const [above, below] = [line.getPreviousSibling(), line.getNextSibling()];
+  const isBefore = row.is(below);
+  if (isBefore) {
+    if (line.getTextContentSize()) return true;
+    const [first] = row.getCells();
+    if (first) $placeCaret(first, 0);
+  } else $placeCaretAtEnd(row);
+  // 2つの表の間の行を消すと、1つの表になってしまう。
+  const isBetween = $isTableRowNode(above) && $isTableRowNode(below);
+  if (!line.getTextContentSize() && !isBetween) line.remove();
+  return true;
+}
+
+/** 表のセルをまたいで選んだ範囲を消す。ほかの範囲なら、いつもの動きに任せる。 */
+function $removeAcross(): boolean {
+  const lines = $selectedLines();
+  if (lines.length < 2 || !lines.some($isTableCellNode)) return false;
+  $removeSelection();
+  return true;
 }
 
 function $toParagraph(line: ElementNode): void {
   const paragraph = $createParagraphNode();
-  paragraph.setIndent(line.getIndent());
-  line.replace(paragraph, true);
-  $syncReferences(paragraph);
+  $turnInto(line, paragraph);
   $placeCaret(paragraph, 0);
 }
 
+/** 字下げを1段変える。番号やチェックリストは、いちばん浅い段から戻すと、ふつうの行になる。 */
+function $shift(line: ElementNode, by: 1 | -1): void {
+  if ($isDividerLineNode(line)) return;
+  const indent = $indentOf(line) + by;
+  if (indent < 1 && $isListLine(line)) $turnInto(line, $createParagraphNode(), 0);
+  else $setIndentOf(line, indent);
+}
+
 export function $onTab(outdent: boolean): boolean {
-  const lines = $selectedLines();
   const caret = $caret();
+  const lines = $selectedLines();
   if (caret && $isCodeLineNode(caret.line) && !outdent) {
     const selection = $getSelection();
     if ($isRangeSelection(selection)) selection.insertText('  ');
     return true;
   }
-  for (const line of lines) setIndent(line, line.getIndent() + (outdent ? -1 : 1));
+  if (lines.length === 1 && $isTableCellNode(lines[0])) return $moveCell(outdent ? -1 : 1);
+  for (const line of $selectedBlocks()) $shift(line, outdent ? -1 : 1);
   return true;
 }
 
@@ -197,16 +362,45 @@ export function $onTab(outdent: boolean): boolean {
  * またいだ行の文字を返す。端にいて動けなければ空、行を選んでいなければnull。
  */
 export function $moveLines(direction: 'up' | 'down'): string | null {
-  const lines = $selectedLines();
+  const isUp = direction === 'up';
+  let lines = $selectedBlocks();
+  let neighbors = $beside(lines, isUp);
+  // 表の中では、行の順番だけを入れ替える。表の外とは、表ごと入れ替える。
+  const isInTable = lines.every($isTableRowNode) && neighbors.some($isTableRowNode);
+  if (!isInTable) {
+    lines = $withWholeTables(lines);
+    neighbors = $withWholeTables($beside(lines, isUp));
+  }
   const [first, last] = [lines[0], lines.at(-1)];
   if (!first || !last) return null;
-  const neighbor = direction === 'up' ? first.getPreviousSibling() : last.getNextSibling();
+  const [neighbor] = neighbors;
   if (!neighbor) return '';
-  // 選んだ行を動かすと、そこへ書いている人の入力が置き去りになる。隣の1行を動かす。
-  if (direction === 'up') last.insertAfter(neighbor);
-  else first.insertBefore(neighbor);
+  if (!isInTable) {
+    const above = (isUp ? neighbor : first).getPreviousSibling();
+    const below = (isUp ? last : (neighbors.at(-1) ?? last)).getNextSibling();
+    const moved = isUp ? [...lines, ...neighbors] : [...neighbors, ...lines];
+    // 間の行がなくなって、別々の表が1つになるなら、動かさない。
+    const order = [above, ...moved, below];
+    const isJoined = order.some((line, index) => {
+      const next = order[index + 1];
+      return $isTableRowNode(line) && $isTableRowNode(next) && !line.getNextSibling()?.is(next);
+    });
+    if (isJoined) return '';
+  }
+  // 選んだ行を動かすと、そこへ書いている人の入力が置き去りになる。隣の行を動かす。
+  if (isUp) for (const line of neighbors.toReversed()) last.insertAfter(line);
+  else for (const line of neighbors) first.insertBefore(line);
   return neighbor.getTextContent();
 }
+
+function $beside(lines: readonly ElementNode[], isAbove: boolean): ElementNode[] {
+  const line = isAbove ? lines[0]?.getPreviousSibling() : lines.at(-1)?.getNextSibling();
+  return $isElementNode(line) ? [line] : [];
+}
+
+const $withWholeTables = (lines: readonly ElementNode[]): ElementNode[] => [
+  ...new Set(lines.flatMap((line) => ($isTableRowNode(line) ? $tableOf(line) : [line]))),
+];
 
 // 2人が同時に同じ行をまたぐと、その行が2つになる。消えるより安全なので、
 // 勝手には直さず、動かした人に知らせて選んでもらう。
@@ -340,7 +534,7 @@ export function $insertImage(url: string): boolean {
   $syncReferences(line);
   $placeCaret(line, offset + text.length);
   // カーソルが画像に触れている間は、記号も見える。画像だけの行なら、続きを書く次の行へ進む。
-  if (line.getTextContent() !== text) return true;
+  if (line.getTextContent() !== text || $isTableCellNode(line)) return true;
   const next = line.getNextSibling();
   if ($isParagraphNode(next) && !next.getTextContentSize()) $placeCaret(next, 0);
   else $splitLine(line);
@@ -367,16 +561,12 @@ export function $turnIntoImage(url: string): boolean {
 
 /** 選んだ範囲をMarkdownにする。1行の途中だけなら、行頭の記号は付けない。 */
 export function $copyAsMarkdown(): string | null {
-  const selection = $getSelection();
-  if (!$isRangeSelection(selection) || selection.isCollapsed()) return null;
+  const range = $getSelectedRange();
   const lines = $selectedLines();
-  const [from, to] = selection.isBackward()
-    ? [selection.focus, selection.anchor]
-    : [selection.anchor, selection.focus];
   const [first, last] = [lines[0], lines.at(-1)];
-  if (!first || !last) return null;
-  const start = $offsetOf(from, first) ?? 0;
-  const end = $offsetOf(to, last) ?? 0;
+  if (!range || !first || !last) return null;
+  const start = $offsetOf(range.from, first) ?? 0;
+  const end = $offsetOf(range.to, last) ?? 0;
 
   if (lines.length === 1) {
     const line = $readLine(first, start, end);
@@ -384,9 +574,19 @@ export function $copyAsMarkdown(): string | null {
       ? line.spans.map((span) => span.text).join('')
       : formatMarkdown([{ kind: 'text', indent: 0, spans: line.spans }]);
   }
-  const read = lines.map((line, index) => {
-    if (index === 0) return $readLine(line, start);
-    return index === lines.length - 1 ? $readLine(line, 0, end) : $readLine(line);
+  const $read = (line: ElementNode) =>
+    $readLine(line, line.is(first) ? start : 0, line.is(last) ? end : Number.POSITIVE_INFINITY);
+  const isSelected = (line: ElementNode) => lines.some((selected) => selected.is(line));
+  const blocks = $selectedBlocks();
+  const read = blocks.map((block): Line => {
+    if (!$isTableRowNode(block)) return $read(block);
+    // 1行の中だけなら、選んだセルだけ。何行かにまたがるなら、選んでいないセルを空にして、列をそろえる。
+    const cells = block.getCells().filter((cell) => blocks.length > 1 || isSelected(cell));
+    return rowLine(
+      cells.map((cell) => (isSelected(cell) ? $read(cell).spans : [])),
+      cells.map((cell) => cell.getAlign()),
+      $indentOf(block),
+    );
   });
   // コードの中だけを選んだなら、囲みを付けずに中身だけを渡す。
   if (read.every((line) => line.kind === 'code')) {
@@ -394,20 +594,23 @@ export function $copyAsMarkdown(): string | null {
   }
   // 深い箇条書きだけを選んだときも、浅い段から始まるようにする。
   const shallowest = Math.min(...read.map((line) => line.indent));
-  const shift = Math.max(0, shallowest - 1);
+  const shift = Math.max(0, shallowest - (read.every((line) => line.kind === 'row') ? 0 : 1));
   return formatMarkdown(read.map((line) => ({ ...line, indent: line.indent - shift })));
 }
 
 /** Markdownとして読み、カーソルの場所に入れる。元からある文字は作り直さない。 */
 export function $insertMarkdown(markdown: string): boolean {
-  const selection = $getSelection();
-  if (!$isRangeSelection(selection)) return false;
-  if (!selection.isCollapsed()) selection.removeText();
+  if (!$isRangeSelection($getSelection())) return false;
+  $removeSelection();
   const caret = $caret();
   if (!caret) return false;
   const { line, offset } = caret;
 
   const source = markdown.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  if ($isTableCellNode(line)) {
+    $insertIntoCell(line, offset, parseMarkdown(source));
+    return true;
+  }
   const base = line.getIndent();
   const parsed = $isCodeLineNode(line)
     ? source.split('\n').map((text) => codeLine(text, line.getLanguage()))
@@ -415,6 +618,9 @@ export function $insertMarkdown(markdown: string): boolean {
         // 引用の中に貼ったふつうの文は、続きも引用にする。
         next.kind === 'text' && $isQuoteLineNode(line) ? { ...next, kind: 'quote' as const } : next,
       );
+  // 表と区切り線は、文字のある行にはつなげない。前後の文字は、上と下の行に分ける。
+  if (line.getTextContentSize() > 0 && standsAlone(parsed[0])) parsed.unshift(textLine(''));
+  if (standsAlone(parsed.at(-1))) parsed.push(textLine(''));
   const [head, ...rest] = parsed.map((next) => ({ ...next, indent: next.indent + base }));
   const tail = rest.pop();
   if (!head) return true;
@@ -428,15 +634,36 @@ export function $insertMarkdown(markdown: string): boolean {
   const following = $splitLine(line);
   if (!following) return false;
   let [last] = $mergeInto(line, offset, head);
+  const first = last;
   for (const next of rest) {
     const node = $createLineNode(next);
     last.insertAfter(node);
     last = node;
   }
   const [placed] = $mergeInto(following, 0, tail);
-  setIndent(placed, tail.indent);
+  $setIndentOf(placed, tail.indent);
   $placeCaret(placed, lineText(tail).length);
+  $keepApart(first.getPreviousSibling(), first);
   return true;
+}
+
+const standsAlone = (line: Line | undefined) => line?.kind === 'row' || line?.kind === 'divider';
+
+/** セルに貼る。表なら、いまのセルから順に入れる。ほかの文章は、1行につなげる。 */
+function $insertIntoCell(cell: ElementNode, offset: number, parsed: readonly Line[]): void {
+  const lines = parsed.filter((line) => lineText(line).trim());
+  const place = $placeOfCell(cell);
+  if (place && lines.length && lines.every((line) => line.kind === 'row')) {
+    $fillCells(
+      place,
+      lines.map((line) => splitCells(line.spans)),
+    );
+    return;
+  }
+  const spans = joinLines(lines);
+  $insertSpans(cell, offset, spans);
+  $syncReferences(cell);
+  $placeCaret(cell, offset + spans.reduce((size, span) => size + span.text.length, 0));
 }
 
 const codeLine = (text: string, language: string): Line => ({
@@ -452,7 +679,7 @@ function $mergeInto(line: ElementNode, offset: number, pasted: Line): [ElementNo
     (pasted.kind === 'text' && $isParagraphNode(line)) ||
     (pasted.kind === 'quote' && $isQuoteLineNode(line));
   if (line.getTextContentSize() > 0 || isSameKind) {
-    if (line.getTextContentSize() === 0) setIndent(line, pasted.indent);
+    if (line.getTextContentSize() === 0) $setIndentOf(line, pasted.indent);
     $insertSpans(line, offset, pasted.spans);
     $syncReferences(line);
     return [line, offset];

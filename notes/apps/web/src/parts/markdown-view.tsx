@@ -4,11 +4,15 @@ import {
   maskedLine,
   parseMarkdown,
   type Reference,
+  type RowLine,
   type Span,
   scanReferences,
+  splitCells,
 } from '@brainoid/document';
-import { Fragment, type ReactNode, useMemo } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Avatar } from './avatar.tsx';
+import { type CodeToken, languageLabel, loadTokenizer, type Tokenize } from './code-tokens.ts';
+import { CopyButton } from './copy-button.tsx';
 import { NoteLink } from './note-link.tsx';
 import { Picture } from './picture.tsx';
 
@@ -31,23 +35,178 @@ export function MarkdownView({
   hasLinks = true,
   hasFigures = false,
 }: MarkdownViewProps) {
-  return useMemo(
-    () => (
+  const lines = useMemo(() => parseMarkdown(markdown), [markdown]);
+  const tokenize = useTokenizer(lines.some((line) => line.kind === 'code' && line.language));
+  return useMemo(() => {
+    const show = (line: Line) => (
+      <LineText line={line} slug={hasLinks ? slug : null} hasFigures={hasFigures} />
+    );
+    return (
       <div className="markdown">
-        {parseMarkdown(markdown).map((line, index) => (
+        {groupLines(lines).map((group, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 行は、文章の中の順番でしか区別できない
-          <p key={index} className={classOf(line)} style={indentOf(line)}>
-            {lineText(line) ? (
-              <LineText line={line} slug={hasLinks ? slug : null} hasFigures={hasFigures} />
-            ) : (
-              <br />
-            )}
-          </p>
+          <Group key={index} lines={group} show={show} tokenize={tokenize} />
         ))}
       </div>
-    ),
-    [slug, markdown, hasLinks, hasFigures],
+    );
+  }, [slug, lines, hasLinks, hasFigures, tokenize]);
+}
+
+/** コードがあるときだけ、読み分ける部品を読み込む。読み込むまでは、色を付けずに見せる。 */
+function useTokenizer(isNeeded: boolean): Tokenize | null {
+  const [tokenize, setTokenize] = useState<Tokenize | null>(null);
+  useEffect(() => {
+    if (!isNeeded) return;
+    let isGone = false;
+    void loadTokenizer().then((loaded) => {
+      if (!isGone) setTokenize(() => loaded);
+    });
+    return () => {
+      isGone = true;
+    };
+  }, [isNeeded]);
+  return tokenize;
+}
+
+/** 1つの表と、1つのコードブロックを、それぞれまとめる。ほかは1行ずつ。 */
+function groupLines(lines: readonly Line[]): Line[][] {
+  const groups: Line[][] = [];
+  for (const line of lines) {
+    const group = groups.at(-1);
+    const [first] = group ?? [];
+    const isNext =
+      (line.kind === 'row' && first?.kind === 'row') ||
+      (line.kind === 'code' &&
+        first?.kind === 'code' &&
+        first.language === line.language &&
+        first.indent === line.indent);
+    if (group && isNext) group.push(line);
+    else groups.push([line]);
+  }
+  return groups;
+}
+
+interface GroupProps {
+  lines: readonly Line[];
+  show: (line: Line) => ReactNode;
+  tokenize: Tokenize | null;
+}
+
+function Group({ lines, show, tokenize }: GroupProps) {
+  const [line] = lines;
+  if (!line) return null;
+  if (line.kind === 'row') return <Table rows={lines as readonly RowLine[]} show={show} />;
+  if (line.kind === 'code') {
+    return <CodeBlock lines={lines} language={line.language} tokenize={tokenize} />;
+  }
+  if (line.kind === 'divider') return <hr className="divider-line" />;
+  const content = lineText(line) ? show(line) : <br />;
+  if (line.kind === 'task') {
+    return (
+      <p className={classOf(line)} style={indentOf(line)} data-done={line.isDone || undefined}>
+        <span className="unseen">{line.isDone ? '済み: ' : '未完了: '}</span>
+        {content}
+      </p>
+    );
+  }
+  const number = line.kind === 'number' ? line.start : undefined;
+  return (
+    <p className={classOf(line)} style={indentOf(line)} data-number={number}>
+      {content}
+    </p>
   );
+}
+
+function Table({ rows, show }: { rows: readonly RowLine[]; show: (line: Line) => ReactNode }) {
+  const [header, ...body] = rows;
+  if (!header) return null;
+  const cellsOf = (row: RowLine) =>
+    splitCells(row.spans).map((spans) => show({ kind: 'text', indent: 0, spans }));
+  return (
+    // 幅に収まらない表は、キーボードでも横に動かせるようにする。
+    // biome-ignore lint/a11y/useSemanticElements: 表を囲むだけの枠
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: 横に動かすために、選べるようにする
+    <div className="table-frame" style={indentOf(header)} role="group" aria-label="表" tabIndex={0}>
+      <table>
+        <thead>
+          <tr>
+            {cellsOf(header).map((cell, index) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: 列は、順番でしか区別できない
+              <th key={index} scope="col" data-align={header.aligns[index]}>
+                {cell}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {body.map((row, at) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: 行は、順番でしか区別できない
+            <tr key={at}>
+              {cellsOf(row).map((cell, index) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: 列は、順番でしか区別できない
+                <td key={index} data-align={row.aligns[index]}>
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+interface CodeBlockProps {
+  lines: readonly Line[];
+  language: string;
+  tokenize: Tokenize | null;
+}
+
+function CodeBlock({ lines, language, tokenize }: CodeBlockProps) {
+  const texts = lines.map(lineText);
+  const code = texts.join('\n');
+  const tokens = useMemo(() => tokenize?.(code, language) ?? [], [tokenize, code, language]);
+  let at = 0;
+  const [first] = lines;
+  return (
+    <div className="code-block" style={first && indentOf(first)}>
+      <CopyButton text={code} className="quiet" />
+      {texts.map((text, index) => {
+        const start = at;
+        at += text.length + 1;
+        return (
+          <p
+            // biome-ignore lint/suspicious/noArrayIndexKey: 行は、順番でしか区別できない
+            key={index}
+            className="code-line"
+            data-first={index === 0 ? languageLabel(language) : undefined}
+            data-last={index === texts.length - 1 ? '' : undefined}
+          >
+            {text ? <Colored text={text} start={start} tokens={tokens} /> : <br />}
+          </p>
+        );
+      })}
+    </div>
+  );
+}
+
+/** コードの1行。startは、ブロックの先頭から数えた位置。 */
+function Colored({ text, start, tokens }: { text: string; start: number; tokens: CodeToken[] }) {
+  const nodes: ReactNode[] = [];
+  let from = 0;
+  for (const token of tokens) {
+    const begin = Math.max(0, token.start - start);
+    const end = Math.min(text.length, token.end - start);
+    if (begin >= end) continue;
+    nodes.push(text.slice(from, begin));
+    nodes.push(
+      <span key={begin} className={`code-${token.kind}`}>
+        {text.slice(begin, end)}
+      </span>,
+    );
+    from = end;
+  }
+  return [...nodes, text.slice(from)];
 }
 
 function classOf(line: Line): string {

@@ -123,8 +123,8 @@ test('「/」の一覧から、行の形やリンクを入れる', async ({ brow
 test('空の行の「＋」からも、同じ一覧が開く', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await openNote(page, '案内');
-  const add = page.getByRole('button', { name: '見出しや引用などを入れる' });
-  await expect(page.getByText('入力するか、「/」で見出しや引用を追加')).toBeVisible();
+  const add = page.getByRole('button', { name: '見出しや表などを入れる' });
+  await expect(page.getByText('入力するか、「/」で見出しや表を追加')).toBeVisible();
   await expectAccessible(page);
   await add.click();
   await expect(menu(page)).toBeVisible();

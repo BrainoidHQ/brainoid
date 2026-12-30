@@ -1,6 +1,6 @@
 import { isAiName, type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
-import { joinSpans, type Line, lineText, replaceText, type Span } from './lines.ts';
+import { joinSpans, type Line, lineText, mapSpans, replaceText, type Span } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';
 import { type Reference, type ReferenceTarget, scanReferences, scanUrls } from './references.ts';
 import { addresseeOf } from './replies.ts';
@@ -65,7 +65,7 @@ export function withoutFigures(
 export function tidyAgentLines(lines: readonly Line[], title: string): Line[] {
   const tidy = lines.map((line): Line => {
     if (line.kind === 'code') return line;
-    let next: Line = { ...line, spans: trimSpans(withoutFigures(line.spans, () => true)) };
+    let next = mapSpans(line, (spans) => trimSpans(withoutFigures(spans, () => true)));
     // 書式で分けて書かれた画像やアイコンは、行をつなげて読んだときに現れる。空白を入れて崩す。
     for (let found = figureIn(next); found !== null; found = figureIn(next)) {
       next = { ...next, spans: insertSpace(next.spans, found + 1) };
@@ -169,7 +169,7 @@ export function tidyAnswer(
   isUnwanted: (target: ReferenceTarget) => boolean,
 ): string {
   const lines = parseMarkdown(markdown).map((line) =>
-    line.kind === 'code' ? line : { ...line, spans: withoutFigures(line.spans) },
+    line.kind === 'code' ? line : mapSpans(line, (spans) => withoutFigures(spans)),
   );
   return formatMarkdown(withoutLinks(lines, isUnwanted, 'links')).trim();
 }

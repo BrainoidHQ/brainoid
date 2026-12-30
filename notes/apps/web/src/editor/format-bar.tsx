@@ -1,5 +1,6 @@
 import {
   $canLinkSelection,
+  $canStyleLines,
   $linkSelection,
   $selectedFormats,
   $selectedLineStyle,
@@ -27,6 +28,8 @@ const BUTTONS: readonly { format: Format; label: string }[] = [
 const LINE_BUTTONS: readonly { style: LineStyle; label: string }[] = [
   { style: 'heading1', label: '見出し' },
   { style: 'bullet', label: '箇条書き' },
+  { style: 'number', label: '番号' },
+  { style: 'task', label: 'チェック' },
   { style: 'quote', label: '引用' },
 ];
 
@@ -34,6 +37,8 @@ const LINE_BUTTONS: readonly { style: LineStyle; label: string }[] = [
 interface Selected {
   formats: readonly Format[];
   style: LineStyle | null;
+  /** 行の形を変えられるか。表の中では変えられない。 */
+  canStyle: boolean;
   canLink: boolean;
   first: DOMRect;
   last: DOMRect;
@@ -106,7 +111,7 @@ export function FormatBar({ editor, collab, onRewrite }: FormatBarProps) {
   }, [editor, onRewrite]);
 
   if (!selected) return null;
-  const { formats, style: current, canLink } = selected;
+  const { formats, style: current, canStyle, canLink } = selected;
   /** 1回のボタンを、1回で元に戻せるようにする。 */
   const change = ($change: () => void) => {
     collab.binding.undoManager?.stopCapturing();
@@ -132,17 +137,18 @@ export function FormatBar({ editor, collab, onRewrite }: FormatBarProps) {
           {label}
         </button>
       ))}
-      <hr />
-      {LINE_BUTTONS.map(({ style, label }) => (
-        <button
-          key={style}
-          type="button"
-          aria-pressed={current === style}
-          onClick={() => change(() => $toggleLineStyle(style))}
-        >
-          {label}
-        </button>
-      ))}
+      {(canStyle || canLink) && <hr />}
+      {canStyle &&
+        LINE_BUTTONS.map(({ style, label }) => (
+          <button
+            key={style}
+            type="button"
+            aria-pressed={current === style}
+            onClick={() => change(() => $toggleLineStyle(style))}
+          >
+            {label}
+          </button>
+        ))}
       {canLink && (
         <button type="button" onClick={() => change($linkSelection)}>
           リンク
@@ -174,6 +180,7 @@ function readSelected(editor: LexicalEditor, root: HTMLElement): Selected | null
   const { formats, ...line } = editor.getEditorState().read(() => ({
     formats: $selectedFormats(),
     style: $selectedLineStyle(),
+    canStyle: $canStyleLines(),
     canLink: $canLinkSelection(),
   }));
   const selection = root.ownerDocument.getSelection();

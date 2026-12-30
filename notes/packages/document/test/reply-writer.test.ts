@@ -10,7 +10,7 @@ import {
   type ReferenceTarget,
   scanReferences,
 } from '../src/index.ts';
-import { $lines, $placeCaret } from '../src/positions.ts';
+import { $lines, $placeCaret, $textLines } from '../src/positions.ts';
 import { ReplyWriter } from '../src/reply-writer.ts';
 import { type Bytes, createDocument, ServerDocument } from '../src/server.ts';
 import {
@@ -65,7 +65,7 @@ class Room {
     await settle();
     let question = '';
     people[0]?.edit(() => {
-      const nodes = $lines().flatMap((line) => line.getChildren().filter($isReferenceNode));
+      const nodes = $textLines().flatMap((line) => line.getChildren().filter($isReferenceNode));
       question = nodes.find((node) => $addresseeOf(node))?.getRefId() ?? '';
     });
     return new Room(people, state, question, isUnwanted);
@@ -153,6 +153,71 @@ describe('返事を書く', () => {
       '  - 友情',
       '- 以上',
       '次の行',
+    ]);
+  });
+
+  it('表を1行ずつ書く。返事の中の表は、返事と同じ深さに入る', async () => {
+    const room = await Room.open(QUESTION);
+    await room.turn((writer) => writer.begin(room.question));
+    for (const chunk of [
+      '比べます。\n\n| 本 | 値',
+      '段 |\n| --- ',
+      '| ---: |\n| 銀河 | 5',
+      '00 |\n| **風** | [[600]] |\n',
+      '\n1. 一つ\n2. 二',
+      'つ\n\n- [x] 済み',
+    ]) {
+      await room.turn((writer) => writer.write(chunk));
+    }
+    await room.turn((writer) => writer.end());
+    expect(await room.finish()).toEqual([
+      '前の行',
+      'この本の要点は？ @AI',
+      '- [[AI.icon]] 比べます。',
+      '',
+      '  | 本 | 値段 |',
+      '  | --- | ---: |',
+      '  | 銀河 | 500 |',
+      '  | **風** | [[600]] |',
+      '',
+      '  1. 一つ',
+      '  2. 二つ',
+      '  - [x] 済み',
+      '次の行',
+    ]);
+  });
+
+  it('表で終わっても、次に書く場所と次の行は、表とつながらない', async () => {
+    const room = await Room.open(QUESTION);
+    await room.turn((writer) => writer.begin(room.question));
+    await room.turn((writer) => writer.write('| a | b |\n| - | - |\n| c | d |'));
+    await room.turn((writer) => writer.end());
+    const lines = await room.finish();
+    expect(lines.slice(-6)).toEqual([
+      '',
+      '  | a | b |',
+      '  | --- | --- |',
+      '  | c | d |',
+      '',
+      '次の行',
+    ]);
+  });
+
+  it('表のセルから聞かれたら、表の下に答える', async () => {
+    const room = await Room.open(
+      '| 本 | メモ |\n| --- | --- |\n| 銀河 | 要点は？ @AI |\n| 風 | |\n\n次',
+    );
+    await room.turn((writer) => writer.begin(room.question));
+    await room.turn((writer) => writer.write('旅です。'));
+    await room.turn((writer) => writer.end());
+    expect(await room.finish()).toEqual([
+      '| 本 | メモ |',
+      '| --- | --- |',
+      '| 銀河 | 要点は？ @AI |',
+      '| 風 | |',
+      '',
+      '- [[AI.icon]] 旅です。',
+      '次',
     ]);
   });
 

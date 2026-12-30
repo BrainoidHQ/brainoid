@@ -9,18 +9,24 @@ import {
 import { FORMATS, type Format } from './lines.ts';
 import {
   $createCodeLineNode,
+  $createNumberLineNode,
   $createQuoteLineNode,
+  $createTaskLineNode,
   $isCodeLineNode,
+  $isDividerLineNode,
+  $isNumberLineNode,
   $isQuoteLineNode,
+  $isTableCellNode,
+  $isTaskLineNode,
 } from './nodes.ts';
 import {
   $leaves,
   $lineOf,
-  $lines,
   $offsetOf,
   $placeCaret,
   $selectedLines,
   $setPoint,
+  $textLines,
   $textsBetween,
 } from './positions.ts';
 import { $maskedText, $syncReferences } from './reference-sync.ts';
@@ -39,9 +45,9 @@ function $keepSelection($change: () => void): void {
   const restore = [selection.anchor, selection.focus].map((point) => {
     const line = $lineOf(point.getNode());
     const offset = line && $offsetOf(point, line);
-    const index = $lines().findIndex((candidate) => candidate.is(line));
+    const index = $textLines().findIndex((candidate) => candidate.is(line));
     return () => {
-      const now = $lines()[index];
+      const now = $textLines()[index];
       if (now && offset !== null) $setPoint(point, now, offset);
     };
   });
@@ -141,25 +147,38 @@ export function $linkSelection(): void {
 
 // ---- 行の形 ----
 
-export type LineStyle = 'text' | 'bullet' | 'heading1' | 'heading2' | 'heading3' | 'quote' | 'code';
+export type LineStyle =
+  'text' | 'bullet' | 'number' | 'task' | 'heading1' | 'heading2' | 'heading3' | 'quote' | 'code';
+
+/** 一覧の行。いちばん浅くても、1段は字下げする。 */
+const isList = (style: LineStyle) => ['bullet', 'number', 'task'].includes(style);
+
+/** 形を変えられる行。表のセルと区切り線は、変えられない。 */
+const $selectedPlainLines = (): ElementNode[] =>
+  $selectedLines().filter((line) => !$isTableCellNode(line) && !$isDividerLineNode(line));
 
 function $styleOf(line: ElementNode): LineStyle {
   if ($isHeadingNode(line)) return `heading${line.getTag().slice(1)}` as LineStyle;
   if ($isQuoteLineNode(line)) return 'quote';
   if ($isCodeLineNode(line)) return 'code';
+  if ($isTaskLineNode(line)) return 'task';
+  if ($isNumberLineNode(line)) return 'number';
   return line.getIndent() > 0 ? 'bullet' : 'text';
 }
 
+/** 選んだ範囲に、形を変えられる行があるか。 */
+export const $canStyleLines = (): boolean => $selectedPlainLines().length > 0;
+
 /** 選んだ行がすべて同じ形なら、その形。 */
 export function $selectedLineStyle(): LineStyle | null {
-  const [first, ...rest] = $selectedLines().map($styleOf);
+  const [first, ...rest] = $selectedPlainLines().map($styleOf);
   return first && rest.every((style) => style === first) ? first : null;
 }
 
 /** 選んだ行を、この形にする。 */
 export function $setLineStyle(style: LineStyle): void {
   $keepSelection(() => {
-    for (const line of $selectedLines()) $restyle(line, style);
+    for (const line of $selectedPlainLines()) $restyle(line, style);
   });
 }
 
@@ -170,16 +189,16 @@ export function $toggleLineStyle(style: LineStyle): void {
     return;
   }
   $keepSelection(() => {
-    for (const line of $selectedLines()) {
+    for (const line of $selectedPlainLines()) {
       // 箇条書きの中の引用は、引用だけをやめる。
-      $restyle(line, style !== 'bullet' && line.getIndent() > 0 ? 'bullet' : 'text');
+      $restyle(line, !isList(style) && line.getIndent() > 0 ? 'bullet' : 'text');
     }
   });
 }
 
 function $restyle(line: ElementNode, style: LineStyle): void {
   if ($styleOf(line) === style) return;
-  if (style === 'bullet') line.setIndent(Math.max(1, line.getIndent()));
+  if (isList(style)) line.setIndent(Math.max(1, line.getIndent()));
   else if (style !== 'quote' && style !== 'code') line.setIndent(0);
   const isParagraph = ['text', 'bullet'].includes($styleOf(line));
   if (isParagraph && ['text', 'bullet'].includes(style)) return;
@@ -206,6 +225,10 @@ function $createEmpty(style: LineStyle): ElementNode {
       return $createQuoteLineNode();
     case 'code':
       return $createCodeLineNode();
+    case 'number':
+      return $createNumberLineNode();
+    case 'task':
+      return $createTaskLineNode();
     default:
       return $createParagraphNode();
   }

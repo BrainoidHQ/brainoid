@@ -14,9 +14,22 @@ The user interface is in Japanese. Where it helps, this document gives the label
 
 ## Writing
 
-- **Line styles.** Change the style of a line in any of three ways: type a symbol and a space at the start of the line (`-`, `>`, `#`), choose from the menu that opens with `/`, or select text and use the buttons that appear.
+- **Line styles.** Change the style of a line in any of three ways: type a symbol at the start of the line, choose from the menu that opens with `/`, or select text and use the buttons that appear.
 - **Text styles.** Select text and use the buttons. A typed `**` stays as it is. Markdown symbols are read when you paste Markdown, and written when you export.
 - **Images.** Add an image by its `https` URL. If the URL is recognizable as an image, for example because it ends in `.jpg`, pasting it is enough. The first undo turns the image back into a link. For any other URL, choose Image (`画像`) from the `/` menu. Brainoid Notes does not store image files.
+- **Tables.** The first row is the header. Tab moves to the next cell and adds a row after the last one. Enter moves down, and leaves the table from an empty last row. To add, remove, or align rows and columns, use the `⋯` button beside the row, or type `/` in a cell. A cell holds one line of text, with links and text styles. Cells copied from a spreadsheet are pasted as a table.
+- **Code blocks.** Code is colored by its language. Point at a block to choose the language or copy the code. The colors are not saved in the note, and a block in a language that Brainoid Notes does not know stays in one color.
+
+| Type at the start of a line     | Result                                                                 |
+| ------------------------------- | ---------------------------------------------------------------------- |
+| `-` and a space                 | Bulleted list                                                          |
+| `1.` and a space                | Numbered list. The numbers follow the order of the lines               |
+| `[]` and a space                | Checklist. Click the box, or press Ctrl+Enter on the line, to check it |
+| `>` and a space                 | Quote                                                                  |
+| `#`, `##`, or `###` and a space | Heading                                                                |
+| ` ``` ` and Enter               | Code block. You can add the language, as in ` ```ts `                  |
+| `\| Item \| Price \|` and Enter | Table                                                                  |
+| `---` and Enter                 | Divider                                                                |
 
 ## Kinds, types, and properties
 

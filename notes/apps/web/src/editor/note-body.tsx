@@ -22,6 +22,7 @@ import { connectNote, createNoteFor } from '../sync/connect.ts';
 import { openUnsentStore } from '../sync/unsent.ts';
 import { AgentPanel, agentKey } from './agent.tsx';
 import { Carets } from './carets.ts';
+import { CodeTools } from './code-tools.tsx';
 import { CommandMenu } from './command-menu.tsx';
 import { Facts, useTaken } from './facts.tsx';
 import { FormatBar } from './format-bar.tsx';
@@ -39,6 +40,7 @@ import { type OpenReply, ReplyBar, ReplyPanel, useReplies } from './replies.tsx'
 import { type OpenRewrite, RewritePanel, readOpenRewrite } from './rewrite-panel.tsx';
 import { SaveState } from './save-state.tsx';
 import { Suggestions } from './suggestions.tsx';
+import { TableMenu } from './table-menu.tsx';
 
 interface NoteBodyProps {
   me: Me;
@@ -236,6 +238,8 @@ export function NoteBody(props: NoteBodyProps) {
           />
           <div ref={caretLayer} className="carets" aria-hidden="true" />
           {editor && <LineHint editor={editor} />}
+          {editor && opened.current && <TableMenu editor={editor} collab={opened.current.collab} />}
+          {editor && opened.current && <CodeTools editor={editor} collab={opened.current.collab} />}
           {editor && link && !dismissed && (
             <Suggestions
               editor={editor}

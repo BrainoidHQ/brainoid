@@ -1,5 +1,5 @@
 import { imageSource, imageText } from './images.ts';
-import { type Format, joinSpans, type Line, type Span, textLine } from './lines.ts';
+import { type Format, joinSpans, type Line, rowLine, type Span, textLine } from './lines.ts';
 import { iconLink, noteLink } from './references.ts';
 
 /** Cosense（旧Scrapbox）の「Export Pages」で得られるJSON。使う部分だけを書く。 */
@@ -76,22 +76,13 @@ function codeBlock(name: string, row: Row, body: Row[]): Line[] {
 }
 
 function tableBlock(name: string, row: Row, body: Row[]): Line[] {
-  const cells = body.map(({ raw }) => raw.slice(row.indent + 1).split('\t'));
-  const width = Math.max(1, ...cells.map((cell) => cell.length));
-  const format = (cell: string[]): Line => ({
-    kind: 'text',
-    indent: row.indent,
-    spans: joinSpans([
-      { text: '| ', formats: [] },
-      ...Array.from({ length: width }, (_, i) => [
-        ...convertInline(cell[i] ?? ''),
-        { text: i === width - 1 ? ' |' : ' | ', formats: [] },
-      ]).flat(),
-    ]),
-  });
-  const [header = [], ...rest] = cells;
-  const rule = textLine(`|${' --- |'.repeat(width)}`, row.indent);
-  return [textLine(name, row.indent), format(header), rule, ...rest.map(format)];
+  const rows = body.map(({ raw }) =>
+    raw
+      .slice(row.indent + 1)
+      .split('\t')
+      .map(convertInline),
+  );
+  return [textLine(name, row.indent), ...rows.map((cells) => rowLine(cells, [], row.indent))];
 }
 
 function convertInline(text: string): Span[] {

@@ -1,9 +1,19 @@
 import { AI_NAME } from '@brainoid/contract';
-import { $setLineStyle, $takeCommand, iconLink, type LineStyle, mention } from '@brainoid/document';
+import {
+  $cellPlace,
+  $insertDivider,
+  $insertTable,
+  $setLineStyle,
+  $takeCommand,
+  iconLink,
+  type LineStyle,
+  mention,
+} from '@brainoid/document';
 import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { type Choice, ChoiceList } from './choice-list.tsx';
 import type { OpenTyping } from './note-editor.ts';
+import { TABLE_COMMANDS } from './table-commands.ts';
 
 interface CommandMenuProps {
   editor: LexicalEditor;
@@ -27,11 +37,16 @@ export function CommandMenu(props: CommandMenuProps) {
   const $pick = useCallback(({ $run }: Command) => {
     if ($takeCommand()) $run();
   }, []);
+  const isInTable = editor.getEditorState().read(() => $cellPlace() !== null);
+  const inline = listInline(username, canAsk, onImage);
   return (
     <ChoiceList
       editor={editor}
       label="入れるもの"
-      choices={find(command.typed, listCommands(username, canAsk, onImage))}
+      choices={find(
+        command.typed,
+        isInTable ? [...TABLE_COMMANDS, ...inline] : [...BLOCKS, ...inline],
+      )}
       typed={command.typed}
       left={command.left}
       top={command.top}
@@ -41,13 +56,50 @@ export function CommandMenu(props: CommandMenuProps) {
   );
 }
 
-function listCommands(username: string, canAsk: boolean, onImage: () => void): Command[] {
-  const line = (name: string, style: LineStyle, hint: string | undefined, ...words: string[]) => ({
-    name,
-    hint,
-    words,
-    $run: () => $setLineStyle(style),
-  });
+const line = (
+  name: string,
+  style: LineStyle,
+  hint: string | undefined,
+  ...words: string[]
+): Command => ({ name, hint, words, $run: () => $setLineStyle(style) });
+
+/** 行の形を変えるもの。表の中では使えない。 */
+const BLOCKS: readonly Command[] = [
+  line('箇条書き', 'bullet', '- と空白', 'かじょうがき', 'kajougaki', 'リスト', 'list', 'bullet'),
+  line('番号付きリスト', 'number', '1. と空白', 'ばんごう', 'bangou', 'リスト', 'list', 'number'),
+  line(
+    'チェックリスト',
+    'task',
+    '[] と空白',
+    'ちぇっく',
+    'リスト',
+    'check',
+    'todo',
+    'task',
+    'list',
+  ),
+  {
+    name: '表',
+    hint: '| a | b | とEnter',
+    words: ['ひょう', 'hyou', 'テーブル', 'てーぶる', 'table'],
+    $run: $insertTable,
+  },
+  line('引用', 'quote', '> と空白', 'いんよう', 'inyou', 'quote'),
+  line('大見出し', 'heading1', '# と空白', 'おおみだし', 'みだし', 'midashi', 'heading', 'h1'),
+  line('中見出し', 'heading2', '## と空白', 'ちゅうみだし', 'みだし', 'midashi', 'heading', 'h2'),
+  line('小見出し', 'heading3', '### と空白', 'こみだし', 'みだし', 'midashi', 'heading', 'h3'),
+  line('コードブロック', 'code', '``` とEnter', 'こーど', 'code'),
+  {
+    name: '区切り線',
+    hint: '--- とEnter',
+    words: ['くぎりせん', 'kugirisen', 'せん', '線', 'divider', 'line', 'hr'],
+    $run: $insertDivider,
+  },
+  line('ふつうの行', 'text', undefined, 'ふつう', 'futsuu', 'text'),
+];
+
+/** 文字の途中にも入れられるもの。 */
+function listInline(username: string, canAsk: boolean, onImage: () => void): Command[] {
   const text = (
     name: string,
     hint: string | undefined,
@@ -63,13 +115,6 @@ function listCommands(username: string, canAsk: boolean, onImage: () => void): C
     },
   });
   return [
-    line('箇条書き', 'bullet', '- と空白', 'かじょうがき', 'kajougaki', 'リスト', 'list', 'bullet'),
-    line('引用', 'quote', '> と空白', 'いんよう', 'inyou', 'quote'),
-    line('大見出し', 'heading1', '# と空白', 'おおみだし', 'みだし', 'midashi', 'heading', 'h1'),
-    line('中見出し', 'heading2', '## と空白', 'ちゅうみだし', 'みだし', 'midashi', 'heading', 'h2'),
-    line('小見出し', 'heading3', '### と空白', 'こみだし', 'みだし', 'midashi', 'heading', 'h3'),
-    line('コードブロック', 'code', '``` とEnter', 'こーど', 'code'),
-    line('ふつうの行', 'text', undefined, 'ふつう', 'futsuu', 'text'),
     text('ノートへのリンク', '[[', () => '[[', 'りんく', 'リンク', 'link', 'note'),
     {
       name: '画像',

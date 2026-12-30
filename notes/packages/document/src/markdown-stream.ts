@@ -1,15 +1,27 @@
-import { FORMATS, type Line, type Span } from './lines.ts';
+import { FORMATS, type Line, type Span, textLine } from './lines.ts';
+import {
+  markerToken,
+  parseLine,
+  parseRow,
+  parseSpans,
+  readInlineCode,
+  readLanguage,
+  readStart,
+  SEPARATOR,
+} from './markdown.ts';
 import {
   closingFence,
   FENCE,
-  markerToken,
-  parseLine,
-  parseSpans,
-  readInlineCode,
-  SEPARATOR,
+  isBlankRow,
+  isDividerRow,
+  isTableBody,
+  mayStartTable,
+  Nesting,
+  readTableHead,
   splitIndent,
   stripIndent,
-} from './markdown.ts';
+  type TableHead,
+} from './markdown-rows.ts';
 import { matchReference } from './references.ts';
 
 /** 新しい行を始めるか、いまの行の続きに文字を足す。書いたものを直したり消したりはしない。 */
@@ -26,6 +38,11 @@ export class MarkdownStream {
   /** いまの行に、もう出した文字。まだ行を始めていなければnull。 */
   private shown: Span[] | null = null;
   private code: { indent: number; width: number; language: string; close: RegExp } | null = null;
+  /** 表の見出しに見える行。次の行が届くまで、表なのか、ただの文字なのかが決まらない。 */
+  private header: string | null = null;
+  private table: (TableHead & { indent: number }) | null = null;
+  private last: Line['kind'] | null = null;
+  private readonly nesting = new Nesting();
 
   push(chunk: string): StreamStep[] {
     const steps: StreamStep[] = [];
@@ -43,49 +60,84 @@ export class MarkdownStream {
   end(): StreamStep[] {
     const row = this.row;
     this.row = '';
-    return this.finish(row);
+    return [...this.finish(row), ...this.releaseHeader()];
   }
 
   private finish(row: string): StreamStep[] {
-    const shown = this.shown;
-    this.shown = null;
-    if (this.code) {
-      if (this.code.close.test(row)) {
-        this.code = null;
-        return [];
-      }
-      const { indent, width, language } = this.code;
-      const text = stripIndent(row, width);
-      const spans = text ? [{ text, formats: [] }] : [];
-      return [{ type: 'line', line: { kind: 'code', language, indent, spans } }];
+    if (this.code) return this.finishCode(row, this.code);
+    if (this.header !== null) {
+      const table = readTableHead(this.header, row);
+      if (!table) return [...this.releaseHeader(), ...this.finish(row)];
+      const indent = this.nesting.levelOf(splitIndent(this.header));
+      const header = parseRow(this.header, table, indent);
+      this.nesting.enter(indent);
+      this.header = null;
+      this.table = { ...table, indent };
+      // 前の表と、1つにつながらないようにする。
+      return this.last === 'row'
+        ? [...this.start(textLine('')), ...this.start(header)]
+        : this.start(header);
     }
-    const { indent, width, text } = splitIndent(row);
-    const fence = text.match(FENCE);
-    if (fence) {
-      const [, mark = '', info = ''] = fence;
-      const close = closingFence(mark);
-      this.code = { indent, width, close, language: info.trim().split(/\s+/)[0] ?? '' };
+    if (this.table && isTableBody(row, this.table)) {
+      return this.start(parseRow(row, this.table, this.table.indent));
+    }
+    this.table = null;
+    // 返事の中の空の行は、行が並ぶこの本文では、すき間が空くだけになる。
+    if (isBlankRow(row)) return [];
+    if (!this.shown && isEdged(row) && mayStartTable(row)) {
+      this.header = row;
       return [];
     }
-    // 返事の中の空の行は、行が並ぶこの本文では、すき間が空くだけになる。
-    if (!text) return [];
-    const line = parseLine(text, indent);
-    if (!shown) return [{ type: 'line', line }];
-    return textStep(restOf(line.spans, shown));
+    const split = splitIndent(row);
+    const [, mark, info = ''] = (!isDividerRow(row) && split.text.match(FENCE)) || [];
+    if (mark) {
+      const indent = this.nesting.levelOf(split);
+      this.nesting.enter(indent, split.marker?.width);
+      const width = split.columns + (split.marker?.width ?? 0);
+      this.code = { indent, width, close: closingFence(mark), language: readLanguage(info) };
+      return [];
+    }
+    return this.finishLine(row);
+  }
+
+  private finishCode(row: string, code: NonNullable<typeof this.code>): StreamStep[] {
+    if (code.close.test(row)) {
+      this.code = null;
+      return [];
+    }
+    const { indent, width, language } = code;
+    const text = stripIndent(row, width);
+    return this.start({ ...textLine(text, indent), kind: 'code', language });
+  }
+
+  private finishLine(row: string): StreamStep[] {
+    const { shown } = this;
+    this.shown = null;
+    const line = parseLine(row, this.nesting);
+    return shown ? textStep(restOf(line.spans, shown)) : this.start(line);
+  }
+
+  /** 表の始まりではなかった行を、ただの文字として出す。 */
+  private releaseHeader(): StreamStep[] {
+    const { header } = this;
+    this.header = null;
+    return header === null ? [] : this.finishLine(header);
+  }
+
+  private start(line: Line): StreamStep[] {
+    this.last = line.kind;
+    return [{ type: 'line', line }];
   }
 
   /** 行の途中でも、もう変わらない部分は先に見せる。 */
   private preview(): StreamStep[] {
-    if (this.code || isUndecided(this.row)) return [];
-    const { indent, text } = splitIndent(this.row);
-    const line = parseLine(text, indent);
-    const mark = { heading: /^#+ +/, quote: /^> */, text: '', code: '' }[line.kind];
-    const body = text.replace(mark, '');
+    if (this.code || this.header !== null || isUndecided(this.row)) return [];
+    const { line, body } = readStart(this.row, this.nesting);
     const spans = parseSpans(body.slice(0, settledLength(body)));
     if (!this.shown) {
       if (!spans.length) return [];
       this.shown = spans;
-      return [{ type: 'line', line: { ...line, spans } }];
+      return this.start({ ...line, spans });
     }
     if (!isContinued(this.shown, spans)) return [];
     const added = restOf(spans, this.shown);
@@ -94,11 +146,18 @@ export class MarkdownStream {
   }
 }
 
+/** 表は、行の端に | を書いたものだけを見分ける。それ以外は、途中まで見せてしまっている。 */
+const isEdged = (row: string) => /^\s*\|/.test(row);
+
 const textStep = (spans: Span[]): StreamStep[] => (spans.length ? [{ type: 'text', spans }] : []);
 
 /** 行頭の記号だけが届いていて、まだ何の行か決まらない。 */
 const isUndecided = (row: string) =>
-  /^\s*(?:[-*+] +)?(?:[-*+#`~\\]*|> *|#{1,6} +|(?:`{3}|~{3}).*)$/.test(row);
+  isEdged(row) ||
+  /^\s*(?:(?:[-*_] *)+|\d{1,9}[.)]?)$/.test(row) ||
+  /^\s*(?:(?:[-*+]|\d{1,9}[.)]) +)?(?:[-*+#`~\\]*|\[[ xX]?\]? *|> *|#{1,6} +|(?:`{3}|~{3}).*)$/.test(
+    row,
+  );
 
 /**
  * 続きに何が来ても、読み方が変わらない部分の長さ。

@@ -8,11 +8,23 @@ import {
 } from 'lexical';
 import {
   $createCodeLineNode,
+  $createDividerLineNode,
+  $createNumberLineNode,
   $createQuoteLineNode,
+  $createTableCellNode,
+  $createTableRowNode,
+  $createTaskLineNode,
   $isCodeLineNode,
+  $isDividerLineNode,
+  $isNumberLineNode,
   $isQuoteLineNode,
+  $isTableRowNode,
+  $isTaskLineNode,
+  type Align,
   MAX_INDENT,
+  type TableRowNode,
 } from './nodes.ts';
+import { countNumbers } from './numbers.ts';
 import { $leaves, $lines } from './positions.ts';
 import { $syncReferences, maskText } from './reference-sync.ts';
 import { scanReferences } from './references.ts';
@@ -34,7 +46,21 @@ export type Line = { indent: number; spans: Span[] } & (
   | { kind: 'quote' }
   | { kind: 'heading'; level: HeadingLevel }
   | { kind: 'code'; language: string }
+  | { kind: 'task'; isDone: boolean }
+  /** startは、その行の番号。前の行から数えられるときは、書いてある番号と違ってもよい（numbers.ts）。 */
+  | { kind: 'number'; start: number }
+  | { kind: 'divider' }
+  /**
+   * 表の1行。続いた行が、1つの表になる。セルの文字は、CELL_BREAKで区切ってspansに入れる。
+   * alignsは、セルと同じ数だけある。
+   */
+  | { kind: 'row'; aligns: readonly Align[] }
 );
+
+export type RowLine = Line & { kind: 'row' };
+
+/** 表のセルの区切り。セルの中には、この文字を入れない。 */
+export const CELL_BREAK = '\t';
 
 export const lineText = (line: Line) => line.spans.map((span) => span.text).join('');
 
@@ -43,6 +69,107 @@ export const textLine = (text: string, indent = 0): Line => ({
   indent,
   spans: text ? [{ text, formats: [] }] : [],
 });
+
+/**
+ * 前後の行と合わせて決まることを、行の1つずつに書き込む。
+ * 番号は、並びから数えたものにする。表の行は、列の数、寄せ方、字下げを、見出しの行に合わせる。
+ */
+export function arrangeLines(lines: readonly Line[]): Line[] {
+  const numbers = countNumbers(
+    lines.map((line) => ({ ...line, start: line.kind === 'number' ? line.start : null })),
+  );
+  const arranged: Line[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] as Line;
+    if (line.kind === 'row') {
+      const rows = takeWhile(lines, i, (next) => next.kind === 'row') as RowLine[];
+      arranged.push(...arrangeRows(rows, line));
+      i += rows.length - 1;
+    } else {
+      arranged.push(line.kind === 'number' ? { ...line, start: numbers[i] ?? line.start } : line);
+    }
+  }
+  return arranged;
+}
+
+function arrangeRows(rows: readonly RowLine[], { aligns, indent }: RowLine): RowLine[] {
+  const width = Math.max(...rows.map((row) => row.aligns.length));
+  return rows.map((row) => {
+    const missing = Array.from({ length: width - row.aligns.length }, () => []);
+    return rowLine([...splitCells(row.spans), ...missing], aligns, indent);
+  });
+}
+
+export function takeWhile(
+  lines: readonly Line[],
+  from: number,
+  isPart: (line: Line) => boolean,
+): Line[] {
+  let to = from;
+  while (to < lines.length && isPart(lines[to] as Line)) to++;
+  return lines.slice(from, to);
+}
+
+/** 表の行を、セルごとに分ける。 */
+export function splitCells(spans: readonly Span[]): Span[][] {
+  const cells: Span[][] = [[]];
+  for (const { text, formats } of spans) {
+    for (const [index, part] of text.split(CELL_BREAK).entries()) {
+      if (index > 0) cells.push([]);
+      if (part) cells.at(-1)?.push({ text: part, formats });
+    }
+  }
+  return cells;
+}
+
+/** 行の文字を書き換える。表の行なら、セルを1つずつ書き換えて、隣のセルと混ざらないようにする。 */
+export const mapSpans = (line: Line, change: (spans: readonly Span[]) => readonly Span[]): Line =>
+  line.kind === 'row'
+    ? rowLine(splitCells(line.spans).map(change), line.aligns, line.indent)
+    : { ...line, spans: [...change(line.spans)] };
+
+export function rowLine(
+  cells: readonly (readonly Span[])[],
+  aligns: readonly Align[] = [],
+  indent = 0,
+): RowLine {
+  const plain = cells.map((spans) =>
+    spans.map((span) => ({ ...span, text: span.text.replace(/[\t\n]/g, ' ') })),
+  );
+  return {
+    kind: 'row',
+    indent,
+    aligns: cells.map((_, index) => aligns[index] ?? 'none'),
+    spans: joinSpans(
+      plain.flatMap((spans, index) => [
+        ...(index > 0 ? [{ text: CELL_BREAK, formats: [] }] : []),
+        ...trimCell(spans),
+      ]),
+    ),
+  };
+}
+
+/** セルの端の空白は、Markdownでは区切りの一部になるので、残さない。コードの中の空白は、文字として残す。 */
+function trimCell(source: readonly Span[]): Span[] {
+  const spans = [...joinSpans(source)];
+  const trim = (at: 0 | -1, pattern: RegExp) => {
+    for (let span = spans.at(at); span && !span.formats.includes('code'); span = spans.at(at)) {
+      const text = span.text.replace(pattern, '');
+      spans.splice(at, 1, ...(text ? [{ ...span, text }] : []));
+      if (text) return;
+    }
+  };
+  trim(0, /^ +/);
+  trim(-1, / +$/);
+  return spans;
+}
+
+/** 何行かの文字を、空白でつないで、1行にする。 */
+export const joinLines = (lines: readonly Line[]): Span[] =>
+  lines.flatMap((line, index) => [
+    ...(index > 0 ? [{ text: ' ', formats: [] }] : []),
+    ...line.spans.map((span) => ({ ...span, text: span.text.replaceAll(CELL_BREAK, ' ') })),
+  ]);
 
 /** 隣り合う同じ書式をまとめ、空の部分を落とす。 */
 export function joinSpans(spans: readonly Span[]): Span[] {
@@ -109,10 +236,11 @@ export function normalizeSpans(spans: readonly Span[]): Span[] {
   return joinSpans(formats.map((own, index) => ({ text: text[index] ?? '', formats: own })));
 }
 
-export const $readLines = (): Line[] => $lines().map((line) => $readLine(line));
+export const $readLines = (): Line[] => arrangeLines($lines().map((line) => $readLine(line)));
 
-/** 行の一部だけを読むこともできる。選んだ範囲をコピーするときに使う。 */
+/** 行の一部だけを読むこともできる。選んだ範囲をコピーするときに使う。表のセルは、ふつうの行として読む。 */
 export function $readLine(line: ElementNode, from = 0, to = Number.POSITIVE_INFINITY): Line {
+  if ($isTableRowNode(line)) return $readRow(line);
   const spans = normalizeSpans(
     $leaves(line).map(({ node, start }) => ({
       text: node.getTextContent().slice(Math.max(0, from - start), Math.max(0, to - start)),
@@ -127,7 +255,24 @@ export function $readLine(line: ElementNode, from = 0, to = Number.POSITIVE_INFI
   if ($isCodeLineNode(line)) {
     return { kind: 'code', language: line.getLanguage(), indent, spans };
   }
-  return { kind: $isQuoteLineNode(line) ? 'quote' : 'text', indent, spans };
+  if ($isQuoteLineNode(line)) return { kind: 'quote', indent, spans };
+  // 一覧の行は、いつも1段目から始まる。
+  const depth = Math.max(1, indent);
+  if ($isTaskLineNode(line)) return { kind: 'task', isDone: line.isDone(), indent: depth, spans };
+  if ($isNumberLineNode(line)) {
+    return { kind: 'number', start: line.getStart(), indent: depth, spans };
+  }
+  if ($isDividerLineNode(line) && !spans.length) return { kind: 'divider', indent: 0, spans };
+  return { kind: 'text', indent, spans };
+}
+
+function $readRow(row: TableRowNode): RowLine {
+  const cells = row.getCells();
+  return rowLine(
+    cells.map((cell) => $readLine(cell).spans),
+    cells.map((cell) => cell.getAlign()),
+    row.getDepth(),
+  );
 }
 
 export function $createSpanNodes(spans: readonly Span[]): TextNode[] {
@@ -139,6 +284,7 @@ export function $createSpanNodes(spans: readonly Span[]): TextNode[] {
 }
 
 export function $createLineNode(line: Line): ElementNode {
+  if (line.kind === 'row') return $createRow(line);
   const node = $createEmptyLine(line);
   node.append(...$createSpanNodes(line.spans));
   node.setIndent(Math.min(MAX_INDENT, line.indent));
@@ -146,7 +292,7 @@ export function $createLineNode(line: Line): ElementNode {
   return node;
 }
 
-function $createEmptyLine(line: Line): ElementNode {
+function $createEmptyLine(line: Exclude<Line, { kind: 'row' }>): ElementNode {
   switch (line.kind) {
     case 'heading':
       return $createHeadingNode(`h${line.level}`);
@@ -154,7 +300,23 @@ function $createEmptyLine(line: Line): ElementNode {
       return $createCodeLineNode(line.language);
     case 'quote':
       return $createQuoteLineNode();
+    case 'task':
+      return $createTaskLineNode(line.isDone);
+    case 'number':
+      return $createNumberLineNode(line.start);
+    case 'divider':
+      return $createDividerLineNode();
     case 'text':
       return $createParagraphNode();
   }
+}
+
+function $createRow({ aligns, spans, indent }: RowLine): TableRowNode {
+  const row = $createTableRowNode();
+  for (const [index, own] of splitCells(spans).entries()) {
+    const cell = $createTableCellNode(aligns[index], Math.min(MAX_INDENT, indent));
+    row.append(cell.append(...$createSpanNodes(own)));
+    $syncReferences(cell);
+  }
+  return row;
 }

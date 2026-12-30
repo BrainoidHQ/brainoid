@@ -9,6 +9,7 @@ import {
   FactsStore,
   type LinkBeingTyped,
   registerReferences,
+  registerTables,
 } from '@brainoid/document';
 import { registerRichText } from '@lexical/rich-text';
 import { createYBinding, type createYDoc, type YCollabBinding, type YStatus } from '@lexical/y';
@@ -24,12 +25,16 @@ import {
   PASTE_TAG,
 } from 'lexical';
 import { type AskedLine, AskWatch } from './ask-watch.ts';
+import { registerCodeColors } from './code-colors.ts';
 import { watchComposition } from './composition.ts';
 import { registerConversions } from './conversions.ts';
 import { registerKeys } from './keys.ts';
+import { registerLineMarks } from './line-marks.ts';
 import { ReferenceView } from './reference-view.ts';
 import { registerRelationMarks } from './relation-marks.ts';
 import { RepeatWatch } from './repeat-watch.ts';
+import { registerTasks } from './tasks.ts';
+import { registerWideTables } from './wide-tables.ts';
 
 /** 書きかけのリンクと、その場所。 */
 export interface OpenLink extends LinkBeingTyped {
@@ -143,6 +148,7 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
   };
   const remove = mergeRegister(
     registerReferences(editor),
+    registerTables(editor),
     registerRichText(editor),
     registerKeys(editor, {
       collab,
@@ -158,6 +164,10 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
       },
     }),
     registerRelationMarks(editor),
+    registerLineMarks(editor),
+    registerCodeColors(editor),
+    registerTasks(editor, root, collab),
+    registerWideTables(editor, root),
     watchComposition(editor, root),
     editor.registerUpdateListener(({ editorState }) => {
       const hasFocus = root.ownerDocument.activeElement === root;

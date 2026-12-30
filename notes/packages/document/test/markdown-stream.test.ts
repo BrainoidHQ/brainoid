@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Line } from '../src/index.ts';
-import { joinSpans } from '../src/lines.ts';
+import { arrangeLines, joinSpans } from '../src/lines.ts';
 import { parseMarkdown } from '../src/markdown.ts';
 import { MarkdownStream, type StreamStep, settledLength } from '../src/markdown-stream.ts';
 import { random as createRandom } from './random.ts';
@@ -23,7 +23,8 @@ function feed(chunks: readonly string[]): StreamStep[] {
   return [...chunks.flatMap((chunk) => stream.push(chunk)), ...stream.end()];
 }
 
-const isBlank = (line: Line) => line.kind !== 'code' && !line.spans.length;
+const isBlank = (line: Line) =>
+  !['code', 'divider', 'row'].includes(line.kind) && !line.spans.length;
 const whole = (markdown: string) => parseMarkdown(markdown).filter((line) => !isBlank(line));
 
 describe('少しずつ届くMarkdown', () => {
@@ -67,6 +68,27 @@ describe('少しずつ届くMarkdown', () => {
       'code',
       'text',
     ]);
+  });
+
+  it('表は、1行ずつ、そろってから出す', () => {
+    const stream = new MarkdownStream();
+    const cells = (steps: StreamStep[]) =>
+      replay(steps).map((line) => line.spans.map((span) => span.text).join(''));
+    expect(stream.push('| 項目 | 値段 |')).toEqual([]);
+    expect(stream.push('\n| --- | --')).toEqual([]);
+    expect(cells(stream.push('- |\n| りん'))).toEqual(['項目\t値段']);
+    expect(cells(stream.push('ご | 100 |\n'))).toEqual(['りんご\t100']);
+    expect(cells([...stream.push('\n終わり'), ...stream.end()])).toEqual(['終わり']);
+    // 表にならなければ、ただの文字として出す。
+    expect(cells(feed(['| 線の', 'ない行 |']))).toEqual(['| 線のない行 |']);
+  });
+
+  it('チェックリストと番号は、何の行か決まってから出す', () => {
+    const stream = new MarkdownStream();
+    for (const chunk of ['-', ' ', '[', 'x', ']', ' ']) expect(stream.push(chunk)).toEqual([]);
+    expect(stream.push('済み')).toMatchObject([{ line: { kind: 'task', isDone: true } }]);
+    for (const chunk of ['\n', '1', '.', ' ']) expect(stream.push(chunk)).toEqual([]);
+    expect(stream.push('一')).toMatchObject([{ line: { kind: 'number', start: 1, indent: 1 } }]);
   });
 
   it('閉じないまま終わった記号も、文字として残す', () => {
@@ -121,7 +143,16 @@ describe('少しずつ届くMarkdown', () => {
       '>',
       '> ',
       '|',
+      '\n| あ | い |\n| --- | :-: |\n| う |',
+      '\n\n| あ |\n| --- |\n',
+      '\\|',
       '---',
+      '***',
+      '_ ',
+      '12) ',
+      '\n1. あ\n1. ',
+      '[ ] ',
+      '- [x] ',
       '~',
       'h',
       '<',
@@ -140,9 +171,13 @@ describe('少しずつ届くMarkdown', () => {
         at += size;
       }
       // 中身のないコードの囲みは、返事では何も出さない。
-      const filled = (lines: Line[]) => lines.filter((line) => line.spans.length);
+      // 空の行を出さないので、番号は、間に空の行があっても続けて数える。
+      const filled = (lines: Line[]) =>
+        arrangeLines(lines)
+          .filter((line) => line.kind === 'divider' || line.spans.length)
+          .map((line) => (line.kind === 'number' ? { ...line, start: 1 } : line));
       expect(filled(replay(feed(chunks))), `${seed}: ${JSON.stringify(markdown)}`).toEqual(
-        filled(whole(markdown)),
+        filled(parseMarkdown(markdown)),
       );
       expect(settledLength(markdown)).toBeLessThanOrEqual(markdown.length);
     }

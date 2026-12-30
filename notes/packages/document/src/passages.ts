@@ -1,8 +1,26 @@
-import { $getNodeByKey, type ElementNode, type NodeKey } from 'lexical';
-import { $createLineNode, $readLine, type Line, lineText, type Span } from './lines.ts';
-import { formatMarkdown, parseMarkdown } from './markdown.ts';
-import { $isCodeLineNode, MAX_INDENT } from './nodes.ts';
+import { $getNodeByKey, $isElementNode, type ElementNode, type NodeKey } from 'lexical';
 import {
+  $createLineNode,
+  $readLine,
+  joinLines,
+  type Line,
+  lineText,
+  type RowLine,
+  type Span,
+  splitCells,
+} from './lines.ts';
+import { formatMarkdown, parseMarkdown } from './markdown.ts';
+import {
+  $createTableCellNode,
+  $isCodeLineNode,
+  $isTableCellNode,
+  $isTableRowNode,
+  $isTaskLineNode,
+  MAX_INDENT,
+  type TableRowNode,
+} from './nodes.ts';
+import {
+  $blockOf,
   $deleteBetween,
   $getSelectedRange,
   $lineOf,
@@ -11,6 +29,7 @@ import {
   $selectedLines,
 } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
+import { $endOfLine, $keepApart, $placeCaretAtEnd } from './tables.ts';
 import { $insertSpans } from './typing.ts';
 
 /**
@@ -20,7 +39,9 @@ import { $insertSpans } from './typing.ts';
 export interface Passage {
   /** 選んだ文章。1行の途中だけなら、行頭の記号は付けない。 */
   markdown: string;
-  /** 1行の途中だけを選んだなら、その範囲。何行かにまたがるなら、行の全体を選んだことにしてnull。 */
+  /**
+   * 1行の途中か、表の1つのセルの中だけを選んだなら、その範囲。何行かにまたがるなら、行の全体を選んだことにしてnull。
+   */
   part: { start: number; end: number } | null;
   lines: { key: NodeKey; line: Line }[];
 }
@@ -29,22 +50,25 @@ export interface Passage {
 export function $selectedPassage(): Passage | null {
   const range = $getSelectedRange();
   if (!range) return null;
-  const nodes = $selectedLines();
+  const selected = $selectedLines();
   // 行の頭で選び終えたとき、その行には何も選ばれていない。
-  const last = nodes.at(-1);
-  if (nodes.length > 1 && last && $offsetOf(range.to, last) === 0) nodes.pop();
+  const last = selected.at(-1);
+  if (selected.length > 1 && last && $offsetOf(range.to, last) === 0) selected.pop();
+  // いくつかのセルを選んだら、表の行の全体を選んだことにする。
+  const nodes = selected.length > 1 ? [...new Set(selected.map($blockOf))] : selected;
   const lines = nodes.map((node) => ({ key: node.getKey(), line: $readLine(node) }));
   const [node] = nodes;
   if (!node || !lines.some(({ line }) => lineText(line).trim())) return null;
 
-  if (nodes.length === 1 && !$isCodeLineNode(node)) {
+  if (nodes.length === 1 && !$isCodeLineNode(node) && !$isTableRowNode(node)) {
     const size = node.getTextContentSize();
     const start = $offsetOf(range.from, node) ?? 0;
     const end = $lineOf(range.to.getNode())?.is(node) ? ($offsetOf(range.to, node) ?? size) : size;
     const { spans } = $readLine(node, start, end);
     if (!spans.some((span) => span.text.trim())) return null;
     const markdown = formatMarkdown([{ kind: 'text', indent: 0, spans }]);
-    return { markdown, part: start > 0 || end < size ? { start, end } : null, lines };
+    const isPart = start > 0 || end < size || $isTableCellNode(node);
+    return { markdown, part: isPart ? { start, end } : null, lines };
   }
   // 深い箇条書きだけを選んだときも、浅い段から始まるようにする。
   const shift = Math.max(0, shallowest(lines.map(({ line }) => line)) - 1);
@@ -56,7 +80,7 @@ const shallowest = (lines: readonly Line[]) => Math.min(...lines.map((line) => l
 
 const $nodeAt = (key: NodeKey): ElementNode | null => {
   const node = $getNodeByKey(key);
-  return node?.isAttached() ? $lineOf(node) : null;
+  return $isElementNode(node) && node.isAttached() ? node : null;
 };
 
 /** 選んだときのまま、同じ並びで残っている行。1つでも変わっていればnull。 */
@@ -97,7 +121,7 @@ export function $replacePassage(passage: Passage, markdown: string): boolean {
 
 /** 1行だけのときは、見出しや引用であることを見せずに頼んでいる。もとの形のまま、文字だけを直す。 */
 function keepShape([line, ...others]: readonly Line[], lines: Line[]): Line[] {
-  if (!line || others.length || line.kind === 'code') return lines;
+  if (!line || others.length || line.kind === 'code' || line.kind === 'row') return lines;
   return lines.map((next, index) =>
     next.kind === 'text' && (index === 0 || line.kind === 'quote')
       ? { ...line, indent: next.indent, spans: next.spans }
@@ -128,20 +152,18 @@ function readResult({ lines }: Passage, markdown: string): Line[] {
 
 const sizeOf = (spans: readonly Span[]) => spans.reduce((sum, span) => sum + span.text.length, 0);
 
-const joinLines = (lines: readonly Line[]): Span[] =>
-  lines.flatMap((line, index) => [
-    ...(index > 0 ? [{ text: ' ', formats: [] }] : []),
-    ...line.spans,
-  ]);
-
-function $insertAfter(above: ElementNode, lines: readonly Line[]): void {
+function $insertAfter(line: ElementNode, lines: readonly Line[]): void {
+  const above = $endOfLine($blockOf(line));
+  const below = above.getNextSibling();
   let last = above;
-  for (const line of lines) {
-    const node = $createLineNode(line);
+  for (const next of lines) {
+    const node = $createLineNode(next);
     last.insertAfter(node);
     last = node;
   }
-  $placeCaret(last, last.getTextContentSize());
+  $placeCaretAtEnd(last);
+  $keepApart(above, above.getNextSibling());
+  $keepApart(last, below);
 }
 
 /**
@@ -154,7 +176,7 @@ function $rewriteLines(
   after: readonly Line[],
 ): void {
   const isSame = (a: Line | undefined, b: Line | undefined) =>
-    a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b);
+    a !== undefined && b !== undefined && contentOf(a) === contentOf(b);
   const shorter = Math.min(before.length, after.length);
   let head = 0;
   while (head < shorter && isSame(before[head], after[head])) head++;
@@ -176,19 +198,49 @@ function $rewriteLines(
   }
   for (const node of old.slice(next.length)) node.remove();
   const end = tail > 0 ? nodes.at(-1) : last;
-  if (end) $placeCaret(end, end.getTextContentSize());
+  if (end) $placeCaretAtEnd(end);
 }
 
+/** 行の中身。番号は、行が増えたり減ったりすると変わるので、比べない。 */
+const contentOf = (line: Line) =>
+  JSON.stringify(line.kind === 'number' ? { ...line, start: 0 } : line);
+
 function $rewriteLine(node: ElementNode, line: Line): ElementNode {
+  if (line.kind === 'row' && $isTableRowNode(node)) return $rewriteRow(node, line);
   const now = $readLine(node);
+  if (line.kind === 'row' || now.kind === 'row') {
+    const made = $createLineNode(line);
+    node.replace(made);
+    return made;
+  }
   let target = node;
-  if (shapeOf(now) !== shapeOf(line)) {
+  if (line.kind === 'task' && $isTaskLineNode(node)) node.setDone(line.isDone);
+  else if (shapeOf(now) !== shapeOf(line)) {
     target = $createLineNode({ ...line, spans: [] });
     node.replace(target, true);
   }
   target.setIndent(line.indent);
-  const before = charactersOf(now.spans);
-  const after = charactersOf(line.spans);
+  $rewriteSpans(target, now.spans, line.spans);
+  return target;
+}
+
+function $rewriteRow(row: TableRowNode, line: RowLine): ElementNode {
+  const cells = row.getCells();
+  for (const [index, spans] of splitCells(line.spans).entries()) {
+    const align = line.aligns[index];
+    const cell = cells[index] ?? $createTableCellNode(align);
+    if (!cell.isAttached()) row.append(cell);
+    if (align && cell.getAlign() !== align) cell.setAlign(align);
+    $rewriteSpans(cell, $readLine(cell).spans, spans);
+  }
+  for (const cell of cells.slice(line.aligns.length)) cell.remove();
+  row.setDepth(line.indent);
+  return row;
+}
+
+function $rewriteSpans(target: ElementNode, now: readonly Span[], next: readonly Span[]): void {
+  const before = charactersOf(now);
+  const after = charactersOf(next);
   const isSame = (a: Character | undefined, b: Character | undefined) =>
     a?.text === b?.text && a?.format === b?.format;
   const shorter = Math.min(before.length, after.length);
@@ -201,7 +253,6 @@ function $rewriteLine(node: ElementNode, line: Line): ElementNode {
   $deleteBetween(target, start, start + sizeOf(before.slice(head, before.length - tail)));
   $insertSpans(target, start, after.slice(head, after.length - tail));
   $syncReferences(target);
-  return target;
 }
 
 const shapeOf = (line: Line) =>

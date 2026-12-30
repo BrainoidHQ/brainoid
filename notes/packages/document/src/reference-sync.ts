@@ -15,6 +15,7 @@ import {
   $isCodeLineNode,
   $isReferenceNode,
   $isSyntaxNode,
+  $isTableCellNode,
   ReferenceNode,
   SyntaxNode,
 } from './nodes.ts';
@@ -57,7 +58,7 @@ export function $maskedText(line: ElementNode): string {
 
 /** 行頭の「関係名::」が、どの文字の範囲にあるか。画面で色を薄くするのに使う。 */
 export function $relationRange(line: ElementNode) {
-  if ($isCodeLineNode(line)) return null;
+  if ($isCodeLineNode(line) || $isTableCellNode(line)) return null;
   const relation = findRelation($maskedText(line));
   if (!relation) return null;
   const leaves = $leaves(line);

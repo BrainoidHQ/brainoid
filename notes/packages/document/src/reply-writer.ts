@@ -13,17 +13,28 @@ import {
   type TextNode,
 } from 'lexical';
 import { withoutFigures, withoutLinks } from './agents.ts';
-import { $createLineNode, $createSpanNodes, joinSpans, type Span, textLine } from './lines.ts';
+import {
+  $createLineNode,
+  $createSpanNodes,
+  joinSpans,
+  type RowLine,
+  rowLine,
+  type Span,
+  splitCells,
+  textLine,
+} from './lines.ts';
 import { MarkdownStream, type StreamStep } from './markdown-stream.ts';
 import {
   $createReferenceNode,
+  $indentOf,
   $isCodeLineNode,
   $isReferenceNode,
+  $isTableRowNode,
   documentNodes,
   MAX_INDENT,
   SyntaxNode,
 } from './nodes.ts';
-import { $caret, $leaves, $placeCaret, $splitAt } from './positions.ts';
+import { $blockOf, $caret, $leaves, $placeCaret, $splitAt } from './positions.ts';
 import { $maskedText, $syncReferences, registerReferences } from './reference-sync.ts';
 import { iconLink, type ReferenceTarget, scanReferences } from './references.ts';
 import { $addresseeOf, $endOfBlock, $findReference, addresseeOf, replyMark } from './replies.ts';
@@ -58,6 +69,7 @@ export class ReplyWriter {
   private indent = 0;
   private isFirstLine = true;
   private hasText = false;
+  private isInTable = false;
 
   /** isUnwantedに当てはまる行き先のリンクは、文字だけにして書く。 */
   constructor(state: Bytes, replyId: string, isUnwanted: IsUnwanted = () => false) {
@@ -118,14 +130,14 @@ export class ReplyWriter {
     await this.edit(() => {
       const left = $findReference(this.mark);
       if (left) {
-        this.indent = left.line.getIndent();
+        this.indent = $indentOf(left.line);
         this.$moveTo(left.line);
         isReady = true;
         return;
       }
       const question = $findReference(questionId);
       if (!question || !$addresseeOf(question.node)) return;
-      this.indent = Math.min(MAX_INDENT, question.line.getIndent() + 1);
+      this.indent = Math.min(MAX_INDENT, $indentOf(question.line) + 1);
       const line = $createLineNode(textLine('', this.indent));
       const icon = $createReferenceNode(this.mark);
       line.append(icon.append(new SyntaxNode(iconLink(AI_NAME))));
@@ -155,8 +167,15 @@ export class ReplyWriter {
   }
 
   private $startLine(line: (StreamStep & { type: 'line' })['line']): void {
+    const isAfterTable = this.isInTable;
+    this.isInTable = line.kind === 'row';
+    if (line.kind === 'row') {
+      this.$startRow(line);
+      return;
+    }
     const spans = line.kind === 'code' ? line.spans : this.harmless(line.spans, true);
-    if (!spans.length && line.kind !== 'code') return;
+    // 何もない行は出さない。表の次の空の行だけは、続く表と1つにつながらないために要る。
+    if (!spans.length && !isAfterTable && !['code', 'divider'].includes(line.kind)) return;
     const { isFirstLine } = this;
     this.isFirstLine = false;
     if (isFirstLine && line.kind === 'text' && line.indent === 0) {
@@ -167,9 +186,26 @@ export class ReplyWriter {
     const next = $createLineNode({ ...line, indent, spans: [] });
     const place = this.$place();
     if (!place) return;
-    place.line.insertAfter(next);
+    $blockOf(place.line).insertAfter(next);
     this.$moveTo(next);
     this.$write(spans);
+  }
+
+  /** 表は、1行ずつ、そろってから書く。 */
+  private $startRow({ spans, aligns, indent }: RowLine): void {
+    this.isFirstLine = false;
+    const place = this.$place();
+    if (!place) return;
+    const cells = splitCells(spans).map((own) => this.harmless(own, true));
+    const row = $createLineNode(rowLine(cells, aligns, Math.min(MAX_INDENT, this.indent + indent)));
+    $blockOf(place.line).insertAfter(row);
+    if (!$isTableRowNode(row)) return;
+    for (const cell of row.getCells()) {
+      this.$breakFigures(cell, 0, cell.getTextContentSize());
+      $syncReferences(cell);
+      this.$moveTo(cell);
+    }
+    if (cells.some((own) => own.some(({ text }) => text.trim()))) this.hasText = true;
   }
 
   private $write(source: readonly Span[]): void {
@@ -254,7 +290,7 @@ export class ReplyWriter {
   private $lastLine(first: ElementNode): ElementNode {
     let last = first;
     for (let next = first.getNextSibling(); $isElementNode(next); next = next.getNextSibling()) {
-      if (next.getIndent() < first.getIndent()) break;
+      if ($indentOf(next) < $indentOf(first)) break;
       last = next;
     }
     return last;

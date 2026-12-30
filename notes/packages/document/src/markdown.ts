@@ -1,14 +1,39 @@
 import {
+  arrangeLines,
   type Format,
   type HeadingLevel,
   joinSpans,
   type Line,
   lineText,
   normalizeSpans,
+  type RowLine,
+  rowLine,
   type Span,
+  splitCells,
+  takeWhile,
   textLine,
 } from './lines.ts';
+import {
+  BULLET,
+  closingFence,
+  FENCE,
+  formatTable,
+  isBlankRow,
+  isDividerRow,
+  isTableBody,
+  isTableRule,
+  mayStartTable,
+  Nesting,
+  readTableHead,
+  type SplitRow,
+  splitCellTexts,
+  splitIndent,
+  stripIndent,
+  type TableHead,
+} from './markdown-rows.ts';
 import { matchReference, scanReferences } from './references.ts';
+
+export { closingFence, FENCE, splitIndent } from './markdown-rows.ts';
 
 /**
  * 本文とMarkdownの行き来。
@@ -29,67 +54,108 @@ const MARKERS: Record<Wrapping, string> = {
 
 // ---- 書き出し ----
 
-export function formatMarkdown(lines: readonly Line[]): string {
+export function formatMarkdown(source: readonly Line[]): string {
+  const lines = arrangeLines(source);
   const output: string[] = [];
+  const nesting = new Nesting();
   for (let i = 0; i < lines.length; ) {
     const line = lines[i] as Line;
+    if (line.kind === 'row') {
+      const rows = takeWhile(lines, i, (next) => next.kind === 'row') as RowLine[];
+      // 表は、前後を空けないと、隣の行まで表に読まれる。読み込むときは、この1行ずつを除く。
+      if (i > 0) output.push('');
+      // 一覧の中の表は、上の行の記号の幅だけ字下げして、その行の中身にする。
+      const lead = ' '.repeat(nesting.columnOf(line.indent + 1));
+      output.push(...formatTable(rows.map(formatRow), line.aligns).map((row) => lead + row));
+      i += rows.length;
+      if (i < lines.length) output.push('');
+      nesting.enter(line.indent);
+      continue;
+    }
+    const marker = line.kind === 'number' ? `${line.start}. ` : BULLET;
+    const column = ' '.repeat(nesting.columnOf(line.indent));
+    const prefix = line.indent > 0 ? column + marker : '';
+    if (!isBlankLine(line)) nesting.enter(line.indent, marker.length);
     if (line.kind !== 'code') {
-      output.push(prefix(line.indent) + formatLine(line));
+      output.push(prefix + formatLine(line));
       i++;
       continue;
     }
-    const block = [line];
-    for (let next = lines[++i]; next && belongsTo(line, next); next = lines[++i]) {
-      block.push(next as typeof line);
-    }
-    output.push(...formatCode(line.language, line.indent, block.map(lineText)));
+    const block = takeWhile(lines, i, (next) => belongsTo(line, next));
+    const inner = ' '.repeat(prefix.length);
+    output.push(...formatCode(line.language, prefix, inner, block.map(lineText)));
+    i += block.length;
   }
   return output.join('\n');
 }
 
+/** 何も書いていない行。Markdownでは、上の段との関係を切らない。 */
+const isBlankLine = (line: Line) => line.kind === 'text' && !line.indent && !lineText(line);
+
 const belongsTo = (block: Line & { kind: 'code' }, line: Line) =>
   line.kind === 'code' && line.language === block.language && line.indent === block.indent;
 
-const prefix = (indent: number) => (indent > 0 ? `${'  '.repeat(indent - 1)}- ` : '');
-
-function formatLine(line: Exclude<Line, { kind: 'code' }>): string {
+function formatLine(line: Exclude<Line, { kind: 'code' | 'row' }>): string {
+  // `---` は、上の行を見出しにしたり、先頭の前書きと取り違えられたりする。
+  if (line.kind === 'divider') return '***';
   // 行頭にあると別の意味になる文字を、ただの文字として残す。
   const text = formatSpans(line.spans).replace(/^[ \t]/, (space) => `&#${space.charCodeAt(0)};`);
   if (line.kind === 'heading') return `${'#'.repeat(line.level)} ${text}`;
   if (line.kind === 'quote') return `> ${text}`;
-  if (FENCE.test(text)) return SEPARATOR + text;
-  return text.replace(/^(?=(?:[-+*]|#{1,6})(?: |$)|>)/, '\\');
+  const safe = FENCE.test(text) ? SEPARATOR + text : escapeStart(text);
+  return line.kind === 'task' ? `[${line.isDone ? 'x' : ' '}] ${safe}` : safe;
 }
 
-function formatCode(language: string, indent: number, texts: string[]): string[] {
-  const longest = Math.max(2, ...texts.map((text) => text.match(/^`+/)?.[0].length ?? 0));
+/** 行頭にあると、箇条書き、番号、チェック、見出し、引用、線、表に読まれる記号を打ち消す。 */
+const escapeStart = (text: string): string =>
+  isTableRule(text) || /^(?:(?:[-+*]|#{1,6}|\[[ xX]\])(?: |$)|>|(?:-+|=+)[ \t]*$)/.test(text)
+    ? `\\${text}`
+    : text.replace(/^(\d{1,9})(?=[.)](?: |$))/, '$1\\');
+
+function formatCode(language: string, prefix: string, inner: string, texts: string[]): string[] {
+  const longest = Math.max(2, ...texts.map((text) => text.match(/^\s*(`+)/)?.[1]?.length ?? 0));
   const fence = '`'.repeat(longest + 1);
-  const inner = '  '.repeat(indent);
   return [
-    `${prefix(indent)}${fence}${language}`,
+    `${prefix}${fence}${language}`,
     ...texts.map((text) => (text ? inner + text : '')),
     inner + fence,
   ];
 }
 
+/** セルの中の | は、コードやリンクの中でも、\| と書くのが決まり。 */
+const formatRow = (row: RowLine): string[] =>
+  splitCells(row.spans).map((spans) => formatSpans(spans, true).replaceAll('|', '\\|'));
+
 // 画面には出ず、隣り合う記号を切り離すだけの、Markdownの決まり文句。
 export const SEPARATOR = '<!-- -->';
 
-function formatSpans(source: readonly Span[]): string {
+/** isCellなら、あとで | を \| に書き換えても、同じ文字に戻るように書く。 */
+function formatSpans(source: readonly Span[], isCell = false): string {
   const spans = normalizeSpans(source);
-  const output = nestSpans(spans, (format) => MARKERS[format], escapeText);
+  const parts = isCell ? spans.flatMap(splitCodeAtPipe) : spans;
+  const output = nestSpans(
+    parts,
+    (format) => MARKERS[format],
+    (text) => escapeText(text, { isCell }),
+  );
   // `*斜め***太い**` のように記号が続くと、読み手によって切れ目が変わる。
   // 自分で読み直して元に戻らないときだけ、記号を1つずつ区切り、かっこなども打ち消す。
   if (isSame(parseSpans(output), spans)) return output;
   const strict = nestSpans(
-    spans,
+    parts,
     (format) => SEPARATOR + MARKERS[format] + SEPARATOR,
-    (text) => escapeText(text, /[*`_~[]/g),
+    (text) => escapeText(text, { isCell, symbols: /[*`_~[]/g }),
   );
   return strict.replaceAll(SEPARATOR + SEPARATOR, SEPARATOR);
 }
 
 const isSame = (a: readonly Span[], b: readonly Span[]) => JSON.stringify(a) === JSON.stringify(b);
+
+/** コードの中の「\|」は、\ を足して打ち消すことができない。間で切って、2つのコードにする。 */
+const splitCodeAtPipe = (span: Span): Span[] =>
+  span.formats.includes('code')
+    ? span.text.split(/(?<=\\)(?=\|)/).map((text) => ({ ...span, text }))
+    : [span];
 
 function nestSpans(
   spans: readonly Span[],
@@ -111,7 +177,8 @@ function nestSpans(
     );
     output += opening.map(marker).join('');
     open = [...open, ...opening];
-    output += span.formats.includes('code') ? formatInlineCode(span.text) : toPlain(span.text);
+    if (!span.formats.includes('code')) output += toPlain(span.text);
+    else output += (output.endsWith('`') ? SEPARATOR : '') + formatInlineCode(span.text);
   }
   return output + [...open].reverse().map(marker).join('');
 }
@@ -134,7 +201,10 @@ function formatInlineCode(text: string): string {
 }
 
 /** 参照はそのまま、それ以外の部分では、記号に見える文字の前に \ を置く。 */
-function escapeText(text: string, symbols = /[*`_]/g): string {
+function escapeText(
+  text: string,
+  { isCell, symbols = /[*`_]/g }: { isCell: boolean; symbols?: RegExp },
+): string {
   const guard = (plain: string) =>
     plain
       .replace(/\\(?=[!-/:-@[-`{-~]|$)/g, '\\\\')
@@ -144,6 +214,7 @@ function escapeText(text: string, symbols = /[*`_]/g): string {
   let output = '';
   let from = 0;
   for (const { start, end } of scanReferences(text)) {
+    if (isCell && text.slice(start, end).includes('\\|')) continue;
     output += guard(text.slice(from, start)) + text.slice(start, end);
     from = end;
   }
@@ -152,91 +223,131 @@ function escapeText(text: string, symbols = /[*`_]/g): string {
 
 // ---- 読み込み ----
 
-export const FENCE = /^(`{3,}|~{3,})\s*([^`]*)$/;
-
-/** 囲んだコードを閉じる行。開いた記号と同じか、それより長い。 */
-export const closingFence = (mark: string) => new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`);
-
 /**
  * 少しずつ届く文章のうち、続きに何が来ても読み方が変わらない、行の終わりまでの長さ。
- * 囲んだコードは、閉じるまでをひとまとまりにする。
+ * 囲んだコードは、閉じるまでをひとまとまりにする。表の見出しに見える行と、その前の空の行は、
+ * 次の行で読み方が決まる。
  */
 export function finishedLength(markdown: string): number {
   let finished = 0;
   let close: RegExp | null = null;
+  let table: TableHead | null = null;
+  let before: string | null = null;
   for (let from = 0; ; ) {
     const end = markdown.indexOf('\n', from);
     if (end === -1) return finished;
     const row = markdown.slice(from, end);
     from = end + 1;
-    if (close) close = close.test(row) ? null : close;
-    else {
-      const [, mark] = splitIndent(row).text.match(FENCE) ?? [];
-      if (mark) close = closingFence(mark);
+    if (close) {
+      if (!close.test(row)) continue;
+      close = null;
+      finished = from;
+      continue;
     }
-    if (!close) finished = from;
+    const isInTable: boolean = table !== null && isTableBody(row, table);
+    if (!isInTable) table = before === null ? null : readTableHead(before, row);
+    before = isInTable || table ? null : row;
+    const [, mark] = splitIndent(row).text.match(FENCE) ?? [];
+    if (mark && !isInTable) close = closingFence(mark);
+    else if (before === null || !(isBlankRow(row) || mayStartTable(row))) finished = from;
   }
 }
 
 export function parseMarkdown(markdown: string): Line[] {
   const rows = markdown.replace(/\r\n?/g, '\n').split('\n');
   const lines: Line[] = [];
+  const nesting = new Nesting();
   for (let i = 0; i < rows.length; i++) {
-    const { indent, width, text } = splitIndent(rows[i] as string);
-    const fence = text.match(FENCE);
-    if (!fence) {
-      lines.push(parseLine(text, indent));
+    const row = rows[i] as string;
+    if (isBlankRow(row)) {
+      lines.push(textLine(''));
       continue;
     }
+    const table = readTableHead(row, rows[i + 1]);
+    if (table) {
+      // 前後の空の行は、表を隣の行と切り離すためのもので、本文の行ではない。
+      if (i > 0 && isBlankRow(rows[i - 1] as string) && lines.at(-1)?.kind !== 'row') lines.pop();
+      // 続けて並ぶ2つの表が、1つにつながらないようにする。
+      if (lines.at(-1)?.kind === 'row') lines.push(textLine(''));
+      const indent = nesting.levelOf(splitIndent(row));
+      nesting.enter(indent);
+      lines.push(parseRow(row, table, indent));
+      for (i += 2; i < rows.length && isTableBody(rows[i] as string, table); i++) {
+        lines.push(parseRow(rows[i] as string, table, indent));
+      }
+      if (i < rows.length && !isBlankRow(rows[i] as string)) i--;
+      continue;
+    }
+    const split = splitIndent(row);
+    const fence = isDividerRow(row) ? null : split.text.match(FENCE);
+    if (!fence) {
+      lines.push(parseLine(row, nesting));
+      continue;
+    }
+    const indent = nesting.levelOf(split);
+    nesting.enter(indent, split.marker?.width);
     const [, mark = '', info = ''] = fence;
-    const language = info.trim().split(/\s+/)[0] ?? '';
     const close = closingFence(mark);
+    const width = split.columns + (split.marker?.width ?? 0);
     const body: string[] = [];
     while (++i < rows.length && !close.test(rows[i] as string)) {
       body.push(stripIndent(rows[i] as string, width));
     }
     for (const code of body.length ? body : ['']) {
       const spans: Span[] = code ? [{ text: code, formats: [] }] : [];
-      lines.push({ kind: 'code', language, indent, spans });
+      lines.push({ kind: 'code', language: readLanguage(info), indent, spans });
     }
   }
-  return lines;
+  return arrangeLines(lines);
 }
 
-/** 行頭の空白と「- 」から、字下げの深さを決める。空白2つかタブ1つで1段。 */
-export function splitIndent(row: string): { indent: number; width: number; text: string } {
-  const spaces = row.match(/^[ \t]*/)?.[0] ?? '';
-  const columns = spaces.replace(/\t/g, '  ').length;
-  const rest = row.slice(spaces.length);
-  const bullet = rest.match(/^[-*+](?: +|$)/)?.[0];
-  if (bullet !== undefined) {
-    const indent = Math.floor(columns / 2) + 1;
-    return { indent, width: columns + 2, text: rest.slice(bullet.length) };
+export const readLanguage = (info: string): string => info.trim().split(/\s+/)[0] ?? '';
+
+/** 表の1行。見出しより短い行には、空のセルを足す。長い行も、文字を捨てずに残す。 */
+export function parseRow(row: string, { aligns }: TableHead, indent: number): RowLine {
+  const cells = splitCellTexts(row).map(parseSpans);
+  while (cells.length < aligns.length) cells.push([]);
+  return rowLine(cells, aligns, indent);
+}
+
+export function parseLine(row: string, nesting: Nesting): Line {
+  const { line, body, width } = readStart(row, nesting);
+  nesting.enter(line.indent, width);
+  return { ...line, spans: parseSpans(body) };
+}
+
+/** 行頭の記号から、何の行かを決める。bodyは、残りの文字。 */
+export function readStart(
+  row: string,
+  nesting: Nesting,
+): { line: Exclude<Line, { kind: 'row' }>; body: string; width?: number | undefined } {
+  const split: SplitRow = splitIndent(row);
+  const { marker, text } = split;
+  const spans: Span[] = [];
+  if (isDividerRow(row)) return { line: { kind: 'divider', indent: 0, spans }, body: '' };
+  const indent = nesting.levelOf(split);
+  const width = marker?.width;
+  if (marker?.start !== undefined) {
+    return { line: { kind: 'number', start: marker.start, indent, spans }, body: text, width };
   }
-  // 空白だけの行は、空の行として扱う。
-  if (!rest) return { indent: 0, width: 0, text: '' };
-  return { indent: Math.ceil(columns / 2), width: columns, text: rest };
-}
-
-export function stripIndent(row: string, width: number): string {
-  let removed = 0;
-  let from = 0;
-  while (removed < width && (row[from] === ' ' || row[from] === '\t')) {
-    removed += row[from] === '\t' ? 2 : 1;
-    from++;
+  const [task, mark = ''] = (marker && text.match(/^\[([ xX])\](?: +|$)/)) ?? [];
+  if (task) {
+    const isDone = mark !== ' ';
+    return { line: { kind: 'task', isDone, indent, spans }, body: text.slice(task.length), width };
   }
-  return row.slice(from);
-}
-
-export function parseLine(text: string, indent: number): Line {
-  const heading = text.match(/^(#{1,6})(?: +(.*))?$/);
+  const [heading, marks = ''] = text.match(/^(#{1,6})(?: +|$)/) ?? [];
   if (heading) {
-    const level = Math.min(3, heading[1]?.length ?? 1) as HeadingLevel;
-    return { kind: 'heading', level, indent, spans: parseSpans(heading[2] ?? '') };
+    const level = Math.min(3, marks.length) as HeadingLevel;
+    return {
+      line: { kind: 'heading', level, indent, spans },
+      body: text.slice(heading.length),
+      width,
+    };
   }
-  const quote = text.match(/^> *(.*)$/);
-  if (quote) return { kind: 'quote', indent, spans: parseSpans(quote[1] ?? '') };
-  return text ? { kind: 'text', indent, spans: parseSpans(text) } : textLine('', indent);
+  const [quote] = text.match(/^> */) ?? [];
+  if (quote)
+    return { line: { kind: 'quote', indent, spans }, body: text.slice(quote.length), width };
+  return { line: { kind: 'text', indent, spans }, body: text, width };
 }
 
 interface Token {

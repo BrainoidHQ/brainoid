@@ -15,6 +15,7 @@ import {
   $readLines,
   $replacePassage,
   $selectedPassage,
+  $textLines,
   documentNodes,
   formatMarkdown,
   type Passage,
@@ -208,6 +209,70 @@ describe('置き換える', () => {
     open('1行目');
     expect(replace(select([0, 0], [0, 3]), ' \n')).toBe(false);
     expect(markdown()).toBe('1行目');
+  });
+});
+
+describe('表の書き直し', () => {
+  const TABLE = '| 名前 | 値段 |\n| --- | ---: |\n| りんご | 100 |\n| みかん | 80 |';
+
+  /** 選ぶ場所は、セルも1行と数える。 */
+  const selectCells = ([fromLine, from]: Place, [toLine, to]: Place): Passage => {
+    const passage = run(() => {
+      const [first, last] = [$textLines()[fromLine], $textLines()[toLine]];
+      if (!first || !last) throw new Error('行がありません');
+      $placeCaret(first, from);
+      const selection = $getSelection();
+      if ($isRangeSelection(selection)) $setPoint(selection.focus, last, to);
+      return $selectedPassage();
+    });
+    if (!passage) throw new Error('何も選ばれていません');
+    return passage;
+  };
+
+  it('セルの中だけなら、文字を直す', () => {
+    open(TABLE);
+    const passage = selectCells([2, 0], [2, 3]);
+    expect(passage.markdown).toBe('りんご');
+    expect(replace(passage, '青りんご')).toBe(true);
+    expect(markdown()).toBe(TABLE.replace('りんご', '青りんご'));
+  });
+
+  it('表の全体を直しても、変わらないセルは作り直さない', () => {
+    open(`前\n\n${TABLE}\n\n後`);
+    const keys = run(() => $textLines().map((line) => line.getKey()));
+    const passage = selectCells([1, 0], [6, 2]);
+    expect(passage.markdown).toBe(TABLE);
+    const next = TABLE.replace('100', '120円').replace('値段', '価格');
+    expect(replace(passage, next)).toBe(true);
+    expect(markdown()).toBe(`前\n\n${next}\n\n後`);
+    expect(run(() => $textLines().map((line) => line.getKey()))).toEqual(keys);
+  });
+
+  it('行や列が増えても減っても、表の形が揃う', () => {
+    open(TABLE);
+    const next = '| 名前 | 値段 | 数 |\n| --- | ---: | --- |\n| りんご | 100 | 1 |';
+    expect(replace(selectCells([0, 0], [5, 2]), next)).toBe(true);
+    expect(markdown()).toBe(next);
+  });
+
+  it('文章を表に、表を文章に直せる', () => {
+    open('りんごは100円\nみかんは80円');
+    expect(replace(selectCells([0, 0], [1, 6]), TABLE)).toBe(true);
+    expect(markdown()).toBe(TABLE);
+    expect(replace(selectCells([0, 0], [5, 2]), 'りんごは100円\nみかんは80円')).toBe(true);
+    expect(markdown()).toBe('りんごは100円\nみかんは80円');
+  });
+
+  it('セルを選んで下に入れると、表の下に入る', () => {
+    open(`${TABLE}\n\n後`);
+    expect(insertBelow(selectCells([2, 0], [2, 3]), '- 説明')).toBe(true);
+    expect(markdown()).toBe(`${TABLE}\n\n- 説明\n後`);
+  });
+
+  it('番号付きリストを直しても、番号は続く', () => {
+    open('1. 一\n2. 二\n3. 三');
+    expect(replace(selectCells([1, 0], [1, 1]), 'に')).toBe(true);
+    expect(markdown()).toBe('1. 一\n2. に\n3. 三');
   });
 });
 

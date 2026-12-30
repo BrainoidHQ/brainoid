@@ -6,6 +6,7 @@ import {
   type ProjectSummary,
 } from '@brainoid/contract';
 import {
+  CELL_BREAK,
   formatFacts,
   formatMarkdown,
   type Line,
@@ -104,7 +105,7 @@ export async function gatherContext(
   return {
     title: note.title,
     kind: note.kind,
-    question: question ? lineText(question) : '',
+    question: question ? lineText(question).replaceAll(CELL_BREAK, ' | ') : '',
     own,
     urls: urlsOf(asked.facts, asked.lines),
     linkedFrom,

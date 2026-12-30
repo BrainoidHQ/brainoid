@@ -16,7 +16,7 @@ export const MAX_UPDATE_BYTES = 4 * 1024 * 1024;
 export const MAX_NOTE_BYTES = 1024 * 1024;
 
 /**
- * 本文を保存する形式の番号。次のどれかが変わるときに、1つ上げる（手順はREADME）。
+ * 本文を保存する形式の番号。次のどれかが変わるときに、1つ上げる（手順はdocs/development.md）。
  *
  * - 行や参照の種類と、その中身（packages/document/src/nodes.ts）
  * - 型とプロパティの置き方（packages/document/src/facts.ts）
@@ -25,7 +25,7 @@ export const MAX_NOTE_BYTES = 1024 * 1024;
  * 保存した本文にも、画面が控えている分にも、この番号が付く。サーバーは、古い番号の本文を
  * 今の形式に移してから使い、古い画面には、開き直すように伝える。
  */
-export const DOCUMENT_FORMAT = 1;
+export const DOCUMENT_FORMAT = 2;
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({

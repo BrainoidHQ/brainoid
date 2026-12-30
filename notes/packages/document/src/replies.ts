@@ -1,7 +1,7 @@
 import { isAiName } from '@brainoid/contract';
 import { $isElementNode, type ElementNode, type LexicalNode } from 'lexical';
-import { $isReferenceNode, type ReferenceNode } from './nodes.ts';
-import { $caret, $lines } from './positions.ts';
+import { $indentOf, $isReferenceNode, $isTableRowNode, type ReferenceNode } from './nodes.ts';
+import { $blockOf, $caret, $textLines } from './positions.ts';
 import type { ReferenceTarget } from './references.ts';
 
 /**
@@ -18,6 +18,7 @@ export const replyIdOf = (refId: string): string | null =>
 
 export interface FoundReference {
   node: ReferenceNode;
+  /** 印のある行。表の中なら、表の行。 */
   line: ElementNode;
 }
 
@@ -25,9 +26,9 @@ const $referencesIn = (line: ElementNode): ReferenceNode[] =>
   line.getChildren().filter($isReferenceNode);
 
 export function $findReference(refId: string): FoundReference | null {
-  for (const line of $lines()) {
+  for (const line of $textLines()) {
     const node = $referencesIn(line).find((reference) => reference.getRefId() === refId);
-    if (node) return { node, line };
+    if (node) return { node, line: $blockOf(line) };
   }
   return null;
 }
@@ -65,11 +66,14 @@ export function $requestAtCaret(isReady: IsReady): ReferenceNode | null {
   return $requestIn(caret.line, isReady);
 }
 
-/** この行と、その下に字下げされた行の、最後の行。 */
+/** この行と、その下に字下げされた行の、最後の行。表の中なら、表の終わりから下を見る。 */
 export function $endOfBlock(line: ElementNode): ElementNode {
   let last = line;
   for (let next = line.getNextSibling(); $isElementNode(next); next = next.getNextSibling()) {
-    if (next.getIndent() <= line.getIndent()) break;
+    // 字下げした行と同じ深さの表は、その行の中身。
+    const isTable = $isTableRowNode(next) && ($isTableRowNode(last) || $indentOf(line) > 0);
+    if ($indentOf(next) < $indentOf(line)) break;
+    if ($indentOf(next) === $indentOf(line) && !isTable) break;
     last = next;
   }
   return last;

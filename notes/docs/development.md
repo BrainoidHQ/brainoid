@@ -30,7 +30,7 @@ Every saved document carries a format number, `DOCUMENT_FORMAT` in `packages/con
 - How types and properties are stored (`packages/document/src/facts.ts`)
 - The format that `@lexical/y` writes
 
-1. With the version before the change, create a document that contains links, bold text, a type, and properties. Also create an update written by a page that had this document open. Put both in `packages/document/test/`. The current one is `layout-3.json`.
+1. With the version before the change, create a document that contains links, bold text, a type, and properties. Also create an update written by a page that had this document open. Put both in `packages/document/test/`. The current ones are `layout-3.json` for format 0 and `format-1.json` for format 1.
 2. Increase `DOCUMENT_FORMAT` by one.
 3. If you changed nodes, fields, or how types and properties are stored, add the conversion from the previous number to `MIGRATIONS` in `packages/document/src/server.ts`. `@lexical/y` converts its own format.
 4. In `packages/document/test/format.test.ts`, check that the document from step 1 keeps all of its text and properties, and that an update that was not sent yet still applies.
@@ -57,3 +57,4 @@ Migrations run while the previous version of the API is still serving requests. 
 
 - The menu that opens with `/` is in `apps/web/src/editor/command-menu.tsx`.
 - The guide note that every new project starts with is in `apps/api/src/projects/guide.ts`.
+- The languages that code blocks can be colored in are registered in `apps/web/src/parts/highlighter.ts`. The names to choose from are in `code-tokens.ts` in the same directory.
