@@ -164,6 +164,7 @@ function nestSpans(
 ): string {
   let output = '';
   let open: Wrapping[] = [];
+  const lifetimes = measureLifetimes(spans);
   for (const [index, span] of spans.entries()) {
     const wanted = span.formats.filter((format) => format !== 'code');
     // 内側から順に閉じ、続くものは開いたままにする。
@@ -171,10 +172,11 @@ function nestSpans(
     const closing = keep === -1 ? [] : open.slice(keep);
     output += closing.reverse().map(marker).join('');
     open = keep === -1 ? open : open.slice(0, keep);
-    const opening = orderByLifetime(
-      wanted.filter((format) => !open.includes(format)),
-      spans.slice(index),
-    );
+    // 長く続く書式を外側にする。`**太い*斜め*太い**` のように、途中で閉じ直さずに済む。
+    const lifetime = (format: Wrapping) => lifetimes[format][index] ?? 0;
+    const opening = wanted
+      .filter((format) => !open.includes(format))
+      .sort((a, b) => lifetime(b) - lifetime(a));
     output += opening.map(marker).join('');
     open = [...open, ...opening];
     if (!span.formats.includes('code')) output += toPlain(span.text);
@@ -183,17 +185,27 @@ function nestSpans(
   return output + [...open].reverse().map(marker).join('');
 }
 
-/** 長く続く書式を外側にする。`**太い*斜め*太い**` のように、途中で閉じ直さずに済む。 */
-function orderByLifetime(formats: readonly Wrapping[], rest: readonly Span[]): Wrapping[] {
-  const lifetime = (format: Format) => {
-    const end = rest.findIndex((span) => !span.formats.includes(format));
-    return end === -1 ? rest.length : end;
+/** それぞれの書式が、そこからいくつの部分にわたって続くか。後ろから数えて、1度で済ませる。 */
+function measureLifetimes(spans: readonly Span[]): Record<Wrapping, number[]> {
+  const measure = (format: Wrapping) => {
+    const lifetimes: number[] = Array.from({ length: spans.length }, () => 0);
+    let lifetime = 0;
+    for (let i = spans.length - 1; i >= 0; i--) {
+      lifetime = spans[i]?.formats.includes(format) ? lifetime + 1 : 0;
+      lifetimes[i] = lifetime;
+    }
+    return lifetimes;
   };
-  return [...formats].sort((a, b) => lifetime(b) - lifetime(a));
+  return {
+    bold: measure('bold'),
+    italic: measure('italic'),
+    strikethrough: measure('strikethrough'),
+  };
 }
 
 function formatInlineCode(text: string): string {
-  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map((match) => match[0].length));
+  let longest = 0;
+  for (const [run] of text.matchAll(/`+/g)) longest = Math.max(longest, run.length);
   const fence = '`'.repeat(longest + 1);
   // 端が ` か空白のときは、間に1つ空白を入れるのがMarkdownの決まり。
   const pad = /^`|`$|^ [\s\S]* $/.test(text) && text.trim() ? ' ' : '';
@@ -303,12 +315,9 @@ export function parseMarkdown(markdown: string): Line[] {
 
 export const readLanguage = (info: string): string => info.trim().split(/\s+/)[0] ?? '';
 
-/** 表の1行。見出しより短い行には、空のセルを足す。長い行も、文字を捨てずに残す。 */
-export function parseRow(row: string, { aligns }: TableHead, indent: number): RowLine {
-  const cells = splitCellTexts(row).map(parseSpans);
-  while (cells.length < aligns.length) cells.push([]);
-  return rowLine(cells, aligns, indent);
-}
+/** 表の1行。見出しより長い行も、短い行も、書いてあるとおりに読む。列の数は、あとでそろえる。 */
+export const parseRow = (row: string, { aligns }: TableHead, indent: number): RowLine =>
+  rowLine(splitCellTexts(row).map(parseSpans), aligns, indent);
 
 export function parseLine(row: string, nesting: Nesting): Line {
   const { line, body, width } = readStart(row, nesting);
@@ -365,8 +374,7 @@ const ESCAPABLE = /[!-/:-@[-`{-~]/;
 
 export function parseSpans(source: string): Span[] {
   const tokens = tokenize(source);
-  const formats = tokens.map(() => new Set<Format>());
-  pairMarkers(tokens, formats);
+  const formats = pairMarkers(tokens);
   return joinSpans(
     tokens.map((token, index) => ({
       text: token.marker ? literal(token) : token.text,
@@ -378,25 +386,54 @@ export function parseSpans(source: string): Span[] {
 /** 書式にならなかった記号は、ただの文字に戻す。 */
 const literal = ({ marker, left }: Token) => (marker === '~' ? '~~' : (marker ?? '')).repeat(left);
 
-/** 閉じる記号から左へ、対になる開く記号を探す。CommonMarkと同じ手順。 */
-function pairMarkers(tokens: Token[], formats: Set<Format>[]): void {
-  let openers: number[] = [];
+/**
+ * 閉じる記号から左へ、対になる開く記号を探す。CommonMarkと同じ手順。
+ * 長い行でも時間がかからないように、見つからなかったところは覚えておいて、2度は探さない。
+ * 書式の範囲も、始まりと終わりだけを書いておき、最後に1度で広げる。
+ */
+function pairMarkers(tokens: Token[]): Format[][] {
+  const openers: number[] = [];
+  /** 同じ種類の閉じる記号が、ここまで探しても見つからなかった、開く記号の番号。 */
+  const searched = new Map<string, number>();
+  const edges = tokens.map(() => ({ bold: 0, italic: 0, strikethrough: 0 }));
   for (const [index, closer] of tokens.entries()) {
     if (!closer.marker) continue;
+    const kind = `${closer.marker}${closer.canOpen}${closer.length % 3}`;
     while (closer.canClose && closer.left > 0) {
-      const at = openers.findLastIndex((i) => canPair(tokens[i] as Token, closer));
+      const bottom = searched.get(kind) ?? -1;
+      let at = openers.length - 1;
+      while (at >= 0 && (openers[at] as number) > bottom) {
+        if (canPair(tokens[openers[at] as number] as Token, closer)) break;
+        at--;
+      }
       const from = openers[at];
       const opener = from === undefined ? undefined : tokens[from];
-      if (from === undefined || !opener) break;
+      if (from === undefined || !opener || from <= bottom) {
+        searched.set(kind, openers.at(-1) ?? bottom);
+        break;
+      }
       const width = opener.left >= 2 && closer.left >= 2 ? 2 : 1;
       const format = closer.marker === '~' ? 'strikethrough' : width === 2 ? 'bold' : 'italic';
-      for (let i = from + 1; i < index; i++) formats[i]?.add(format);
+      const [start, end] = [edges[from + 1], edges[index]];
+      if (start && end) {
+        start[format]++;
+        end[format]--;
+      }
       opener.left -= width;
       closer.left -= width;
-      openers = openers.slice(0, opener.left > 0 ? at + 1 : at);
+      openers.length = opener.left > 0 ? at + 1 : at;
     }
     if (closer.canOpen && closer.left > 0) openers.push(index);
   }
+  const depth = { bold: 0, italic: 0, strikethrough: 0 };
+  return edges.map((edge) => {
+    const formats: Format[] = [];
+    for (const format of ['bold', 'italic', 'strikethrough'] as const) {
+      depth[format] += edge[format];
+      if (depth[format] > 0) formats.push(format);
+    }
+    return formats;
+  });
 }
 
 function canPair(opener: Token, closer: Token): boolean {
@@ -409,6 +446,7 @@ function canPair(opener: Token, closer: Token): boolean {
 
 function tokenize(source: string): Token[] {
   const tokens: Token[] = [];
+  const readCode = codeReader(source);
   let plain = '';
   const flush = () => {
     if (plain) tokens.push(plainToken(plain));
@@ -425,7 +463,7 @@ function tokenize(source: string): Token[] {
       plain += source[i + 1];
       i += 2;
     } else if (char === '`') {
-      const code = readInlineCode(source, i);
+      const code = readCode(i);
       flush();
       tokens.push(code ? { ...plainToken(code.text), code: true } : plainToken(char));
       i = code?.end ?? i + 1;
@@ -482,15 +520,40 @@ export function markerToken(source: string, index: number, run: string): Token {
   };
 }
 
-export function readInlineCode(
+/**
+ * この文字の中の、`コード` を読む道具。startは、` のあるところ。閉じていなければnull。
+ * ` の並びは、初めに1度だけ調べる。読むたびに終わりまで探すと、長い行で時間がかかる。
+ */
+export function codeReader(
   source: string,
-  start: number,
-): { text: string; end: number } | null {
-  const fence = source.slice(start).match(/^`+/)?.[0] ?? '';
-  const from = start + fence.length;
-  const close = [...source.slice(from).matchAll(/`+/g)].find((m) => m[0].length === fence.length);
-  if (!close) return null;
-  const inner = source.slice(from, from + close.index);
-  const isPadded = /^ [\s\S]* $/.test(inner) && inner.trim() !== '';
-  return { text: isPadded ? inner.slice(1, -1) : inner, end: from + close.index + fence.length };
+): (start: number) => { text: string; end: number } | null {
+  const ends: number[] = [];
+  /** 並びの長さごとの、始まるところ。 */
+  const starts = new Map<number, number[]>();
+  for (const { 0: run, index } of source.matchAll(/`+/g)) {
+    ends.push(index + run.length);
+    const same = starts.get(run.length);
+    if (same) same.push(index);
+    else starts.set(run.length, [index]);
+  }
+  return (start) => {
+    const from = firstFrom(ends, start + 1) ?? start;
+    const size = from - start;
+    const close = firstFrom(starts.get(size) ?? [], from);
+    if (close === undefined) return null;
+    const inner = source.slice(from, close);
+    const isPadded = /^ [\s\S]* $/.test(inner) && inner.trim() !== '';
+    return { text: isPadded ? inner.slice(1, -1) : inner, end: close + size };
+  };
+}
+
+/** 小さい順に並んだ数の中で、この数以上の、最初のもの。 */
+function firstFrom(sorted: readonly number[], least: number): number | undefined {
+  let [low, high] = [0, sorted.length];
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((sorted[middle] as number) < least) low = middle + 1;
+    else high = middle;
+  }
+  return sorted[low];
 }

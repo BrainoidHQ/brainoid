@@ -649,16 +649,13 @@ export function $insertMarkdown(markdown: string): boolean {
 
 const standsAlone = (line: Line | undefined) => line?.kind === 'row' || line?.kind === 'divider';
 
-/** セルに貼る。表なら、いまのセルから順に入れる。ほかの文章は、1行につなげる。 */
+/** セルに貼る。表なら、いまのセルから順に入れる。ほかの文章と、大きすぎる表は、1行につなげる。 */
 function $insertIntoCell(cell: ElementNode, offset: number, parsed: readonly Line[]): void {
   const lines = parsed.filter((line) => lineText(line).trim());
   const place = $placeOfCell(cell);
   if (place && lines.length && lines.every((line) => line.kind === 'row')) {
-    $fillCells(
-      place,
-      lines.map((line) => splitCells(line.spans)),
-    );
-    return;
+    const grid = lines.map((line) => splitCells(line.spans));
+    if ($fillCells(place, grid)) return;
   }
   const spans = joinLines(lines);
   $insertSpans(cell, offset, spans);

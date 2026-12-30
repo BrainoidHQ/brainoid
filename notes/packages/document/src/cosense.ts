@@ -89,10 +89,14 @@ function convertInline(text: string): Span[] {
   return joinSpans(inline(text, []));
 }
 
+/** 角かっこの入れ子を読む深さ。それより深いものは、文字のまま残す。 */
+const DEPTH_MAX = 10;
+
 const DECORATIONS: Record<string, Format> = { '*': 'bold', '/': 'italic', '-': 'strikethrough' };
 
-function inline(text: string, formats: readonly Format[]): Span[] {
+function inline(text: string, formats: readonly Format[], depth = 0): Span[] {
   const spans: Span[] = [];
+  const closing = depth < DEPTH_MAX ? closingBrackets(text) : null;
   let plain = '';
   const flush = () => {
     if (plain) spans.push(...withTags(plain, formats));
@@ -107,41 +111,46 @@ function inline(text: string, formats: readonly Format[]): Span[] {
       i = close + 1;
       continue;
     }
-    const end = char === '[' ? closingBracket(text, i) : -1;
+    const end = closing?.get(i) ?? -1;
     if (end === -1) {
       plain += char;
       i++;
       continue;
     }
     flush();
-    spans.push(...bracket(text.slice(i + 1, end), formats));
+    spans.push(...bracket(text.slice(i + 1, end), formats, depth + 1));
     i = end + 1;
   }
   flush();
   return spans;
 }
 
-function closingBracket(text: string, start: number): number {
-  let depth = 0;
-  for (let i = start; i < text.length; i++) {
-    if (text[i] === '[') depth++;
-    if (text[i] === ']' && --depth === 0) return i;
+/** 開く角かっこごとの、対になる閉じる角かっこの場所。閉じていないものは入らない。 */
+function closingBrackets(text: string): Map<number, number> {
+  const closing = new Map<number, number>();
+  const open: number[] = [];
+  for (const { 0: sign, index } of text.matchAll(/[[\]]/g)) {
+    if (sign === '[') open.push(index);
+    else {
+      const start = open.pop();
+      if (start !== undefined) closing.set(start, index);
+    }
   }
-  return -1;
+  return closing;
 }
 
-function bracket(body: string, formats: readonly Format[]): Span[] {
+function bracket(body: string, formats: readonly Format[], depth: number): Span[] {
   const plain = (text: string): Span[] => [{ text, formats }];
 
   // Cosenseの [[ ]] は太字。Brainoid Notesのリンクとは意味が違う。
   if (body.startsWith('[') && body.endsWith(']'))
-    return inline(body.slice(1, -1), add(formats, 'bold'));
+    return inline(body.slice(1, -1), add(formats, 'bold'), depth);
 
   const decorated = body.match(/^([!"#%&'()*+,\-./{|}<>_~]+) (.+)$/);
   if (decorated) {
     const [, marks = '', content = ''] = decorated;
     const extra = [...marks].flatMap((mark) => DECORATIONS[mark] ?? []);
-    return inline(content, extra.reduce(add, formats));
+    return inline(content, extra.reduce(add, formats), depth);
   }
 
   const formula = body.match(/^\$ (.+)$/);
@@ -150,11 +159,23 @@ function bracket(body: string, formats: readonly Format[]): Span[] {
   const icon = body.match(/^(.+)\.icon(?:\*(\d{1,2}))?$/);
   if (icon) return plain(iconLink(icon[1] as string).repeat(Number(icon[2] ?? 1)));
 
-  const url = body.match(/^(?:(https?:\/\/\S+)(?:\s+(.+))?|(.+?)\s+(https?:\/\/\S+))$/);
-  if (url) return plain(external(url[1] ?? (url[4] as string), url[2] ?? url[3]));
+  const [url, label] = readUrl(body.trim());
+  if (url) return plain(external(url, label));
 
   const isTitle = body.trim() && !/[[\]\n]/.test(body) && !/^[NS]\d+(\.\d+)?,[EW]\d/.test(body);
   return plain(isTitle ? noteLink(body.trim()) : `[${body}]`);
+}
+
+/** 「URL 名前」か「名前 URL」。どちらでもなければ空。 */
+function readUrl(body: string): [url?: string, label?: string | undefined] {
+  const [first] = body.match(/^https?:\/\/\S+/) ?? [];
+  if (first) {
+    const rest = body.slice(first.length);
+    return [first, rest.trimStart() || undefined];
+  }
+  const last = body.match(/\s(https?:\/\/\S+)$/)?.[1];
+  const label = last && body.slice(0, -last.length).trimEnd();
+  return label ? [last, label] : [];
 }
 
 const add = (formats: readonly Format[], format: Format): readonly Format[] =>

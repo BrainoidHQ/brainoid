@@ -15,6 +15,7 @@ import { type FindFile, fileLink, linkFiles, unlinkFiles } from './file-links.ts
 import { textLine } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
 import { linkedTitles } from './references.ts';
+import { trimEndOf } from './trim.ts';
 
 /**
  * 1つのノートを書き出したMarkdownのファイル。形は Open Knowledge Format（OKF）に従う。
@@ -287,10 +288,9 @@ function readFront(lines: readonly string[]): Entry[] | null {
       continue;
     }
     const [, quoted, plain, rest = ''] =
-      line.match(
-        /^(?:("(?:[^"\\]|\\.)*")|([^\s"'#[\]{}&*!|>%@`-][^:]*?))[ \t]*:(?:[ \t]+(.*))?$/,
-      ) ?? [];
-    const name = quoted ? readScalar(quoted) : plain;
+      line.match(/^(?:("(?:[^"\\]|\\.)*")[ \t]*|([^\s"'#[\]{}&*!|>%@`-][^:]*)):(?:[ \t]+(.*))?$/) ??
+      [];
+    const name = quoted ? readScalar(quoted) : plain && trimEndOf(plain, ' \t');
     const values = readValues(rest);
     if (!name || !values) return null;
     entries.push({ name, values });

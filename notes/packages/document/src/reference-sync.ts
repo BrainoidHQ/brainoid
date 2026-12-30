@@ -19,7 +19,7 @@ import {
   ReferenceNode,
   SyntaxNode,
 } from './nodes.ts';
-import { $leaves, $lineOf, $offsetOf, $setPoint, $splitAt, type Leaf } from './positions.ts';
+import { $leaves, $lineOf, $offsetOf, $setPoint, $splitAtEach, type Leaf } from './positions.ts';
 import { findRelation, type Reference, scanReferences } from './references.ts';
 
 /**
@@ -79,21 +79,33 @@ export function $syncReferences(line: ElementNode): void {
   if (isInSync(line, leaves, wanted)) return;
 
   const restore = $rememberSelection(line);
-  for (const part of wanted.flatMap((reference) => reference.parts)) {
-    $splitAt(line, part.start);
-    $splitAt(line, part.end);
-  }
+  $splitAtEach(
+    line,
+    wanted.flatMap(({ parts }) => parts.flatMap(({ start, end }) => [start, end])),
+  );
   $rebuild(line, wanted);
   restore();
+}
+
+/** 行の先頭から順に見ていき、文字のあるところの参照が、何番目かを答える。なければ-1。 */
+function follow(wanted: readonly Reference[]): (leaf: Leaf) => number {
+  let index = 0;
+  return ({ start, end }) => {
+    while (wanted[index] && (wanted[index] as Reference).end <= start) index++;
+    const reference = wanted[index];
+    return reference && reference.start < end ? index : -1;
+  };
 }
 
 function isInSync(line: ElementNode, leaves: Leaf[], wanted: Reference[]): boolean {
   const wrappers = line.getChildren().filter($isReferenceNode);
   if (wrappers.length !== wanted.length) return false;
-  return leaves.every(({ node, start, end }) => {
+  const indexOf = follow(wanted);
+  return leaves.every((leaf) => {
+    const { node, start, end } = leaf;
     const parent = node.getParent();
     const wrapper = $isReferenceNode(parent) ? parent : null;
-    const index = wanted.findIndex((reference) => reference.start < end && start < reference.end);
+    const index = indexOf(leaf);
     const reference = wanted[index];
     if (!reference) return wrapper === null && !$isSyntaxNode(node);
     if (!wrapper?.is(wrappers[index])) return false;
@@ -109,8 +121,10 @@ function $rebuild(line: ElementNode, wanted: Reference[]): void {
   // 前からある印を使い回す。印を付け直すより、相手の編集とぶつかりにくい。
   const free = new Set(line.getChildren().filter($isReferenceNode));
   const children: LexicalNode[] = [];
-  for (const { node, start, end } of leaves) {
-    const reference = wanted.find((candidate) => candidate.start <= start && end <= candidate.end);
+  const indexOf = follow(wanted);
+  for (const leaf of leaves) {
+    const { node, start, end } = leaf;
+    const reference = wanted[indexOf(leaf)];
     const part = reference?.parts.find(
       (candidate) => candidate.start <= start && end <= candidate.end,
     );

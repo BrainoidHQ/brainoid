@@ -1,4 +1,5 @@
 import type { Align } from './nodes.ts';
+import { trimOf } from './trim.ts';
 
 /**
  * Markdownを、行のまとまり（字下げ、囲んだコード、表、区切り線）として見る。
@@ -88,7 +89,8 @@ export class Nesting {
 
 // ---- 囲んだコード ----
 
-export const FENCE = /^(`{3,}|~{3,})\s*([^`]*)$/;
+// 記号と空白は、続くだけ読んでから戻らない。戻ると、長い行で時間がかかる。
+export const FENCE = /^(`{3,}(?!`)|~{3,}(?!~))\s*(?!\s)([^`]*)$/;
 
 /** 囲んだコードを閉じる行。開いた記号と同じか、それより長い。 */
 export const closingFence = (mark: string) => new RegExp(`^\\s*${mark[0]}{${mark.length},}\\s*$`);
@@ -110,9 +112,15 @@ const RULES: Record<Align, string> = {
 
 const hasPipe = (row: string) => /^(?:[^\\|]|\\.)*\|/.test(row);
 
+const trimCell = (text: string) => trimOf(text, ' \t');
+
 /** 「--- | ---」のように、見出しの下に引く線に見える行。 */
 export const isTableRule = (row: string) =>
-  /^[ \t]*\|?(?:[ \t]*:?-+:?[ \t]*\|)*[ \t]*:?-+:?[ \t]*\|?[ \t]*$/.test(row);
+  trimCell(row)
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .every((cell) => /^:?-+:?$/.test(trimCell(cell)));
 
 /** 次の行によっては、表の見出しになる行。 */
 export function mayStartTable(row: string): boolean {
@@ -141,22 +149,21 @@ export const isTableBody = (row: string, { hasEdge }: TableHead) =>
 
 /** 行を、セルごとのMarkdownに分ける。セルの中の \| は、| に戻す。 */
 export function splitCellTexts(row: string): string[] {
-  const text = row.replace(/^[ \t]*\|?/, '').replace(/[ \t]+$/, '');
+  const text = trimCell(row).replace(/^\|/, '');
   const cells = [''];
   for (const [part] of text.matchAll(/\\[\s\S]|[^\\|]+|[\s\S]/g)) {
     if (part === '|') cells.push('');
     else cells[cells.length - 1] += part === '\\|' ? '|' : part;
   }
   if (cells.length > 1 && !cells.at(-1)) cells.pop();
-  return cells.map((cell) => cell.replace(/^[ \t]+|[ \t]+$/g, ''));
+  return cells.map(trimCell);
 }
 
-/** 見出しの行にない列は、ほかの道具では捨てられてしまうので、いちばん長い行に合わせる。 */
+/** 見出しの行にない列は、ほかの道具では捨てられてしまう。見出しは、いちばん長い行にそろえて渡す。 */
 export function formatTable(rows: readonly string[][], aligns: readonly Align[]): string[] {
-  const columns = Array.from({ length: Math.max(...rows.map((row) => row.length)) }, (_, i) => i);
   const [header, ...body] = rows.map(
-    (row) => `|${columns.map((i) => (row[i] ? ` ${row[i]} ` : ' ')).join('|')}|`,
+    (row) => `|${row.map((cell) => (cell ? ` ${cell} ` : ' ')).join('|')}|`,
   );
-  const rule = `| ${columns.map((i) => RULES[aligns[i] ?? 'none']).join(' | ')} |`;
+  const rule = `| ${aligns.map((align) => RULES[align]).join(' | ')} |`;
   return [header ?? '', rule, ...body];
 }

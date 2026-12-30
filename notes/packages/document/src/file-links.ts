@@ -1,5 +1,5 @@
 import { noteKey } from '@brainoid/contract';
-import { closingFence, FENCE, readInlineCode, splitIndent } from './markdown.ts';
+import { closingFence, codeReader, FENCE, splitIndent } from './markdown.ts';
 import { matchReference, noteLink } from './references.ts';
 
 /**
@@ -119,11 +119,12 @@ function rewriteLinks(markdown: string, rewrite: Rewrite): string {
 }
 
 function rewriteRow(row: string, rewrite: Rewrite, isCell: boolean): string {
+  const readCode = codeReader(row);
   let output = '';
   for (let i = 0; i < row.length; ) {
     const char = row[i] as string;
     const link = /[![@＠]/.test(char) ? rewrite(row, i, isCell) : null;
-    const code = char === '`' ? readInlineCode(row, i) : null;
+    const code = char === '`' ? readCode(i) : null;
     const end = link?.end ?? code?.end ?? i + (char === '\\' ? 2 : 1);
     output += link?.text ?? row.slice(i, end);
     i = end;

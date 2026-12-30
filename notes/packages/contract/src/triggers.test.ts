@@ -24,6 +24,19 @@ describe('ノートに起きることの読み取り', () => {
     expect(parseSchedule(text)).toBeNull();
   });
 
+  it('長すぎるものは、時間をかけずに断る', () => {
+    const started = Date.now();
+    const parts = ['が', ' ', 'がに', 'が ', '「'];
+    for (const part of parts) {
+      for (const size of [900, 30_000]) {
+        expect(parseTrigger(`[[本]]の${part.repeat(size / part.length)}x`)).toBeNull();
+      }
+    }
+    expect(Date.now() - started).toBeLessThan(2_000);
+    const longest = `[[${'本'.repeat(200)}]]の「${'状'.repeat(40)}」が「${'完'.repeat(300)}」になったら`;
+    expect(parseTrigger(longest)).toMatchObject({ event: 'became', type: '本'.repeat(200) });
+  });
+
   it.each([
     ['[[議事録]]のノートが書き換えられたら', '議事録'],
     ['[[議事録]]のページが書き換えられたら', '議事録'],

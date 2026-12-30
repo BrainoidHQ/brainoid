@@ -5,11 +5,13 @@ import { createYDoc, prepareYRoom } from '@lexical/y/server';
 import * as Y from '@y/y';
 import { $getRoot, $isTextNode, type ElementNode } from 'lexical';
 import { $adoptNotation } from './adoption.ts';
+import { maskedLine } from './fact-lines.ts';
 import { FACTS_ROOT, FactsStore, hasFacts } from './facts.ts';
 import { $createLineNode, $readLines, type Line } from './lines.ts';
 import { $isReferenceNode, $isSyntaxNode, documentNodes } from './nodes.ts';
 import { $lines, $textLines } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
+import { scanReferences } from './references.ts';
 import { $addresseeOf, $findReference, replyMark } from './replies.ts';
 
 export { $lines };
@@ -119,6 +121,20 @@ export function migrateDocument(state: Bytes, from: number, migrations = MIGRATI
   document.destroy();
   return added.length > 1 ? (Y.mergeUpdates(added) as Bytes) : (added[0] ?? null);
 }
+
+/**
+ * 行から本文を作ると、少なくともこの大きさ（バイト）になる。
+ * 細かいものばかりの長いノートは、作り終えてから大きさを測ると、それだけでメモリと時間を使い切る。
+ */
+export const leastSizeOf = (lines: readonly Line[]): number =>
+  lines.reduce((size, line) => {
+    const references = scanReferences(maskedLine(line)).reduce(
+      (sum, { target }) => sum + (target.kind === 'note' ? 250 : 70),
+      0,
+    );
+    const cells = line.kind === 'row' ? line.aligns.length : 0;
+    return size + 10 + cells * 100 + references + line.spans.length * 20;
+  }, 0);
 
 /** まだ何も書かれていない本文は、読み書きの前に最初の空行を用意する。 */
 const prepared = (state: Bytes | null) => state ?? createDocument([]);

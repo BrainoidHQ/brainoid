@@ -28,6 +28,7 @@ import { countNumbers } from './numbers.ts';
 import { $leaves, $lines } from './positions.ts';
 import { $syncReferences, maskText } from './reference-sync.ts';
 import { scanReferences } from './references.ts';
+import { trimEndOf } from './trim.ts';
 
 /** 本文を、エディタから切り離して扱うための形。Markdown、取り込み、索引はこれを使う。 */
 
@@ -71,33 +72,39 @@ export const textLine = (text: string, indent = 0): Line => ({
 });
 
 /**
+ * 1つの本文の中で、列の数をそろえる表のセルの上限。
+ * 1行だけが長い表をそろえると、本文の大きさからは思いもよらない数の、空のセルができる。
+ * これだけのセルがあると、空でも、1つのノートに保存できる大きさを超える。
+ */
+export const TABLE_CELLS_MAX = 10_000;
+
+/**
  * 前後の行と合わせて決まることを、行の1つずつに書き込む。
  * 番号は、並びから数えたものにする。表の行は、列の数、寄せ方、字下げを、見出しの行に合わせる。
+ * 大きすぎる表は、見出しだけを、いちばん長い行に合わせる。ほかの行は、列が足りないまま残す。
  */
 export function arrangeLines(lines: readonly Line[]): Line[] {
   const numbers = countNumbers(
     lines.map((line) => ({ ...line, start: line.kind === 'number' ? line.start : null })),
   );
   const arranged: Line[] = [];
+  let cells = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as Line;
     if (line.kind === 'row') {
       const rows = takeWhile(lines, i, (next) => next.kind === 'row') as RowLine[];
-      arranged.push(...arrangeRows(rows, line));
+      const width = rows.reduce((most, row) => Math.max(most, row.aligns.length), 0);
+      const isSmall = cells + rows.length * width <= TABLE_CELLS_MAX;
+      if (isSmall) cells += rows.length * width;
+      for (const [index, row] of rows.entries()) {
+        arranged.push(fillRow(row, isSmall || index === 0 ? width : row.aligns.length, line));
+      }
       i += rows.length - 1;
     } else {
       arranged.push(line.kind === 'number' ? { ...line, start: numbers[i] ?? line.start } : line);
     }
   }
   return arranged;
-}
-
-function arrangeRows(rows: readonly RowLine[], { aligns, indent }: RowLine): RowLine[] {
-  const width = Math.max(...rows.map((row) => row.aligns.length));
-  return rows.map((row) => {
-    const missing = Array.from({ length: width - row.aligns.length }, () => []);
-    return rowLine([...splitCells(row.spans), ...missing], aligns, indent);
-  });
 }
 
 export function takeWhile(
@@ -152,16 +159,22 @@ export function rowLine(
 /** セルの端の空白は、Markdownでは区切りの一部になるので、残さない。コードの中の空白は、文字として残す。 */
 function trimCell(source: readonly Span[]): Span[] {
   const spans = [...joinSpans(source)];
-  const trim = (at: 0 | -1, pattern: RegExp) => {
+  const trim = (at: 0 | -1, cut: (text: string) => string) => {
     for (let span = spans.at(at); span && !span.formats.includes('code'); span = spans.at(at)) {
-      const text = span.text.replace(pattern, '');
+      const text = cut(span.text);
       spans.splice(at, 1, ...(text ? [{ ...span, text }] : []));
       if (text) return;
     }
   };
-  trim(0, /^ +/);
-  trim(-1, / +$/);
+  trim(0, (text) => text.replace(/^ +/, ''));
+  trim(-1, (text) => trimEndOf(text, ' '));
   return spans;
+}
+
+/** 列が足りない行に、空のセルを足す。 */
+export function fillRow(row: RowLine, width: number, { aligns, indent } = row): RowLine {
+  const missing = Array.from({ length: width - row.aligns.length }, () => []);
+  return rowLine([...splitCells(row.spans), ...missing], aligns, indent);
 }
 
 /** 何行かの文字を、空白でつないで、1行にする。 */

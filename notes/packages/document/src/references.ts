@@ -1,4 +1,5 @@
 import { ICON_SUFFIX, NOTE_TITLE_MAX, noteKey } from '@brainoid/contract';
+import { trimEndOf } from './trim.ts';
 
 /**
  * 本文の中の参照（ノート、メンション、アイコン、URL、画像）。
@@ -108,7 +109,7 @@ function toReference(match: RegExpExecArray): Reference | null {
 }
 
 /** 文の終わりの句読点は、URLに含めない。 */
-const trimUrl = (url: string) => url.replace(/[.,;:!?']+$/, '');
+const trimUrl = (url: string) => trimEndOf(url, ".,;:!?'");
 
 const ANY_URL = new RegExp(URL_BODY, 'gu');
 

@@ -18,7 +18,7 @@ import {
   type Writer,
   withoutTaken,
 } from '@brainoid/document';
-import { createDocument } from '@brainoid/document/server';
+import { createDocument, leastSizeOf } from '@brainoid/document/server';
 import { and, asc, desc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { strToU8, Zip, ZipDeflate } from 'fflate';
 import { usernamesOf } from '../auth/usernames.ts';
@@ -50,7 +50,8 @@ export async function importNotes(
       if (note.markdown.split(/[\n[*`~]/).length > IMPORT_PIECES_MAX) return null;
       const lines = parseMarkdown(note.markdown);
       const found = takeFacts(lines, note.facts);
-      return createDocument(withoutTaken(lines, found), found.facts);
+      const rest = withoutTaken(lines, found);
+      return leastSizeOf(rest) > MAX_NOTE_BYTES ? null : createDocument(rest, found.facts);
     });
     if (!state || state.length > MAX_NOTE_BYTES) {
       result.tooLong.push(note.title);

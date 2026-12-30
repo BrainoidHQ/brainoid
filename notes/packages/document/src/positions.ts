@@ -114,6 +114,19 @@ export function $splitAt(line: ElementNode, offset: number): void {
   if (leaf && $isTextNode(leaf.node)) leaf.node.splitText(offset - leaf.start);
 }
 
+/** いくつもの場所で、まとめて分ける。1つずつ分けると、そのたびに行の全体を数え直す。offsetsは、小さい順に並べる。 */
+export function $splitAtEach(line: ElementNode, offsets: readonly number[]): void {
+  let next = 0;
+  for (const { node, start, end } of $leaves(line)) {
+    const inside: number[] = [];
+    for (; next < offsets.length && (offsets[next] as number) < end; next++) {
+      const offset = (offsets[next] as number) - start;
+      if (offset > 0) inside.push(offset);
+    }
+    if (inside.length && $isTextNode(node)) node.splitText(...inside);
+  }
+}
+
 export function $textsBetween(line: ElementNode, start: number, end: number): TextNode[] {
   $splitAt(line, start);
   $splitAt(line, end);

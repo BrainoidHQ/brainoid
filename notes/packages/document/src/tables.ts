@@ -9,7 +9,7 @@ import {
   type LexicalNode,
   ParagraphNode,
 } from 'lexical';
-import { $createLineNode, type RowLine, type Span } from './lines.ts';
+import { $createLineNode, type RowLine, type Span, TABLE_CELLS_MAX } from './lines.ts';
 import {
   $createTableCellNode,
   $createTableRowNode,
@@ -190,11 +190,13 @@ export function $addColumn(side: 'left' | 'right'): boolean {
   const place = $cellPlace();
   if (!place) return false;
   const { rows, row, column } = place;
+  const isSmall = isFillable(rows.length, widthOf(rows) + 1);
   for (const one of rows) {
     const cells = one.getCells();
     const beside = cells[column];
     const cell = $createTableCellNode('none', one.getDepth());
-    if (!beside) $fillRow(one, column + 1);
+    // 大きすぎる表では、列の足りない行を、足りないままにする。
+    if (!beside) isSmall && $fillRow(one, column + 1);
     else if (side === 'left') beside.insertBefore(cell);
     else beside.insertAfter(cell);
   }
@@ -237,6 +239,9 @@ export function $removeTable(): boolean {
   for (const row of place.rows) row.remove();
   return true;
 }
+
+/** すべての行を、この幅にそろえてよいか。1行だけが長い表では、空のセルが、際限なく増える。 */
+const isFillable = (height: number, width: number) => height * width <= TABLE_CELLS_MAX;
 
 /** 列が足りない行に、空のセルを足す。 */
 function $fillRow(row: TableRowNode, width: number): void {
@@ -396,12 +401,16 @@ export function $isAcrossCells(): boolean {
 
 // ---- 貼り付け ----
 
-/** 表の中に、別の表を貼る。いまのセルを左上にして、文字を置き換える。足りない行と列は足す。 */
+/**
+ * 表の中に、別の表を貼る。いまのセルを左上にして、文字を置き換える。足りない行と列は足す。
+ * 表が大きくなりすぎるなら、何もせずfalseを返す。
+ */
 export function $fillCells(
   { rows, row, column, index }: CellPlace,
   grid: readonly Span[][][],
-): void {
-  const width = Math.max(widthOf(rows), column + Math.max(...grid.map((cells) => cells.length)));
+): boolean {
+  const width = grid.reduce((most, cells) => Math.max(most, column + cells.length), widthOf(rows));
+  if (!isFillable(Math.max(rows.length, index + grid.length), width)) return false;
   for (const one of rows) $fillRow(one, width);
   let target = row;
   let last: ElementNode | undefined;
@@ -423,6 +432,7 @@ export function $fillCells(
     }
   }
   if (last) $placeCaretAtEnd(last);
+  return true;
 }
 
 // ---- 形を守る ----

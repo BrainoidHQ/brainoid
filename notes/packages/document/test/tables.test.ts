@@ -1,6 +1,7 @@
 import {
   $getRoot,
   $getSelection,
+  $isElementNode,
   $isRangeSelection,
   createEditor,
   type LexicalEditor,
@@ -38,6 +39,7 @@ import {
   $toggleLineStyle,
   documentNodes,
   formatMarkdown,
+  type Line,
   parseMarkdown,
   registerReferences,
   registerTables,
@@ -370,6 +372,27 @@ describe('表のコピーと貼り付け', () => {
     open('| a | b |', '| --- | --- |', '| c | d‸ |');
     run(() => $insertMarkdown('| 1 | 2 |\n| --- | --- |\n| 3 | 4 |'));
     expect(now()).toEqual(['| a | b | |', '| --- | --- | --- |', '| c | 1 | 2 |', '| | 3 | 4‸ |']);
+  });
+
+  it('大きくなりすぎる表は、表のまま貼らず、文字だけにする', () => {
+    const wide = `|${' x |'.repeat(200)}\n|${' --- |'.repeat(200)}`;
+    open(...['| a |', '| --- |', '| b‸ |'], ...Array.from({ length: 100 }, () => '| c |'));
+    run(() => $insertMarkdown(wide));
+    const cells = run(() => $textLines().length);
+    expect(cells).toBe(102);
+    expect(now()[2]).toBe(`| b${'x '.repeat(200).trim()}‸ |`);
+  });
+
+  it('1行だけが長い、大きな表に列を足しても、ほかの行は増えない', () => {
+    open(...['| a |', '| --- |', '| b‸ |'], ...Array.from({ length: 200 }, () => '| c |'));
+    const wide = `|${' x |'.repeat(200)}\n|${' --- |'.repeat(200)}`;
+    run(() => $lines()[0]?.replace($createLineNode(parseMarkdown(wide)[0] as Line)));
+    run(() => {
+      const last = $lines()[0]?.getLastChild();
+      if ($isElementNode(last)) $placeCaret(last, 0);
+      $addColumn('right');
+    });
+    expect(run(() => $textLines().length)).toBe(201 + 201);
   });
 
   it('セルにほかの文章を貼ると、1行につながる', () => {

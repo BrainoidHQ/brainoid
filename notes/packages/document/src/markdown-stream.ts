@@ -1,10 +1,18 @@
-import { FORMATS, type Line, type Span, textLine } from './lines.ts';
 import {
+  FORMATS,
+  fillRow,
+  type Line,
+  type RowLine,
+  type Span,
+  TABLE_CELLS_MAX,
+  textLine,
+} from './lines.ts';
+import {
+  codeReader,
   markerToken,
   parseLine,
   parseRow,
   parseSpans,
-  readInlineCode,
   readLanguage,
   readStart,
   SEPARATOR,
@@ -42,6 +50,8 @@ export class MarkdownStream {
   private header: string | null = null;
   private table: (TableHead & { indent: number }) | null = null;
   private last: Line['kind'] | null = null;
+  /** 表に、これまでに書いたセルの数。 */
+  private cells = 0;
   private readonly nesting = new Nesting();
 
   push(chunk: string): StreamStep[] {
@@ -79,7 +89,8 @@ export class MarkdownStream {
         : this.start(header);
     }
     if (this.table && isTableBody(row, this.table)) {
-      return this.start(parseRow(row, this.table, this.table.indent));
+      const { aligns, indent } = this.table;
+      return this.start(this.fill(parseRow(row, this.table, indent), aligns.length));
     }
     this.table = null;
     // 返事の中の空の行は、行が並ぶこの本文では、すき間が空くだけになる。
@@ -98,6 +109,14 @@ export class MarkdownStream {
       return [];
     }
     return this.finishLine(row);
+  }
+
+  /** 見出しより短い行には、空のセルを足す。あとからはそろえられないので、1行ずつ見て決める。 */
+  private fill(row: RowLine, width: number): RowLine {
+    const isSmall = this.cells + width <= TABLE_CELLS_MAX;
+    const filled = isSmall ? fillRow(row, width) : row;
+    this.cells += filled.aligns.length;
+    return filled;
   }
 
   private finishCode(row: string, code: NonNullable<typeof this.code>): StreamStep[] {
@@ -165,6 +184,7 @@ const isUndecided = (row: string) =>
  */
 export function settledLength(source: string): number {
   const open: { marker: string; length: number; at: number }[] = [];
+  const readCode = codeReader(source);
   let at = 0;
   while (at < source.length) {
     const rest = source.slice(at);
@@ -174,7 +194,7 @@ export function settledLength(source: string): number {
       continue;
     }
     if (rest[0] === '`') {
-      const code = readInlineCode(source, at);
+      const code = readCode(at);
       if (!code || code.end === source.length) break;
       at = code.end;
       continue;
@@ -206,7 +226,7 @@ const UNFINISHED = [
   /^!$/,
   /^!?\[[^\]\n]{0,400}$/,
   /^\[\[[^[\]\n]{0,400}\]$/,
-  /^!?\[[^[\]\n]*\](?:\([^)\s]*)?$/,
+  /^!?\[[^[\]\n]*\](?:\([^)\s[\]]*)?$/,
   /^h(?:t(?:t(?:ps?(?::\/?)?)?)?)?$/,
   /^https?:\/\/[!-~]*$/,
   /^[@＠](?:[\p{L}\p{M}\p{N}_-]*|\[\[?[^[\]\n]{0,400}\]?)$/u,

@@ -44,9 +44,14 @@ const NOT_PROPERTY = /^(?:型|種類|タイトル|題名|リンク)$/u;
 const NOT_VALUE =
   /^(?:空|から|空欄|空白)$|(?:以上|以下|以外|未満|より.*|または.*|もしくは.*|[、,・].*)$/u;
 
+/** これより長いものは読まない。型、プロパティ、値の名前を、どれも長さの上限まで書いても収まる。 */
+const TRIGGER_MAX = 1_000;
+
 /** 読み取れなければnull。推測で動かさず、書き方を案内する。 */
 export function parseTrigger(source: string): NoteTrigger | null {
-  const text = source.normalize('NFKC').trim();
+  if (source.length > TRIGGER_MAX) return null;
+  // 続く空白を1つにしておくと、空白のどこで区切るかを試すだけの時間がかからない。
+  const text = source.normalize('NFKC').trim().replace(/\s+/gu, ' ');
   const typeOf = ({ link, name }: Record<string, string | undefined> = {}) =>
     (link ?? name)?.trim() ?? '';
 
