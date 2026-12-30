@@ -3,7 +3,7 @@ import {
   body,
   expectAccessible,
   lines,
-  openPage,
+  openNote,
   query,
   resetDatabase,
   type Sync,
@@ -51,7 +51,7 @@ const options = (page: Page) => page.getByRole('listbox').getByRole('option');
 
 /** クラス「本」の「表紙」に、画像を入れると決める。 */
 async function defineBook(page: Page): Promise<void> {
-  await openPage(page, '本');
+  await openNote(page, '本');
   await page.getByLabel('種類').selectOption('クラス');
   await facts(page).getByRole('button', { name: 'プロパティを追加' }).click();
   await page.keyboard.type('表紙');
@@ -66,7 +66,7 @@ async function defineBook(page: Page): Promise<void> {
 test('画像のURLを貼ると画像になり、「/」の一覧からも入れられる', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await serveImages(page);
-  await openPage(page, '図');
+  await openNote(page, '図');
   await body(page).click();
   await paste(page, `${HOST}/a.png`);
   await expect(figures(page)).toHaveCount(1);
@@ -117,7 +117,7 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   const asked = await serveImages(page);
   await defineBook(page);
 
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await facts(page).getByRole('button', { name: '型を付ける' }).click();
   await page.keyboard.type('本');
   await expect(options(page).first()).toContainText('本');
@@ -139,10 +139,10 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   await page.keyboard.press('Enter');
   await expect(cover).toHaveAttribute('src', `${HOST}/cover?id=2`);
   await expect
-    .poll(() => query(`select values from page_properties where name = '表紙' order by values`))
+    .poll(() => query(`select values from note_properties where name = '表紙' order by values`))
     .toEqual([{ values: [`![](${HOST}/cover?id=2)`] }, { values: ['画像'] }]);
 
-  await openPage(page, '旅のメモ');
+  await openNote(page, '旅のメモ');
   await body(page).click();
   await page.keyboard.type('記念館に行った');
   await expect.poll(() => stored('旅のメモ')).toBe('記念館に行った');
@@ -183,14 +183,14 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   expect(problems).toEqual([]);
 });
 
-test('クラスのページの一覧も、まとめ方を選んだまま、グリッドで見られる', async ({ browser }) => {
+test('クラスのノートの一覧も、まとめ方を選んだまま、グリッドで見られる', async ({ browser }) => {
   test.setTimeout(60_000);
   const { page, problems } = await start(browser);
   await serveImages(page);
   await defineBook(page);
   /** 本文に書いて、欄に移す。貼った画像も、行ごと移る。 */
   const write = async (title: string, author: string, cover?: string) => {
-    await openPage(page, title);
+    await openNote(page, title);
     await body(page).click();
     await page.keyboard.type('型:: 本');
     await page.keyboard.press('Enter');
@@ -205,7 +205,7 @@ test('クラスのページの一覧も、まとめ方を選んだまま、グ�
     }
     await expect
       .poll(() =>
-        query(`select 1 from links l join pages p on p.id = l.source_id where p.title = $1`, [
+        query(`select 1 from links l join notes p on p.id = l.source_id where p.title = $1`, [
           title,
         ]),
       )
@@ -215,8 +215,8 @@ test('クラスのページの一覧も、まとめ方を選んだまま、グ�
   await write('にばん', '夏目漱石');
   await write('さんばん', '宮沢賢治', `${HOST}/c.png`);
 
-  await openPage(page, '本');
-  const related = page.getByRole('complementary', { name: 'つながっているページ' });
+  await openNote(page, '本');
+  const related = page.getByRole('complementary', { name: 'つながっているノート' });
   const cards = related.locator('.card');
   const choose = (name: string) => related.getByRole('button', { name, exact: true }).click();
   await expect(cards).toHaveCount(3);
@@ -244,7 +244,7 @@ test('クラスのページの一覧も、まとめ方を選んだまま、グ�
   await expect(cards).toHaveCount(0);
   await page.goto('/projects/notes');
   await expect(page.locator('.card')).toHaveCount(4);
-  await openPage(page, '著者');
+  await openNote(page, '著者');
   await expect(related.getByRole('heading', { level: 3 })).toHaveCount(2);
   await expect(cards).toHaveCount(3);
   expect(problems).toEqual([]);

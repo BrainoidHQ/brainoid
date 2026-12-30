@@ -1,10 +1,10 @@
 import { readWhen } from '@brainoid/document';
 import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
-import { agentArrivals, agentRuns, agents, pages, projects } from '../db/schema.ts';
+import { agentArrivals, agentRuns, agents, notes, projects } from '../db/schema.ts';
 import { log } from '../log.ts';
-import { triggerOf } from '../pages/arrivals.ts';
-import { agentStatus, planNext, readAgentPage, startRun } from './agents.ts';
+import { triggerOf } from '../notes/arrivals.ts';
+import { agentStatus, planNext, readAgentNote, startRun } from './agents.ts';
 import { nextArrival } from './arrivals.ts';
 import {
   type AskingDependencies,
@@ -17,7 +17,7 @@ import {
   type Run,
 } from './runs.ts';
 
-/** 時刻が来たか、待っていたことがページに起きたエージェントを、働かせる。 */
+/** 時刻が来たか、待っていたことがノートに起きたエージェントを、働かせる。 */
 
 const HOUR = 3_600_000;
 const DUE_MAX = 1_000;
@@ -26,7 +26,7 @@ const UNSENT = sql`now() - interval '1 minute'`;
 
 /**
  * 1分ごとに呼ばれる。時刻の来たエージェントを1回ずつ働かせ、次の時刻に進める。
- * ページに起きることを待っているエージェントは、そのページごとに働かせる。
+ * ノートに起きることを待っているエージェントは、そのノートごとに働かせる。
  * 同時に2回呼ばれても、止まっていた間に何回分が過ぎていても、働くのは1回だけ。
  */
 export async function runDueAgents(
@@ -36,18 +36,18 @@ export async function runDueAgents(
   if (!enqueue) return 0;
   await giveUpAbandoned(db);
   const due = await db
-    .select({ pageId: agents.pageId })
+    .select({ noteId: agents.noteId })
     .from(agents)
     .where(lte(agents.nextRunAt, now))
     .orderBy(agents.nextRunAt)
     .limit(DUE_MAX);
   const started: string[] = [];
-  for (const { pageId } of due) {
-    const run = await takeTurn(db, env, pageId, now).catch(async (err: unknown) => {
+  for (const { noteId } of due) {
+    const run = await takeTurn(db, env, noteId, now).catch(async (err: unknown) => {
       // 1つの失敗で、ほかのエージェントまで止めない。毎分つまずき続けないように、間も空ける。
-      log.error({ err, pageId }, 'エージェントを動かせませんでした。1時間後に、もう一度試します');
+      log.error({ err, noteId }, 'エージェントを動かせませんでした。1時間後に、もう一度試します');
       const later = new Date(now.getTime() + HOUR);
-      await db.update(agents).set({ nextRunAt: later }).where(eq(agents.pageId, pageId));
+      await db.update(agents).set({ nextRunAt: later }).where(eq(agents.noteId, noteId));
       return null;
     });
     if (!run) continue;
@@ -78,13 +78,13 @@ export async function runDueAgents(
   return started.length;
 }
 
-/** エージェントのページもプロジェクトも削除されておらず、AIを使う設定になっているか。 */
-async function isInUse(tx: Queryable, agentPageId: string): Promise<boolean> {
+/** エージェントのノートもプロジェクトも削除されておらず、AIを使う設定になっているか。 */
+async function isInUse(tx: Queryable, agentNoteId: string): Promise<boolean> {
   const [place] = await tx
-    .select({ id: pages.id })
-    .from(pages)
-    .innerJoin(projects, and(eq(projects.id, pages.projectId), isNull(projects.deletedAt)))
-    .where(and(eq(pages.id, agentPageId), isNull(pages.deletedAt), eq(projects.aiEnabled, true)));
+    .select({ id: notes.id })
+    .from(notes)
+    .innerJoin(projects, and(eq(projects.id, notes.projectId), isNull(projects.deletedAt)))
+    .where(and(eq(notes.id, agentNoteId), isNull(notes.deletedAt), eq(projects.aiEnabled, true)));
   return place !== undefined;
 }
 
@@ -92,24 +92,24 @@ async function isInUse(tx: Queryable, agentPageId: string): Promise<boolean> {
 async function takeTurn(
   db: Database,
   env: AskingDependencies['env'],
-  pageId: string,
+  noteId: string,
   now: Date,
 ): Promise<Run | null> {
   return db.transaction(async (tx) => {
     const [agent] = await tx
       .select()
       .from(agents)
-      .where(and(eq(agents.pageId, pageId), lte(agents.nextRunAt, now)))
+      .where(and(eq(agents.noteId, noteId), lte(agents.nextRunAt, now)))
       .for('update', { skipLocked: true });
     if (!agent) return null;
     // 承認した文章から予定を読む。いまの指示が変わっていても、予定だけは進めておく。
     const next = planNext(readWhen(agent.approvedText), agent.timeZone, now);
     const moveOn = () =>
-      tx.update(agents).set({ nextRunAt: next }).where(eq(agents.pageId, pageId));
+      tx.update(agents).set({ nextRunAt: next }).where(eq(agents.noteId, noteId));
 
     const status =
-      (await isInUse(tx, pageId)) &&
-      (await agentStatus(tx, agent, await readAgentPage(tx, pageId)));
+      (await isInUse(tx, noteId)) &&
+      (await agentStatus(tx, agent, await readAgentNote(tx, noteId)));
     if (status !== 'active' || !agent.approvedBy) {
       await moveOn();
       return null;
@@ -130,9 +130,9 @@ async function takeTurn(
   });
 }
 
-// ---- ページに起きたことで動かす ----
+// ---- ノートに起きたことで動かす ----
 
-/** 待っているページがあるエージェントを、費用の上限の中で働かせる。始められない分は、次の回まで残す。 */
+/** 待っているノートがあるエージェントを、費用の上限の中で働かせる。始められない分は、次の回まで残す。 */
 async function startArrivals(db: Database, env: AskingDependencies['env']): Promise<Run[]> {
   const started: Run[] = [];
   const waiting = await db
@@ -149,32 +149,32 @@ async function startArrivals(db: Database, env: AskingDependencies['env']): Prom
         await announce(db, run);
       }
     } catch (err) {
-      log.error({ err, pageId: agentId }, 'ページに起きたことで、エージェントを動かせませんでした');
+      log.error({ err, noteId: agentId }, 'ノートに起きたことで、エージェントを動かせませんでした');
     }
   }
   return started;
 }
 
-/** 待っているページを1つ選び、その記録を返す。指示が変わって休んでいる間は、承認し直すまで待たせる。 */
+/** 待っているノートを1つ選び、その記録を返す。指示が変わって休んでいる間は、承認し直すまで待たせる。 */
 async function takeArrival(
   db: Database,
   env: AskingDependencies['env'],
-  agentPageId: string,
+  agentNoteId: string,
 ): Promise<Run | null> {
   return db.transaction(async (tx) => {
     const [agent] = await tx
       .select()
       .from(agents)
-      .where(eq(agents.pageId, agentPageId))
-      // 索引を作る側は、ページを押さえたまま、このエージェントの列に並べる。互いに待ち合わない強さで押さえる。
+      .where(eq(agents.noteId, agentNoteId))
+      // 索引を作る側は、ノートを押さえたまま、このエージェントの列に並べる。互いに待ち合わない強さで押さえる。
       .for('no key update', { skipLocked: true });
     const trigger = agent ? triggerOf(agent) : null;
     if (!agent?.approvedBy || !trigger) return null;
-    if (!(await isInUse(tx, agentPageId))) return null;
-    if ((await agentStatus(tx, agent, await readAgentPage(tx, agentPageId))) !== 'active') {
+    if (!(await isInUse(tx, agentNoteId))) return null;
+    if ((await agentStatus(tx, agent, await readAgentNote(tx, agentNoteId))) !== 'active') {
       return null;
     }
-    const arrival = await nextArrival(tx, agentPageId, trigger);
+    const arrival = await nextArrival(tx, agentNoteId, trigger);
     if (!arrival) return null;
 
     await lockBudget(tx);
@@ -185,7 +185,7 @@ async function takeArrival(
     await tx
       .update(agentArrivals)
       .set({ startedAt: new Date() })
-      .where(and(eq(agentArrivals.agentId, agentPageId), eq(agentArrivals.pageId, arrival.pageId)));
+      .where(and(eq(agentArrivals.agentId, agentNoteId), eq(agentArrivals.noteId, arrival.noteId)));
     return run;
   });
 }

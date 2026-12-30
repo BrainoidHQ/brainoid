@@ -2,7 +2,7 @@ import type { Me } from '@brainoid/contract';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, matchPath, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { canAsk } from '../ai.ts';
-import { chatPath, newPagePath, searchPath } from '../links.ts';
+import { chatPath, newNotePath, searchPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { Logo } from '../parts/logo.tsx';
 import { useProject } from './in-project.tsx';
@@ -37,10 +37,10 @@ function ProjectTools({ slug }: { slug: string }) {
       )}
       <button
         type="button"
-        className="primary new-page"
-        onClick={() => navigate(newPagePath(slug))}
+        className="primary new-note"
+        onClick={() => navigate(newNotePath(slug))}
       >
-        ＋<span> 新しいページ</span>
+        ＋<span> 新しいノート</span>
       </button>
     </>
   );
@@ -51,7 +51,7 @@ const LIST = '/projects/:slug';
 const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**
- * ページを探す欄。結果は一覧の場所に出る。一覧では書いている間に、ほかの画面ではEnterで移ってから出す。
+ * ノートを探す欄。結果は一覧の場所に出る。一覧では書いている間に、ほかの画面ではEnterで移ってから出す。
  * 探した言葉はURLに残す。結果を開いてから戻ったときに、続きから見られる。
  */
 function SearchField({ slug }: { slug: string }) {
@@ -111,8 +111,8 @@ function SearchField({ slug }: { slug: string }) {
         <input
           ref={field}
           type="search"
-          aria-label="このプロジェクトのページを探す"
-          placeholder="ページを探す"
+          aria-label="このプロジェクトのノートを探す"
+          placeholder="ノートを探す"
           value={typed}
           onChange={(event) => setTyped(event.currentTarget.value)}
           autoComplete="off"

@@ -4,7 +4,7 @@ import {
   expectAccessible,
   invite,
   lines,
-  openPage,
+  openNote,
   resetDatabase,
   type Sync,
   start,
@@ -27,8 +27,8 @@ test('「@」で人の名前を選ぶと、色のついた文字になる。名�
 }) => {
   const { page, problems } = await start(browser);
   const guest = await invite(browser, page);
-  await openPage(page, '会議');
-  await openPage(guest.page, '会議');
+  await openNote(page, '会議');
+  await openNote(guest.page, '会議');
   await body(page).click();
   await page.keyboard.type('@');
   const options = page.getByRole('listbox', { name: 'メンションする相手' }).getByRole('option');
@@ -69,15 +69,15 @@ test('「@」で人の名前を選ぶと、色のついた文字になる。名�
   expect([...problems, ...guest.problems]).toEqual([]);
 });
 
-test('エージェントのページの名前を変えると、メンションも書き換わる', async ({ browser }) => {
+test('エージェントのノートの名前を変えると、メンションも書き換わる', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '調べもの係');
+  await openNote(page, '調べもの係');
   await page.getByLabel('種類').selectOption('エージェント');
   await expect(page.getByRole('region', { name: 'エージェント' })).toContainText('頼みたいことを');
   await body(page).click();
   await page.keyboard.type('本を探す');
   await expect.poll(() => stored('調べもの係')).toContain('本を探す');
-  await openPage(page, '相談');
+  await openNote(page, '相談');
   await body(page).click();
   await page.keyboard.type('@調べ');
   await page.getByRole('option', { name: '@調べもの係' }).click();
@@ -96,7 +96,7 @@ test('エージェントのページの名前を変えると、メンション�
   await expect
     .poll(() => stored('相談'))
     .toBe('@[[図書係]] へ頼みたいこと\nこれも @[[図書係]] と相談');
-  await openPage(page, '相談');
+  await openNote(page, '相談');
   await expect(page.locator('.to-ai')).toHaveText(['@[[図書係]]', '@[[図書係]]']);
   expect(problems).toEqual([]);
 });

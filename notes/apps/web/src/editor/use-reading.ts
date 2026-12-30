@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 const DELAY_MS = 300;
 
 /**
- * 本文と欄から読み取ったもの。書く手が止まるたびに読み直す。打つたびに読むと、長いページで重くなる。
+ * 本文と欄から読み取ったもの。書く手が止まるたびに読み直す。打つたびに読むと、長いノートで重くなる。
  * 本文がまだ手元に揃っていなければnull。$readは、描くたびに変わらないものを渡す。
  */
 export function useReading<T>(editor: LexicalEditor, facts: FactsStore, $read: () => T): T | null {

@@ -62,7 +62,7 @@ function describeProblem(
   switch (state) {
     case 'gone':
       return {
-        message: 'このページは、もう開けません。削除されたか、参加者から外れています',
+        message: 'このノートは、もう開けません。削除されたか、参加者から外れています',
         rescue: unsaved,
       };
     case 'signed-out':
@@ -75,7 +75,7 @@ function describeProblem(
     case 'too-large':
       return {
         message:
-          'ページが長くなりすぎたため、最後に書いた分を保存できませんでした。本文をコピーしてから開き直し、続きは新しいページに書いてください',
+          'ノートが長くなりすぎたため、最後に書いた分を保存できませんでした。本文をコピーしてから開き直し、続きは新しいノートに書いてください',
         rescue: true,
       };
   }
@@ -84,7 +84,7 @@ function describeProblem(
   return {
     message: isNewer
       ? 'Brainoid Notesが新しくなりました。続きを書くには、開き直してください'
-      : 'このページを読み取れないので、書けないようにしています。開き直しても直らなければ、履歴から前の版に戻してください',
+      : 'このノートを読み取れないので、書けないようにしています。開き直しても直らなければ、履歴から前の版に戻してください',
     rescue: false,
   };
 }

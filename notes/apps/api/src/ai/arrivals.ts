@@ -1,97 +1,97 @@
 import {
   isAwaited,
-  type PageChange,
-  type PageTrigger,
-  pageKey,
+  type NoteChange,
+  type NoteTrigger,
+  noteKey,
   patienceFor,
 } from '@brainoid/contract';
 import { and, asc, eq, exists, isNull, lte, not, or, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
-import { agentArrivals, links, pageProperties, pages } from '../db/schema.ts';
-import { TYPES } from '../pages/pages.ts';
+import { agentArrivals, links, noteProperties, notes } from '../db/schema.ts';
+import { TYPES } from '../notes/notes.ts';
 
-/** ページに起きたことを待つエージェントの、番を待っているページ。並べるのは、索引を作るとき（pages/arrivals.ts）。 */
+/** ノートに起きたことを待つエージェントの、番を待っているノート。並べるのは、索引を作るとき（notes/arrivals.ts）。 */
 
-const waitingFor = (agentPageId: string) =>
-  and(eq(agentArrivals.agentId, agentPageId), isNull(agentArrivals.startedAt));
+const waitingFor = (agentNoteId: string) =>
+  and(eq(agentArrivals.agentId, agentNoteId), isNull(agentArrivals.startedAt));
 
 /** 待っている欄の、変わる前と、いまの値。 */
-const selectValues = (db: Queryable, trigger: PageTrigger | null) =>
+const selectValues = (db: Queryable, trigger: NoteTrigger | null) =>
   db
-    .select({ before: agentArrivals.before, after: pageProperties.values })
+    .select({ before: agentArrivals.before, after: noteProperties.values })
     .from(agentArrivals)
-    .innerJoin(pages, and(eq(pages.id, agentArrivals.pageId), isNull(pages.deletedAt)))
+    .innerJoin(notes, and(eq(notes.id, agentArrivals.noteId), isNull(notes.deletedAt)))
     .leftJoin(
-      pageProperties,
+      noteProperties,
       and(
-        eq(pageProperties.pageId, agentArrivals.pageId),
+        eq(noteProperties.noteId, agentArrivals.noteId),
         eq(
-          pageProperties.nameKey,
-          trigger && 'property' in trigger ? pageKey(trigger.property) : '',
+          noteProperties.nameKey,
+          trigger && 'property' in trigger ? noteKey(trigger.property) : '',
         ),
       ),
     );
 
 type Values = { before: string[] | null; after: string[] | null };
 
-const isDue = (trigger: PageTrigger | null, { before, after }: Values) =>
+const isDue = (trigger: NoteTrigger | null, { before, after }: Values) =>
   !trigger || !('property' in trigger) || isAwaited(trigger, before ?? [], after ?? []);
 
 export async function countWaiting(
   db: Queryable,
-  agentPageId: string,
-  trigger: PageTrigger | null,
+  agentNoteId: string,
+  trigger: NoteTrigger | null,
 ): Promise<number> {
-  const rows = await selectValues(db, trigger).where(waitingFor(agentPageId));
+  const rows = await selectValues(db, trigger).where(waitingFor(agentNoteId));
   return rows.filter((row) => isDue(trigger, row)).length;
 }
 
 const ago = (minutes: number) => sql`now() - make_interval(mins => ${minutes})`;
 
-/** 手が止まったページを、古いものから1つ選ぶ。待っていたことが起きていなければ、列から外す。 */
+/** 手が止まったノートを、古いものから1つ選ぶ。待っていたことが起きていなければ、列から外す。 */
 export async function nextArrival(
   tx: Queryable,
-  agentPageId: string,
-  trigger: PageTrigger,
-): Promise<{ pageId: string; change: PageChange | null } | null> {
+  agentNoteId: string,
+  trigger: NoteTrigger,
+): Promise<{ noteId: string; change: NoteChange | null } | null> {
   const typed = tx
     .select({ one: sql`1` })
     .from(links)
     .where(
       and(
-        eq(links.sourceId, agentArrivals.pageId),
-        eq(links.targetKey, pageKey(trigger.type)),
+        eq(links.sourceId, agentArrivals.noteId),
+        eq(links.targetKey, noteKey(trigger.type)),
         sql`${links.relationKey} in ${TYPES}`,
       ),
     );
-  // 待っている間に型を外したページは、列からも外す。付け直せば、また並ぶ。
-  await tx.delete(agentArrivals).where(and(waitingFor(agentPageId), not(exists(typed))));
+  // 待っている間に型を外したノートは、列からも外す。付け直せば、また並ぶ。
+  await tx.delete(agentArrivals).where(and(waitingFor(agentNoteId), not(exists(typed))));
 
   const { settled, longest } = patienceFor(trigger);
   const isSettled = or(
-    lte(pages.updatedAt, ago(settled)),
+    lte(notes.updatedAt, ago(settled)),
     lte(agentArrivals.createdAt, ago(longest)),
   );
   for (;;) {
     const [arrival] = await tx
-      .select({ pageId: agentArrivals.pageId })
+      .select({ noteId: agentArrivals.noteId })
       .from(agentArrivals)
-      .innerJoin(pages, and(eq(pages.id, agentArrivals.pageId), isNull(pages.deletedAt)))
-      .where(and(waitingFor(agentPageId), isSettled))
-      .orderBy(asc(agentArrivals.createdAt), asc(agentArrivals.pageId))
+      .innerJoin(notes, and(eq(notes.id, agentArrivals.noteId), isNull(notes.deletedAt)))
+      .where(and(waitingFor(agentNoteId), isSettled))
+      .orderBy(asc(agentArrivals.createdAt), asc(agentArrivals.noteId))
       .limit(1);
     if (!arrival) return null;
-    const { pageId } = arrival;
-    // 確かめてから外すまでの間に、索引が新しい値を書いて、その分を取りこぼさないように、ページを押さえる。
-    await tx.select({ id: pages.id }).from(pages).where(eq(pages.id, pageId)).for('key share');
-    const own = and(waitingFor(agentPageId), eq(agentArrivals.pageId, pageId));
+    const { noteId } = arrival;
+    // 確かめてから外すまでの間に、索引が新しい値を書いて、その分を取りこぼさないように、ノートを押さえる。
+    await tx.select({ id: notes.id }).from(notes).where(eq(notes.id, noteId)).for('key share');
+    const own = and(waitingFor(agentNoteId), eq(agentArrivals.noteId, noteId));
     const [values] = await selectValues(tx, trigger).where(own);
-    if (values && isDue(trigger, values)) return { pageId, change: changeOf(trigger, values) };
+    if (values && isDue(trigger, values)) return { noteId, change: changeOf(trigger, values) };
     await tx.delete(agentArrivals).where(own);
   }
 }
 
-function changeOf(trigger: PageTrigger, { before, after }: Values): PageChange | null {
+function changeOf(trigger: NoteTrigger, { before, after }: Values): NoteChange | null {
   if (trigger.event === 'added') return null;
   if (trigger.event === 'edited') return { event: 'edited' };
   const { property } = trigger;

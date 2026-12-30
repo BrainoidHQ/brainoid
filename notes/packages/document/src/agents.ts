@@ -1,21 +1,21 @@
-import { isAiName, type PageFacts, pageKey, WHEN_RELATIONS } from '@brainoid/contract';
+import { isAiName, type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, replaceText, type Span } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';
 import { type Reference, type ReferenceTarget, scanReferences, scanUrls } from './references.ts';
 import { addresseeOf } from './replies.ts';
 
-/** エージェントのページの読み取りと、エージェントが書いた文章の手入れ。 */
+/** エージェントのノートの読み取りと、エージェントが書いた文章の手入れ。 */
 
-export interface AgentPage {
+export interface AgentNote {
   /** 指示の全文。欄に書いたことも含む。承認した版と、いまの版を見比べるのに使う。 */
   text: string;
   /** 「いつ」の欄に書かれている文字。なければnull。 */
   when: string | null;
 }
 
-/** 種類がエージェントのページの欄と本文を、指示として読む。 */
-export const readAgent = (facts: PageFacts, lines: readonly Line[]): AgentPage => ({
+/** 種類がエージェントのノートの欄と本文を、指示として読む。 */
+export const readAgent = (facts: NoteFacts, lines: readonly Line[]): AgentNote => ({
   text: formatFacts(facts, lines),
   when: whenOf(facts),
 });
@@ -24,8 +24,8 @@ export const readAgent = (facts: PageFacts, lines: readonly Line[]): AgentPage =
 export const readWhen = (text: string): string | null =>
   whenOf(takeFacts(parseMarkdown(text)).facts);
 
-const whenOf = ({ properties }: PageFacts): string | null =>
-  properties.find(({ name }) => WHEN_RELATIONS.includes(pageKey(name)))?.values.join('、') || null;
+const whenOf = ({ properties }: NoteFacts): string | null =>
+  properties.find(({ name }) => WHEN_RELATIONS.includes(noteKey(name)))?.values.join('、') || null;
 
 // ---- エージェントが書いた文章 ----
 
@@ -61,7 +61,7 @@ export function withoutFigures(
   );
 }
 
-/** エージェントが作るページの本文を、そのまま置いてよい形にする。 */
+/** エージェントが作るノートの本文を、そのまま置いてよい形にする。 */
 export function tidyAgentLines(lines: readonly Line[], title: string): Line[] {
   const tidy = lines.map((line): Line => {
     if (line.kind === 'code') return line;
@@ -74,7 +74,7 @@ export function tidyAgentLines(lines: readonly Line[], title: string): Line[] {
   });
   // タイトルは別にあるので、同じ見出しから始まっていたら外す。
   const [first] = tidy;
-  const isTitle = first?.kind === 'heading' && pageKey(lineText(first)) === pageKey(title);
+  const isTitle = first?.kind === 'heading' && noteKey(lineText(first)) === noteKey(title);
   const body = isTitle ? tidy.slice(1) : tidy;
   const from = body.findIndex((line) => lineText(line).trim());
   const to = body.findLastIndex((line) => lineText(line).trim());
@@ -179,7 +179,7 @@ export interface AgentReferences {
   links: string[];
   /** コードの中のように、リンクにならない書き方のものも含む。 */
   urls: string[];
-  /** 「[[/ほかのプロジェクト/ページ]]」のように、外を指すリンク。 */
+  /** 「[[/ほかのプロジェクト/ノート]]」のように、外を指すリンク。 */
   outside: string[];
 }
 
@@ -192,7 +192,7 @@ export function referencesOf(lines: readonly Line[]): AgentReferences {
         found.links.push(target.url);
         found.urls.push(target.url);
       }
-      if (target.kind === 'page' && target.title.startsWith('/')) found.outside.push(target.title);
+      if (target.kind === 'note' && target.title.startsWith('/')) found.outside.push(target.title);
     }
     found.urls.push(...hiddenUrls(line).map(({ url }) => url));
   }

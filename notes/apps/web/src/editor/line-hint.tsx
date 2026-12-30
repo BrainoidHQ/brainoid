@@ -9,7 +9,7 @@ import {
   mergeRegister,
 } from 'lexical';
 import { useEffect, useState } from 'react';
-import { caretPosition } from './page-editor.ts';
+import { caretPosition } from './note-editor.ts';
 
 /**
  * カーソルのある行に出る案内。本文の文字ではない。
@@ -71,7 +71,7 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
   );
 }
 
-/** カーソルのある空の行。だれも書いていないページなら、カーソルがなくても最初の行。 */
+/** カーソルのある空の行。だれも書いていないノートなら、カーソルがなくても最初の行。 */
 function findEmptyLine(editor: LexicalEditor, root: HTMLElement): number | null {
   if (!editor.isEditable() || editor.isComposing()) return null;
   const hasFocus = root.ownerDocument.activeElement === root;

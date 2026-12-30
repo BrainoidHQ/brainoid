@@ -4,7 +4,7 @@ import type {
   InvitePreview,
   Me,
   Member,
-  PageList,
+  NoteList,
   ProjectSummary,
 } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -32,11 +32,11 @@ const invite = (slug: string, who = alice) =>
 const accept = (who: Person, token: string) =>
   call<{ slug: string }>(who, 'POST', '/invites/accept', { token });
 const list = (who: Person) => ok(call<ProjectSummary[]>(who, 'GET', '/projects'));
-it('新しいプロジェクトには、書き換えて試せる使い方のページが入っている', async () => {
+it('新しいプロジェクトには、書き換えて試せる使い方のノートが入っている', async () => {
   const { slug } = await create('Notes');
-  const { pages } = await ok(call<PageList>(alice, 'GET', `/projects/${slug}/pages`));
-  expect(pages.map((page) => page.title)).toEqual([GUIDE_TITLE]);
-  const { rows } = await database.pool.query('select markdown from page_snapshots');
+  const { notes } = await ok(call<NoteList>(alice, 'GET', `/projects/${slug}/notes`));
+  expect(notes.map((note) => note.title)).toEqual([GUIDE_TITLE]);
+  const { rows } = await database.pool.query('select markdown from note_snapshots');
   // 書いたとおりの行になり、見本の記号が、意図せずリンクや書式にならない。
   expect(rows).toEqual([{ markdown: guideText(true) }]);
   expect(guideText(false)).not.toContain('AI');

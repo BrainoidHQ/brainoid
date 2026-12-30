@@ -5,30 +5,30 @@ import { Notice } from '../parts/notice.tsx';
 
 interface LinkSuggestionsProps {
   slug: string;
-  pageId: string;
+  noteId: string;
   /** 本文に1行足す。自分が書いたのと同じことになる。 */
   onAdd(suggestion: LinkSuggestion): void;
 }
 
-export const suggestionsKey = (slug: string, pageId: string | null) => [
+export const suggestionsKey = (slug: string, noteId: string | null) => [
   'projects',
   slug,
   'suggestions',
-  pageId,
+  noteId,
 ];
 
 /** エージェントが見つけた、つながりの提案。なければ、何も出さない。 */
-export function LinkSuggestions({ slug, pageId, onAdd }: LinkSuggestionsProps) {
+export function LinkSuggestions({ slug, noteId, onAdd }: LinkSuggestionsProps) {
   const queries = useQueryClient();
-  const queryKey = suggestionsKey(slug, pageId);
+  const queryKey = suggestionsKey(slug, noteId);
   const suggestions = useQuery({
     queryKey,
-    queryFn: () => api.listSuggestions(slug, pageId),
+    queryFn: () => api.listSuggestions(slug, noteId),
     staleTime: 0,
   });
   const decide = useMutation({
     mutationFn: ({ one, accept }: { one: LinkSuggestion; accept: boolean }) =>
-      api.decideSuggestion(slug, pageId, one.id, accept),
+      api.decideSuggestion(slug, noteId, one.id, accept),
     onSuccess: (_, { one, accept }) => {
       if (accept) onAdd(one);
       queries.setQueryData<LinkSuggestion[]>(queryKey, (before = []) =>

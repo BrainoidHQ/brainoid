@@ -1,18 +1,18 @@
-import type { PageSummary, ProjectSummary } from '@brainoid/contract';
+import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
-import { pagePath, projectPath, provisionalPath } from '../links.ts';
+import { notePath, projectPath, provisionalPath } from '../links.ts';
+import { NoteLines } from '../parts/note-lines.tsx';
 import { Notice } from '../parts/notice.tsx';
-import { PageLines } from '../parts/page-lines.tsx';
 import { InProject } from './in-project.tsx';
 
 export function ProvisionalRoute() {
   return <InProject>{(project) => <ProvisionalList project={project} />}</InProject>;
 }
 
-/** エージェントが書いて、まだだれも手を付けていないページ。 */
+/** エージェントが書いて、まだだれも手を付けていないノート。 */
 function ProvisionalList({ project }: { project: ProjectSummary }) {
   const { slug } = project;
   const list = useQuery({
@@ -22,20 +22,20 @@ function ProvisionalList({ project }: { project: ProjectSummary }) {
   });
   return (
     <>
-      <title>{`仮のページ | ${project.name}`}</title>
+      <title>{`仮のノート | ${project.name}`}</title>
       <nav className="bar">
         <Link to={projectPath(slug)}>{project.name}</Link>
       </nav>
-      <h1>仮のページ</h1>
+      <h1>仮のノート</h1>
       <Notice error={list.error} onRetry={() => list.refetch()} />
       {list.data && (
         <>
           <p className="empty">
             {list.data.length
-              ? 'エージェントが書いて、まだだれも手を付けていないページです。編集するか、ほかのページからリンクすると、通常のページになります。'
-              : '仮のページは、もうありません。'}
+              ? 'エージェントが書いて、まだだれも手を付けていないノートです。編集するか、ほかのノートからリンクすると、通常のノートになります。'
+              : '仮のノートは、もうありません。'}
           </p>
-          <PageLines slug={slug} pages={list.data.map(withoutMark)} />
+          <NoteLines slug={slug} notes={list.data.map(withoutMark)} />
         </>
       )}
     </>
@@ -43,44 +43,44 @@ function ProvisionalList({ project }: { project: ProjectSummary }) {
 }
 
 /** すべてが仮なので、1つずつに印は付けない。 */
-const withoutMark = (page: PageSummary) => ({ ...page, isProvisional: false });
+const withoutMark = (note: NoteSummary) => ({ ...note, isProvisional: false });
 
 interface ProvisionalProps {
   slug: string;
-  page: PageSummary;
-  onKept(page: PageSummary): void;
+  note: NoteSummary;
+  onKept(note: NoteSummary): void;
 }
 
-/** 仮のページの、本文の上に出る知らせ。 */
-export function Provisional({ slug, page, onKept }: ProvisionalProps) {
-  // 書き始めて通常のページになっても、知らせの場所は残す。消すと、書いている行が上に動く。
-  const [wasProvisional] = useState(page.isProvisional);
-  return wasProvisional || page.isProvisional ? (
-    <ProvisionalNotice slug={slug} page={page} onKept={onKept} />
+/** 仮のノートの、本文の上に出る知らせ。 */
+export function Provisional({ slug, note, onKept }: ProvisionalProps) {
+  // 書き始めて通常のノートになっても、知らせの場所は残す。消すと、書いている行が上に動く。
+  const [wasProvisional] = useState(note.isProvisional);
+  return wasProvisional || note.isProvisional ? (
+    <ProvisionalNotice slug={slug} note={note} onKept={onKept} />
   ) : null;
 }
 
-function ProvisionalNotice({ slug, page, onKept }: ProvisionalProps) {
+function ProvisionalNotice({ slug, note, onKept }: ProvisionalProps) {
   const navigate = useNavigate();
   const queries = useQueryClient();
   const refresh = () => queries.invalidateQueries({ queryKey: ['projects', slug] });
   const origin = useQuery({
-    queryKey: ['projects', slug, 'origin', page.id],
-    queryFn: () => api.getOrigin(slug, page.id),
-    enabled: page.isProvisional,
+    queryKey: ['projects', slug, 'origin', note.id],
+    queryFn: () => api.getOrigin(slug, note.id),
+    enabled: note.isProvisional,
   });
   const keep = useMutation({
-    mutationFn: () => api.keepPage(slug, page.id),
+    mutationFn: () => api.keepNote(slug, note.id),
     onSuccess: async (kept) => {
       onKept(kept);
       await refresh();
     },
   });
   const remove = useMutation({
-    mutationFn: () => api.deletePage(slug, page.id),
+    mutationFn: () => api.deleteNote(slug, note.id),
     onSuccess: async () => {
       navigate(provisionalPath(slug));
-      queries.removeQueries({ queryKey: ['projects', slug, 'page'] });
+      queries.removeQueries({ queryKey: ['projects', slug, 'note'] });
       await refresh();
     },
   });
@@ -88,12 +88,12 @@ function ProvisionalNotice({ slug, page, onKept }: ProvisionalProps) {
   const box = useRef<HTMLDivElement>(null);
   const [height, setHeight] = useState(0);
   useLayoutEffect(() => {
-    if (page.isProvisional) setHeight(box.current?.offsetHeight ?? 0);
+    if (note.isProvisional) setHeight(box.current?.offsetHeight ?? 0);
   });
-  if (!page.isProvisional) {
+  if (!note.isProvisional) {
     return (
       <p className="notice calm" role="status" style={{ minHeight: height }}>
-        通常のページになりました
+        通常のノートになりました
       </p>
     );
   }
@@ -104,10 +104,10 @@ function ProvisionalNotice({ slug, page, onKept }: ProvisionalProps) {
         <span>
           {agent ? (
             <>
-              <Link to={pagePath(slug, agent)}>{agent}</Link>が書いた、仮のページです
+              <Link to={notePath(slug, agent)}>{agent}</Link>が書いた、仮のノートです
             </>
           ) : (
-            'エージェントが書いた、仮のページです'
+            'エージェントが書いた、仮のノートです'
           )}
         </span>
         <span className="pair">

@@ -28,12 +28,12 @@ export type ConnectionState =
   | 'offline'
   /** 短い間に多く書きすぎた。書いた分は手元に控え、しばらく待ってから送る。 */
   | 'limited'
-  /** ページが消えたか、参加者でなくなった。 */
+  /** ノートが消えたか、参加者でなくなった。 */
   | 'gone'
   | 'signed-out'
   /** 書いた内容をサーバーが受け取れない。画面の内容を控えてから、開き直してもらう。 */
   | 'rejected'
-  /** 最後に書いた分を入れると、ページが大きくなりすぎる。 */
+  /** 最後に書いた分を入れると、ノートが大きくなりすぎる。 */
   | 'too-large';
 
 export interface ConnectionStatus {
@@ -48,12 +48,12 @@ export interface Peer {
   cursor: unknown;
 }
 
-/** つなぐ相手。まだないページなら、最初の1文字を書いたときに作る。作れない相手ならnull。 */
-export type ConnectionPage = { id: string } | { create(): Promise<string | null> };
+/** つなぐ相手。まだないノートなら、最初の1文字を書いたときに作る。作れない相手ならnull。 */
+export type ConnectionNote = { id: string } | { create(): Promise<string | null> };
 
 export interface ConnectionOptions {
   url: string;
-  page: ConnectionPage;
+  note: ConnectionNote;
   doc: Y.Doc;
   store: UnsentStore;
   /** ログインしていなければnull。通信の失敗なら例外にする。 */
@@ -63,8 +63,8 @@ export interface ConnectionOptions {
   onStatus?(status: ConnectionStatus): void;
   onPeers?(peers: readonly Peer[]): void;
   /** タイトルなど、本文以外が変わった。 */
-  onPageChanged?(): void;
-  /** このページにつながるページが変わった。 */
+  onNoteChanged?(): void;
+  /** このノートにつながるノートが変わった。 */
   onRelatedChanged?(): void;
   /** AIの返事の状態が変わった。 */
   onRepliesChanged?(): void;
@@ -83,9 +83,9 @@ interface Unsent {
   key: Promise<number | null>;
 }
 
-export class PageConnection {
+export class NoteConnection {
   private readonly options: ConnectionOptions;
-  private pageId: string | null;
+  private noteId: string | null;
   private socket: WebSocket | null = null;
   private creating = false;
   private status: ConnectionStatus = { state: 'connecting', unsaved: false };
@@ -93,7 +93,7 @@ export class PageConnection {
   private seq: number | null = null;
   private ready = false;
   private preparing = false;
-  /** 空のページを開いたときに用意される、最初の1行。開いただけでは送らず、書いたときに一緒に送る。 */
+  /** 空のノートを開いたときに用意される、最初の1行。開いただけでは送らず、書いたときに一緒に送る。 */
   private blank: Bytes | null = null;
   private synced = false;
   private queue: Unsent[] = [];
@@ -114,7 +114,7 @@ export class PageConnection {
   private cursor: unknown = null;
   private cursorTimer: ReturnType<typeof setTimeout> | undefined;
   /** 保存し終えるのを待っている人。 */
-  private savers: ((pageId: string | null) => void)[] = [];
+  private savers: ((noteId: string | null) => void)[] = [];
   private finish: () => void = () => {};
   /** 送るものがなくなり、接続も片付いた。 */
   readonly done = new Promise<void>((resolve) => {
@@ -123,13 +123,13 @@ export class PageConnection {
 
   constructor(options: ConnectionOptions) {
     this.options = options;
-    this.pageId = 'id' in options.page ? options.page.id : null;
+    this.noteId = 'id' in options.note ? options.note.id : null;
     options.doc.on('update', this.onDocUpdate);
-    if (this.pageId) void this.connect();
+    if (this.noteId) void this.connect();
     else void this.startEmpty();
   }
 
-  /** まだないページは、つながずに、空の本文から書き始める。 */
+  /** まだないノートは、つながずに、空の本文から書き始める。 */
   private async startEmpty(): Promise<void> {
     await this.makeReady();
     if (this.ended) return;
@@ -151,7 +151,7 @@ export class PageConnection {
   }
 
   /**
-   * ここまでに書いた分が保存されたら、ページの番号を返す。書いたことをサーバーに読ませる前に待つ。
+   * ここまでに書いた分が保存されたら、ノートの番号を返す。書いたことをサーバーに読ませる前に待つ。
    * 切れている間は、つながるまで待つ。もう保存できないならnull。
    */
   whenSaved(): Promise<string | null> {
@@ -163,15 +163,15 @@ export class PageConnection {
 
   private answerSavers(): void {
     const { state, unsaved } = this.status;
-    const isSaved = state === 'online' && !unsaved && this.pageId !== null;
+    const isSaved = state === 'online' && !unsaved && this.noteId !== null;
     if (!isSaved && !this.ended) return;
-    for (const resolve of this.savers.splice(0)) resolve(isSaved ? this.pageId : null);
+    for (const resolve of this.savers.splice(0)) resolve(isSaved ? this.noteId : null);
   }
 
   /** 電波が戻ったときなど、待たずにつなぎ直す。 */
   retryNow(): void {
-    // 作る前のページは、書き始めるまでつなぐ必要がない。
-    if (this.ended || this.paused || !(this.pageId || this.queue.length)) return;
+    // 作る前のノートは、書き始めるまでつなぐ必要がない。
+    if (this.ended || this.paused || !(this.noteId || this.queue.length)) return;
     void this.connect();
   }
 
@@ -205,7 +205,7 @@ export class PageConnection {
     this.blank = null;
     this.queue.push({ update: added, key: this.keep(added) });
     this.report();
-    if (!this.pageId && this.ready && this.status.state === 'online') void this.connect();
+    if (!this.noteId && this.ready && this.status.state === 'online') void this.connect();
     this.scheduleSend();
   };
 
@@ -257,8 +257,8 @@ export class PageConnection {
   private async connect(): Promise<void> {
     if (this.socket || this.creating) return;
     clearTimeout(this.retryTimer);
-    const pageId = this.pageId ?? (await this.createPage());
-    if (!pageId || this.ended) return;
+    const noteId = this.noteId ?? (await this.createNote());
+    if (!noteId || this.ended) return;
 
     const socket = new WebSocket(this.options.url);
     this.socket = socket;
@@ -277,26 +277,26 @@ export class PageConnection {
     try {
       const [token] = await Promise.all([this.options.getToken(this.refreshToken), opened]);
       if (this.socket !== socket) return;
-      if (token) this.sendMessage({ type: 'open', token, pageId, since: this.seq });
+      if (token) this.sendMessage({ type: 'open', token, noteId, since: this.seq });
       else this.end('signed-out');
     } catch {
       this.drop(socket);
     }
   }
 
-  private async createPage(): Promise<string | null> {
-    const { page } = this.options;
-    if ('id' in page) return page.id;
+  private async createNote(): Promise<string | null> {
+    const { note } = this.options;
+    if ('id' in note) return note.id;
     this.creating = true;
     try {
-      this.pageId = await page.create();
-      if (!this.pageId) this.end('gone');
+      this.noteId = await note.create();
+      if (!this.noteId) this.end('gone');
     } catch (error) {
       this.retryLater(isLimited(error));
     } finally {
       this.creating = false;
     }
-    return this.pageId;
+    return this.noteId;
   }
 
   private sendMessage(message: ClientMessage): void {
@@ -405,8 +405,8 @@ export class PageConnection {
         this.peers.delete(message.sessionId);
         this.options.onPeers?.([...this.peers.values()]);
         break;
-      case 'page-changed':
-        this.options.onPageChanged?.();
+      case 'note-changed':
+        this.options.onNoteChanged?.();
         break;
       case 'related-changed':
         this.options.onRelatedChanged?.();
@@ -455,7 +455,7 @@ export class PageConnection {
   }
 
   private reject(items: readonly Unsent[], state: 'rejected' | 'too-large'): void {
-    // 残しておくと、開くたびに断られて、このページをずっと書けなくなる。
+    // 残しておくと、開くたびに断られて、このノートをずっと書けなくなる。
     void this.discard([...items, ...this.queue]);
     this.queue = [];
     this.inFlight = null;
@@ -471,7 +471,7 @@ export class PageConnection {
   }
 }
 
-/** まだないページを作るのを、APIに断られたとき。 */
+/** まだないノートを作るのを、APIに断られたとき。 */
 const isLimited = (error: unknown): boolean =>
   error instanceof Error && 'code' in error && error.code === 'too_many_requests';
 

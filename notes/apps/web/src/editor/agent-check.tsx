@@ -18,7 +18,7 @@ type CheckInput = { text: string } & AgentPermission;
 
 interface CheckOptions {
   slug: string;
-  pageId: string | null;
+  noteId: string | null;
   queryKey: readonly unknown[];
   input: CheckInput;
 }
@@ -39,12 +39,12 @@ const WAIT_MS = 1_000;
 const TRIES = 40;
 
 export function useInstructionCheck(options: CheckOptions): InstructionCheck {
-  const { slug, pageId, queryKey, input } = options;
+  const { slug, noteId, queryKey, input } = options;
   const queries = useQueryClient();
   const { data } = useQuery({
     queryKey,
-    queryFn: () => api.getAgentCheck(slug, pageId ?? ''),
-    enabled: pageId !== null,
+    queryFn: () => api.getAgentCheck(slug, noteId ?? ''),
+    enabled: noteId !== null,
     staleTime: 0,
   });
   const [unknown, setUnknown] = useState<CheckInput | null>(null);
@@ -82,12 +82,12 @@ export function useInstructionCheck(options: CheckOptions): InstructionCheck {
 /** 確かめ終わるまで待つ。AIが使えないか、間に合わなければnull。 */
 async function askForCheck(
   slug: string,
-  pageId: string,
+  noteId: string,
   input: CheckInput,
 ): Promise<AgentCheck | null> {
   let check: AgentCheck | null;
   try {
-    check = await api.checkAgent(slug, pageId, input);
+    check = await api.checkAgent(slug, noteId, input);
   } catch (error) {
     if (error instanceof ApiError && error.code.startsWith('ai_')) return null;
     throw error;
@@ -95,7 +95,7 @@ async function askForCheck(
   for (let tries = 0; check && isActiveReply(check); tries++) {
     if (tries === TRIES) return null;
     await new Promise((resolve) => setTimeout(resolve, WAIT_MS));
-    check = await api.getAgentCheck(slug, pageId);
+    check = await api.getAgentCheck(slug, noteId);
   }
   return check;
 }

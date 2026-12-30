@@ -128,7 +128,7 @@ function $linkableStretch(): Stretch | null {
 
 export const $canLinkSelection = (): boolean => $linkableStretch() !== null;
 
-/** 選んだ文字を、同じ名前のページへのリンクにする。 */
+/** 選んだ文字を、同じ名前のノートへのリンクにする。 */
 export function $linkSelection(): void {
   const stretch = $linkableStretch();
   if (!stretch) return;

@@ -168,7 +168,7 @@ describe('Claude', () => {
     const search: Block = {
       type: 'tool_use',
       id: 'call-1',
-      name: 'search_pages',
+      name: 'search_notes',
       input: { query: '猫' },
     };
     replies = [
@@ -182,7 +182,7 @@ describe('Claude', () => {
       {
         type: 'end',
         reason: 'tools',
-        calls: [{ id: 'call-1', name: 'search_pages', input: { query: '猫' } }],
+        calls: [{ id: 'call-1', name: 'search_notes', input: { query: '猫' } }],
       },
     ]);
     const results = [{ id: 'call-1', text: '[[猫]]' }];
@@ -305,7 +305,7 @@ describe('Claude', () => {
 
   it('道具を何度使っても、安く読み直すための印は、最初といちばん新しい結果だけに付ける', async () => {
     // 印は1回に4つまで。前の回の分を残すと、5回目の道具で断られる。
-    const call: Block = { type: 'tool_use', id: 'call', name: 'search_pages', input: {} };
+    const call: Block = { type: 'tool_use', id: 'call', name: 'search_notes', input: {} };
     replies = Array.from({ length: 6 }, () => [[call], 'tool_use']);
     const conversation = claude().start({ system: '', prompt: 'あ', tools: TOOLS });
     await collect(conversation.next(turn()));

@@ -1,10 +1,10 @@
-import type { PageKind, ProjectSummary } from '@brainoid/contract';
+import type { NoteKind, ProjectSummary } from '@brainoid/contract';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
-import { pages, projectMembers, projects, users } from '../db/schema.ts';
+import { notes, projectMembers, projects, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
-import { inProject } from '../pages/pages.ts';
+import { inProject } from '../notes/notes.ts';
 import { workAsAgent } from './agent-work.ts';
 import { answer } from './answer.ts';
 import { answerInChat } from './chatting.ts';
@@ -12,13 +12,13 @@ import { checkInstructions } from './checking.ts';
 import type { Model } from './model.ts';
 import { type FindPicture, findPicture } from './pictures.ts';
 import { rewrite } from './rewriting.ts';
-import { claimRun, finishRun, isPageRun, type Run, type RunResult, releaseRun } from './runs.ts';
+import { claimRun, finishRun, isNoteRun, type Run, type RunResult, releaseRun } from './runs.ts';
 
 /** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、チャットの答えも、ここから始まる。 */
 
 export interface Place {
   project: ProjectSummary;
-  page: { id: string; title: string; kind: PageKind };
+  note: { id: string; title: string; kind: NoteKind };
 }
 
 /**
@@ -48,13 +48,13 @@ export async function work(
       await releaseRun(db, run.id).catch(() => {});
       throw error;
     }
-    // 働いている間に、ページが削除された。
+    // 働いている間に、ノートが削除された。
     await finishRun(db, run, { status: 'stopped', model: model.name });
   }
   return 'finished';
 }
 
-/** 頼まれてから始めるまでの間に、やめたか、ページが消えたか、頼んだ人が外れるか止められていたら、始めずにnullを返す。 */
+/** 頼まれてから始めるまでの間に、やめたか、ノートが消えたか、頼んだ人が外れるか止められていたら、始めずにnullを返す。 */
 async function start(
   db: Database,
   model: Model,
@@ -64,10 +64,10 @@ async function start(
   const project = run.stopRequested ? null : await findProject(db, run);
   if (!project) return null;
   if (run.purpose === 'chat') return answerInChat(db, model, run, project);
-  if (!isPageRun(run)) return null;
-  const page = await findPage(db, project, run.pageId);
-  if (!page) return null;
-  const place = { project, page };
+  if (!isNoteRun(run)) return null;
+  const note = await findNote(db, project, run.noteId);
+  if (!note) return null;
+  const place = { project, note };
   if (run.purpose === 'rewrite') return rewrite(db, model, run, place);
   if (run.checked) return checkInstructions(db, model, run);
   return (run.question ? answer : workAsAgent)(db, model, run, place, lookForPicture);
@@ -91,14 +91,14 @@ async function findProject(db: Database, run: Run): Promise<ProjectSummary | nul
   return { id, slug, name, ai, role: row.role, memberCount: 1, purgeAt: null };
 }
 
-async function findPage(
+async function findNote(
   db: Database,
   project: ProjectSummary,
-  pageId: string,
-): Promise<Place['page'] | null> {
-  const [page] = await db
-    .select({ id: pages.id, title: pages.title, kind: pages.kind })
-    .from(pages)
-    .where(and(eq(pages.id, pageId), inProject(project)));
-  return page ?? null;
+  noteId: string,
+): Promise<Place['note'] | null> {
+  const [note] = await db
+    .select({ id: notes.id, title: notes.title, kind: notes.kind })
+    .from(notes)
+    .where(and(eq(notes.id, noteId), inProject(project)));
+  return note ?? null;
 }

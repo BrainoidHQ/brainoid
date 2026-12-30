@@ -4,7 +4,7 @@ import {
   expectAccessible,
   invite,
   openAs,
-  openPage,
+  openNote,
   resetDatabase,
   signIn,
   start,
@@ -24,7 +24,7 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
 }) => {
   const { page: alice, problems: aliceProblems } = await start(browser);
   const { page: bob, problems: bobProblems } = await invite(browser, alice);
-  await openPage(bob, '感想');
+  await openNote(bob, '感想');
   await body(bob).click();
   await bob.keyboard.type('残しておきたい文章');
   await expect.poll(() => stored('感想')).toBe('残しておきたい文章');
@@ -80,7 +80,7 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
   await expect(alice.getByText('利用を止めている人はいません')).toBeVisible();
   await expectAccessible(alice);
 
-  await openPage(bob, '感想');
+  await openNote(bob, '感想');
   await expect(body(bob)).toHaveText('残しておきたい文章');
   await body(bob).click();
   await bob.keyboard.press('End');

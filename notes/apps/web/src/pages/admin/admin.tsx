@@ -33,10 +33,10 @@ export function AdminPage() {
         </p>
       </section>
       <section>
-        <h2>公開ページ</h2>
+        <h2>公開ノート</h2>
         <p>
-          問題のあるページの一般公開を止められます。
-          <Link to={PUBLICATIONS_PATH}>公開ページを開く</Link>
+          問題のあるノートの一般公開を止められます。
+          <Link to={PUBLICATIONS_PATH}>公開ノートを開く</Link>
         </p>
       </section>
     </>

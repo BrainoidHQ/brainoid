@@ -1,13 +1,13 @@
-import { type ImportResult, MAX_PAGE_BYTES, type PageSummary } from '@brainoid/contract';
+import { type ImportResult, MAX_NOTE_BYTES, type NoteSummary } from '@brainoid/contract';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LIMITS, type Limits, scaleLimits } from '../src/limits/limits.ts';
 import { Meter, Turns } from '../src/limits/meter.ts';
 import { visitorFrom } from '../src/limits/visitor.ts';
 import { addWork, timed, workingFor } from '../src/limits/work.ts';
 import { recordWriting, writtenToday } from '../src/limits/writing.ts';
-import { CatchingUp } from '../src/pages/catching-up.ts';
-import { appendUpdate } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { CatchingUp } from '../src/notes/catching-up.ts';
+import { appendUpdate } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { Shelf } from '../src/sync/shelf.ts';
 import {
   alice,
@@ -60,7 +60,7 @@ function limitedApi(limits: Partial<Limits>, env: Parameters<typeof startApi>[1]
 async function notebook() {
   await ok(call(alice, 'POST', '/session'));
   const project = await createBlankProject(alice, 'ノート');
-  // 使い方のページを書いた分は、数えなかったことにする。
+  // 使い方のノートを書いた分は、数えなかったことにする。
   await database.pool.query('delete from daily_writing');
   return project;
 }
@@ -151,8 +151,8 @@ describe('使った量を数える', () => {
 
   it('大きな本文をいくつも開いたら、しばらく使っていないものから手放す', () => {
     const put: string[] = [];
-    const page = (name: string) => ({ putDown: () => void put.push(name) });
-    const [a, b, c] = [page('a'), page('b'), page('c')] as const;
+    const note = (name: string) => ({ putDown: () => void put.push(name) });
+    const [a, b, c] = [note('a'), note('b'), note('c')] as const;
     const shelf = new Shelf(100);
     shelf.keep(a, 40);
     shelf.keep(b, 40);
@@ -266,23 +266,23 @@ describe('ログインした人', () => {
     expect((await request(alice, 'GET', '/projects')).status).toBe(200);
   });
 
-  it('大きなページを読み続けると断る。一覧は見られる', async () => {
+  it('大きなノートを読み続けると断る。一覧は見られる', async () => {
     const { slug } = await notebook();
-    const page = await ok(
-      call<PageSummary>(alice, 'POST', `/projects/${slug}/pages`, { title: '長い' }),
+    const note = await ok(
+      call<NoteSummary>(alice, 'POST', `/projects/${slug}/notes`, { title: '長い' }),
     );
-    await appendUpdate(database.db, page.id, documentOf('長い本文\n'.repeat(500)), null);
+    await appendUpdate(database.db, note.id, documentOf('長い本文\n'.repeat(500)), null);
     const request = limitedApi({ work: only(1) });
     const root = `/projects/${slug}`;
-    const read = () => request(alice, 'GET', `${root}/pages/${page.id}/markdown`);
+    const read = () => request(alice, 'GET', `${root}/notes/${note.id}/markdown`);
     expect((await read()).status).toBe(200);
     expect((await read()).status).toBe(429);
     expect(
-      (await request(alice, 'PATCH', `${root}/pages/${page.id}`, { json: { title: '次' } })).status,
+      (await request(alice, 'PATCH', `${root}/notes/${note.id}`, { json: { title: '次' } })).status,
     ).toBe(429);
     expect(
       await statuses([
-        request(alice, 'GET', `${root}/pages`),
+        request(alice, 'GET', `${root}/notes`),
         request(alice, 'GET', `${root}/search?q=長い`),
       ]),
     ).toEqual([200, 200]);
@@ -293,8 +293,8 @@ describe('ログインした人', () => {
     const request = limitedApi({});
     const start = () => request(alice, 'GET', `/projects/${slug}/export`);
     // 1回では送り終えない数にする。
-    const pages = Array.from({ length: 60 }, (_, n) => ({ title: `${n}`, markdown: '本文' }));
-    await ok(call(alice, 'POST', `/projects/${slug}/import`, { pages }));
+    const notes = Array.from({ length: 60 }, (_, n) => ({ title: `${n}`, markdown: '本文' }));
+    await ok(call(alice, 'POST', `/projects/${slug}/import`, { notes }));
     const first = await start();
     expect(first.status).toBe(200);
     expect((await start()).status).toBe(429);
@@ -313,7 +313,7 @@ describe('書ける量', () => {
     title: string,
     markdown: string,
   ) =>
-    request(alice, 'POST', `/projects/${slug}/import`, { json: { pages: [{ title, markdown }] } });
+    request(alice, 'POST', `/projects/${slug}/import`, { json: { notes: [{ title, markdown }] } });
 
   it('1日に書ける量を使い切ると、増やせなくなる。読むことと消すことはできる', async () => {
     const { slug } = await notebook();
@@ -322,31 +322,31 @@ describe('書ける量', () => {
     const refused = await importing(request, slug, '2つ目', '短い');
     expect(refused.status).toBe(429);
     expect(JSON.stringify(await refused.json())).toContain('明日になると、また書けます');
-    const root = `/projects/${slug}/pages`;
+    const root = `/projects/${slug}/notes`;
     expect((await request(alice, 'POST', root, { json: { title: '3つ目' } })).status).toBe(429);
-    const list = (await (await request(alice, 'GET', root)).json()) as { pages: PageSummary[] };
-    expect(list.pages.map(({ title }) => title)).toEqual(['1つ目']);
-    expect((await request(alice, 'DELETE', `${root}/${list.pages[0]?.id}`)).status).toBe(204);
+    const list = (await (await request(alice, 'GET', root)).json()) as { notes: NoteSummary[] };
+    expect(list.notes.map(({ title }) => title)).toEqual(['1つ目']);
+    expect((await request(alice, 'DELETE', `${root}/${list.notes[0]?.id}`)).status).toBe(204);
   });
 
   it('書いた人ごとに、更新と、新しくできた履歴の版を数える。AIが書いた分は数えない', async () => {
     const { id: aliceId } = await ok(call<{ id: string }>(alice, 'POST', '/session'));
     const { slug } = await notebook();
-    const page = await ok(
-      call<PageSummary>(alice, 'POST', `/projects/${slug}/pages`, { title: 'ページ' }),
+    const note = await ok(
+      call<NoteSummary>(alice, 'POST', `/projects/${slug}/notes`, { title: 'ノート' }),
     );
     const first = documentOf('あ'.repeat(1_000));
-    await appendUpdate(database.db, page.id, first, aliceId);
-    await indexPage(database.db, page.id);
+    await appendUpdate(database.db, note.id, first, aliceId);
+    await indexNote(database.db, note.id);
     const once = await writtenToday(database.db, aliceId);
     expect(once).toBeGreaterThan(first.length + 6_000);
     // 同じ版にまとめられる間は、更新の分だけ増える。
     const second = documentOf('い');
-    await appendUpdate(database.db, page.id, second, aliceId);
-    await indexPage(database.db, page.id);
+    await appendUpdate(database.db, note.id, second, aliceId);
+    await indexNote(database.db, note.id);
     expect(await writtenToday(database.db, aliceId)).toBe(once + second.length);
-    await appendUpdate(database.db, page.id, documentOf('う'), null);
-    await indexPage(database.db, page.id);
+    await appendUpdate(database.db, note.id, documentOf('う'), null);
+    await indexNote(database.db, note.id);
     expect(await writtenToday(database.db, aliceId)).toBe(once + second.length);
 
     await database.pool.query('update daily_writing set day = day - 1');
@@ -355,12 +355,12 @@ describe('書ける量', () => {
     expect(await writtenToday(database.db, aliceId)).toBe(5);
   });
 
-  it('長すぎるページは、取り込まずに知らせる。ほかのページは入る', async () => {
+  it('長すぎるノートは、取り込まずに知らせる。ほかのノートは入る', async () => {
     const { slug } = await notebook();
     const long = 'あ'.repeat(1_000);
     const result = await ok(
       call<ImportResult>(alice, 'POST', `/projects/${slug}/import`, {
-        pages: [
+        notes: [
           { title: '細かすぎる', markdown: 'あ\n'.repeat(100_000) },
           { title: '長い', markdown: `${long}\n`.repeat(250) },
         ],
@@ -368,19 +368,19 @@ describe('書ける量', () => {
     );
     expect(result).toEqual({ created: 1, skipped: [], tooLong: ['細かすぎる'] });
     const { rows } = await database.pool.query<{ size: number }>(
-      'select max(octet_length(update)) as size from page_updates',
+      'select max(octet_length(update)) as size from note_updates',
     );
-    expect(rows[0]?.size).toBeLessThan(MAX_PAGE_BYTES);
+    expect(rows[0]?.size).toBeLessThan(MAX_NOTE_BYTES);
   });
 });
 
 describe('反映の遅れを取り戻す', () => {
-  it('失敗し続けるページがあっても、ほかのページの番が回ってくる', async () => {
+  it('失敗し続けるノートがあっても、ほかのノートの番が回ってくる', async () => {
     const { slug } = await notebook();
     const write = async (title: string, text: string) => {
-      const page = await ok(call<PageSummary>(alice, 'POST', `/projects/${slug}/pages`, { title }));
-      await appendUpdate(database.db, page.id, documentOf(text), null);
-      return page.id;
+      const note = await ok(call<NoteSummary>(alice, 'POST', `/projects/${slug}/notes`, { title }));
+      await appendUpdate(database.db, note.id, documentOf(text), null);
+      return note.id;
     };
     // PostgreSQLの文字列には入らない文字。
     for (const title of ['壊れ1', '壊れ2']) await write(title, 'a\u0000b');
@@ -390,7 +390,7 @@ describe('反映の遅れを取り戻す', () => {
     const isDone = async () =>
       (
         await database.pool.query<{ done: boolean }>(
-          'select indexed_seq = last_seq as done from pages where id = $1',
+          'select indexed_seq = last_seq as done from notes where id = $1',
           [fine],
         )
       ).rows[0]?.done;

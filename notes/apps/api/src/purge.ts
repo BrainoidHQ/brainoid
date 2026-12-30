@@ -6,9 +6,9 @@ import {
   agentRuns,
   dailyRefusals,
   dailyWriting,
-  pageSnapshots,
-  pages,
-  pageUpdates,
+  noteSnapshots,
+  notes,
+  noteUpdates,
   projectInvites,
   projects,
   rewrites,
@@ -21,7 +21,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 export interface Purged {
   projects: number;
-  pages: number;
+  notes: number;
   invites: number;
   versions: number;
   updates: number;
@@ -37,8 +37,8 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
     projects: await count(
       db.delete(projects).where(lt(projects.deletedAt, limit)).returning({ id: projects.id }),
     ),
-    pages: await count(
-      db.delete(pages).where(lt(pages.deletedAt, limit)).returning({ id: pages.id }),
+    notes: await count(
+      db.delete(notes).where(lt(notes.deletedAt, limit)).returning({ id: notes.id }),
     ),
     invites: await count(
       db
@@ -70,38 +70,38 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
   await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), notExists(writer)));
   await db.delete(withdrawnCosts).where(lt(withdrawnCosts.createdAt, monthStart));
 
-  // 古い版は消すが、ページごとのいちばん新しい写しは、今の本文そのものなので残す。
+  // 古い版は消すが、ノートごとのいちばん新しい写しは、今の本文そのものなので残す。
   const newest = db.$with('newest').as(
     db
-      .selectDistinctOn([pageSnapshots.pageId], {
-        pageId: pageSnapshots.pageId,
-        id: pageSnapshots.id,
-        seq: pageSnapshots.seq,
+      .selectDistinctOn([noteSnapshots.noteId], {
+        noteId: noteSnapshots.noteId,
+        id: noteSnapshots.id,
+        seq: noteSnapshots.seq,
       })
-      .from(pageSnapshots)
-      .orderBy(pageSnapshots.pageId, desc(pageSnapshots.seq)),
+      .from(noteSnapshots)
+      .orderBy(noteSnapshots.noteId, desc(noteSnapshots.seq)),
   );
   // 写しに入っている更新だけを消す。まだ写しにない更新は、どれだけ古くても残す。
   const updates = await db
     .with(newest)
-    .delete(pageUpdates)
+    .delete(noteUpdates)
     .where(
       and(
-        lt(pageUpdates.createdAt, limit),
-        sql`exists (select 1 from ${newest} where ${and(eq(newest.pageId, pageUpdates.pageId), lte(pageUpdates.seq, newest.seq))})`,
+        lt(noteUpdates.createdAt, limit),
+        sql`exists (select 1 from ${newest} where ${and(eq(newest.noteId, noteUpdates.noteId), lte(noteUpdates.seq, newest.seq))})`,
       ),
     )
-    .returning({ seq: pageUpdates.seq });
+    .returning({ seq: noteUpdates.seq });
   const versions = await db
     .with(newest)
-    .delete(pageSnapshots)
+    .delete(noteSnapshots)
     .where(
       and(
-        lt(pageSnapshots.savedAt, limit),
-        sql`exists (select 1 from ${newest} where ${and(eq(newest.pageId, pageSnapshots.pageId), ne(newest.id, pageSnapshots.id))})`,
+        lt(noteSnapshots.savedAt, limit),
+        sql`exists (select 1 from ${newest} where ${and(eq(newest.noteId, noteSnapshots.noteId), ne(newest.id, noteSnapshots.id))})`,
       ),
     )
-    .returning({ id: pageSnapshots.id });
+    .returning({ id: noteSnapshots.id });
   return { ...removed, versions: versions.length, updates: updates.length };
 }
 

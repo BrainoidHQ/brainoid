@@ -3,7 +3,7 @@ import {
   $completeMention,
   $convertTypedSpace,
   $mentionJustTyped,
-  pageMention,
+  noteMention,
 } from '@brainoid/document';
 import type { YCollabBinding } from '@lexical/y';
 import {
@@ -45,7 +45,7 @@ export function registerConversions(
       () => {
         $addUpdateTag(CONVERSION_TAG);
         if (agent === null) $convertTypedSpace();
-        else $completeMention(pageMention(agent));
+        else $completeMention(noteMention(agent));
       },
       { discrete: true },
     );

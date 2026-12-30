@@ -18,11 +18,11 @@ import type { Identity } from './verify.ts';
 /**
  * 退会。その人の情報と、その人だけのものを、すぐに消す。元には戻せない。
  *
- * 共同のページに書いた文章は、ほかの人のものでもあるので残し、誰が書いたかだけをわからなくする。
+ * 共同のノートに書いた文章は、ほかの人のものでもあるので残し、誰が書いたかだけをわからなくする。
  * ログインの記録（Identity Platform）は、ほかの製品と共用なので、ここでは消さない。
  */
 
-/** ページの多いプロジェクトを消すと、ふだんの問い合わせより長くかかる。APIが打ち切られる30秒より短くする。 */
+/** ノートの多いプロジェクトを消すと、ふだんの問い合わせより長くかかる。APIが打ち切られる30秒より短くする。 */
 const TIME_LIMIT = '25s';
 
 export async function previewWithdrawal(db: Queryable, userId: string): Promise<Withdrawal> {

@@ -104,7 +104,7 @@ resource "google_cloud_run_v2_service" "app" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "1Gi" # いちばん大きなページを読み書きしても足りる大きさ
+          memory = "1Gi" # いちばん大きなノートを読み書きしても足りる大きさ
         }
         cpu_idle          = true
         startup_cpu_boost = true
@@ -261,7 +261,7 @@ resource "google_cloud_run_v2_service" "worker" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "2Gi" # とても長いページの返事が、8つ重なっても足りる大きさ
+          memory = "2Gi" # とても長いノートの返事が、8つ重なっても足りる大きさ
         }
         cpu_idle          = true
         startup_cpu_boost = true
@@ -390,7 +390,7 @@ resource "google_cloud_scheduler_job" "purge" {
   project     = var.project_id
   region      = var.region
   name        = "${local.name}-purge"
-  description = "30日の猶予が過ぎたプロジェクト、ページ、履歴を完全に消す"
+  description = "30日の猶予が過ぎたプロジェクト、ノート、履歴を完全に消す"
   schedule    = "20 4 * * *"
   time_zone   = "Asia/Tokyo"
   http_target {

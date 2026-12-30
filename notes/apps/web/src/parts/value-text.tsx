@@ -1,7 +1,7 @@
-import type { PageFacts } from '@brainoid/contract';
+import type { NoteFacts } from '@brainoid/contract';
 import { readImage, scanReferences } from '@brainoid/document';
 import { Fragment, type ReactNode, useMemo } from 'react';
-import { PageLink } from './page-link.tsx';
+import { NoteLink } from './note-link.tsx';
 import { Picture } from './picture.tsx';
 
 /** プロパティの値。中のリンクは押せる。画像は、人が画像として入れた値だけを見せ、ほかのURLはリンクにする。 */
@@ -14,12 +14,12 @@ export function ValueText({ slug, text }: { slug: string; text: string }) {
     for (const { start, end, target } of scanReferences(text)) {
       parts.push(text.slice(from, start));
       from = end;
-      if (target.kind === 'page') {
+      if (target.kind === 'note') {
         parts.push(
-          <PageLink key={start} slug={slug} title={target.title}>
+          <NoteLink key={start} slug={slug} title={target.title}>
             {target.isMention && '@'}
             {target.title}
-          </PageLink>,
+          </NoteLink>,
         );
       } else if (target.kind === 'icon') {
         parts.push(target.name);
@@ -48,7 +48,7 @@ export const ValueTexts = ({ slug, values }: { slug: string; values: readonly st
   ));
 
 /** 書き換えない場所で見せる、型とプロパティ。 */
-export function FactList({ slug, facts }: { slug: string; facts: PageFacts }) {
+export function FactList({ slug, facts }: { slug: string; facts: NoteFacts }) {
   const { type, properties } = facts;
   if (type === null && !properties.length) return null;
   return (
@@ -57,9 +57,9 @@ export function FactList({ slug, facts }: { slug: string; facts: PageFacts }) {
         <div className="fact">
           <dt className="fact-name">型</dt>
           <dd>
-            <PageLink slug={slug} title={type}>
+            <NoteLink slug={slug} title={type}>
               {type}
-            </PageLink>
+            </NoteLink>
           </dd>
         </div>
       )}

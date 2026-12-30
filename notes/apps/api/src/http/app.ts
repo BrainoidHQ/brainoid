@@ -5,7 +5,7 @@ import {
   checkAgentSchema,
   couponTokenSchema,
   createCouponSchema,
-  createPageSchema,
+  createNoteSchema,
   createProjectSchema,
   decideSuggestionSchema,
   type ErrorBody,
@@ -20,7 +20,7 @@ import {
   stopPublicationSchema,
   updateAccountSchema,
   updateMemberSchema,
-  updatePageSchema,
+  updateNoteSchema,
   updateProjectSchema,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
@@ -46,35 +46,35 @@ import type { Database } from '../db/client.ts';
 import type { ServerEnv } from '../env.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { log } from '../log.ts';
-import { findClass, suggestProperties } from '../pages/classes.ts';
-import { getVersion, listVersions, restoreVersion } from '../pages/history.ts';
-import { indexOwnEdits } from '../pages/indexing.ts';
-import { changeKind } from '../pages/kinds.ts';
+import { findClass, suggestProperties } from '../notes/classes.ts';
+import { getVersion, listVersions, restoreVersion } from '../notes/history.ts';
+import { indexOwnEdits } from '../notes/indexing.ts';
+import { changeKind } from '../notes/kinds.ts';
 import {
-  createPage,
-  deletePage,
+  createNote,
+  deleteNote,
   existingTitles,
-  findPageByTitle,
-  getPage,
-  listDeletedPages,
-  listPages,
+  findNoteByTitle,
+  getNote,
+  listDeletedNotes,
+  listNotes,
   readCursor,
-  renamePage,
-  restorePage,
+  renameNote,
+  restoreNote,
   suggestTitles,
-} from '../pages/pages.ts';
-import { getOrigin, keepPage, listProvisional, undoRun } from '../pages/provisional.ts';
-import { listPublished, publishPage, readPublicPage, unpublishPage } from '../pages/publishing.ts';
-import { collectPages, findRelated } from '../pages/related.ts';
-import { searchPages } from '../pages/search.ts';
+} from '../notes/notes.ts';
+import { getOrigin, keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
+import { listPublished, publishNote, readPublicNote, unpublishNote } from '../notes/publishing.ts';
+import { collectNotes, findRelated } from '../notes/related.ts';
+import { searchNotes } from '../notes/search.ts';
 import {
   findPublication,
   getStop,
   liftStop,
   listStops,
   stopPublication,
-} from '../pages/stopping.ts';
-import { exportPage, exportProject, importPages } from '../pages/transfer.ts';
+} from '../notes/stopping.ts';
+import { exportNote, exportProject, importNotes } from '../notes/transfer.ts';
 import {
   applyCoupon,
   createCoupon,
@@ -257,13 +257,13 @@ export function createApp({
     });
   api.route('/admin', admin);
 
-  // 一般公開したページ。ログインしていなくても読めるのは、これだけ。
-  api.get('/public/pages/:publicId', visiting, async (c) => {
-    const page = JSON.stringify(await readPublicPage(db, c.req.param('publicId')));
-    return c.body(page, 200, {
+  // 一般公開したノート。ログインしていなくても読めるのは、これだけ。
+  api.get('/public/notes/:publicId', visiting, async (c) => {
+    const note = JSON.stringify(await readPublicNote(db, c.req.param('publicId')));
+    return c.body(note, 200, {
       'Content-Type': 'application/json',
-      // 長いページを繰り返し読まれても、大きさに合わせて数えられるようにする。
-      'Content-Length': String(Buffer.byteLength(page)),
+      // 長いノートを繰り返し読まれても、大きさに合わせて数えられるようにする。
+      'Content-Length': String(Buffer.byteLength(note)),
       'X-Robots-Tag': 'noindex',
     });
   });
@@ -335,7 +335,7 @@ export function createApp({
       await revokeInvite(db, c.get('user').id, c.req.param('slug'), inviteId);
       return c.body(null, 204);
     });
-  projects.route('/:slug', pageRoutes({ db, env, enqueue }, limited));
+  projects.route('/:slug', noteRoutes({ db, env, enqueue }, limited));
   api.route('/projects', projects);
 
   api.all('*', visiting, () => {
@@ -360,41 +360,41 @@ const limitBody = (maxSize: number) =>
 
 const readBearer = (header: string | undefined) => header?.match(/^Bearer (\S+)$/)?.[1];
 
-type PageEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
+type NoteEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
 
-/** ページの操作。ログインの確認は、つなぎ先のprojectsが済ませている。 */
-function pageRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<PageEnv> {
+/** ノートの操作。ログインの確認は、つなぎ先のprojectsが済ませている。 */
+function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteEnv> {
   const { db } = asking;
   const writing = limited.writing(db);
   // 頼むたびに記録が残り、費用を数える間は、ほかの人が頼むのも待たせる。
   const asksAi = limited.changing(5);
-  // 改名すると、このページへのリンクを、ほかのページの中でも書き換える。
+  // 改名すると、このノートへのリンクを、ほかのノートの中でも書き換える。
   const renames = limited.changing(5);
   const large = limitBody(MAX_IMPORT_BYTES);
   // 自分の書いたものが、必ず入っているようにする。働かせすぎの人の分は、同期サーバーの反映を待ってもらう。
-  const fresh = createMiddleware<PageEnv>(async (c, next) => {
+  const fresh = createMiddleware<NoteEnv>(async (c, next) => {
     if (!limited.isTired(c.get('identity').uid)) {
       await indexOwnEdits(db, c.get('project').id, c.get('user').id);
     }
     await next();
   });
-  const routes = new Hono<PageEnv>();
+  const routes = new Hono<NoteEnv>();
   routes.use(async (c, next) => {
     c.set('project', await getProject(db, c.get('user').id, c.req.param('slug') ?? ''));
     await next();
   });
 
   return routes
-    .get('/pages', async (c) => {
+    .get('/notes', async (c) => {
       const cursor = readCursor(c.req.query('after'));
-      return c.json(await listPages(db, c.get('project'), cursor));
+      return c.json(await listNotes(db, c.get('project'), cursor));
     })
-    .post('/pages', limited.changing(1), writing, async (c) => {
-      const { title, kind } = await readJson(c, createPageSchema);
-      return c.json(await createPage(db, c.get('project'), title, kind), 201);
+    .post('/notes', limited.changing(1), writing, async (c) => {
+      const { title, kind } = await readJson(c, createNoteSchema);
+      return c.json(await createNote(db, c.get('project'), title, kind), 201);
     })
-    .get('/page-by-title', async (c) =>
-      c.json(await findPageByTitle(db, c.get('project'), c.req.query('title') ?? '')),
+    .get('/note-by-title', async (c) =>
+      c.json(await findNoteByTitle(db, c.get('project'), c.req.query('title') ?? '')),
     )
     .get('/class', fresh, async (c) => {
       const project = c.get('project');
@@ -422,56 +422,56 @@ function pageRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<PageE
     .get('/collection', fresh, async (c) => {
       const project = c.get('project');
       const by = c.req.query('by') ?? '';
-      return c.json(await collectPages(db, project, c.req.query('title') ?? '', by));
+      return c.json(await collectNotes(db, project, c.req.query('title') ?? '', by));
     })
     .get('/search', fresh, async (c) => {
       const project = c.get('project');
       const skip = z.coerce.number().int().min(0).max(10_000).catch(0).parse(c.req.query('skip'));
-      return c.json(await searchPages(db, project, c.req.query('q') ?? '', skip));
+      return c.json(await searchNotes(db, project, c.req.query('q') ?? '', skip));
     })
     .post('/titles/existing', async (c) => {
       const { titles, from } = await readJson(c, existingTitlesSchema);
       return c.json(await existingTitles(db, c.get('project'), titles, from));
     })
-    .get('/deleted-pages', async (c) => c.json(await listDeletedPages(db, c.get('project'))))
+    .get('/deleted-notes', async (c) => c.json(await listDeletedNotes(db, c.get('project'))))
     .post('/import', limited.reading, writing, limited.importing, large, async (c) => {
-      const { pages } = await readJson(c, importSchema);
-      return c.json(await importPages(db, c.get('project'), c.get('user').id, pages));
+      const { notes } = await readJson(c, importSchema);
+      return c.json(await importNotes(db, c.get('project'), c.get('user').id, notes));
     })
     .get('/export', limited.changing(30), (c) => {
       const zip = exportProject(db, c.get('project'), limited.startExport(c.get('identity').uid));
       return c.body(zip, 200, { 'Content-Type': 'application/zip' });
     })
-    .get('/pages/:pageId', async (c) =>
-      c.json(await getPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId', async (c) =>
+      c.json(await getNote(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .patch('/pages/:pageId', renames, async (c) => {
-      const { title, kind } = await readJson(c, updatePageSchema);
+    .patch('/notes/:noteId', renames, async (c) => {
+      const { title, kind } = await readJson(c, updateNoteSchema);
       const project = c.get('project');
-      const pageId = readId(c.req.param('pageId'));
-      if (title !== undefined) await renamePage(db, project, pageId, title);
-      if (kind !== undefined) await changeKind(db, project, pageId, kind);
-      return c.json(await getPage(db, project, pageId));
+      const noteId = readId(c.req.param('noteId'));
+      if (title !== undefined) await renameNote(db, project, noteId, title);
+      if (kind !== undefined) await changeKind(db, project, noteId, kind);
+      return c.json(await getNote(db, project, noteId));
     })
-    .delete('/pages/:pageId', async (c) => {
-      await deletePage(db, c.get('project'), readId(c.req.param('pageId')));
+    .delete('/notes/:noteId', async (c) => {
+      await deleteNote(db, c.get('project'), readId(c.req.param('noteId')));
       return c.body(null, 204);
     })
-    .post('/pages/:pageId/restore', async (c) =>
-      c.json(await restorePage(db, c.get('project'), readId(c.req.param('pageId')))),
+    .post('/notes/:noteId/restore', async (c) =>
+      c.json(await restoreNote(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .get('/published-pages', async (c) => c.json(await listPublished(db, c.get('project'))))
-    .get('/pages/:pageId/publication-stop', async (c) =>
-      c.json(await getStop(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/published-notes', async (c) => c.json(await listPublished(db, c.get('project'))))
+    .get('/notes/:noteId/publication-stop', async (c) =>
+      c.json(await getStop(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .put('/pages/:pageId/publication', limited.changing(1), async (c) =>
-      c.json(await publishPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    .put('/notes/:noteId/publication', limited.changing(1), async (c) =>
+      c.json(await publishNote(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .delete('/pages/:pageId/publication', async (c) =>
-      c.json(await unpublishPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    .delete('/notes/:noteId/publication', async (c) =>
+      c.json(await unpublishNote(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .get('/pages/:pageId/markdown', limited.reading, async (c) =>
-      c.text(await exportPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId/markdown', limited.reading, async (c) =>
+      c.text(await exportNote(db, c.get('project'), readId(c.req.param('noteId')))),
     )
     .get('/chats', async (c) => c.json(await listChats(db, c.get('project'), c.get('user').id)))
     .post('/chats', asksAi, async (c) => {
@@ -499,97 +499,97 @@ function pageRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<PageE
       return c.body(null, 204);
     })
     .get('/agents', async (c) => c.json(await listAgents(db, c.get('project'))))
-    .get('/pages/:pageId/replies', async (c) =>
-      c.json(await listReplies(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId/replies', async (c) =>
+      c.json(await listReplies(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .post('/pages/:pageId/replies', asksAi, async (c) => {
+    .post('/notes/:noteId/replies', asksAi, async (c) => {
       const { question } = await readJson(c, askSchema);
-      const pageId = readId(c.req.param('pageId'));
+      const noteId = readId(c.req.param('noteId'));
       const userId = c.get('user').id;
-      return c.json(await askForReply(asking, c.get('project'), userId, pageId, question), 202);
+      return c.json(await askForReply(asking, c.get('project'), userId, noteId, question), 202);
     })
-    .post('/pages/:pageId/replies/:replyId/stop', async (c) => {
-      const pageId = readId(c.req.param('pageId'));
-      await stopReply(db, c.get('project'), pageId, readId(c.req.param('replyId')));
+    .post('/notes/:noteId/replies/:replyId/stop', async (c) => {
+      const noteId = readId(c.req.param('noteId'));
+      await stopReply(db, c.get('project'), noteId, readId(c.req.param('replyId')));
       return c.body(null, 204);
     })
-    .post('/pages/:pageId/rewrites', asksAi, async (c) => {
+    .post('/notes/:noteId/rewrites', asksAi, async (c) => {
       const input = await readJson(c, requestRewriteSchema);
-      const pageId = readId(c.req.param('pageId'));
+      const noteId = readId(c.req.param('noteId'));
       const userId = c.get('user').id;
-      return c.json(await requestRewrite(asking, c.get('project'), userId, pageId, input), 202);
+      return c.json(await requestRewrite(asking, c.get('project'), userId, noteId, input), 202);
     })
-    .get('/pages/:pageId/rewrites/:rewriteId', async (c) => {
-      const pageId = readId(c.req.param('pageId'));
+    .get('/notes/:noteId/rewrites/:rewriteId', async (c) => {
+      const noteId = readId(c.req.param('noteId'));
       const rewriteId = readId(c.req.param('rewriteId'));
       const userId = c.get('user').id;
-      return c.json(await getRewrite(db, c.get('project'), userId, pageId, rewriteId));
+      return c.json(await getRewrite(db, c.get('project'), userId, noteId, rewriteId));
     })
-    .delete('/pages/:pageId/rewrites/:rewriteId', async (c) => {
-      const pageId = readId(c.req.param('pageId'));
+    .delete('/notes/:noteId/rewrites/:rewriteId', async (c) => {
+      const noteId = readId(c.req.param('noteId'));
       const rewriteId = readId(c.req.param('rewriteId'));
-      await dropRewrite(db, c.get('project'), c.get('user').id, pageId, rewriteId);
+      await dropRewrite(db, c.get('project'), c.get('user').id, noteId, rewriteId);
       return c.body(null, 204);
     })
-    .get('/pages/:pageId/agent', async (c) =>
-      c.json(await getAgent(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId/agent', async (c) =>
+      c.json(await getAgent(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .get('/pages/:pageId/agent/check', async (c) =>
-      c.json(await findCheck(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId/agent/check', async (c) =>
+      c.json(await findCheck(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .post('/pages/:pageId/agent/check', asksAi, async (c) => {
+    .post('/notes/:noteId/agent/check', asksAi, async (c) => {
       const input = await readJson(c, checkAgentSchema);
-      const pageId = readId(c.req.param('pageId'));
+      const noteId = readId(c.req.param('noteId'));
       const userId = c.get('user').id;
-      return c.json(await requestCheck(asking, c.get('project'), userId, pageId, input), 202);
+      return c.json(await requestCheck(asking, c.get('project'), userId, noteId, input), 202);
     })
-    .post('/pages/:pageId/agent/approve', asksAi, async (c) => {
+    .post('/notes/:noteId/agent/approve', asksAi, async (c) => {
       const input = await readJson(c, approveAgentSchema);
-      const pageId = readId(c.req.param('pageId'));
-      await approveAgent(asking, c.get('project'), c.get('user').id, pageId, input);
+      const noteId = readId(c.req.param('noteId'));
+      await approveAgent(asking, c.get('project'), c.get('user').id, noteId, input);
       return c.body(null, 204);
     })
-    .post('/pages/:pageId/agent/stop', async (c) => {
-      await stopAgent(db, c.get('project'), readId(c.req.param('pageId')));
+    .post('/notes/:noteId/agent/stop', async (c) => {
+      await stopAgent(db, c.get('project'), readId(c.req.param('noteId')));
       return c.body(null, 204);
     })
-    .post('/pages/:pageId/agent/run', asksAi, async (c) => {
-      const pageId = readId(c.req.param('pageId'));
-      await runAgentNow(asking, c.get('project'), c.get('user').id, pageId);
+    .post('/notes/:noteId/agent/run', asksAi, async (c) => {
+      const noteId = readId(c.req.param('noteId'));
+      await runAgentNow(asking, c.get('project'), c.get('user').id, noteId);
       return c.body(null, 204);
     })
     .post('/runs/:runId/undo', async (c) =>
       c.json(await undoRun(db, c.get('project'), readId(c.req.param('runId')))),
     )
-    .get('/provisional-pages', async (c) => c.json(await listProvisional(db, c.get('project'))))
-    .get('/pages/:pageId/origin', async (c) =>
-      c.json(await getOrigin(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/provisional-notes', async (c) => c.json(await listProvisional(db, c.get('project'))))
+    .get('/notes/:noteId/origin', async (c) =>
+      c.json(await getOrigin(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .post('/pages/:pageId/keep', async (c) =>
-      c.json(await keepPage(db, c.get('project'), readId(c.req.param('pageId')))),
+    .post('/notes/:noteId/keep', async (c) =>
+      c.json(await keepNote(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .get('/pages/:pageId/suggestions', async (c) =>
-      c.json(await listSuggestions(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId/suggestions', async (c) =>
+      c.json(await listSuggestions(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .post('/pages/:pageId/suggestions/:suggestionId', async (c) => {
+    .post('/notes/:noteId/suggestions/:suggestionId', async (c) => {
       const { accept } = await readJson(c, decideSuggestionSchema);
-      const pageId = readId(c.req.param('pageId'));
+      const noteId = readId(c.req.param('noteId'));
       const suggestionId = readId(c.req.param('suggestionId'));
-      await decideSuggestion(db, c.get('project'), c.get('user').id, pageId, suggestionId, accept);
+      await decideSuggestion(db, c.get('project'), c.get('user').id, noteId, suggestionId, accept);
       return c.body(null, 204);
     })
-    .get('/pages/:pageId/versions', limited.reading, async (c) =>
-      c.json(await listVersions(db, c.get('project'), readId(c.req.param('pageId')))),
+    .get('/notes/:noteId/versions', limited.reading, async (c) =>
+      c.json(await listVersions(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .get('/pages/:pageId/versions/:versionId', limited.reading, async (c) => {
-      const pageId = readId(c.req.param('pageId'));
+    .get('/notes/:noteId/versions/:versionId', limited.reading, async (c) => {
+      const noteId = readId(c.req.param('noteId'));
       const versionId = readId(c.req.param('versionId'));
-      return c.json(await getVersion(db, c.get('project'), pageId, versionId));
+      return c.json(await getVersion(db, c.get('project'), noteId, versionId));
     })
-    .post('/pages/:pageId/versions/:versionId/restore', limited.changing(5), writing, async (c) => {
-      const pageId = readId(c.req.param('pageId'));
+    .post('/notes/:noteId/versions/:versionId/restore', limited.changing(5), writing, async (c) => {
+      const noteId = readId(c.req.param('noteId'));
       const versionId = readId(c.req.param('versionId'));
-      await restoreVersion(db, c.get('project'), c.get('user').id, pageId, versionId);
+      await restoreVersion(db, c.get('project'), c.get('user').id, noteId, versionId);
       return c.body(null, 204);
     });
 }

@@ -1,6 +1,6 @@
 import {
+  COUPON_MEMO_MAX,
   COUPON_MONTHS,
-  COUPON_NOTE_MAX,
   COUPON_PEOPLE_MAX,
   COUPON_VALID_DAYS,
   type Coupon,
@@ -33,7 +33,7 @@ export function CouponsPage() {
     const fields = new FormData(form);
     create.mutate(
       {
-        note: String(fields.get('note')),
+        memo: String(fields.get('memo')),
         months: COUPON_MONTHS.find((months) => String(months) === fields.get('months')) ?? null,
         people: Number(fields.get('people')),
       },
@@ -57,12 +57,12 @@ export function CouponsPage() {
         <label>
           渡す人のメモ
           <input
-            name="note"
-            maxLength={COUPON_NOTE_MAX}
+            name="memo"
+            maxLength={COUPON_MEMO_MAX}
             autoComplete="off"
-            aria-describedby="note-help"
+            aria-describedby="memo-help"
           />
-          <small id="note-help">受け取った人には見えません。</small>
+          <small id="memo-help">受け取った人には見えません。</small>
         </label>
         <label>
           無料で使える期間
@@ -121,7 +121,7 @@ interface CouponLineProps {
 }
 
 function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
-  const name = coupon.note || `${formatDate(coupon.createdAt)}に作ったクーポン`;
+  const name = coupon.memo || `${formatDate(coupon.createdAt)}に作ったクーポン`;
   const state = describeState(coupon);
   return (
     <li>

@@ -68,7 +68,7 @@ export class SeenUrls {
    */
   allow(url: string): string {
     const noted = this.noted.get(pageOf(url));
-    if (!noted) return 'このURLは、読んだページのどこにも、リンクとして書かれていません。';
+    if (!noted) return 'このURLは、読んだノートのどこにも、リンクとして書かれていません。';
     const opened = noted.replace(/#.*$/, '');
     if (opened.length > URL_MAX) return 'URLが長すぎて、読めません。';
     return `読めるようにしました。web_fetch に、次のURLをそのまま渡してください：${opened}`;

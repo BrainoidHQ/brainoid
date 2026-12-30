@@ -58,13 +58,13 @@ export class HttpLimits {
     return visitorFrom(header, c.env?.incoming?.socket?.remoteAddress);
   }
 
-  private note(c: Context<AppEnv>): void {
+  private remember(c: Context<AppEnv>): void {
     const uid = c.get('identity')?.uid;
     this.refusals.add(uid ? { uid } : null);
   }
 
   private refuse(c: Context<AppEnv>, waitMs: number): AppError {
-    this.note(c);
+    this.remember(c);
     return tooMany(waitMs);
   }
 
@@ -119,7 +119,7 @@ export class HttpLimits {
     await next();
   });
 
-  /** 行が増えたり、ほかのページまで書き換えたりする操作に付ける。 */
+  /** 行が増えたり、ほかのノートまで書き換えたりする操作に付ける。 */
   changing(weight: number): MiddlewareHandler<AppEnv> {
     return createMiddleware<AppEnv>(async (c, next) => {
       const { uid } = c.get('identity');
@@ -133,7 +133,7 @@ export class HttpLimits {
   writing(db: Database): MiddlewareHandler<AppEnv> {
     return createMiddleware<AppEnv>(async (c, next) => {
       if ((await writtenToday(db, c.get('user').id)) >= this.limits.dailyBytes) {
-        this.note(c);
+        this.remember(c);
         throw new AppError(
           'too_many_requests',
           '今日書ける量を使い切りました。明日になると、また書けます',

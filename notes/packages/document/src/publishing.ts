@@ -1,20 +1,20 @@
-import type { PageFacts } from '@brainoid/contract';
+import type { NoteFacts } from '@brainoid/contract';
 import { maskedLine } from './fact-lines.ts';
 import { type Line, replaceText } from './lines.ts';
 import { iconLink, mention, type ReferenceTarget, scanReferences } from './references.ts';
 
-/** 一般公開したページで、参加者の名前の代わりに見せる言葉。 */
+/** 一般公開したノートで、参加者の名前の代わりに見せる言葉。 */
 export const HIDDEN_NAME = 'メンバー';
 /** `[[/ほかのプロジェクト]]` の代わりに見せる言葉。 */
 const HIDDEN_PROJECT = '別のプロジェクト';
 
-export interface PageText {
+export interface NoteText {
   lines: Line[];
-  facts: PageFacts;
+  facts: NoteFacts;
 }
 
 /** メンションかアイコンになっている名前。人の名前とは限らない。 */
-export function namesIn({ lines, facts }: PageText): string[] {
+export function namesIn({ lines, facts }: NoteText): string[] {
   const texts = [...lines.map(maskedLine), ...facts.properties.flatMap(({ values }) => values)];
   return texts.flatMap((text) =>
     scanReferences(text).flatMap(({ target }) =>
@@ -27,7 +27,7 @@ export function namesIn({ lines, facts }: PageText): string[] {
  * ログインしていない人に見せてよい形にする。メンションとアイコンの人の名前と、ほかのプロジェクトの名前を伏せる。
  * リンクでもメンションでもない、ただの文字として書いた名前は、そのまま残る。
  */
-export function hideNames({ lines, facts }: PageText, isPerson: (name: string) => boolean) {
+export function hideNames({ lines, facts }: NoteText, isPerson: (name: string) => boolean) {
   const findHidden = (text: string) =>
     scanReferences(text)
       .flatMap(({ start, end, target }) => {
@@ -56,7 +56,7 @@ export function hideNames({ lines, facts }: PageText, isPerson: (name: string) =
         ),
       })),
     },
-  } satisfies PageText;
+  } satisfies NoteText;
 }
 
 /** 代わりに見せる文字。そのまま見せてよければnull。 */
@@ -66,7 +66,7 @@ function shownFor(target: ReferenceTarget, isPerson: (name: string) => boolean):
       return isPerson(target.name) ? mention(HIDDEN_NAME) : null;
     case 'icon':
       return isPerson(target.name) ? iconLink(HIDDEN_NAME) : null;
-    case 'page':
+    case 'note':
       return outsideTitle(target.title);
     default:
       return null;

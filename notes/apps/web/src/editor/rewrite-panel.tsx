@@ -20,7 +20,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { ApiError, api } from '../api.ts';
 import { CopyButton } from '../parts/copy-button.tsx';
 import { MarkdownView } from '../parts/markdown-view.tsx';
-import { caretPosition } from './page-editor.ts';
+import { caretPosition } from './note-editor.ts';
 
 /**
  * 選んだ文章を、AIに直してもらう。直した文章は、まずここに見せる。
@@ -163,7 +163,7 @@ export function RewritePanel(props: RewritePanelProps) {
         ))}
       {step === 'writing' && (
         <>
-          <p className="note" role="status">
+          <p className="message" role="status">
             {text ? 'AIが書いています' : 'AIに頼んでいます'}
           </p>
           {text && <MarkdownView slug={slug} markdown={text} hasLinks={false} />}
@@ -189,7 +189,7 @@ export function RewritePanel(props: RewritePanelProps) {
       )}
       {step === 'done' && (
         <>
-          <p className="note" role="status">
+          <p className="message" role="status">
             {isSame
               ? '直すところは見つかりませんでした'
               : 'AIの変更案です。本文は、まだ変わっていません'}
@@ -271,13 +271,13 @@ const POLL_MS = 600;
 
 /** 変更案を頼み、届くまで見に行く。使い終わった案は、サーバーからも消す。 */
 function useRewrite(slug: string, passage: Passage, whenSaved: () => Promise<string | null>) {
-  const [asked, setAsked] = useState<{ pageId: string; id: string } | null>(null);
+  const [asked, setAsked] = useState<{ noteId: string; id: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 続けて頼んだときや、閉じたあとに、前の頼みの結果を使わないための番号。 */
   const latest = useRef(0);
   const found = useQuery({
     queryKey: ['projects', slug, 'rewrites', asked?.id],
-    queryFn: () => api.getRewrite(slug, asked?.pageId ?? '', asked?.id ?? ''),
+    queryFn: () => api.getRewrite(slug, asked?.noteId ?? '', asked?.id ?? ''),
     enabled: asked !== null,
     gcTime: 0,
     staleTime: Number.POSITIVE_INFINITY,
@@ -287,7 +287,7 @@ function useRewrite(slug: string, passage: Passage, whenSaved: () => Promise<str
 
   useEffect(() => {
     if (!asked) return;
-    return () => void api.dropRewrite(slug, asked.pageId, asked.id).catch(() => {});
+    return () => void api.dropRewrite(slug, asked.noteId, asked.id).catch(() => {});
   }, [slug, asked]);
   useEffect(
     () => () => {
@@ -301,12 +301,12 @@ function useRewrite(slug: string, passage: Passage, whenSaved: () => Promise<str
     setAsked(null);
     setError(null);
     try {
-      const pageId = await whenSaved();
-      if (!pageId) throw new ApiError('offline', 'ページを保存できていないので、頼めませんでした');
+      const noteId = await whenSaved();
+      if (!noteId) throw new ApiError('offline', 'ノートを保存できていないので、頼めませんでした');
       const { markdown: text, part } = passage;
-      const { id } = await api.requestRewrite(slug, pageId, { order, text, isPart: part !== null });
-      if (latest.current === mine) setAsked({ pageId, id });
-      else await api.dropRewrite(slug, pageId, id);
+      const { id } = await api.requestRewrite(slug, noteId, { order, text, isPart: part !== null });
+      if (latest.current === mine) setAsked({ noteId, id });
+      else await api.dropRewrite(slug, noteId, id);
     } catch (cause) {
       if (latest.current === mine) setError(messageOf(cause));
     }

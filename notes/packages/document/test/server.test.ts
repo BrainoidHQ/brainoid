@@ -33,7 +33,7 @@ describe('サーバーでの本文', () => {
     expect(editDocument(state, () => $renameReferences('ない', 'x'))).toBeNull();
   });
 
-  it('エージェントのページを改名すると、メンションの名前も変わる', () => {
+  it('エージェントのノートを改名すると、メンションの名前も変わる', () => {
     const state = createDocument(parseMarkdown('@[[旧 係]] と [[旧 係]] と @旧'));
     const document = new ServerDocument(state);
     document.apply(editDocument(state, () => $renameReferences('旧 係', '新しい係')) as Bytes);

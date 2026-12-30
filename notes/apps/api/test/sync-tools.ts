@@ -1,9 +1,9 @@
 import { connect as connectTcp, createServer, type Server, type Socket } from 'node:net';
 import {
-  type ConnectionPage,
+  type ConnectionNote,
   type ConnectionState,
   type ConnectionStatus,
-  PageConnection,
+  NoteConnection,
   type Peer,
   type UnsentStore,
 } from '@brainoid/document';
@@ -111,21 +111,21 @@ export class MemoryStore implements UnsentStore {
 
 /** 画面のない、1人分の編集画面。本物と同じ同期の仕組みでつなぐ。 */
 export class Writer extends Client {
-  readonly connection: PageConnection;
+  readonly connection: NoteConnection;
   readonly store: MemoryStore;
   status: ConnectionStatus = { state: 'connecting', unsaved: false };
   peers: readonly Peer[] = [];
   ready = false;
-  pageChanges = 0;
+  noteChanges = 0;
   relatedChanges = 0;
   replyChanges = 0;
 
-  constructor(line: Line, page: ConnectionPage, who: Person, store = new MemoryStore()) {
+  constructor(line: Line, note: ConnectionNote, who: Person, store = new MemoryStore()) {
     super();
     this.store = store;
-    this.connection = new PageConnection({
+    this.connection = new NoteConnection({
       url: line.url,
-      page,
+      note,
       doc: this.doc,
       store,
       getToken: () => signToken(who),
@@ -139,7 +139,7 @@ export class Writer extends Client {
       onPeers: (peers) => {
         this.peers = peers;
       },
-      onPageChanged: () => this.pageChanges++,
+      onNoteChanged: () => this.noteChanges++,
       onRelatedChanged: () => this.relatedChanges++,
       onRepliesChanged: () => this.replyChanges++,
     });

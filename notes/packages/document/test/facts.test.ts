@@ -1,6 +1,6 @@
 import {
   NO_FACTS,
-  type PageFacts,
+  type NoteFacts,
   PROPERTY_IMAGE_MAX,
   PROPERTY_VALUE_MAX,
 } from '@brainoid/contract';
@@ -20,12 +20,12 @@ import {
 } from '../src/index.ts';
 import { createDocument, editDocument, readDocument, readFacts } from '../src/server.ts';
 
-const facts = (type: string | null, properties: Record<string, string[]>): PageFacts => ({
+const facts = (type: string | null, properties: Record<string, string[]>): NoteFacts => ({
   type,
   properties: Object.entries(properties).map(([name, values]) => ({ name, values })),
 });
 
-function open(count = 1, start: PageFacts = NO_FACTS) {
+function open(count = 1, start: NoteFacts = NO_FACTS) {
   // 実際と同じく、サーバーにある同じ文書を開いたところから始める。
   const state = createDocument([], start);
   const docs = Array.from({ length: count }, () => createYDoc(state));
@@ -159,7 +159,7 @@ describe('サーバーでの読み書き', () => {
     expect(readFacts(null)).toEqual(NO_FACTS);
   });
 
-  it('改名したページを指す型、値、プロパティの名前を書き換える', () => {
+  it('改名したノートを指す型、値、プロパティの名前を書き換える', () => {
     const [store] = open(1, facts('本', { 著者: ['[[本]]と[[ペン]]', '本'], 本: ['x'] })).stores;
     store.rename('本', '書籍');
     expect(store.read()).toEqual(
@@ -201,7 +201,7 @@ describe('本文の「名前:: 値」の行', () => {
     }
   });
 
-  const take = (markdown: string, before?: PageFacts) => {
+  const take = (markdown: string, before?: NoteFacts) => {
     const lines = parseMarkdown(markdown);
     const found = takeFacts(lines, before);
     return { facts: found.facts, rest: formatMarkdown(withoutTaken(lines, found)) };
@@ -243,7 +243,7 @@ describe('本文の「名前:: 値」の行', () => {
     expect(take(text)).toEqual({ facts: start, rest: '感想' });
   });
 
-  it('クラスのページの欄は、プロパティの定義になる', () => {
+  it('クラスのノートの欄は、プロパティの定義になる', () => {
     expect(
       definitionsOf(facts(null, { 著者: ['[[人物]]'], 読んだ日: ['日付'], メモ: [] })),
     ).toEqual([

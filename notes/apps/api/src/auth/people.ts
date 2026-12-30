@@ -1,8 +1,8 @@
 import {
+  noteKey,
   PEOPLE_MAX,
   type PeopleView,
   type PersonUsage,
-  pageKey,
   USAGE_DAYS,
 } from '@brainoid/contract';
 import { and, desc, eq, exists, gt, gte, isNotNull, not, or, type SQL, sql } from 'drizzle-orm';
@@ -142,7 +142,7 @@ function matches(db: Queryable, query: string): SQL | undefined {
         .where(
           and(
             eq(usernames.userId, users.id),
-            has(sql`${usernames.nameKey}`, pageKey(query.replace(/^@/, ''))),
+            has(sql`${usernames.nameKey}`, noteKey(query.replace(/^@/, ''))),
           ),
         ),
     ),

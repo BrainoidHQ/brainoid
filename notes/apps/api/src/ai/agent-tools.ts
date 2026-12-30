@@ -1,9 +1,9 @@
 import {
-  AGENT_PAGES_MAX,
+  AGENT_NOTES_MAX,
   type AgentPermission,
+  noteTitleSchema,
   type ProjectSummary,
   type PropertyDefinition,
-  pageTitleSchema,
   patienceFor,
   SCHEDULE_EXAMPLES,
   SCHEDULE_TIMES_MAX,
@@ -14,7 +14,7 @@ import {
   type Line,
   lineText,
   linkedTitles,
-  pageLink,
+  noteLink,
   parseMarkdown,
   readFactLine,
   readImage,
@@ -25,12 +25,12 @@ import {
   withoutLinks,
 } from '@brainoid/document';
 import type { Database } from '../db/client.ts';
-import { fillProperty } from '../pages/filling.ts';
-import { findPageByTitle } from '../pages/pages.ts';
-import { createProvisionalPage } from '../pages/provisional.ts';
+import { fillProperty } from '../notes/filling.ts';
+import { findNoteByTitle } from '../notes/notes.ts';
+import { createProvisionalNote } from '../notes/provisional.ts';
 import type { Tool, ToolCall } from './model.ts';
 import type { FindPicture } from './pictures.ts';
-import { clean, RECENT_PAGES, TOOLS } from './prompt.ts';
+import { clean, RECENT_NOTES, TOOLS } from './prompt.ts';
 import type { Run } from './runs.ts';
 import { suggestLink } from './suggestions.ts';
 import { readWithTool, type ToolOutcome, textOf } from './tools.ts';
@@ -40,39 +40,39 @@ const BODY_MAX = 20_000;
 const SUGGESTIONS_MAX = 20;
 const PICTURES_MAX = 10;
 const FILLED_VALUES_MAX = 20;
-/** クラスのページで、画像を入れると決めた欄。 */
+/** クラスのノートで、画像を入れると決めた欄。 */
 const IMAGE_VALUE = '画像';
 
 export const AGENT_TOOLS: readonly Tool[] = [
   ...TOOLS,
-  RECENT_PAGES,
+  RECENT_NOTES,
   {
-    name: 'create_page',
+    name: 'create_note',
     description:
-      '新しいページを1つ作る。すでにあるページには書けない。作ったページは「仮」になり、人が使うと決めたら残る。',
+      '新しいノートを1つ作る。すでにあるノートには書けない。作ったノートは「仮」になり、人が使うと決めたら残る。',
     input: {
-      title: 'ページのタイトル。中身がわかる短い言葉。[ ] は使えない。',
+      title: 'ノートのタイトル。中身がわかる短い言葉。[ ] は使えない。',
       body: '本文。Markdownで書く。型とプロパティは、先頭に「名前:: 値」の行で書く。Webで調べたことを書くときは、もとにしたページのURLを必ず入れる。',
     },
   },
   {
     name: 'suggest_link',
     description:
-      'すでにあるページの「関係名」のプロパティに、[[つなぐ先]] を足すことを提案する。ページは変わらず、人が選んで足す。',
+      'すでにあるノートの「関係名」のプロパティに、[[つなぐ先]] を足すことを提案する。ノートは変わらず、人が選んで足す。',
     input: {
-      page: '提案するページのタイトル。',
-      relation: '関係名。例：「著者」。ページの型を提案するなら「型」',
-      target: 'つなぐ先のページ名。',
+      note: '提案するノートのタイトル。',
+      relation: '関係名。例：「著者」。ノートの型を提案するなら「型」',
+      target: 'つなぐ先のノート名。',
     },
   },
   {
     name: 'fill_property',
     description:
-      '<fillable> にある、空のプロパティに値を入れる。1つのプロパティに1回だけ。値がすでにある欄と、ほかのページには書けない。確かめられた値だけを入れ、わからなければ呼ばない。',
+      '<fillable> にある、空のプロパティに値を入れる。1つのプロパティに1回だけ。値がすでにある欄と、ほかのノートには書けない。確かめられた値だけを入れ、わからなければ呼ばない。',
     input: {
       name: 'プロパティの名前。<fillable> にあるとおりに書く。',
       value:
-        '入れる値。いくつもあるときは、1行に1つ。人物などのページにつなぐなら [[名前]]。日付は 2026-01-31 の形。「画像」の欄には、find_image が返した画像のURL。',
+        '入れる値。いくつもあるときは、1行に1つ。人物などのノートにつなぐなら [[名前]]。日付は 2026-01-31 の形。「画像」の欄には、find_image が返した画像のURL。',
     },
   },
   {
@@ -80,7 +80,7 @@ export const AGENT_TOOLS: readonly Tool[] = [
     description:
       'Webのページが、紹介用に示している画像を調べる。本なら表紙、人物なら写真のことが多い。返ってきた題を見て、違うものの画像や、サイトのロゴなら使わない。',
     input: {
-      url: '検索結果か、読んだページに出てきた、WebのページのURL。出版社や公式のページがよい。',
+      url: '検索結果か、読んだノートに出てきた、WebのページのURL。出版社や公式のページがよい。',
     },
   },
 ];
@@ -92,10 +92,10 @@ const toolsFor = ({ webSearch, fillsProperties }: AgentPermission): Tool[] =>
     return name !== 'find_image' || (fillsProperties && webSearch);
   });
 
-/** 欄を埋める仕事。メンションで頼まれたページか、きっかけになったページにだけ書ける。 */
+/** 欄を埋める仕事。メンションで頼まれたノートか、きっかけになったノートにだけ書ける。 */
 export interface FillTask {
-  pageId: string;
-  /** メンションで頼まれたか。頼まれていなければ、一般公開しているページには書けない。 */
+  noteId: string;
+  /** メンションで頼まれたか。頼まれていなければ、一般公開しているノートには書けない。 */
   isAsked: boolean;
   /** Webを調べてよいと承認されていなければnull。 */
   findPicture: FindPicture | null;
@@ -106,13 +106,13 @@ export const agentTools = (fill: FillTask | null): Tool[] =>
 
 /** 動くきっかけ。増やしたり減らしたりしたら、ここも直す。 */
 const AGENT_TRIGGERS = `- 「いつ」の欄に書いたとき。書けるのは${SCHEDULE_EXAMPLES}のような形だけで、どれか1つ。時刻は1日に${SCHEDULE_TIMES_MAX}回まで
-- 「[[本]]にページが追加されたら」は、人がその型を付けたページごとに1回。承認する前から型が付いていたページ、取り込んだページ、エージェントが作ったページでは動かない
-- 「[[タスク]]の状態が変わったら」「[[タスク]]の状態が完了になったら」「[[本]]の読んだ日が入ったら」は、その型のページのプロパティを、人が変えるたびに。待てるのは1つのプロパティだけで、「80以上」のような条件や、いくつかの値のどれか、は書けない
-- 「[[議事録]]のページが書き換えられたら」は、その型のページの本文かプロパティを人が変え、手が${patienceFor({ event: 'edited', type: '' }).settled}分止まるたびに
+- 「[[本]]にノートが追加されたら」は、人がその型を付けたノートごとに1回。承認する前から型が付いていたノート、取り込んだノート、エージェントが作ったノートでは動かない
+- 「[[タスク]]の状態が変わったら」「[[タスク]]の状態が完了になったら」「[[本]]の読んだ日が入ったら」は、その型のノートのプロパティを、人が変えるたびに。待てるのは1つのプロパティだけで、「80以上」のような条件や、いくつかの値のどれか、は書けない
+- 「[[議事録]]のノートが書き換えられたら」は、その型のノートの本文かプロパティを人が変え、手が${patienceFor({ event: 'edited', type: '' }).settled}分止まるたびに
 - どの場合も、エージェントやAIが書いた分、取り込んだ分、改名に合わせて直った分では動かない
-- 所有者が「今すぐ実行」を押したとき。ページに起きることを待つエージェントには使えない
-- だれかが、ページの中のメンションで頼んだとき
-- ほかのできごと（ページが消された、日付が来た、など）では動かない`;
+- 所有者が「今すぐ実行」を押したとき。ノートに起きることを待つエージェントには使えない
+- だれかが、ノートの中のメンションで頼んだとき
+- ほかのできごと（ノートが消された、日付が来た、など）では動かない`;
 
 const describeWeb = (canReadArticles: boolean) =>
   canReadArticles
@@ -127,21 +127,21 @@ function describeLimits(
   const limits = [
     ...(fillsProperties
       ? [
-          'いまあるページは、本文も、タイトルも、値の入っているプロパティも変えられない。消すこともできない',
-          '空のプロパティを埋められるのは、追加されたり変わったりして、動くきっかけになったページと、メンションで頼まれたページだけ。時刻や「今すぐ実行」で動いたときと、ほかのページでは埋められない。欄を増やすこともできない',
-          '一般公開しているページのプロパティは、メンションで頼まれたときだけ埋められる',
+          'いまあるノートは、本文も、タイトルも、値の入っているプロパティも変えられない。消すこともできない',
+          '空のプロパティを埋められるのは、追加されたり変わったりして、動くきっかけになったノートと、メンションで頼まれたノートだけ。時刻や「今すぐ実行」で動いたときと、ほかのノートでは埋められない。欄を増やすこともできない',
+          '一般公開しているノートのプロパティは、メンションで頼まれたときだけ埋められる',
         ]
       : [
-          'いまあるページは、本文も、タイトルも、プロパティも変えられない。消すこともできない。承認する画面で「空のプロパティを埋める」を選べば、空のプロパティだけは埋められる',
+          'いまあるノートは、本文も、タイトルも、プロパティも変えられない。消すこともできない。承認する画面で「空のプロパティを埋める」を選べば、空のプロパティだけは埋められる',
         ]),
-    'つながりの提案だけは、いまあるどのページにも出せる',
-    'ページを一般公開したり、公開をやめたりはできない',
-    `1回に作れるページは${AGENT_PAGES_MAX}まで、提案は${SUGGESTIONS_MAX}まで`,
-    '作るページの種類は、いつも「ページ」。エージェントやクラスは作れない',
+    'つながりの提案だけは、いまあるどのノートにも出せる',
+    'ノートを一般公開したり、公開をやめたりはできない',
+    `1回に作れるノートは${AGENT_NOTES_MAX}件まで、提案は${SUGGESTIONS_MAX}件まで`,
+    '作るノートの種類は、いつも「ノート」。エージェントやクラスは作れない',
     fillsProperties && webSearch
       ? '画像を入れられるのは、クラスで「画像」と決めた空のプロパティだけ。入れられるのは、Webのページが紹介用に示している画像だけで、作ることはできない。本文に書いた画像のURLは、ただのリンクになる'
       : '画像は入れられない。画像のURLは、ただのリンクになる',
-    '読めるのは、このプロジェクトのページの文章だけ。ほかのプロジェクト、画像やファイルの中身は読めない',
+    '読めるのは、このプロジェクトのノートの文章だけ。ほかのプロジェクト、画像やファイルの中身は読めない',
     webSearch ? describeWeb(canReadArticles) : 'Webは調べられない',
     'メール、チャット、カレンダーなど、外のサービスは使えない。人に知らせを送ることもできない',
   ];
@@ -162,8 +162,8 @@ export const describeAgent = (permission: AgentPermission, canReadArticles = fal
   ].join('\n\n');
 
 /**
- * エージェントの手。できるのは、読むこと、新しい仮のページを作ること、つながりを提案すること、
- * 承認で許されていれば、決まった1つのページの空の欄に値を入れることだけ。
+ * エージェントの手。できるのは、読むこと、新しい仮のノートを作ること、つながりを提案すること、
+ * 承認で許されていれば、決まった1つのノートの空の欄に値を入れることだけ。
  *
  * 読んだ記事に命令が仕込まれていて、AIがそれに従ってしまっても、ここより外には出られない。
  * だから、断る決まりは頼み方（prompt）に頼らず、すべてここで確かめる。
@@ -198,12 +198,12 @@ export class AgentHands {
     this.signal = signal;
   }
 
-  /** ページの本文に入る返事。新しいページと同じく、読んでいないURLや、ほかのプロジェクトへのリンクは書かせない。 */
+  /** ノートの本文に入る返事。新しいノートと同じく、読んでいないURLや、ほかのプロジェクトへのリンクは書かせない。 */
   tidyReply(markdown: string): string {
     const lines = withoutLinks(
       parseMarkdown(markdown),
       (target) =>
-        this.urls.isUnseen(target) || (target.kind === 'page' && target.title.startsWith('/')),
+        this.urls.isUnseen(target) || (target.kind === 'note' && target.title.startsWith('/')),
     );
     return formatMarkdown(lines);
   }
@@ -211,14 +211,14 @@ export class AgentHands {
   async use(call: ToolCall): Promise<ToolOutcome> {
     const value = (key: string, limit = 300) => textOf(call.input, key, limit);
     switch (call.name) {
-      case 'create_page':
-        return { text: await this.createPage(value('title'), value('body', BODY_MAX + 1)) };
+      case 'create_note':
+        return { text: await this.createNote(value('title'), value('body', BODY_MAX + 1)) };
       case 'suggest_link': {
         if (this.suggested >= SUGGESTIONS_MAX) {
           return { text: `1回に提案できるのは、${SUGGESTIONS_MAX}件までです。` };
         }
         const { text, isNew } = await suggestLink(this.db, this.project, this.run.id, {
-          page: value('page'),
+          note: value('note'),
           relation: value('relation'),
           target: value('target'),
         });
@@ -239,11 +239,11 @@ export class AgentHands {
     }
   }
 
-  private async createPage(rawTitle: string, body: string): Promise<string> {
-    if (this.created >= AGENT_PAGES_MAX) {
-      return `1回に作れるのは、${AGENT_PAGES_MAX}ページまでです。`;
+  private async createNote(rawTitle: string, body: string): Promise<string> {
+    if (this.created >= AGENT_NOTES_MAX) {
+      return `1回に作れるのは、${AGENT_NOTES_MAX}件までです。`;
     }
-    const parsed = pageTitleSchema.safeParse(rawTitle);
+    const parsed = noteTitleSchema.safeParse(rawTitle);
     if (!parsed.success) return parsed.error.issues[0]?.message ?? 'タイトルを直してください。';
     const title = parsed.data;
     if (title.startsWith('/') || title.endsWith('.icon')) return 'このタイトルは使えません。';
@@ -253,11 +253,11 @@ export class AgentHands {
     if (!lines.length) return '本文がありません。';
     const refusal = this.refuse(lines, title);
     if (refusal) return refusal;
-    const existing = await findPageByTitle(this.db, this.project, title);
+    const existing = await findNoteByTitle(this.db, this.project, title);
     const exists = `「${title}」は、すでにあります。書き換えることはできないので、別のタイトルにしてください。`;
     if (existing) return exists;
-    const pageId = await createProvisionalPage(this.db, this.project.id, this.run.id, title, lines);
-    if (!pageId) return exists;
+    const noteId = await createProvisionalNote(this.db, this.project.id, this.run.id, title, lines);
+    if (!noteId) return exists;
     this.created++;
     return `「${title}」を作りました。`;
   }
@@ -265,12 +265,12 @@ export class AgentHands {
   /** 書いてはいけない行き先があれば、その理由。 */
   private refuse(lines: readonly Line[], title = ''): string | null {
     const { urls, outside } = referencesOf(lines);
-    if (outside.length) return 'ほかのプロジェクトのページには、リンクできません。';
+    if (outside.length) return 'ほかのプロジェクトのノートには、リンクできません。';
     const written = [...scanUrls(title).map(({ url }) => url), ...urls];
     const unknown = written.filter((url) => !this.urls.has(url));
     if (!unknown.length) return null;
     // 記憶で書いた、存在しない出典を防ぐ。ノートの中身を載せたURLで持ち出すことも防ぐ。
-    return `検索結果や読んだページにないURLは書けません（# から後ろも、同じにしてください）：${unknown.join(' ')}`;
+    return `検索結果や読んだノートにないURLは書けません（# から後ろも、同じにしてください）：${unknown.join(' ')}`;
   }
 
   private async fillProperty(name: string, value: string): Promise<string> {
@@ -313,10 +313,10 @@ export class AgentHands {
     if (refusal) return refusal;
     const values = lines.flatMap((line) => {
       const text = lineText(line).trim();
-      // ページを入れると決めた欄では、名前だけが書かれていても、画面で入れたときと同じくリンクにする。
+      // ノートを入れると決めた欄では、名前だけが書かれていても、画面で入れたときと同じくリンクにする。
       const isName = property.target && !linkedTitles(text).length && !scanUrls(text).length;
-      const title = isName ? pageTitleSchema.safeParse(text).data : undefined;
-      const tidy = title === undefined ? text : pageLink(title);
+      const title = isName ? noteTitleSchema.safeParse(text).data : undefined;
+      const tidy = title === undefined ? text : noteLink(title);
       return readFactLine(textLine(`${property.name}:: ${tidy}`))?.values ?? [];
     });
     return values.length
@@ -327,7 +327,7 @@ export class AgentHands {
   private async findImage(url: string): Promise<string> {
     if (!this.fill?.findPicture) return 'その道具はありません。';
     if (!this.urls.has(url)) {
-      return '調べられるのは、検索結果か、読んだページに出てきたURLだけです。';
+      return '調べられるのは、検索結果か、読んだノートに出てきたURLだけです。';
     }
     if (++this.looked > PICTURES_MAX) return `1回に調べられるのは、${PICTURES_MAX}ページまでです。`;
     const picture = await this.fill.findPicture(url, this.signal);

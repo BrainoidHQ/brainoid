@@ -2,8 +2,8 @@ import type { ProjectSummary, Reply } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
 import { agentRuns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { loadDocument } from '../pages/content.ts';
-import { getPage } from '../pages/pages.ts';
+import { loadDocument } from '../notes/content.ts';
+import { getNote } from '../notes/notes.ts';
 import { findReadyAgent } from './agents.ts';
 import {
   type AskingDependencies,
@@ -28,14 +28,14 @@ export async function askForReply(
   { db, env, enqueue }: AskingDependencies,
   project: ProjectSummary,
   userId: string,
-  pageId: string,
+  noteId: string,
   question: string,
 ): Promise<Reply> {
   if (!enqueue || !project.ai) {
     throw new AppError('ai_unavailable', 'このプロジェクトでは、AIを使わない設定になっています');
   }
-  await getPage(db, project, pageId);
-  const { document, seq } = await loadDocument(db, pageId);
+  await getNote(db, project, noteId);
+  const { document, seq } = await loadDocument(db, noteId);
   const asked = seq > 0 ? readAsked(document.encode(), question) : null;
   document.destroy();
   if (!asked || asked.question < 0) {
@@ -47,7 +47,7 @@ export async function askForReply(
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     const current = await listActive(tx, project.id);
-    const same = current.find((one) => one.pageId === pageId && one.question === question);
+    const same = current.find((one) => one.noteId === noteId && one.question === question);
     if (same) return { run: same, isNew: false };
     requireRoom(current);
     await (agent
@@ -57,7 +57,7 @@ export async function askForReply(
       .insert(agentRuns)
       .values({
         projectId: project.id,
-        pageId,
+        noteId,
         agentId: agent?.id ?? null,
         userId,
         payerId: agent?.approvedBy ?? userId,

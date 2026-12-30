@@ -206,7 +206,7 @@ function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
         すぐに、読むことも書くこともできなくなり、AIの仕事も止まります。書いたものは消えず、いつでも元に戻せます。
       </p>
       <p>
-        一般公開しているページは、そのまま読めます。止めるときは「公開ページ」の画面から、ページごとに止めてください。
+        一般公開しているノートは、そのまま読めます。止めるときは「公開ノート」の画面から、ノートごとに止めてください。
       </p>
       {!getContactEmail() && (
         <p className="notice" role="note">

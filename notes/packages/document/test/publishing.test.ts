@@ -10,7 +10,7 @@ function shown(markdown: string): string {
   return formatMarkdown(hidden.lines);
 }
 
-describe('一般公開するページの名前', () => {
+describe('一般公開するノートの名前', () => {
   it('メンションとアイコンの、人の名前を伏せる', () => {
     expect(shown('@alice と @ボブ に聞いた')).toBe('@メンバー と @メンバー に聞いた');
     expect(shown('- [[alice.icon]] 賛成\n- [[ボブ.icon]][[alice.icon]]')).toBe(

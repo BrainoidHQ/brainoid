@@ -89,9 +89,9 @@ export async function expectAccessible(page: Page): Promise<void> {
 export const body = (page: Page) => page.getByRole('textbox', { name: '本文' });
 export const ready = (page: Page) =>
   expect(page.locator('.text[contenteditable="true"]')).toBeVisible();
-/** 上の帯の、ページを探す欄。 */
+/** 上の帯の、ノートを探す欄。 */
 export const search = (page: Page) =>
-  page.getByRole('searchbox', { name: 'このプロジェクトのページを探す' });
+  page.getByRole('searchbox', { name: 'このプロジェクトのノートを探す' });
 export const lines = (page: Page) => page.locator('.text > *');
 
 /** ログインして、プロジェクトを1つ作る。 */
@@ -103,13 +103,13 @@ export async function start(browser: Browser): Promise<Visitor> {
   await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/projects\/notes$/);
-  // 使い方のページは、editing.e2e.tsで見る。ほかの試験は、空のところから始める。
-  await query('delete from pages');
+  // 使い方のノートは、editing.e2e.tsで見る。ほかの試験は、空のところから始める。
+  await query('delete from notes');
   await page.reload();
   return visitor;
 }
 
-export async function openPage(page: Page, title: string): Promise<void> {
+export async function openNote(page: Page, title: string): Promise<void> {
   await page.goto(`/projects/notes/notes/${encodeURIComponent(title)}`);
   await ready(page);
 }
@@ -129,7 +129,7 @@ export async function invite(browser: Browser, host: Page): Promise<Visitor> {
 
 export const stored = async (title: string): Promise<string> => {
   const [row] = await query<{ markdown: string }>(
-    `select s.markdown from page_snapshots s join pages p on p.id = s.page_id
+    `select s.markdown from note_snapshots s join notes p on p.id = s.note_id
      where p.title = $1 order by s.seq desc limit 1`,
     [title],
   );

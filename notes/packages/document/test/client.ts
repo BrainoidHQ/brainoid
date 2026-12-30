@@ -37,7 +37,7 @@ export class Client {
       onError: (error) => this.errors.push(String(error)),
     });
     registerReferences(this.editor);
-    // 新しいページは、空の1行から始まる。全員が同じ1行を書くので、1つになる。
+    // 新しいノートは、空の1行から始まる。全員が同じ1行を書くので、1つになる。
     this.edit(() => $getRoot().append($createParagraphNode()));
     this.binding = createYBinding(this.editor, {
       doc: this.doc,

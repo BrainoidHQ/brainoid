@@ -1,28 +1,28 @@
-import { pageKey } from '@brainoid/contract';
+import { noteKey } from '@brainoid/contract';
 import type { UnsentStore } from '@brainoid/document';
 
 /** サーバーに保存し終えていない更新を、ブラウザの中に控える。送り終えたら消す。 */
 
 const NAME = 'brainoid-notes';
 const STORE = 'unsent';
-const BY_PAGE = 'by-page';
-/** 開けなくなったページの控えを、いつまでも残さない。 */
+const BY_NOTE = 'by-note';
+/** 開けなくなったノートの控えを、いつまでも残さない。 */
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** 控えの送り先。まだないページは、タイトルで覚えておく。 */
-export type UnsentPlace = { slug: string } & ({ pageId: string } | { title: string });
+/** 控えの送り先。まだないノートは、タイトルで覚えておく。 */
+export type UnsentPlace = { slug: string } & ({ noteId: string } | { title: string });
 
 interface UnsentRecord {
   key: number;
   userId: string;
-  page: string;
+  note: string;
   place: UnsentPlace;
   update: Uint8Array<ArrayBuffer>;
   at: number;
 }
 
 const nameOf = (place: UnsentPlace) =>
-  'pageId' in place ? place.pageId : `${place.slug}/${pageKey(place.title)}`;
+  'noteId' in place ? place.noteId : `${place.slug}/${noteKey(place.title)}`;
 
 let database: Promise<IDBDatabase> | undefined;
 function openDatabase(): Promise<IDBDatabase> {
@@ -33,7 +33,7 @@ function openDatabase(): Promise<IDBDatabase> {
         keyPath: 'key',
         autoIncrement: true,
       });
-      store.createIndex(BY_PAGE, ['userId', 'page']);
+      store.createIndex(BY_NOTE, ['userId', 'note']);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
@@ -55,16 +55,16 @@ async function run<T>(
 }
 
 export function openUnsentStore(userId: string, place: UnsentPlace): UnsentStore {
-  const page = nameOf(place);
+  const note = nameOf(place);
   return {
     async load() {
       const records = await run<UnsentRecord[]>('readonly', (store) =>
-        store.index(BY_PAGE).getAll([userId, page]),
+        store.index(BY_NOTE).getAll([userId, note]),
       );
       return records.map(({ key, update }) => ({ key, update }));
     },
     async add(update) {
-      const record: Omit<UnsentRecord, 'key'> = { userId, page, place, update, at: Date.now() };
+      const record: Omit<UnsentRecord, 'key'> = { userId, note, place, update, at: Date.now() };
       return Number(await run('readwrite', (store) => store.add(record)));
     },
     remove: (keys) =>
@@ -98,7 +98,7 @@ export async function listUnsent(userId: string): Promise<UnsentPlace[]> {
   const places = new Map<string, UnsentPlace>();
   for (const record of records) {
     if (record.userId === userId && !expired.includes(record)) {
-      places.set(record.page, record.place);
+      places.set(record.note, record.place);
     }
   }
   return [...places.values()];

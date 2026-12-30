@@ -1,11 +1,11 @@
-import { type Member, pageKey, pageTitleSchema } from '@brainoid/contract';
+import { type Member, noteKey, noteTitleSchema } from '@brainoid/contract';
 import { $completeLink } from '@brainoid/document';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { api } from '../api.ts';
 import { type Choice, ChoiceList } from './choice-list.tsx';
-import type { OpenLink } from './page-editor.ts';
+import type { OpenLink } from './note-editor.ts';
 
 interface SuggestionsProps {
   editor: LexicalEditor;
@@ -20,7 +20,7 @@ export function Suggestions(props: SuggestionsProps) {
   const { editor, slug, link, members, onClose } = props;
   const typed = link.typed.trim();
   const titles = useQuery({
-    queryKey: ['projects', slug, 'titles', pageKey(typed), pageKey(link.relation)],
+    queryKey: ['projects', slug, 'titles', noteKey(typed), noteKey(link.relation)],
     queryFn: () => api.suggestTitles(slug, typed, link.relation),
     placeholderData: keepPreviousData,
     staleTime: 10_000,
@@ -42,19 +42,19 @@ export function Suggestions(props: SuggestionsProps) {
 }
 
 function choose(typed: string, titles: readonly string[], members: readonly Member[]): Choice[] {
-  const key = pageKey(typed);
+  const key = noteKey(typed);
   const choices: Choice[] = titles.map((name) => ({ name }));
   if (typed) {
     for (const member of members) {
       const icon = member.usernames[0];
-      if (icon && pageKey(icon).startsWith(key)) {
-        choices.push({ name: `${icon}.icon`, note: 'アイコン' });
+      if (icon && noteKey(icon).startsWith(key)) {
+        choices.push({ name: `${icon}.icon`, hint: 'アイコン' });
       }
     }
   }
-  const isNew = !choices.some((choice) => pageKey(choice.name) === key);
-  if (isNew && pageTitleSchema.safeParse(typed).success) {
-    choices.push({ name: typed, note: '新しいページ' });
+  const isNew = !choices.some((choice) => noteKey(choice.name) === key);
+  if (isNew && noteTitleSchema.safeParse(typed).success) {
+    choices.push({ name: typed, hint: '新しいノート' });
   }
   return choices;
 }

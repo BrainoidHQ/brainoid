@@ -13,7 +13,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 export interface Choice {
   name: string;
-  note?: string | undefined;
+  hint?: string | undefined;
 }
 
 interface ChoiceListProps<T extends Choice> {
@@ -81,7 +81,7 @@ export function ChoiceList<T extends Choice>(props: ChoiceListProps<T>) {
       {choices.map((choice, order) => (
         // biome-ignore lint/a11y/useKeyWithClickEvents: キーの操作は、本文にカーソルを置いたまま上で受ける
         <div
-          key={`${choice.name} ${choice.note ?? ''}`}
+          key={`${choice.name} ${choice.hint ?? ''}`}
           id={`${id}-${order}`}
           role="option"
           tabIndex={-1}
@@ -91,7 +91,7 @@ export function ChoiceList<T extends Choice>(props: ChoiceListProps<T>) {
           onClick={() => editor.update(() => $pick(choice))}
         >
           <span>{choice.name}</span>
-          {choice.note && <small>{choice.note}</small>}
+          {choice.hint && <small>{choice.hint}</small>}
         </div>
       ))}
     </div>

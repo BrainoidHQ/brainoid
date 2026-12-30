@@ -14,7 +14,7 @@ type Who = { uid: string } | { userId: string };
  */
 export class Refusals {
   private readonly db: Database;
-  private readonly notes = new Meter({ burst: 1, perSecond: 1 / 60 });
+  private readonly recorded = new Meter({ burst: 1, perSecond: 1 / 60 });
   private readonly all = new Meter({ burst: 1_000, perSecond: 1 });
   private readonly alarms = new Meter({ burst: 1, perSecond: 1 / 3600 });
 
@@ -24,7 +24,7 @@ export class Refusals {
 
   /** ログインしていない相手なら、whoはnull。どこから来たかは残さない。 */
   add(who: Who | null): void {
-    if (who && this.notes.take(JSON.stringify(who)) === 0) {
+    if (who && this.recorded.take(JSON.stringify(who)) === 0) {
       log.warn(who, '使いすぎている人を断りました');
       // 断る返事を、数え終わるまで待たせない。
       void recordRefusal(

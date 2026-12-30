@@ -17,7 +17,7 @@ import { findUser } from '../auth/users.ts';
 import type { VerifyToken } from '../auth/verify.ts';
 import { type BusMessage, publish, type Subscription, subscribe } from '../bus.ts';
 import type { DatabaseHandle } from '../db/client.ts';
-import { pages } from '../db/schema.ts';
+import { notes } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { LIMITS, type Limits } from '../limits/limits.ts';
 import { Meter, Turns } from '../limits/meter.ts';
@@ -25,10 +25,10 @@ import { Refusals } from '../limits/refusals.ts';
 import { visitorFrom } from '../limits/visitor.ts';
 import { writtenToday } from '../limits/writing.ts';
 import { log } from '../log.ts';
-import { CatchingUp } from '../pages/catching-up.ts';
-import { findUnsearchable, indexPage } from '../pages/indexing.ts';
-import { rewriteOldLinks } from '../pages/pages.ts';
-import { findOpenablePage, toPresenceUser } from './access.ts';
+import { CatchingUp } from '../notes/catching-up.ts';
+import { findUnsearchable, indexNote } from '../notes/indexing.ts';
+import { rewriteOldLinks } from '../notes/notes.ts';
+import { findOpenableNote, toPresenceUser } from './access.ts';
 import { Room, type Session } from './room.ts';
 import { Shelf } from './shelf.ts';
 
@@ -41,7 +41,7 @@ export interface SyncOptions {
   ipHeader?: string | undefined;
 }
 
-/** つないでから、どのページかを名乗るまでに待つ時間。 */
+/** つないでから、どのノートかを名乗るまでに待つ時間。 */
 const OPEN_TIMEOUT_MS = 10_000;
 /** 名乗ってから、ログインと権限を確かめ、本文を送り終えるまでに待つ時間。 */
 const PREPARE_TIMEOUT_MS = 30_000;
@@ -74,7 +74,7 @@ const REBUILD_BATCH = 50;
 /** 開いている人と、開いている途中の人。 */
 interface Visit {
   userId: string;
-  pageId: string;
+  noteId: string;
   /** 権限を確かめ終わるまでは、わからない。 */
   projectId: string | null;
   ws: WebSocket;
@@ -270,7 +270,7 @@ export class SyncServer {
             ws.close(error.code === 'unauthenticated' ? CLOSE.unauthenticated : CLOSE.gone);
             return;
           }
-          log.error({ err: error, pageId: message.pageId }, 'ページを開けませんでした');
+          log.error({ err: error, noteId: message.noteId }, 'ノートを開けませんでした');
           ws.close(CLOSE.tryAgain);
         });
     });
@@ -279,7 +279,7 @@ export class SyncServer {
 
   private async open(ws: WebSocket, message: ClientMessage & { type: 'open' }) {
     const { db } = this.database;
-    const { pageId } = message;
+    const { noteId } = message;
     const user = await findUser(db, await this.verify(message.token));
     if (ws.readyState !== ws.OPEN) return null;
     if (!user) {
@@ -295,10 +295,10 @@ export class SyncServer {
     }
 
     // 載せてから確かめる。逆にすると、確かめてから載せるまでの間に外された人を、見落とす。
-    const visit: Visit = { userId: user.id, pageId, projectId: null, ws };
+    const visit: Visit = { userId: user.id, noteId, projectId: null, ws };
     this.visits.add(visit);
     ws.once('close', () => this.visits.delete(visit));
-    const projectId = await findOpenablePage(db, user.id, pageId);
+    const projectId = await findOpenableNote(db, user.id, noteId);
     if (!projectId) {
       ws.close(CLOSE.gone);
       return null;
@@ -320,7 +320,7 @@ export class SyncServer {
       askToReconnect: () => ws.close(CLOSE.tryAgain),
       dismiss: () => ws.close(CLOSE.gone),
     };
-    const room = this.enter(pageId, projectId);
+    const room = this.enter(noteId, projectId);
     ws.once('close', () => {
       this.leave(room, session);
       void inbox.last.then(() => this.release(room));
@@ -368,7 +368,7 @@ export class SyncServer {
         if (await this.mayWrite(visit, inbox)) await save();
       })
       .catch((err: unknown) => {
-        log.error({ err, pageId: visit.pageId }, '更新を受け取れませんでした');
+        log.error({ err, noteId: visit.noteId }, '更新を受け取れませんでした');
         visit.ws.close(CLOSE.tryAgain);
       })
       .finally(() => {
@@ -411,15 +411,15 @@ export class SyncServer {
     if (this.traffic.waitFor(userId) > 0) this.refuse(visit);
   }
 
-  private enter(pageId: string, projectId: string): Room {
-    let room = this.rooms.get(pageId);
+  private enter(noteId: string, projectId: string): Room {
+    let room = this.rooms.get(noteId);
     if (!room) {
-      room = new Room(this.database.db, pageId, projectId, {
+      room = new Room(this.database.db, noteId, projectId, {
         onWork: (userId, ms) => this.work.spend(userId, ms),
         shelf: this.shelf,
       });
-      this.rooms.set(pageId, room);
-      this.tell({ type: 'who', from: this.instanceId, pageId });
+      this.rooms.set(noteId, room);
+      this.tell({ type: 'who', from: this.instanceId, noteId });
     }
     room.visitors++;
     return room;
@@ -427,9 +427,9 @@ export class SyncServer {
 
   private leave(room: Room, session: Session): void {
     if (!room.sessions.delete(session.id)) return;
-    const { pageId } = room;
-    this.forget(pageId, session.id);
-    this.tell({ type: 'left', from: this.instanceId, pageId, sessionId: session.id });
+    const { noteId } = room;
+    this.forget(noteId, session.id);
+    this.tell({ type: 'left', from: this.instanceId, noteId, sessionId: session.id });
   }
 
   /** 誰もいなくなった部屋を片付ける。片付けている間に、誰かが開き直したら残す。 */
@@ -437,16 +437,16 @@ export class SyncServer {
     room.visitors--;
     if (room.visitors > 0 || this.stopping) return;
     void room.close().then(() => {
-      if (room.visitors > 0 || this.rooms.get(room.pageId) !== room) return;
-      this.rooms.delete(room.pageId);
-      this.presences.delete(room.pageId);
+      if (room.visitors > 0 || this.rooms.get(room.noteId) !== room) return;
+      this.rooms.delete(room.noteId);
+      this.presences.delete(room.noteId);
     });
   }
 
   // ---- 今いる場所 ----
 
   private greet(room: Room, session: Session): void {
-    for (const presence of this.presences.get(room.pageId)?.values() ?? []) {
+    for (const presence of this.presences.get(room.noteId)?.values() ?? []) {
       const { sessionId, user, cursor } = presence;
       session.send({ type: 'presence', sessionId, user, cursor });
     }
@@ -456,20 +456,20 @@ export class SyncServer {
   private move(room: Room, session: Session, cursor: unknown): void {
     if (JSON.stringify(cursor).length > MAX_CURSOR_CHARS) return;
     const presence = { sessionId: session.id, user: session.user, cursor };
-    this.see(room.pageId, presence);
-    this.tell({ type: 'presence', from: this.instanceId, pageId: room.pageId, ...presence });
+    this.see(room.noteId, presence);
+    this.tell({ type: 'presence', from: this.instanceId, noteId: room.noteId, ...presence });
   }
 
-  private see(pageId: string, presence: Omit<Presence, 'seenAt'>): void {
-    const people = this.presences.get(pageId) ?? new Map<string, Presence>();
+  private see(noteId: string, presence: Omit<Presence, 'seenAt'>): void {
+    const people = this.presences.get(noteId) ?? new Map<string, Presence>();
     people.set(presence.sessionId, { ...presence, seenAt: Date.now() });
-    this.presences.set(pageId, people);
-    this.rooms.get(pageId)?.broadcast({ type: 'presence', ...presence }, presence.sessionId);
+    this.presences.set(noteId, people);
+    this.rooms.get(noteId)?.broadcast({ type: 'presence', ...presence }, presence.sessionId);
   }
 
-  private forget(pageId: string, sessionId: string): void {
-    if (!this.presences.get(pageId)?.delete(sessionId)) return;
-    this.rooms.get(pageId)?.broadcast({ type: 'left', sessionId });
+  private forget(noteId: string, sessionId: string): void {
+    if (!this.presences.get(noteId)?.delete(sessionId)) return;
+    this.rooms.get(noteId)?.broadcast({ type: 'left', sessionId });
   }
 
   // ---- ほかのサーバーとの連絡 ----
@@ -495,28 +495,28 @@ export class SyncServer {
       return;
     }
     if ('from' in message && message.from === this.instanceId) return;
-    if (message.type === 'page') {
+    if (message.type === 'note') {
       void this.rewriteLinks();
-      void this.recheck(({ pageId }) => pageId === message.pageId);
+      void this.recheck(({ noteId }) => noteId === message.noteId);
     }
-    const room = this.rooms.get(message.pageId);
+    const room = this.rooms.get(message.noteId);
     if (!room) return;
     switch (message.type) {
       case 'updates':
         void room.catchUp(message.seq);
         break;
-      case 'page':
-        room.broadcast({ type: 'page-changed' });
+      case 'note':
+        room.broadcast({ type: 'note-changed' });
         break;
       case 'presence':
-        this.see(message.pageId, {
+        this.see(message.noteId, {
           sessionId: message.sessionId,
           user: message.user as PresenceUser,
           cursor: message.cursor,
         });
         break;
       case 'left':
-        this.forget(message.pageId, message.sessionId);
+        this.forget(message.noteId, message.sessionId);
         break;
       case 'who':
         this.repeatPresences(room);
@@ -527,37 +527,37 @@ export class SyncServer {
     }
   }
 
-  /** つながるページが変わったことを、そのページを開いている人にだけ伝える。 */
+  /** つながるノートが変わったことを、そのノートを開いている人にだけ伝える。 */
   private async announceLinks(projectId: string, keys: string[]): Promise<void> {
     const opened = [...this.rooms.values()].filter((room) => room.projectId === projectId);
     if (!opened.length) return;
     try {
       const rows = await this.database.db
-        .select({ id: pages.id })
-        .from(pages)
+        .select({ id: notes.id })
+        .from(notes)
         .where(
           and(
             inArray(
-              pages.id,
-              opened.map((room) => room.pageId),
+              notes.id,
+              opened.map((room) => room.noteId),
             ),
-            inArray(pages.titleKey, keys),
+            inArray(notes.titleKey, keys),
           ),
         );
       for (const { id } of rows) this.rooms.get(id)?.broadcast({ type: 'related-changed' });
     } catch (err) {
-      log.warn({ err }, '関連ページが変わったことを伝えられませんでした');
+      log.warn({ err }, '関連ノートが変わったことを伝えられませんでした');
     }
   }
 
   private repeatPresences(room: Room): void {
-    const people = this.presences.get(room.pageId);
+    const people = this.presences.get(room.noteId);
     for (const session of room.sessions.values()) {
       const cursor = people?.get(session.id)?.cursor ?? null;
       this.tell({
         type: 'presence',
         from: this.instanceId,
-        pageId: room.pageId,
+        noteId: room.noteId,
         sessionId: session.id,
         user: session.user,
         cursor,
@@ -565,16 +565,16 @@ export class SyncServer {
     }
   }
 
-  /** 参加者でなくなった人、利用を止められた人、消えたページを開いている人を、その場で切る。 */
+  /** 参加者でなくなった人、利用を止められた人、消えたノートを開いている人を、その場で切る。 */
   private async recheck(isAffected: (visit: Visit) => boolean): Promise<void> {
     const affected = [...this.visits].filter(isAffected);
     await Promise.all(
-      affected.map(async ({ userId, pageId, ws }) => {
+      affected.map(async ({ userId, noteId, ws }) => {
         try {
-          const allowed = await findOpenablePage(this.database.db, userId, pageId);
+          const allowed = await findOpenableNote(this.database.db, userId, noteId);
           if (!allowed) ws.close(CLOSE.gone);
         } catch (err) {
-          log.error({ err, pageId }, '権限を確かめられないので、つなぎ直してもらいます');
+          log.error({ err, noteId }, '権限を確かめられないので、つなぎ直してもらいます');
           ws.close(CLOSE.tryAgain);
         }
       }),
@@ -592,9 +592,9 @@ export class SyncServer {
     if (!opened.length) return;
     try {
       const rows = await this.database.db
-        .select({ id: pages.id, lastSeq: pages.lastSeq })
-        .from(pages)
-        .where(inArray(pages.id, opened));
+        .select({ id: notes.id, lastSeq: notes.lastSeq })
+        .from(notes)
+        .where(inArray(notes.id, opened));
       for (const { id, lastSeq } of rows) void this.rooms.get(id)?.catchUp(lastSeq);
     } catch (err) {
       log.error({ err }, 'ほかのサーバーの更新を確かめられませんでした');
@@ -615,10 +615,10 @@ export class SyncServer {
     }
     for (const room of this.rooms.values()) this.repeatPresences(room);
     const expired = Date.now() - PRESENCE_TTL_MS;
-    for (const [pageId, people] of this.presences) {
-      const own = this.rooms.get(pageId)?.sessions;
+    for (const [noteId, people] of this.presences) {
+      const own = this.rooms.get(noteId)?.sessions;
       for (const { sessionId, seenAt } of [...people.values()]) {
-        if (seenAt < expired && !own?.has(sessionId)) this.forget(pageId, sessionId);
+        if (seenAt < expired && !own?.has(sessionId)) this.forget(noteId, sessionId);
       }
     }
   }
@@ -630,7 +630,7 @@ export class SyncServer {
     await this.rewriteLinks();
   }
 
-  /** 写しの作り方が変わった版に入れ替わったとき、前からあるページの分を作り直す。 */
+  /** 写しの作り方が変わった版に入れ替わったとき、前からあるノートの分を作り直す。 */
   private async rebuildSearch(): Promise<void> {
     const { db } = this.database;
     const failed = new Set<string>();
@@ -639,11 +639,11 @@ export class SyncServer {
         const ids = await findUnsearchable(db, REBUILD_BATCH + failed.size);
         const next = ids.filter((id) => !failed.has(id));
         if (!next.length) return;
-        for (const pageId of next) {
+        for (const noteId of next) {
           if (this.stopping) return;
-          await indexPage(db, pageId).catch((err: unknown) => {
-            failed.add(pageId);
-            log.error({ err, pageId }, '検索の写しを作り直せませんでした');
+          await indexNote(db, noteId).catch((err: unknown) => {
+            failed.add(noteId);
+            log.error({ err, noteId }, '検索の写しを作り直せませんでした');
           });
         }
       }
@@ -652,7 +652,7 @@ export class SyncServer {
     }
   }
 
-  /** 改名したページへのリンクの書き換えのうち、APIが残した分を終える。 */
+  /** 改名したノートへのリンクの書き換えのうち、APIが残した分を終える。 */
   private async rewriteLinks(): Promise<void> {
     if (this.isRewriting) return;
     this.isRewriting = true;

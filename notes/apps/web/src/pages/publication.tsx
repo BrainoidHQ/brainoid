@@ -1,28 +1,28 @@
-import type { PageSummary, ProjectSummary } from '@brainoid/contract';
+import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { getContactEmail } from '../contact.ts';
-import { pagePath, publicPagePath } from '../links.ts';
+import { notePath, publicNotePath } from '../links.ts';
 import { ContactLink } from '../parts/contact-link.tsx';
 import { CopyButton } from '../parts/copy-button.tsx';
 import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 
 const publishedKey = (slug: string) => ['projects', slug, 'published'];
-const publicUrl = (publicId: string) => `${location.origin}${publicPagePath(publicId)}`;
+const publicUrl = (publicId: string) => `${location.origin}${publicNotePath(publicId)}`;
 
 interface PublicationProps {
   project: ProjectSummary;
-  page: PageSummary;
-  onChanged(page: PageSummary): void;
+  note: NoteSummary;
+  onChanged(note: NoteSummary): void;
 }
 
-/** 一般公開していることと、運営する人に止められたことを、参加者のだれにでも、ページの上で知らせる。 */
+/** 一般公開していることと、運営する人に止められたことを、参加者のだれにでも、ノートの上で知らせる。 */
 export function PublicMark(props: PublicationProps) {
   const [isOpen, setOpen] = useState(false);
-  const { publicId, isPublicationStopped } = props.page;
+  const { publicId, isPublicationStopped } = props.note;
   return (
     <>
       {(publicId || isPublicationStopped) && (
@@ -42,7 +42,7 @@ export function PublicMark(props: PublicationProps) {
 /** 一般公開を切り替える。公開したら、そのままURLを見せる。 */
 export function PublicationDialog({
   project,
-  page,
+  note,
   onChanged,
   onClose,
 }: PublicationProps & { onClose(): void }) {
@@ -52,7 +52,7 @@ export function PublicationDialog({
   const queries = useQueryClient();
   const change = useMutation({
     mutationFn: (isPublic: boolean) =>
-      isPublic ? api.publishPage(project.slug, page.id) : api.unpublishPage(project.slug, page.id),
+      isPublic ? api.publishNote(project.slug, note.id) : api.unpublishNote(project.slug, note.id),
     onSuccess: (changed) => {
       onChanged(changed);
       if (!changed.publicId) dialog.current?.close();
@@ -60,20 +60,20 @@ export function PublicationDialog({
     },
   });
   const isOwner = project.role === 'owner';
-  const { publicId, isPublicationStopped } = page;
+  const { publicId, isPublicationStopped } = note;
   const canPublish = isOwner && !publicId && !isPublicationStopped;
 
   return (
     <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}>
       <h2 id={titleId}>
         {isPublicationStopped
-          ? `「${page.title}」の一般公開は、運営者が止めています`
+          ? `「${note.title}」の一般公開は、運営者が止めています`
           : publicId
-            ? `「${page.title}」を一般公開しています`
-            : `「${page.title}」を一般公開しますか？`}
+            ? `「${note.title}」を一般公開しています`
+            : `「${note.title}」を一般公開しますか？`}
       </h2>
       {isPublicationStopped ? (
-        <Stopped slug={project.slug} pageId={page.id} />
+        <Stopped slug={project.slug} noteId={note.id} />
       ) : publicId ? (
         <Published publicId={publicId} isOwner={isOwner} />
       ) : (
@@ -120,17 +120,17 @@ function Unpublished() {
         タイトル、型とプロパティ、本文が見えます。このあとに書いたことや、AIの返事も、そのまま見えます。
       </p>
       <p>
-        プロジェクトの名前、履歴、つながっているページは見えません。メンションとアイコンの名前は「メンバー」になります。
+        プロジェクトの名前、履歴、つながっているノートは見えません。メンションとアイコンの名前は「メンバー」になります。
       </p>
-      <p>公開していないページへのリンクは、押せなくなりますが、リンクの文字は残ります。</p>
+      <p>公開していないノートへのリンクは、押せなくなりますが、リンクの文字は残ります。</p>
     </div>
   );
 }
 
-function Stopped({ slug, pageId }: { slug: string; pageId: string }) {
+function Stopped({ slug, noteId }: { slug: string; noteId: string }) {
   const stop = useQuery({
-    queryKey: ['projects', slug, 'publication-stop', pageId],
-    queryFn: () => api.getPublicationStop(slug, pageId),
+    queryKey: ['projects', slug, 'publication-stop', noteId],
+    queryFn: () => api.getPublicationStop(slug, noteId),
     staleTime: 0,
   });
   const contactEmail = getContactEmail();
@@ -149,7 +149,7 @@ function Stopped({ slug, pageId }: { slug: string; pageId: string }) {
         {contactEmail && (
           <p>
             聞きたいことや、納得できないことは、
-            <ContactLink email={contactEmail} about="一般公開が止められたページ" />
+            <ContactLink email={contactEmail} about="一般公開が止められたノート" />
             に送ってください。
           </p>
         )}
@@ -192,51 +192,51 @@ function Published({ publicId, isOwner }: { publicId: string; isOwner: boolean }
   );
 }
 
-/** 設定の画面で見せる、一般公開しているページと、運営する人に止められたページ。 */
-export function PublishedPages({ project }: { project: ProjectSummary }) {
+/** 設定の画面で見せる、一般公開しているノートと、運営する人に止められたノート。 */
+export function PublishedNotes({ project }: { project: ProjectSummary }) {
   const published = useQuery({
     queryKey: publishedKey(project.slug),
-    queryFn: () => api.listPublishedPages(project.slug),
+    queryFn: () => api.listPublishedNotes(project.slug),
     staleTime: 0,
   });
   if (!published.data?.length) return <Notice error={published.error} />;
   return (
     <section>
-      <h2>一般公開しているページ</h2>
+      <h2>一般公開しているノート</h2>
       <p>URLを知っている人は、ログインしなくても読めます。</p>
       <ul className="lines">
-        {published.data.map((page) => (
-          <PublishedLine key={page.id} project={project} page={page} />
+        {published.data.map((note) => (
+          <PublishedLine key={note.id} project={project} note={note} />
         ))}
       </ul>
     </section>
   );
 }
 
-function PublishedLine({ project, page }: { project: ProjectSummary; page: PageSummary }) {
+function PublishedLine({ project, note }: { project: ProjectSummary; note: NoteSummary }) {
   const { slug } = project;
   const queries = useQueryClient();
   const unpublish = useMutation({
-    mutationFn: () => api.unpublishPage(slug, page.id),
+    mutationFn: () => api.unpublishNote(slug, note.id),
     onSuccess: () => queries.invalidateQueries({ queryKey: ['projects', slug] }),
   });
   return (
     <li>
       <div className="line">
         <span className="body">
-          <Link to={pagePath(slug, page.title)}>{page.title}</Link>
-          {page.isPublicationStopped && <small>運営者が、一般公開を止めています。</small>}
+          <Link to={notePath(slug, note.title)}>{note.title}</Link>
+          {note.isPublicationStopped && <small>運営者が、一般公開を止めています。</small>}
         </span>
-        {page.publicId && (
-          <a href={publicPagePath(page.publicId)} target="_blank" rel="noreferrer">
+        {note.publicId && (
+          <a href={publicNotePath(note.publicId)} target="_blank" rel="noreferrer">
             見え方を確かめる
           </a>
         )}
-        {page.publicId && project.role === 'owner' && (
+        {note.publicId && project.role === 'owner' && (
           <button
             type="button"
             className="quiet"
-            aria-label={`「${page.title}」の公開をやめる`}
+            aria-label={`「${note.title}」の公開をやめる`}
             disabled={unpublish.isPending}
             onClick={() => unpublish.mutate()}
           >

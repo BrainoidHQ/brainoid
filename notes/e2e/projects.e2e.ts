@@ -59,7 +59,7 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
   expect([...aliceProblems, ...bobProblems]).toEqual([]);
 });
 
-test('ほかの画面のURLと同じ名前の、プロジェクトもページも、そのまま開ける', async ({ browser }) => {
+test('ほかの画面のURLと同じ名前の、プロジェクトもノートも、そのまま開ける', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
   await signIn(page, 'alice@example.com');

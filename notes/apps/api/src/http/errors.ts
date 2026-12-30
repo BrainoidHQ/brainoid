@@ -50,5 +50,5 @@ export const projectNotFound = () =>
     'プロジェクトが見つかりません。URLか、参加しているかを確かめてください',
   );
 
-export const pageNotFound = () =>
-  new AppError('not_found', 'ページが見つかりません。削除されたか、別のプロジェクトのページです');
+export const noteNotFound = () =>
+  new AppError('not_found', 'ノートが見つかりません。削除されたか、別のプロジェクトのノートです');

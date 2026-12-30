@@ -37,10 +37,10 @@ export interface Addressee {
   agent: string | null;
 }
 
-/** メンションの相手が、AIかページなら返す。そのページがエージェントかどうかは、ここではわからない。 */
+/** メンションの相手が、AIかノートなら返す。そのノートがエージェントかどうかは、ここではわからない。 */
 export function addresseeOf(target: ReferenceTarget | null): Addressee | null {
   if (target?.kind === 'mention' && isAiName(target.name)) return { agent: null };
-  if (target?.kind === 'page' && target.isMention) return { agent: target.title };
+  if (target?.kind === 'note' && target.isMention) return { agent: target.title };
   return null;
 }
 

@@ -3,7 +3,7 @@ import { $setLineStyle, $takeCommand, iconLink, type LineStyle, mention } from '
 import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { type Choice, ChoiceList } from './choice-list.tsx';
-import type { OpenTyping } from './page-editor.ts';
+import type { OpenTyping } from './note-editor.ts';
 
 interface CommandMenuProps {
   editor: LexicalEditor;
@@ -42,20 +42,20 @@ export function CommandMenu(props: CommandMenuProps) {
 }
 
 function listCommands(username: string, canAsk: boolean, onImage: () => void): Command[] {
-  const line = (name: string, style: LineStyle, note: string | undefined, ...words: string[]) => ({
+  const line = (name: string, style: LineStyle, hint: string | undefined, ...words: string[]) => ({
     name,
-    note,
+    hint,
     words,
     $run: () => $setLineStyle(style),
   });
   const text = (
     name: string,
-    note: string | undefined,
+    hint: string | undefined,
     insert: () => string,
     ...words: string[]
   ) => ({
     name,
-    note,
+    hint,
     words,
     $run: () => {
       const selection = $getSelection();
@@ -70,10 +70,10 @@ function listCommands(username: string, canAsk: boolean, onImage: () => void): C
     line('小見出し', 'heading3', '### と空白', 'こみだし', 'みだし', 'midashi', 'heading', 'h3'),
     line('コードブロック', 'code', '``` とEnter', 'こーど', 'code'),
     line('ふつうの行', 'text', undefined, 'ふつう', 'futsuu', 'text'),
-    text('ページへのリンク', '[[', () => '[[', 'りんく', 'リンク', 'link', 'page'),
+    text('ノートへのリンク', '[[', () => '[[', 'りんく', 'リンク', 'link', 'note'),
     {
       name: '画像',
-      note: 'URLを貼り付け',
+      hint: 'URLを貼り付け',
       words: ['がぞう', 'gazou', 'しゃしん', '写真', 'image', 'img', 'photo'],
       $run: () => $onUpdate(onImage),
     },

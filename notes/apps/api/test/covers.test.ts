@@ -1,6 +1,6 @@
-import type { PageCollection, PageList, PageSummary } from '@brainoid/contract';
+import type { NoteCollection, NoteList, NoteSummary } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { findUnsearchable, indexPage } from '../src/pages/indexing.ts';
+import { findUnsearchable, indexNote } from '../src/notes/indexing.ts';
 import { alice, call, createBlankProject, database, ok, useApi } from './setup.ts';
 
 useApi();
@@ -11,20 +11,20 @@ beforeEach(async () => {
   root = `/projects/${(await createBlankProject(alice, 'Notes')).slug}`;
 });
 
-const add = (pages: Record<string, string>) =>
+const add = (notes: Record<string, string>) =>
   ok(
     call(alice, 'POST', `${root}/import`, {
-      pages: Object.entries(pages).map(([title, markdown]) => ({ title, markdown })),
+      notes: Object.entries(notes).map(([title, markdown]) => ({ title, markdown })),
     }),
   );
 async function setKind(title: string, kind: string) {
   const query = new URLSearchParams({ title });
-  const page = await ok(call<PageSummary>(alice, 'GET', `${root}/page-by-title?${query}`));
-  await ok(call(alice, 'PATCH', `${root}/pages/${page.id}`, { kind }));
+  const note = await ok(call<NoteSummary>(alice, 'GET', `${root}/note-by-title?${query}`));
+  await ok(call(alice, 'PATCH', `${root}/notes/${note.id}`, { kind }));
 }
 const covers = async () => {
-  const { pages } = await ok(call<PageList>(alice, 'GET', `${root}/pages`));
-  return Object.fromEntries(pages.map((page) => [page.title, page.cover]));
+  const { notes } = await ok(call<NoteList>(alice, 'GET', `${root}/notes`));
+  return Object.fromEntries(notes.map((note) => [note.title, note.cover]));
 };
 const image = (name: string) => `https://img.example/${name}`;
 
@@ -50,7 +50,7 @@ describe('カバー画像', () => {
     });
   });
 
-  it('型のページの一覧にも、まとめ方に関わらず付く', async () => {
+  it('型のノートの一覧にも、まとめ方に関わらず付く', async () => {
     await add({
       本: '表紙:: 画像\n著者:: [[人物]]',
       画像がない: '型:: [[本]]\n著者:: [[宮沢賢治]]',
@@ -59,10 +59,10 @@ describe('カバー画像', () => {
     await setKind('本', 'class');
     const collect = async (title: string, by = '') => {
       const query = new URLSearchParams({ title, by });
-      const found = await ok(call<PageCollection>(alice, 'GET', `${root}/collection?${query}`));
+      const found = await ok(call<NoteCollection>(alice, 'GET', `${root}/collection?${query}`));
       return found.groups.map((group) => [
         group.title,
-        Object.fromEntries(group.pages.map((page) => [page.title, page.cover])),
+        Object.fromEntries(group.notes.map((note) => [note.title, note.cover])),
       ]);
     };
     const both = { 表紙がある: image('cover'), 画像がない: null };
@@ -87,19 +87,19 @@ describe('カバー画像', () => {
 
   it('画像だけの欄は、書き出しに名前だけを残さない', async () => {
     await add({ こころ: `型:: [[本]]\n表紙:: ![](${image('a.png')})\n著者:: [[夏目漱石]]` });
-    const { pages } = await ok(call<PageList>(alice, 'GET', `${root}/pages`));
-    expect(pages[0]?.excerpt).toBe('型:: 本 著者:: 夏目漱石');
+    const { notes } = await ok(call<NoteList>(alice, 'GET', `${root}/notes`));
+    expect(notes[0]?.excerpt).toBe('型:: 本 著者:: 夏目漱石');
   });
 
-  it('前からあるページは、起動したときの作り直しで入る', async () => {
+  it('前からあるノートは、起動したときの作り直しで入る', async () => {
     await add({ 前から: `![](${image('a.png')})`, 画像がない: '文' });
-    await database.pool.query('update pages set image = null');
+    await database.pool.query('update notes set image = null');
     await database.pool.query(
-      `update page_search set seq = -1 where body like '%https://%'`, // 0007_covers.sqlと同じ
+      `update note_search set seq = -1 where body like '%https://%'`, // 0007_covers.sqlと同じ
     );
     const ids = await findUnsearchable(database.db);
     expect(ids).toHaveLength(1);
-    for (const id of ids) await indexPage(database.db, id);
+    for (const id of ids) await indexNote(database.db, id);
     expect(await findUnsearchable(database.db)).toEqual([]);
     expect(await covers()).toEqual({ 前から: image('a.png'), 画像がない: null });
   });

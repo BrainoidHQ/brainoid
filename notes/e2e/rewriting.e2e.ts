@@ -4,7 +4,7 @@ import {
   expectAccessible,
   invite,
   lines,
-  openPage,
+  openNote,
   query,
   resetDatabase,
   type Sync,
@@ -39,7 +39,7 @@ async function openPanel(page: Page, rows: number): Promise<void> {
 }
 
 async function writeMemo(page: Page): Promise<void> {
-  await openPage(page, 'メモ');
+  await openNote(page, 'メモ');
   await body(page).click();
   await page.keyboard.type('今日の予定');
   await page.keyboard.press('Enter');
@@ -85,7 +85,7 @@ test('選んだ文章の変更案を見てから、置き換える。1回で元�
 
 test('翻訳を下に入れても、もとの文章は残る。やめれば、何も変わらない', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, 'メモ');
+  await openNote(page, 'メモ');
   await body(page).click();
   await page.keyboard.type('良い本です');
   await openPanel(page, 1);
@@ -115,7 +115,7 @@ test('翻訳を下に入れても、もとの文章は残る。やめれば、�
 
 test('行の途中だけを、キーボードで頼んで直す', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, 'メモ');
+  await openNote(page, 'メモ');
   await body(page).click();
   await page.keyboard.type('とても良い本です');
   for (let n = 0; n < 5; n++) await page.keyboard.press('Shift+ArrowLeft');
@@ -131,11 +131,11 @@ test('行の途中だけを、キーボードで頼んで直す', async ({ brows
 test('待っている間に、ほかの人が直していたら、置き換えない', async ({ browser }) => {
   const host = await start(browser);
   const guest = await invite(browser, host.page);
-  await openPage(host.page, 'メモ');
+  await openNote(host.page, 'メモ');
   await body(host.page).click();
   await host.page.keyboard.type('良い本です');
   await expect.poll(() => stored('メモ')).toBe('良い本です');
-  await openPage(guest.page, 'メモ');
+  await openNote(guest.page, 'メモ');
   await openPanel(host.page, 1);
   await press(host.page, '短くまとめる');
   await expect(panel(host.page)).toContainText('（要約）');

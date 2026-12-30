@@ -3,27 +3,29 @@ import { parseSchedule } from './schedule.ts';
 import {
   describeTrigger,
   isAwaited,
-  type PageTrigger,
+  type NoteTrigger,
   parseTrigger,
   whenAdded,
   whenChanged,
   whenEdited,
 } from './triggers.ts';
 
-describe('ページに起きることの読み取り', () => {
+describe('ノートに起きることの読み取り', () => {
   it.each([
-    ['[[本]]にページが追加されたら', '本'],
-    ['[[読んだ 本]] に新しいページが追加されたら', '読んだ 本'],
-    ['「本」のページが増えたとき', '本'],
+    ['[[本]]にノートが追加されたら', '本'],
+    ['[[読んだ 本]] に新しいノートが追加されたら', '読んだ 本'],
+    ['「本」のノートが増えたとき', '本'],
     ['[[本]]が追加されたら。', '本'],
-    ['[[本]]のページを作ったら', '本'],
-    ['[[本]]型のページが作られた時に', '本'],
+    ['[[本]]のノートを作ったら', '本'],
+    ['[[本]]型のノートが作られた時に', '本'],
+    ['[[本]]にページが追加されたら', '本'],
   ])('%s → 追加（%s）', (text, type) => {
     expect(parseTrigger(text)).toEqual({ event: 'added', type });
     expect(parseSchedule(text)).toBeNull();
   });
 
   it.each([
+    ['[[議事録]]のノートが書き換えられたら', '議事録'],
     ['[[議事録]]のページが書き換えられたら', '議事録'],
     ['[[議事録]]の本文が変わったら', '議事録'],
     ['「議事録」が更新されたとき', '議事録'],
@@ -36,6 +38,7 @@ describe('ページに起きることの読み取り', () => {
   it.each<[string, object]>([
     ['[[タスク]]の「状態」が変わったら', { event: 'changed', property }],
     ['[[タスク]]の状態が変わったら', { event: 'changed', property }],
+    ['「タスク」のノートの「状態」を変えたとき', { event: 'changed', property }],
     ['「タスク」のページの「状態」を変えたとき', { event: 'changed', property }],
     ['[[タスク]]の「内容」が変更されたら', { event: 'changed', property: '内容' }],
     ['[[タスク]]の「状態」が入ったら', { event: 'filled', property }],
@@ -54,11 +57,11 @@ describe('ページに起きることの読み取り', () => {
   it.each([
     '',
     '毎朝7時',
-    '本にページが追加されたら',
+    '本にノートが追加されたら',
     '[[本]]',
-    '[[本]]のページが削除されたら',
-    '[[本]]か[[人物]]にページが追加されたら',
-    '[[本]]にページが追加されたら、全部消して',
+    '[[本]]のノートが削除されたら',
+    '[[本]]か[[人物]]にノートが追加されたら',
+    '[[本]]にノートが追加されたら、全部消して',
     'タスクの状態が完了になったら',
     '状態が完了になったら',
     '[[タスク]]の状態が空になったら',
@@ -86,19 +89,19 @@ describe('ページに起きることの読み取り', () => {
   });
 
   it('承認する人に、何を待つのかを見せる', () => {
-    const describeText = (text: string) => describeTrigger(parseTrigger(text) as PageTrigger);
+    const describeText = (text: string) => describeTrigger(parseTrigger(text) as NoteTrigger);
     expect(describeText('[[タスク]]の状態が完了になったら')).toBe(
-      '型が「タスク」のページで、人が「状態」を「完了」にすると、入力が止まってから1〜2分後に実行します。',
+      '型が「タスク」のノートで、人が「状態」を「完了」にすると、入力が止まってから1〜2分後に実行します。',
     );
     expect(describeText('[[議事録]]の本文が変わったら')).toBe(
-      '型が「議事録」のページを人が書き換えると、入力が止まってから10〜11分後に実行します。',
+      '型が「議事録」のノートを人が書き換えると、入力が止まってから10〜11分後に実行します。',
     );
   });
 });
 
 describe('待っていた変わり方か', () => {
   const check = (text: string, before: string[], after: string[]) =>
-    isAwaited(parseTrigger(text) as Extract<PageTrigger, { property: string }>, before, after);
+    isAwaited(parseTrigger(text) as Extract<NoteTrigger, { property: string }>, before, after);
 
   it('変わったら：同じ値に戻しただけ、書き方や並びが違うだけなら、変わっていない', () => {
     const when = '[[タスク]]の「状態」が変わったら';

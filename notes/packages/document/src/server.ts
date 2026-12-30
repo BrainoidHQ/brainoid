@@ -1,4 +1,4 @@
-import { NO_FACTS, type PageFacts, pageKey } from '@brainoid/contract';
+import { NO_FACTS, type NoteFacts, noteKey } from '@brainoid/contract';
 import { DEFAULT_ROOT_NAME } from '@lexical/y';
 import { createYWriter, editYState, readYState, seedYState } from '@lexical/y/headless';
 import { createYDoc } from '@lexical/y/server';
@@ -56,7 +56,7 @@ export class ServerDocument {
     return Y.encodeStateAsUpdate(this.doc);
   }
 
-  facts(): PageFacts {
+  facts(): NoteFacts {
     return new FactsStore(this.doc).read();
   }
 
@@ -78,7 +78,7 @@ const config = {
 const writer = createYWriter('server');
 
 /** 行から、新しい本文を作る。欄がなければ、同じ行からは、いつも同じものができる。 */
-export function createDocument(lines: readonly Line[], facts: PageFacts = NO_FACTS): Bytes {
+export function createDocument(lines: readonly Line[], facts: NoteFacts = NO_FACTS): Bytes {
   const state = seedYState(config, () => $setLines(lines)) as Bytes;
   if (!hasFacts(facts)) return state;
   const update = editDocument(state, undefined, (store) => store.replace(facts));
@@ -91,7 +91,7 @@ const prepared = (state: Bytes | null) => state ?? createDocument([]);
 export const readDocument = (state: Bytes | null): Line[] =>
   state ? readYState(state, config, $readLines) : [];
 
-export function readFacts(state: Bytes | null): PageFacts {
+export function readFacts(state: Bytes | null): NoteFacts {
   const document = new ServerDocument(state);
   const facts = document.facts();
   document.destroy();
@@ -99,11 +99,11 @@ export function readFacts(state: Bytes | null): PageFacts {
 }
 
 export interface AskedDocument {
-  facts: PageFacts;
+  facts: NoteFacts;
   lines: Line[];
   /** 頼まれた行。もう消えていれば-1。 */
   question: number;
-  /** 頼まれたエージェントの、ページのタイトル。AIに聞いたのならnull。 */
+  /** 頼まれたエージェントの、ノートのタイトル。AIに聞いたのならnull。 */
   agent: string | null;
   /** 返事の最初の行。まだなければ-1。 */
   reply: number;
@@ -152,14 +152,14 @@ export function $setLines(lines: readonly Line[]): void {
     .append(...content.map((line) => $createLineNode({ ...line, spans: [...line.spans] })));
 }
 
-/** 改名したページへのリンクを、新しい名前に書き換える。 */
+/** 改名したノートへのリンクを、新しい名前に書き換える。 */
 export function $renameReferences(oldKey: string, newTitle: string): void {
   for (const line of $lines()) {
     // 同時に書かれた直後は、リンクの印がまだ付いていないことがある。
     $syncReferences(line);
     for (const reference of line.getChildren().filter($isReferenceNode)) {
       const target = reference.getTarget();
-      if (target?.kind !== 'page' || pageKey(target.title) !== oldKey) continue;
+      if (target?.kind !== 'note' || noteKey(target.title) !== oldKey) continue;
       // メンションなら、先頭に「@」がある。
       const [body, ...rest] = reference
         .getChildren()

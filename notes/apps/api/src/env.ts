@@ -87,9 +87,9 @@ const serverSchema = askingSchema.extend({
   SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
   /** 招待もクーポンもなしで登録できる人。 */
   ALLOWED_EMAILS: emails,
-  /** このサービスを運営する人。登録でき、クーポンを作れて、ページの一般公開を止められる。 */
+  /** このサービスを運営する人。登録でき、クーポンを作れて、ノートの一般公開を止められる。 */
   ADMIN_EMAILS: emails,
-  /** 公開ページなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
+  /** 公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
   CONTACT_EMAIL: optional(z.email()),
   WEB_DIST: z.string().optional(),
   CLIENT_IP_HEADER,

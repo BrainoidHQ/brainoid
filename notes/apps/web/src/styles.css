@@ -476,7 +476,7 @@ dialog .about p {
   margin-top: var(--line);
 }
 
-/* ページの上の、いまいる場所と操作。 */
+/* ノートの上の、いまいる場所と操作。 */
 .bar {
   display: flex;
   align-items: center;
@@ -636,7 +636,7 @@ dialog .about p {
   margin-top: var(--line);
 }
 
-/* ---- ページ ---- */
+/* ---- ノート ---- */
 
 /* 白い紙の上は、どこを押しても書ける。余白も、書くところの内側に取る。 */
 .sheet {
@@ -696,7 +696,7 @@ dialog .about p {
   cursor: text;
 }
 
-/* 一般公開したページ。書けない紙なので、押しても何も起きない。 */
+/* 一般公開したノート。書けない紙なので、押しても何も起きない。 */
 .public {
   padding: var(--line) var(--margin) calc(var(--line) * 2);
   overflow-wrap: anywhere;
@@ -712,7 +712,7 @@ dialog .about p {
   vertical-align: bottom;
 }
 
-.public-note {
+.public-footer {
   margin-top: calc(var(--line) / 2);
   color: var(--quiet);
   font-size: 0.8125rem;
@@ -793,7 +793,7 @@ button.public-mark.danger {
   margin: 0;
 }
 
-.facts .fact-note {
+.facts .fact-hint {
   color: var(--quiet);
   font-size: 0.8125rem;
 }
@@ -843,7 +843,7 @@ button.public-mark.danger {
   border-radius: 0.25rem;
 }
 
-.page-table .picture img {
+.note-table .picture img {
   max-height: calc(var(--line) * 2);
   margin-block: 0;
 }
@@ -921,7 +921,7 @@ button.public-mark.danger {
   color: var(--quiet);
 }
 
-.kind:not([data-kind="page"]) {
+.kind:not([data-kind="note"]) {
   color: var(--ai);
 }
 
@@ -1253,7 +1253,7 @@ section > p code {
   overflow-wrap: anywhere;
 }
 
-/* 聞いた人の画面にだけ、返事が来るまで出る。長いページでも見えるように、下に留める。 */
+/* 聞いた人の画面にだけ、返事が来るまで出る。長いノートでも見えるように、下に留める。 */
 .reply-bar {
   position: fixed;
   z-index: 2;
@@ -1426,7 +1426,7 @@ label.check input:not(.body) {
   color: var(--quiet);
 }
 
-/* ---- つながっているページ ---- */
+/* ---- つながっているノート ---- */
 
 /* 下に見せるものがあるときは、本文の余白を縮めて、近くに置く。 */
 .sheet:has(~ .related, ~ .agent, ~ .proposals) .text {
@@ -1506,18 +1506,18 @@ label.check input:not(.body) {
 }
 
 /* クラスで決めた項目を列にした表。狭い画面では、横に動かして見る。 */
-.page-table {
+.note-table {
   margin-top: 0.25rem;
   overflow-x: auto;
 }
 
-.page-table table {
+.note-table table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.page-table th,
-.page-table td {
+.note-table th,
+.note-table td {
   min-width: 7rem;
   padding: 0.375rem 1rem 0.375rem 0;
   border-bottom: 1px solid var(--rule);
@@ -1527,20 +1527,20 @@ label.check input:not(.body) {
   overflow-wrap: anywhere;
 }
 
-.page-table tbody th {
+.note-table tbody th {
   min-width: 10rem;
 }
 
-.page-table thead button {
+.note-table thead button {
   margin: 0 0 0 -0.5rem;
 }
 
-.page-table thead [aria-sort] button {
+.note-table thead [aria-sort] button {
   color: var(--ink);
   font-weight: 600;
 }
 
-.page-table a {
+.note-table a {
   color: var(--ink);
 }
 
@@ -1804,7 +1804,7 @@ mark {
   outline: none;
 }
 
-.rewrite-panel .note {
+.rewrite-panel .message {
   color: var(--quiet);
   font-size: 0.875rem;
 }
@@ -1869,7 +1869,7 @@ mark {
 }
 
 .chat .about,
-.answer .note {
+.answer .message {
   color: var(--quiet);
   font-size: 0.9375rem;
 }
@@ -2109,7 +2109,7 @@ label.button > input {
     padding-inline: 0.5rem;
     font-size: 1rem;
   }
-  .new-page > span,
+  .new-note > span,
   .ask-ai > span {
     position: absolute;
     width: 1px;

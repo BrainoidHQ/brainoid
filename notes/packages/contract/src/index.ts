@@ -70,7 +70,7 @@ export const updateMemberSchema = z.strictObject({ role: z.enum(ROLES) });
 export const inviteTokenSchema = z.strictObject({ token: z.string().min(1).max(200) });
 
 /**
- * 本人が決める、サービス全体で1人だけの名前。重なりは `pageKey` で比べる。
+ * 本人が決める、サービス全体で1人だけの名前。重なりは `noteKey` で比べる。
  * `[[名前.icon]]` や `@名前` と本文に書くので、かっこや空白は使えない。見た目が同じ名前を作れないように、
  * 見えない文字も断る。「@taroさん」の名前の終わりがわかるように、英数字と日本語も混ぜられない。
  */
@@ -102,7 +102,7 @@ export interface PublicConfig {
   syncUrl: string;
   /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */
   ai: boolean;
-  /** 公開ページなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
+  /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
   contactEmail: string | null;
   version: string;
 }
@@ -113,7 +113,7 @@ export interface Me {
   displayName: string;
   photoUrl: string | null;
   username: string;
-  /** このサービスを運営する人か。クーポンを作れて、人の利用と、ページの一般公開を止められる。 */
+  /** このサービスを運営する人か。クーポンを作れて、人の利用と、ノートの一般公開を止められる。 */
   isAdmin: boolean;
 }
 
@@ -190,11 +190,11 @@ export const COUPON_VALID_DAYS = 30;
 /** AIプランを無料で使える月数の選択肢。ほかに、期限なしも選べる。 */
 export const COUPON_MONTHS = [1, 3, 6, 12] as const;
 export const COUPON_PEOPLE_MAX = 100;
-export const COUPON_NOTE_MAX = 60;
+export const COUPON_MEMO_MAX = 60;
 
 export const createCouponSchema = z.strictObject({
   /** だれに渡すかの覚え書き。受け取った人には見せない。 */
-  note: z.string().trim().max(COUPON_NOTE_MAX, `メモは${COUPON_NOTE_MAX}文字までです`),
+  memo: z.string().trim().max(COUPON_MEMO_MAX, `メモは${COUPON_MEMO_MAX}文字までです`),
   /** 使い始めてから、無料で使える月数。nullなら期限なし。 */
   months: z.literal(COUPON_MONTHS).nullable(),
   people: z
@@ -207,7 +207,7 @@ export const couponTokenSchema = inviteTokenSchema;
 
 export interface Coupon {
   id: string;
-  note: string;
+  memo: string;
   months: number | null;
   /** 使える人数と、もう使った人数。 */
   people: number;
@@ -280,54 +280,54 @@ const stopReasonSchema = z
 /** 止められた本人に見せる。 */
 export const stopPersonSchema = z.strictObject({ reason: stopReasonSchema });
 
-// ---- ページ ----
+// ---- ノート ----
 
 /** 退会した人の、履歴での名前。 */
 export const WITHDRAWN_NAME = '退会した人';
 
-export const PAGE_TITLE_MAX = 200;
+export const NOTE_TITLE_MAX = 200;
 
 /**
- * 同じページを指すかどうかの基準。全角と半角、大文字と小文字、空白の数の違いは無視する。
+ * 同じノートを指すかどうかの基準。全角と半角、大文字と小文字、空白の数の違いは無視する。
  * データベースの一意制約にも使うので、変えるときは既存の行の作り直しが要る。
  */
-export const pageKey = (title: string) =>
+export const noteKey = (title: string) =>
   title.normalize('NFKC').toLowerCase().replace(/\s+/gu, ' ').trim();
 
 /** 改行と[ ]は、リンクの中に書けなくなるので使えない。 */
-export const pageTitleSchema = z
+export const noteTitleSchema = z
   .string()
   .transform((title) => title.replace(/\s+/gu, ' ').trim())
   .pipe(
     z
       .string()
       .min(1, 'タイトルを入力してください')
-      .max(PAGE_TITLE_MAX, `タイトルは${PAGE_TITLE_MAX}文字までです`)
+      .max(NOTE_TITLE_MAX, `タイトルは${NOTE_TITLE_MAX}文字までです`)
       .regex(/^[^[\]]*$/, 'タイトルに [ と ] は使えません')
       .refine((title) => !/^\.{1,2}$/.test(title), 'このタイトルは使えません'),
   );
 
 /**
- * ページの種類。そのページが何をするか。何について書いたページか（型）とは別のこと。
- * - page：ただのページ
+ * ノートの種類。そのノートが何をするか。何について書いたノートか（型）とは別のこと。
+ * - note：ただのノート
  * - agent：書いた指示のとおりに働く。動かすには、所有者の承認が要る
- * - class：型に「本」を選んだページに、どんなプロパティを書くかを決める
+ * - class：型に「本」を選んだノートに、どんなプロパティを書くかを決める
  */
-export const PAGE_KINDS = ['page', 'agent', 'class'] as const;
-export type PageKind = (typeof PAGE_KINDS)[number];
-export const PAGE_KIND_NAMES: Record<PageKind, string> = {
-  page: 'ページ',
+export const NOTE_KINDS = ['note', 'agent', 'class'] as const;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+export const NOTE_KIND_NAMES: Record<NoteKind, string> = {
+  note: 'ノート',
   agent: 'エージェント',
   class: 'クラス',
 };
-const pageKindSchema = z.enum(PAGE_KINDS);
+const noteKindSchema = z.enum(NOTE_KINDS);
 
-export const createPageSchema = z.strictObject({
-  title: pageTitleSchema,
-  kind: pageKindSchema.default('page'),
+export const createNoteSchema = z.strictObject({
+  title: noteTitleSchema,
+  kind: noteKindSchema.default('note'),
 });
-export const updatePageSchema = z
-  .strictObject({ title: pageTitleSchema.optional(), kind: pageKindSchema.optional() })
+export const updateNoteSchema = z
+  .strictObject({ title: noteTitleSchema.optional(), kind: noteKindSchema.optional() })
   .refine(
     ({ title, kind }) => title !== undefined || kind !== undefined,
     '変更する内容がありません',
@@ -335,9 +335,9 @@ export const updatePageSchema = z
 
 // ---- 型とプロパティ ----
 
-/** ページの型を表す名前。プロパティの名前には使えない。 */
+/** ノートの型を表す名前。プロパティの名前には使えない。 */
 export const TYPE_RELATIONS: readonly string[] = ['type', '型'];
-export const isTypeRelation = (name: string) => TYPE_RELATIONS.includes(pageKey(name));
+export const isTypeRelation = (name: string) => TYPE_RELATIONS.includes(noteKey(name));
 
 /** プロパティの値1つの長さ。これより長いものは、本文に書いてもらう。 */
 export const PROPERTY_VALUE_MAX = 300;
@@ -350,53 +350,53 @@ const propertyValueSchema = z
 export const PROPERTIES_MAX = 100;
 export const PROPERTY_VALUES_MAX = 100;
 
-export interface PageProperty {
+export interface NoteProperty {
   name: string;
   /** リンクは「[[宮沢賢治]]」のように、書いたままの文字で持つ。まだ書いていなければ空。 */
   values: string[];
 }
 
 /** タイトルの下の欄。型は1つ、同じ名前のプロパティも1つしかない。 */
-export interface PageFacts {
+export interface NoteFacts {
   type: string | null;
-  properties: PageProperty[];
+  properties: NoteProperty[];
 }
-export const NO_FACTS: PageFacts = { type: null, properties: [] };
+export const NO_FACTS: NoteFacts = { type: null, properties: [] };
 
-/** クラスのページの「著者」の欄。このページの著者ではなく、型に選んだページに書く欄を決める。 */
+/** クラスのノートの「著者」の欄。このノートの著者ではなく、型に選んだノートに書く欄を決める。 */
 export interface PropertyDefinition {
   name: string;
   /** 何を書くか。「[[人物]]」や「日付」のような、書いたままの文字。決めていなければ空。 */
   value: string;
-  /** 値がページへのリンクなら、そのページの名前。 */
+  /** 値がノートへのリンクなら、そのノートの名前。 */
   target: string | null;
 }
 
-export interface PageClass {
+export interface NoteClass {
   title: string;
   properties: PropertyDefinition[];
 }
 
-/** 開いても何もないリンクを見分ける。ページがなくても、ほかのページから指されていれば、一覧が出る。 */
+/** 開いても何もないリンクを見分ける。ノートがなくても、ほかのノートから指されていれば、一覧が出る。 */
 export const existingTitlesSchema = z.strictObject({
-  titles: z.array(z.string().max(PAGE_TITLE_MAX * 2)).max(500),
-  /** リンクを書いているページ。自分が指しているだけでは、何かあることにならない。 */
+  titles: z.array(z.string().max(NOTE_TITLE_MAX * 2)).max(500),
+  /** リンクを書いているノート。自分が指しているだけでは、何かあることにならない。 */
   from: z.uuid().nullable(),
 });
 
 export const IMPORT_BATCH_MAX = 100;
-/** 取り込む1ページの文字数。これより長いと、同期サーバーが受け持てる大きさ（MAX_PAGE_BYTES）を超える。 */
-export const IMPORT_PAGE_MAX = 300_000;
+/** 取り込む1つのノートの文字数。これより長いと、同期サーバーが受け持てる大きさ（MAX_NOTE_BYTES）を超える。 */
+export const IMPORT_NOTE_MAX = 300_000;
 export const importSchema = z.strictObject({
-  pages: z
+  notes: z
     .array(
       z.strictObject({
-        title: pageTitleSchema,
-        markdown: z.string().max(IMPORT_PAGE_MAX, '長すぎるページがあります'),
-        kind: pageKindSchema.optional(),
+        title: noteTitleSchema,
+        markdown: z.string().max(IMPORT_NOTE_MAX, '長すぎるノートがあります'),
+        kind: noteKindSchema.optional(),
         facts: z
           .strictObject({
-            type: pageTitleSchema.nullable(),
+            type: noteTitleSchema.nullable(),
             properties: z
               .array(
                 z.strictObject({
@@ -414,23 +414,23 @@ export const importSchema = z.strictObject({
     .min(1)
     .max(IMPORT_BATCH_MAX),
 });
-export type ImportPages = z.input<typeof importSchema>;
+export type ImportNotes = z.input<typeof importSchema>;
 
 export interface ImportResult {
   created: number;
-  /** すでに同じタイトルのページがあったので、手を付けなかったもの。 */
+  /** すでに同じタイトルのノートがあったので、手を付けなかったもの。 */
   skipped: string[];
   /** 長すぎて、入れられなかったもの。 */
   tooLong: string[];
 }
 
-export interface PageSummary {
+export interface NoteSummary {
   id: string;
   title: string;
-  kind: PageKind;
+  kind: NoteKind;
   excerpt: string;
   updatedAt: string;
-  /** エージェントが書いて、まだだれも触っていない「仮」のページ。 */
+  /** エージェントが書いて、まだだれも触っていない「仮」のノート。 */
   isProvisional: boolean;
   /** 一般公開していれば、そのURLに入る番号。公開していなければnull。 */
   publicId: string | null;
@@ -438,19 +438,19 @@ export interface PageSummary {
   isPublicationStopped: boolean;
 }
 
-/** 一般公開したページを、ログインしていない人に見せる分。これ以外は、何も渡さない。 */
-export interface PublicPage {
+/** 一般公開したノートを、ログインしていない人に見せる分。これ以外は、何も渡さない。 */
+export interface PublicNote {
   title: string;
-  facts: PageFacts;
+  facts: NoteFacts;
   markdown: string;
-  /** このページからのリンクのうち、行き先も一般公開しているもの。ほかのリンクは、ただの文字として見せる。 */
+  /** このノートからのリンクのうち、行き先も一般公開しているもの。ほかのリンクは、ただの文字として見せる。 */
   links: { title: string; publicId: string }[];
 }
 
 /** プロジェクトの参加者にも見せる。 */
 export const stopPublicationSchema = z.strictObject({ reason: stopReasonSchema });
 
-/** 運営する人が、ページの一般公開を止めた記録。ページが消えても残る。 */
+/** 運営する人が、ノートの一般公開を止めた記録。ノートが消えても残る。 */
 export interface PublicationStop {
   id: string;
   publicId: string;
@@ -460,26 +460,26 @@ export interface PublicationStop {
   liftedAt: string | null;
 }
 
-/** 運営する人に見せる、公開のURLの今の状態。非公開のページの中身は、運営する人にも見せない。 */
+/** 運営する人に見せる、公開のURLの今の状態。非公開のノートの中身は、運営する人にも見せない。 */
 export interface Publication {
   publicId: string;
-  /** いま公開しているページのタイトル。公開していなければnull。 */
+  /** いま公開しているノートのタイトル。公開していなければnull。 */
   title: string | null;
   /** 意見を聞く相手。公開しているか、止めている間だけ見せる。 */
   owners: { displayName: string; email: string }[];
   stop: PublicationStop | null;
 }
 
-export interface ListedPage extends PageSummary {
+export interface ListedNote extends NoteSummary {
   /** カバー画像のURL。なければnull。 */
   cover: string | null;
 }
 
-export interface PageList {
-  pages: ListedPage[];
+export interface NoteList {
+  notes: ListedNote[];
   /** 続きがあれば、次に渡す値。 */
   next: string | null;
-  /** エージェントが書いた、仮のページの数。この一覧には入らない。 */
+  /** エージェントが書いた、仮のノートの数。この一覧には入らない。 */
   provisional: number;
 }
 
@@ -487,7 +487,7 @@ export interface PageList {
 
 /** 行に `@AI` と書いてEnterを押すと、下に返事が来る。返事は `[[AI.icon]]` から始まる。人には使えない名前。 */
 export const AI_NAME = 'AI';
-export const isAiName = (name: string) => pageKey(name) === pageKey(AI_NAME);
+export const isAiName = (name: string) => noteKey(name) === noteKey(AI_NAME);
 
 /** 返事をもらう行。メンションの印で指すので、行が動いても見失わない。 */
 export const askSchema = z.strictObject({ question: z.string().min(1).max(64) });
@@ -515,11 +515,11 @@ export type ReplyProblem = (typeof REPLY_PROBLEMS)[number];
 export interface Reply {
   id: string;
   question: string;
-  /** 頼まれたエージェントのページのタイトル。AIの返事ならnull。 */
+  /** 頼まれたエージェントのノートのタイトル。AIの返事ならnull。 */
   agent: string | null;
   status: ReplyStatus;
   problem: ReplyProblem | null;
-  /** 返事のために読んだ、ほかのページ。 */
+  /** 返事のために読んだ、ほかのノート。 */
   reads: { id: string; title: string }[];
 }
 
@@ -575,7 +575,7 @@ export const chatQuestionSchema = z.strictObject({
     .max(CHAT_QUESTION_MAX, `質問は${CHAT_QUESTION_MAX}文字までです`),
 });
 
-/** プロジェクトのページ全体について、AIと話した記録。話した本人にだけ見える。 */
+/** プロジェクトのノート全体について、AIと話した記録。話した本人にだけ見える。 */
 export interface ChatSummary {
   id: string;
   /** 最初の質問の、はじめの部分。 */
@@ -590,7 +590,7 @@ export interface ChatTurn {
   answer: string;
   status: ReplyStatus;
   problem: ReplyProblem | null;
-  /** 答えるために読んだページのうち、いまもあるもの。 */
+  /** 答えるために読んだノートのうち、いまもあるもの。 */
   reads: { id: string; title: string }[];
 }
 
@@ -600,10 +600,10 @@ export interface Chat extends ChatSummary {
 
 // ---- エージェント ----
 
-/** 種類がエージェントのページで、いつ働くかを書くプロパティ。 */
+/** 種類がエージェントのノートで、いつ働くかを書くプロパティ。 */
 export const WHEN_RELATIONS: readonly string[] = ['いつ', 'when'];
-/** 1回に作れるページの数。 */
-export const AGENT_PAGES_MAX = 10;
+/** 1回に作れるノートの数。 */
+export const AGENT_NOTES_MAX = 10;
 
 export type AgentStatus =
   /** まだ1度も承認されていない。 */
@@ -616,28 +616,28 @@ export type AgentStatus =
   /** 所有者が止めた。 */
   | 'stopped';
 
-/** エージェントのきっかけになった、ページの変化。 */
-export type PageChange =
+/** エージェントのきっかけになった、ノートの変化。 */
+export type NoteChange =
   { event: 'edited' } | { event: 'changed'; property: string; before: string[]; after: string[] };
 
 export interface AgentRun {
   id: string;
-  /** メンションで頼まれたなら、そのページ。もうなければnull。 */
+  /** メンションで頼まれたなら、そのノート。もうなければnull。 */
   askedIn: { id: string; title: string } | null;
-  /** ページに起きたことで働いたなら、そのページ。もうなければnull。 */
+  /** ノートに起きたことで働いたなら、そのノート。もうなければnull。 */
   triggeredBy: { id: string; title: string } | null;
-  /** そのページに起きたこと。ページが追加されたのならnull。 */
-  change: PageChange | null;
+  /** そのノートに起きたこと。ノートが追加されたのならnull。 */
+  change: NoteChange | null;
   startedAt: string;
   status: ReplyStatus;
   problem: ReplyProblem | null;
   /** 何をしたか、しなかったかの、AIによる一言。 */
-  note: string;
-  /** 作ったページのうち、いまもあるもの。 */
-  pages: { id: string; title: string; isProvisional: boolean }[];
+  summary: string;
+  /** 作ったノートのうち、いまもあるもの。 */
+  notes: { id: string; title: string; isProvisional: boolean }[];
   /** 値を入れた、空だったプロパティの名前。 */
   filled: string[];
-  /** つながりを提案し、まだ人が決めていないページ。 */
+  /** つながりを提案し、まだ人が決めていないノート。 */
   suggested: { id: string; title: string }[];
   isUndone: boolean;
 }
@@ -647,11 +647,11 @@ export interface Agent {
   /** 前に承認した指示。変わったときに、見比べるため。 */
   approvedText: string | null;
   webSearch: boolean;
-  /** きっかけになったページと、頼まれたページの、空のプロパティに値を入れてよいか。まだ承認されていなければnull。 */
+  /** きっかけになったノートと、頼まれたノートの、空のプロパティに値を入れてよいか。まだ承認されていなければnull。 */
   fillsProperties: boolean | null;
   /** 動いていて、予定があるときだけ入る。 */
   nextRunAt: string | null;
-  /** きっかけになったページのうち、まだ始めていないものの数。 */
+  /** きっかけになったノートのうち、まだ始めていないものの数。 */
   waiting: number;
   runs: AgentRun[];
 }
@@ -689,16 +689,16 @@ export interface AgentCheck extends AgentPermission {
   impossible: ImpossiblePart[] | null;
 }
 
-/** 仮のページが、どこから来たか。 */
-export interface PageOrigin {
-  /** 書いたエージェントのページ。もうなければnull。 */
+/** 仮のノートが、どこから来たか。 */
+export interface NoteOrigin {
+  /** 書いたエージェントのノート。もうなければnull。 */
   agent: string | null;
   createdAt: string;
 }
 
 export interface UndoneRun {
   deleted: number;
-  /** 人が手を加えたので、残したページ。 */
+  /** 人が手を加えたので、残したノート。 */
   kept: string[];
 }
 
@@ -712,46 +712,46 @@ export const decideSuggestionSchema = z.strictObject({ accept: z.boolean() });
 
 // ---- つながり ----
 
-/** ある関係名で、このページを指しているページ。 */
-export interface LinkingPages {
+/** ある関係名で、このノートを指しているノート。 */
+export interface LinkingNotes {
   /** プロパティの名前。本文の中のリンクなら空。 */
   relation: string;
-  pages: PageSummary[];
+  notes: NoteSummary[];
   total: number;
 }
 
-/** このページと同じ先を指している、ほかのページ。 */
-export interface SharedTarget extends LinkingPages {
+/** このノートと同じ先を指している、ほかのノート。 */
+export interface SharedTarget extends LinkingNotes {
   title: string;
 }
 
-export interface RelatedPages {
-  linking: LinkingPages[];
+export interface RelatedNotes {
+  linking: LinkingNotes[];
   shared: SharedTarget[];
-  /** 型か関係名のページなら、そこに並ぶページの数。違うページなら0。 */
+  /** 型か関係名のノートなら、そこに並ぶノートの数。違うノートなら0。 */
   collected: number;
 }
 
-export interface CollectedPage extends ListedPage {
-  /** PageCollectionのcolumnsと同じ順の、このページの欄にある値。 */
+export interface CollectedNote extends ListedNote {
+  /** NoteCollectionのcolumnsと同じ順の、このノートの欄にある値。 */
   values: string[][];
 }
 
 export interface CollectionGroup {
-  /** まとめた先のタイトル。まとめていないとき、まとめる先がないページの分はnull。 */
+  /** まとめた先のタイトル。まとめていないとき、まとめる先がないノートの分はnull。 */
   title: string | null;
-  pages: CollectedPage[];
+  notes: CollectedNote[];
 }
 
-/** 型のページ（その型のページの一覧）か、関係名のページ（その関係の先ごとの一覧）。 */
-export interface PageCollection {
-  /** 関係名のページなら、いつもその関係名でまとまっている。選べるのは型のページだけ。 */
+/** 型のノート（その型のノートの一覧）か、関係名のノート（その関係の先ごとの一覧）。 */
+export interface NoteCollection {
+  /** 関係名のノートなら、いつもその関係名でまとまっている。選べるのは型のノートだけ。 */
   kind: 'type' | 'relation';
   /** いまのまとめ方。まとめていなければnull。 */
   by: string | null;
   /** まとめるのに使える関係名。多く使われている順。 */
   relations: string[];
-  /** クラスのページで決めたプロパティ。一覧の列になる。決めていなければ空。 */
+  /** クラスのノートで決めたプロパティ。一覧の列になる。決めていなければ空。 */
   columns: string[];
   groups: CollectionGroup[];
   total: number;
@@ -769,7 +769,7 @@ export interface SnippetPart {
 export interface SearchResult {
   id: string;
   title: string;
-  kind: PageKind;
+  kind: NoteKind;
   /** 見つかった場所の前後。タイトルだけに見つかったなら、本文の書き出し。 */
   snippet: SnippetPart[];
   updatedAt: string;
@@ -782,20 +782,20 @@ export interface SearchPage {
   next: number | null;
 }
 
-export interface DeletedPage {
+export interface DeletedNote {
   id: string;
   title: string;
   purgeAt: string;
 }
 
-export interface PageVersion {
+export interface NoteVersion {
   id: string;
   savedAt: string;
   names: string[];
 }
 
-export interface PageVersionContent extends PageVersion {
-  facts: PageFacts;
+export interface NoteVersionContent extends NoteVersion {
+  facts: NoteFacts;
   markdown: string;
 }
 export * from './schedule.ts';

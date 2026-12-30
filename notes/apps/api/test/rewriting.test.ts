@@ -2,7 +2,7 @@ import type {
   AccountPlan,
   CreatedInvite,
   Me,
-  PageSummary,
+  NoteSummary,
   Reply,
   Rewrite,
   RewriteRequest,
@@ -14,8 +14,8 @@ import type { Model } from '../src/ai/model.ts';
 import { aroundOf } from '../src/ai/rewriting.ts';
 import { createStandIn } from '../src/ai/stand-in.ts';
 import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { appendUpdate, loadDocument } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { purgeExpired } from '../src/purge.ts';
 import { scripted } from './ai-tools.ts';
 import {
@@ -37,18 +37,18 @@ useApi();
 const TEXT = 'この本は、とても、とても良い本です。';
 
 let root: string;
-let page: PageSummary;
+let note: NoteSummary;
 beforeEach(async () => {
   const { id } = await ok(call<Me>(alice, 'POST', '/session'));
   root = `/projects/${(await createBlankProject(alice, 'Notes')).slug}`;
   const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
   await ok(call(bob, 'POST', '/invites/accept', { token }));
-  page = await ok(call<PageSummary>(alice, 'POST', `${root}/pages`, { title: '銀河鉄道の夜' }));
-  await appendUpdate(database.db, page.id, documentOf(`読んだ。\n${TEXT}\n終わり`), id);
-  await indexPage(database.db, page.id);
+  note = await ok(call<NoteSummary>(alice, 'POST', `${root}/notes`, { title: '銀河鉄道の夜' }));
+  await appendUpdate(database.db, note.id, documentOf(`読んだ。\n${TEXT}\n終わり`), id);
+  await indexNote(database.db, note.id);
 });
 
-const path = () => `${root}/pages/${page.id}/rewrites`;
+const path = () => `${root}/notes/${note.id}/rewrites`;
 const request = (change: Partial<RewriteRequest> = {}, who: Person = alice) =>
   call<Rewrite>(who, 'POST', path(), {
     order: { action: 'clarify' },
@@ -65,7 +65,7 @@ async function rewrite(model: Model, change: Partial<RewriteRequest> = {}): Prom
   return ok(read(asked));
 }
 async function body(): Promise<string> {
-  const { document } = await loadDocument(database.db, page.id);
+  const { document } = await loadDocument(database.db, note.id);
   const text = formatMarkdown(readDocument(document.encode()));
   document.destroy();
   return text;
@@ -95,7 +95,7 @@ describe('選んだ文章を直す', () => {
     expect(started?.tools).toEqual([]);
     expect(started?.webSearch).toBeUndefined();
     expect(started?.prompt).toContain(`<selection>\n${TEXT}\n</selection>`);
-    expect(started?.prompt).toContain('<page title="銀河鉄道の夜"');
+    expect(started?.prompt).toContain('<note title="銀河鉄道の夜"');
     expect(started?.prompt).toContain('終わり');
   });
 
@@ -173,7 +173,7 @@ describe('変更案の扱い', () => {
     await expectError(read(done, bob), 404, 'not_found');
     expect((await drop(done, bob)).status).toBe(204);
     expect((await ok(read(done))).text).toBe('案');
-    expect(await ok(call<Reply[]>(alice, 'GET', `${root}/pages/${page.id}/replies`))).toEqual([]);
+    expect(await ok(call<Reply[]>(alice, 'GET', `${root}/notes/${note.id}/replies`))).toEqual([]);
   });
 
   it('決めたら、案の文章は残さない。使った分は数える', async () => {
@@ -226,7 +226,7 @@ describe('変更案の扱い', () => {
 });
 
 describe('前後の文章', () => {
-  it('長いページでは、選んだところの近くだけを渡す', () => {
+  it('長いノートでは、選んだところの近くだけを渡す', () => {
     const long = `${'前'.repeat(9_000)}\n${TEXT}\n${'後'.repeat(9_000)}`;
     const around = aroundOf(long, TEXT);
     expect(around).toContain(TEXT);

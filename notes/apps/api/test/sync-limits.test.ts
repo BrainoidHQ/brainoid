@@ -3,7 +3,7 @@ import {
   type CreatedInvite,
   encodeUpdate,
   type Me,
-  type PageSummary,
+  type NoteSummary,
   type ServerMessage,
 } from '@brainoid/contract';
 import { textLine } from '@brainoid/document';
@@ -11,7 +11,7 @@ import { $setLines, createDocument, editDocument } from '@brainoid/document/serv
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Limits } from '../src/limits/limits.ts';
 import { recordWriting } from '../src/limits/writing.ts';
-import { appendUpdate } from '../src/pages/content.ts';
+import { appendUpdate } from '../src/notes/content.ts';
 import {
   alice,
   bob,
@@ -31,14 +31,14 @@ useApi();
 
 let aliceId: string;
 let slug: string;
-let page: PageSummary;
+let note: NoteSummary;
 let lines: Line[] = [];
 let writers: Writer[] = [];
 
 beforeEach(async () => {
   aliceId = (await ok(call<Me>(alice, 'POST', '/session'))).id;
   ({ slug } = await createBlankProject(alice, 'Notes'));
-  page = await ok(call<PageSummary>(alice, 'POST', `/projects/${slug}/pages`, { title: 'ページ' }));
+  note = await ok(call<NoteSummary>(alice, 'POST', `/projects/${slug}/notes`, { title: 'ノート' }));
   await database.pool.query('delete from daily_writing');
 });
 afterEach(async () => {
@@ -81,7 +81,7 @@ async function talk(line: Line, who: Person | null) {
   await until(() => isOpen || code !== null, 'つながるか、断られる');
   if (who && isOpen) {
     const token = await signToken(who);
-    socket.send(JSON.stringify({ type: 'open', token, pageId: page.id, since: null }));
+    socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
     await until(() => code !== null || messages.some(({ type }) => type === 'synced'), '開く');
   }
   let id = 0;
@@ -157,7 +157,7 @@ describe('同期サーバーの働き', () => {
     await raw.closed();
     await line.close();
     lines = [];
-    const { rows } = await database.pool.query('select count(*)::int as count from page_updates');
+    const { rows } = await database.pool.query('select count(*)::int as count from note_updates');
     expect(rows).toEqual([{ count: 0 }]);
   });
 
@@ -169,8 +169,8 @@ describe('同期サーバーの働き', () => {
     expect((await talk(line, bob)).code()).toBeNull();
   });
 
-  it('大きなページを読み直し続ける人を切る', async () => {
-    await appendUpdate(database.db, page.id, documentOf('あ'.repeat(50_000)), null);
+  it('大きなノートを読み直し続ける人を切る', async () => {
+    await appendUpdate(database.db, note.id, documentOf('あ'.repeat(50_000)), null);
     const line = await limited({ syncTraffic: only(400) });
     const codes: (number | null)[] = [];
     for (let n = 0; n < 4; n++) {
@@ -183,7 +183,7 @@ describe('同期サーバーの働き', () => {
   });
 });
 
-describe('ページの大きさ', () => {
+describe('ノートの大きさ', () => {
   const large = (rows: number) =>
     createDocument(Array.from({ length: rows }, () => textLine('あ'.repeat(1_000))));
 
@@ -195,9 +195,9 @@ describe('ページの大きさ', () => {
     expect(await raw.send(documentOf('短い'))).toMatchObject({ type: 'saved', seq: 2 });
   });
 
-  it('前から大きすぎるページも、減らすことはできる', async () => {
+  it('前から大きすぎるノートも、減らすことはできる', async () => {
     const state = large(400);
-    await appendUpdate(database.db, page.id, state, aliceId);
+    await appendUpdate(database.db, note.id, state, aliceId);
     const line = await limited({});
     const raw = await talk(line, alice);
     expect(await raw.send(documentOf('足す'))).toMatchObject({ reason: 'too_large' });
@@ -208,8 +208,8 @@ describe('ページの大きさ', () => {
 
   it('画面は、長すぎることを伝えて止まる', async () => {
     const line = await limited({});
-    await appendUpdate(database.db, page.id, large(330), aliceId);
-    const writer = new Writer(line, { id: page.id }, alice);
+    await appendUpdate(database.db, note.id, large(330), aliceId);
+    const writer = new Writer(line, { id: note.id }, alice);
     writers.push(writer);
     await writer.opened();
     writer.edit(() => $setLines(Array.from({ length: 370 }, () => textLine('い'.repeat(1_000)))));
@@ -222,7 +222,7 @@ describe('1日に書ける量', () => {
   it('使い切っても読める。書いた分は手元に残り、書けるようになると保存される', async () => {
     const line = await limited({ dailyBytes: 1_000 });
     await recordWriting(database.db, new Map([[aliceId, 1_000]]));
-    const writer = new Writer(line, { id: page.id }, alice);
+    const writer = new Writer(line, { id: note.id }, alice);
     writers.push(writer);
     await writer.opened();
     writer.edit(() => $setLines([textLine('待っている文章')]));
@@ -239,7 +239,7 @@ describe('1日に書ける量', () => {
   it('断られた画面は、すぐには押しかけず、しばらく待ってからつなぎ直す', async () => {
     const line = await limited({ connectionsPerPerson: 0 });
     const setTimer = vi.spyOn(globalThis, 'setTimeout');
-    const writer = new Writer(line, { id: page.id }, alice);
+    const writer = new Writer(line, { id: note.id }, alice);
     writers.push(writer);
     await writer.reaches('limited');
     const waits = setTimer.mock.calls.map(([, wait]) => wait ?? 0);

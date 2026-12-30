@@ -1,9 +1,9 @@
 import {
   type AgentPermission,
   type ImpossiblePart,
-  PAGE_KINDS,
-  type PageChange,
-  type PageProperty,
+  NOTE_KINDS,
+  type NoteChange,
+  type NoteProperty,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
   type RewriteRequest,
@@ -44,7 +44,7 @@ const time = () => timestamp({ withTimezone: true, mode: 'date' });
 const createdAt = () => time().notNull().defaultNow();
 
 export const memberRole = pgEnum('member_role', ROLES);
-export const pageKind = pgEnum('page_kind', PAGE_KINDS);
+export const noteKind = pgEnum('note_kind', NOTE_KINDS);
 export const runStatus = pgEnum('run_status', REPLY_STATUSES);
 export const runProblem = pgEnum('run_problem', REPLY_PROBLEMS);
 export const suggestionStatus = pgEnum('suggestion_status', ['open', 'accepted', 'declined']);
@@ -128,7 +128,7 @@ export const coupons = pgTable(
     id: id(),
     /** 招待と同じく、トークンそのものは残さない。 */
     tokenHash: text().notNull(),
-    note: text().notNull(),
+    memo: text().notNull(),
     /** 使い始めてから、無料で使える月数。空なら期限なし。 */
     months: integer(),
     people: integer().notNull(),
@@ -179,8 +179,8 @@ export const usernames = pgTable(
 );
 
 /**
- * 運営する人が、ページの一般公開を止めた記録。あとで説明できるように、ページが消えても残す。
- * 消えたページの中身は残さないように、タイトルもプロジェクトも書かない。
+ * 運営する人が、ノートの一般公開を止めた記録。あとで説明できるように、ノートが消えても残す。
+ * 消えたノートの中身は残さないように、タイトルもプロジェクトも書かない。
  */
 export const publicationStops = pgTable('publication_stops', {
   id: id(),
@@ -191,8 +191,8 @@ export const publicationStops = pgTable('publication_stops', {
   liftedAt: time(),
 });
 
-export const pages = pgTable(
-  'pages',
+export const notes = pgTable(
+  'notes',
   {
     id: id(),
     projectId: uuid()
@@ -200,22 +200,22 @@ export const pages = pgTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     title: text().notNull(),
     titleKey: text().notNull(),
-    kind: pageKind().notNull().default('page'),
+    kind: noteKind().notNull().default('note'),
     /** 一覧に出す、本文の書き出し。本文から作る写し。 */
     excerpt: text().notNull().default(''),
     /** 本文の最初の画像。カバー画像になるプロパティがないときに使う。本文から作る写し。 */
     image: text(),
     /** 最後に保存した更新の通し番号。更新はこの行を押さえて、1つずつ順に足す。 */
     lastSeq: sequence().notNull().default(0),
-    /** この番号までを、excerpt、image、links、page_snapshotsに反映した。 */
+    /** この番号までを、excerpt、image、links、note_snapshotsに反映した。 */
     indexedSeq: sequence().notNull().default(0),
     /**
-     * 入っていれば「仮」のページ。作ったときの agent_runs の番号。
-     * 人が編集するか、ほかのページからリンクすると、空になって通常のページになる。
+     * 入っていれば「仮」のノート。作ったときの agent_runs の番号。
+     * 人が編集するか、ほかのノートからリンクすると、空になって通常のノートになる。
      */
     provisionalRunId: uuid(),
     /** 一般公開のURLに入る番号。やめても残すので、もう一度公開すると、同じURLで読める。 */
-    publicId: text().unique('pages_public_id_unique'),
+    publicId: text().unique('notes_public_id_unique'),
     /** 入っていれば、ログインしていない人も読める。 */
     publishedAt: time(),
     /** 入っていれば、運営する人が一般公開を止めている。 */
@@ -225,48 +225,48 @@ export const pages = pgTable(
     deletedAt: time(),
   },
   (table) => [
-    uniqueIndex('pages_title_key_idx')
+    uniqueIndex('notes_title_key_idx')
       .on(table.projectId, table.titleKey)
       .where(sql`${table.deletedAt} is null`),
-    index('pages_recent_idx')
+    index('notes_recent_idx')
       .on(table.projectId, table.updatedAt.desc(), table.id.desc())
       .where(sql`${table.deletedAt} is null`),
-    index('pages_provisional_idx')
+    index('notes_provisional_idx')
       .on(table.projectId, table.updatedAt.desc())
       .where(sql`${table.provisionalRunId} is not null and ${table.deletedAt} is null`),
-    index('pages_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
-    index('pages_unindexed_idx')
+    index('notes_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
+    index('notes_unindexed_idx')
       .on(table.updatedAt)
       .where(sql`${table.lastSeq} > ${table.indexedSeq}`),
   ],
 );
 
-const pageId = () =>
+const noteId = () =>
   uuid()
     .notNull()
-    .references(() => pages.id, { onDelete: 'cascade' });
+    .references(() => notes.id, { onDelete: 'cascade' });
 
-/** 改名する前のタイトル。古い名前のリンクやURLから、今のページに着くため。 */
-export const pageAliases = pgTable(
-  'page_aliases',
+/** 改名する前のタイトル。古い名前のリンクやURLから、今のノートに着くため。 */
+export const noteAliases = pgTable(
+  'note_aliases',
   {
     projectId: uuid()
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     aliasKey: text().notNull(),
-    pageId: pageId(),
+    noteId: noteId(),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.aliasKey] }),
-    index('page_aliases_page_id_idx').on(table.pageId),
+    index('note_aliases_note_id_idx').on(table.noteId),
   ],
 );
 
 /** 本文の更新の記録。足すだけで、書き換えない。これが本文の唯一の正。 */
-export const pageUpdates = pgTable(
-  'page_updates',
+export const noteUpdates = pgTable(
+  'note_updates',
   {
-    pageId: pageId(),
+    noteId: noteId(),
     seq: sequence().notNull(),
     update: bytes().notNull(),
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -275,8 +275,8 @@ export const pageUpdates = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
-    primaryKey({ columns: [table.pageId, table.seq] }),
-    index('page_updates_created_at_idx').on(table.createdAt),
+    primaryKey({ columns: [table.noteId, table.seq] }),
+    index('note_updates_created_at_idx').on(table.createdAt),
   ],
 );
 
@@ -311,11 +311,11 @@ export const dailyRefusals = pgTable(
 );
 
 /** ある番号までの更新をまとめた本文。早く開くためと、履歴のため。 */
-export const pageSnapshots = pgTable(
-  'page_snapshots',
+export const noteSnapshots = pgTable(
+  'note_snapshots',
   {
     id: id(),
-    pageId: pageId(),
+    noteId: noteId(),
     seq: sequence().notNull(),
     state: bytes().notNull(),
     markdown: text().notNull(),
@@ -326,28 +326,28 @@ export const pageSnapshots = pgTable(
     startedAt: createdAt(),
     savedAt: createdAt(),
   },
-  (table) => [uniqueIndex('page_snapshots_page_id_seq_idx').on(table.pageId, table.seq)],
+  (table) => [uniqueIndex('note_snapshots_note_id_seq_idx').on(table.noteId, table.seq)],
 );
 
-/** 型、プロパティ、本文から読み取ったリンク。行き先は名前で持つので、まだないページも指せる。 */
+/** 型、プロパティ、本文から読み取ったリンク。行き先は名前で持つので、まだないノートも指せる。 */
 export const links = pgTable(
   'links',
   {
-    sourceId: pageId(),
+    sourceId: noteId(),
     projectId: uuid()
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     targetKey: text().notNull(),
     /** プロパティの名前。型なら「型」、本文の中のリンクなら空。 */
     relationKey: text().notNull().default(''),
-    /** 書かれているままの表記。ページがまだなくても、見出しに使える。 */
+    /** 書かれているままの表記。ノートがまだなくても、見出しに使える。 */
     targetTitle: text().notNull().default(''),
     relationName: text().notNull().default(''),
     /** 欄から本文の終わりまでに、出てくる順。 */
     position: integer().notNull().default(0),
     /**
-     * クラスのページの、著者の欄にある「[[人物]]」。著者には人物が入るという決まりであって、
-     * このページの著者が人物なのではない。一覧では、ただのリンクとして数える。
+     * クラスのノートの、著者の欄にある「[[人物]]」。著者には人物が入るという決まりであって、
+     * このノートの著者が人物なのではない。一覧では、ただのリンクとして数える。
      */
     isDefinition: boolean().notNull().default(false),
   },
@@ -362,28 +362,28 @@ export const links = pgTable(
 
 /**
  * プロパティの欄の写し。リンクでない値も入る。型は入れない。
- * クラスのページの分は、プロパティの定義になる。
+ * クラスのノートの分は、プロパティの定義になる。
  */
-export const pageProperties = pgTable(
-  'page_properties',
+export const noteProperties = pgTable(
+  'note_properties',
   {
-    pageId: pageId(),
+    noteId: noteId(),
     nameKey: text().notNull(),
     name: text().notNull(),
     values: text().array().notNull(),
     position: integer().notNull(),
   },
-  (table) => [primaryKey({ columns: [table.pageId, table.nameKey] })],
+  (table) => [primaryKey({ columns: [table.noteId, table.nameKey] })],
 );
 
 /**
  * 検索のための写し。日本語は単語で区切れないので、2文字ずつに分けて探す。
  * 拡張機能を使わないので、手元のPostgreSQLでもCloud SQLでも同じに動く。
  */
-export const pageSearch = pgTable(
-  'page_search',
+export const noteSearch = pgTable(
+  'note_search',
   {
-    pageId: pageId().primaryKey(),
+    noteId: noteId().primaryKey(),
     /** この番号までの本文を反映した。 */
     seq: sequence().notNull(),
     /** 見せるための、記号を外した本文。 */
@@ -393,7 +393,7 @@ export const pageSearch = pgTable(
     /** foldedに出てくる1文字と2文字。プロジェクトごとに違う数にして、混ざらないようにする。 */
     grams: integer().array().notNull(),
   },
-  (table) => [index('page_search_grams_idx').using('gin', table.grams)],
+  (table) => [index('note_search_grams_idx').using('gin', table.grams)],
 );
 
 /**
@@ -407,10 +407,10 @@ export const agentRuns = pgTable(
     projectId: uuid()
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
-    /** 働いたページ。チャットの答えなら空。 */
-    pageId: uuid().references(() => pages.id, { onDelete: 'cascade' }),
-    /** 働いたエージェントのページ。AIが返事をした記録なら空。 */
-    agentId: uuid().references(() => pages.id, { onDelete: 'set null' }),
+    /** 働いたノート。チャットの答えなら空。 */
+    noteId: uuid().references(() => notes.id, { onDelete: 'cascade' }),
+    /** 働いたエージェントのノート。AIが返事をした記録なら空。 */
+    agentId: uuid().references(() => notes.id, { onDelete: 'set null' }),
     /** 頼んだ人。 */
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 費用を引かれる人。エージェントの仕事なら承認した人、ほかは頼んだ人。 */
@@ -426,16 +426,16 @@ export const agentRuns = pgTable(
     checked: jsonb().$type<AgentPermission & { impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
     problem: runProblem(),
-    /** 読んだページ。いま開いているページは入れない。 */
+    /** 読んだノート。いま開いているノートは入れない。 */
     reads: uuid().array().notNull().default([]),
-    /** エージェントが作ったページ。通常のページになったあとも残す。 */
+    /** エージェントが作ったノート。通常のノートになったあとも残す。 */
     writes: uuid().array().notNull().default([]),
-    /** エージェントが、空だった欄に入れた値。書いた先は、いつもpageIdのページ。 */
-    fills: jsonb().$type<PageProperty[]>().notNull().default([]),
-    /** ページの変化で働いたなら、何が変わったか。追加されて働いたのなら空。 */
-    change: jsonb().$type<PageChange>(),
+    /** エージェントが、空だった欄に入れた値。書いた先は、いつもnoteIdのノート。 */
+    fills: jsonb().$type<NoteProperty[]>().notNull().default([]),
+    /** ノートの変化で働いたなら、何が変わったか。追加されて働いたのなら空。 */
+    change: jsonb().$type<NoteChange>(),
     /** 何をしたかの、エージェントによる一言。 */
-    note: text().notNull().default(''),
+    summary: text().notNull().default(''),
     /** まとめて取り消した日時。 */
     undoneAt: time(),
     model: text(),
@@ -452,14 +452,14 @@ export const agentRuns = pgTable(
     finishedAt: time(),
   },
   (table) => [
-    index('agent_runs_page_idx').on(table.pageId, table.createdAt),
+    index('agent_runs_note_idx').on(table.noteId, table.createdAt),
     index('agent_runs_agent_idx').on(table.agentId, table.createdAt),
     index('agent_runs_project_idx').on(table.projectId, table.createdAt),
     index('agent_runs_payer_idx').on(table.payerId, table.createdAt),
     index('agent_runs_created_at_idx').on(table.createdAt),
     // 同じ質問に、同時に2つの返事は書かない。
     uniqueIndex('agent_runs_active_idx')
-      .on(table.pageId, table.question)
+      .on(table.noteId, table.question)
       .where(sql`${table.status} in ('waiting', 'writing')`),
   ],
 );
@@ -494,7 +494,7 @@ export const rewrites = pgTable('rewrites', {
   result: text().notNull().default(''),
 });
 
-/** プロジェクトのページ全体について、AIと話した会話。話した本人にだけ見せる。 */
+/** プロジェクトのノート全体について、AIと話した会話。話した本人にだけ見せる。 */
 export const chats = pgTable(
   'chats',
   {
@@ -511,7 +511,7 @@ export const chats = pgTable(
   (table) => [index('chats_owner_idx').on(table.projectId, table.userId, table.updatedAt)],
 );
 
-/** 会話の中の、1つの質問と答え。どこまで進んだかと、読んだページは、仕事の記録のほうにある。 */
+/** 会話の中の、1つの質問と答え。どこまで進んだかと、読んだノートは、仕事の記録のほうにある。 */
 export const chatTurns = pgTable(
   'chat_turns',
   {
@@ -534,7 +534,7 @@ export const chatTurns = pgTable(
 export const agents = pgTable(
   'agents',
   {
-    pageId: pageId().primaryKey(),
+    noteId: noteId().primaryKey(),
     projectId: uuid()
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
@@ -544,11 +544,11 @@ export const agents = pgTable(
     /** 承認した指示の全文。いまの本文と1文字でも違えば、動かさない。 */
     approvedText: text().notNull(),
     webSearch: boolean().notNull(),
-    /** きっかけになったページと、頼まれたページの、空のプロパティに値を入れてよいか。 */
+    /** きっかけになったノートと、頼まれたノートの、空のプロパティに値を入れてよいか。 */
     fillsProperties: boolean().notNull().default(false),
-    /** ページが追加されたら働くなら、その型の名前。`pageKey` で比べる。 */
+    /** ノートが追加されたら働くなら、その型の名前。`noteKey` で比べる。 */
     addedTypeKey: text(),
-    /** ページの変化を待つなら、その型の名前。何が変わるのを待つかは、承認した文章から読む。 */
+    /** ノートの変化を待つなら、その型の名前。何が変わるのを待つかは、承認した文章から読む。 */
     watchedTypeKey: text(),
     timeZone: text().notNull(),
     isStopped: boolean().notNull().default(false),
@@ -567,24 +567,24 @@ export const agents = pgTable(
 );
 
 /**
- * 型が付いたか、値や本文が変わって、エージェントの番を待っているページ。
- * 始めたあとも残す。型が付いたときは、同じページで2度は働かせない。変わったときは、変わるたびに並べ直す。
+ * 型が付いたか、値や本文が変わって、エージェントの番を待っているノート。
+ * 始めたあとも残す。型が付いたときは、同じノートで2度は働かせない。変わったときは、変わるたびに並べ直す。
  */
 export const agentArrivals = pgTable(
   'agent_arrivals',
   {
     agentId: uuid()
       .notNull()
-      .references(() => agents.pageId, { onDelete: 'cascade' }),
-    pageId: pageId(),
+      .references(() => agents.noteId, { onDelete: 'cascade' }),
+    noteId: noteId(),
     /** 待っている欄の、変わる前の値。続けて何度変えても、最初の値を残す。 */
     before: text().array(),
     createdAt: createdAt(),
     startedAt: time(),
   },
   (table) => [
-    primaryKey({ columns: [table.agentId, table.pageId] }),
-    index('agent_arrivals_page_id_idx').on(table.pageId),
+    primaryKey({ columns: [table.agentId, table.noteId] }),
+    index('agent_arrivals_note_id_idx').on(table.noteId),
     index('agent_arrivals_waiting_idx').on(table.createdAt).where(sql`${table.startedAt} is null`),
   ],
 );
@@ -594,7 +594,7 @@ export const linkSuggestions = pgTable(
   'link_suggestions',
   {
     id: id(),
-    pageId: pageId(),
+    noteId: noteId(),
     runId: uuid()
       .notNull()
       .references(() => agentRuns.id, { onDelete: 'cascade' }),
@@ -608,7 +608,7 @@ export const linkSuggestions = pgTable(
   },
   (table) => [
     // 断られた提案を、次の回にもう一度出さない。
-    uniqueIndex('link_suggestions_once_idx').on(table.pageId, table.relationKey, table.targetKey),
+    uniqueIndex('link_suggestions_once_idx').on(table.noteId, table.relationKey, table.targetKey),
     index('link_suggestions_run_idx').on(table.runId),
   ],
 );

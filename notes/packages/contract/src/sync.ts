@@ -10,16 +10,16 @@ import { z } from 'zod';
 export const SYNC_PATH = '/sync';
 export const MAX_UPDATE_BYTES = 4 * 1024 * 1024;
 /**
- * 1ページの大きさの上限。ふつうの文章なら、30万文字ほど。
+ * 1つのノートの大きさの上限。ふつうの文章なら、30万文字ほど。
  * 本文を読むのにかかる時間は大きさに比例し、その間は、同じサーバーにつないでいる全員が待たされる。
  */
-export const MAX_PAGE_BYTES = 1024 * 1024;
+export const MAX_NOTE_BYTES = 1024 * 1024;
 
 export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('open'),
     token: z.string().max(8_192),
-    pageId: z.uuid(),
+    noteId: z.uuid(),
     /** ここまでの更新は持っている、という通し番号。初めてならnull。 */
     since: z.number().int().nonnegative().nullable(),
   }),
@@ -42,13 +42,13 @@ export type ServerMessage =
   /** 足りない分を送り終えた。ここから書き始めてよい。 */
   | { type: 'synced'; seq: number; sessionId: string }
   | { type: 'saved'; id: number; seq: number }
-  /** この更新は保存できない。送り直しても通らない。壊れているか、入れるとページが大きくなりすぎる。 */
+  /** この更新は保存できない。送り直しても通らない。壊れているか、入れるとノートが大きくなりすぎる。 */
   | { type: 'rejected'; id: number; reason: 'broken' | 'too_large' }
   | { type: 'presence'; sessionId: string; user: PresenceUser; cursor: unknown }
   | { type: 'left'; sessionId: string }
   /** タイトルなど、本文以外が変わった。APIから読み直す。 */
-  | { type: 'page-changed' }
-  /** このページにつながるページが変わった。関連ページ欄を読み直す。 */
+  | { type: 'note-changed' }
+  /** このノートにつながるノートが変わった。関連ノート欄を読み直す。 */
   | { type: 'related-changed' }
   /** AIの返事の状態が変わった。 */
   | { type: 'replies-changed' }
@@ -61,7 +61,7 @@ export const CLOSE = {
   tryAgain: 1013,
   badMessage: 4400,
   unauthenticated: 4401,
-  /** ページが消えたか、参加者でなくなった。つなぎ直しても開けない。 */
+  /** ノートが消えたか、参加者でなくなった。つなぎ直しても開けない。 */
   gone: 4404,
   /** 短い間に多くのことをした。しばらく待ってから、つなぎ直してほしい。 */
   limited: 4429,

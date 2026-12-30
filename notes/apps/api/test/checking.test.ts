@@ -4,7 +4,7 @@ import type {
   AgentCheck,
   CreatedInvite,
   Me,
-  PageSummary,
+  NoteSummary,
   Reply,
 } from '@brainoid/contract';
 import { formatFacts } from '@brainoid/document';
@@ -15,8 +15,8 @@ import type { Model } from '../src/ai/model.ts';
 import { createStandIn } from '../src/ai/stand-in.ts';
 import { runDueAgents } from '../src/ai/turns.ts';
 import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { appendUpdate, loadDocument } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { scripted } from './ai-tools.ts';
 import {
   alice,
@@ -37,29 +37,29 @@ useApi();
 
 let aliceId: string;
 let root: string;
-let page: PageSummary;
+let note: NoteSummary;
 beforeEach(async () => {
   aliceId = (await ok(call<Me>(alice, 'POST', '/session'))).id;
   root = `/projects/${(await createBlankProject(alice, 'Notes')).slug}`;
   const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
   await ok(call(bob, 'POST', '/invites/accept', { token }));
-  page = await ok(
-    call<PageSummary>(alice, 'POST', `${root}/pages`, { title: 'ニュース係', kind: 'agent' }),
+  note = await ok(
+    call<NoteSummary>(alice, 'POST', `${root}/notes`, { title: 'ニュース係', kind: 'agent' }),
   );
   await write('いつ:: 毎朝7時\n\nニュースをまとめる\nまとめたら、全員にメールで送る');
 });
 
 async function write(markdown: string): Promise<void> {
-  await appendUpdate(database.db, page.id, documentOf(markdown), aliceId);
-  await indexPage(database.db, page.id);
+  await appendUpdate(database.db, note.id, documentOf(markdown), aliceId);
+  await indexNote(database.db, note.id);
 }
 async function read(): Promise<string> {
-  const { document } = await loadDocument(database.db, page.id);
+  const { document } = await loadDocument(database.db, note.id);
   const text = formatFacts(document.facts(), readDocument(document.encode()));
   document.destroy();
   return text;
 }
-const path = () => `${root}/pages/${page.id}/agent`;
+const path = () => `${root}/notes/${note.id}/agent`;
 const request = async (change: object = {}, who: Person = alice) =>
   call<AgentCheck>(who, 'POST', `${path()}/check`, {
     text: await read(),
@@ -169,7 +169,7 @@ describe('指示を確かめる', () => {
   it('指示にない文字は、引用として見せない。理由のない指摘と、多すぎる指摘は捨てる', async () => {
     const model = scripted(
       [
-        point('全ページを消す', '消せません。'),
+        point('すべてのノートを消す', '消せません。'),
         point(MAIL, ''),
         ...Array.from({ length: 9 }, (_, n) => point(MAIL, `理由${n}`)),
       ],
@@ -237,7 +237,7 @@ describe('ほかの仕事との関わり', () => {
     await ok(call(alice, 'POST', `${path()}/run`));
     await check(mail());
     expect((await agent()).runs).toHaveLength(1);
-    expect(await ok(call<Reply[]>(alice, 'GET', `${root}/pages/${page.id}/replies`))).toEqual([]);
+    expect(await ok(call<Reply[]>(alice, 'GET', `${root}/notes/${note.id}/replies`))).toEqual([]);
     // 渡し損ねた仕事を渡し直す見回りも、確かめる仕事には触らない。
     await ok(request({ webSearch: false }));
     const before = queue.runs.length;

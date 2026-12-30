@@ -5,8 +5,8 @@ import {
   type CreatedInvite,
   type Me,
   type Member,
-  type PageSummary,
-  type PageVersion,
+  type NoteSummary,
+  type NoteVersion,
   type ProjectSummary,
   type Rewrite,
   WITHDRAWN_NAME,
@@ -15,7 +15,7 @@ import {
 import { describe, expect, it } from 'vitest';
 import { createStandIn } from '../src/ai/stand-in.ts';
 import { work } from '../src/ai/work.ts';
-import { appendUpdate } from '../src/pages/content.ts';
+import { appendUpdate } from '../src/notes/content.ts';
 import { purgeExpired } from '../src/purge.ts';
 import {
   alice,
@@ -52,11 +52,11 @@ const promote = (slug: string, userId: string) =>
   ok(call(alice, 'PATCH', `/projects/${slug}/members/${userId}`, { role: 'owner' }));
 
 async function write(slug: string, who: Person, userId: string, text: string) {
-  const page = await ok(
-    call<PageSummary>(who, 'POST', `/projects/${slug}/pages`, { title: '共同のページ' }),
+  const note = await ok(
+    call<NoteSummary>(who, 'POST', `/projects/${slug}/notes`, { title: '共同のノート' }),
   );
-  await appendUpdate(database.db, page.id, documentOf(text), userId);
-  return page;
+  await appendUpdate(database.db, note.id, documentOf(text), userId);
+  return note;
 }
 
 describe('退会', () => {
@@ -76,7 +76,7 @@ describe('退会', () => {
       blocking: [],
     });
     expect((await withdraw(alice)).status).toBe(204);
-    for (const table of ['users', 'projects', 'pages', 'page_updates', 'chats', 'agent_runs']) {
+    for (const table of ['users', 'projects', 'notes', 'note_updates', 'chats', 'agent_runs']) {
       expect(await count(table), table).toBe(0);
     }
     await expectError(call(alice, 'GET', '/projects'), 403, 'invite_required');
@@ -112,19 +112,19 @@ describe('退会', () => {
     expect(await count('projects')).toBe(0);
   });
 
-  it('共同のページの文章は残り、履歴の名前と、作った招待は消える', async () => {
+  it('共同のノートの文章は残り、履歴の名前と、作った招待は消える', async () => {
     const aliceId = await enter(alice);
     const { slug } = await createBlankProject(alice, '読書会');
     await promote(slug, await join(slug, bob));
-    const page = await write(slug, alice, aliceId, '最初の感想');
+    const note = await write(slug, alice, aliceId, '最初の感想');
     const { token } = await ok(call<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`));
-    const path = `/projects/${slug}/pages/${page.id}`;
-    const history = () => ok(call<PageVersion[]>(bob, 'GET', `${path}/versions`));
+    const path = `/projects/${slug}/notes/${note.id}`;
+    const history = () => ok(call<NoteVersion[]>(bob, 'GET', `${path}/versions`));
     expect(await history()).toMatchObject([{ names: ['alice'] }]);
 
     await ok(withdraw(alice));
     expect(await history()).toMatchObject([{ names: [WITHDRAWN_NAME] }]);
-    const { rows } = await database.pool.query('select markdown from page_snapshots');
+    const { rows } = await database.pool.query('select markdown from note_snapshots');
     expect(rows).toEqual([{ markdown: '最初の感想' }]);
     const members = await ok(call<Member[]>(bob, 'GET', `/projects/${slug}/members`));
     expect(members.map((member) => member.displayName)).toEqual(['bob']);
@@ -135,10 +135,10 @@ describe('退会', () => {
     const aliceId = await enter(alice);
     const { slug } = await createBlankProject(alice, '読書会');
     await promote(slug, await join(slug, bob));
-    const page = await write(slug, alice, aliceId, '直してほしい文章');
+    const note = await write(slug, alice, aliceId, '直してほしい文章');
     await ok(call<Chat>(alice, 'POST', `/projects/${slug}/chats`, { question: '秘密の質問' }));
     await ok(
-      call<Rewrite>(alice, 'POST', `/projects/${slug}/pages/${page.id}/rewrites`, {
+      call<Rewrite>(alice, 'POST', `/projects/${slug}/notes/${note.id}/rewrites`, {
         order: { action: 'clarify' },
         text: '直してほしい文章',
         isPart: false,
@@ -169,7 +169,7 @@ describe('退会', () => {
     const aliceId = await enter(alice);
     const { slug } = await createBlankProject(alice, '読書会');
     await promote(slug, await join(slug, bob));
-    const page = await write(slug, alice, aliceId, '本文');
+    const note = await write(slug, alice, aliceId, '本文');
     const line = new Line();
     await line.start();
     try {
@@ -178,7 +178,7 @@ describe('退会', () => {
       const socket = new WebSocket(line.url);
       socket.onopen = async () => {
         const token = await signToken(alice);
-        socket.send(JSON.stringify({ type: 'open', token, pageId: page.id, since: null }));
+        socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
       };
       socket.onmessage = () => {
         opened = true;

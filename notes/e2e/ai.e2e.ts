@@ -4,7 +4,7 @@ import {
   expectAccessible,
   invite,
   lines,
-  openPage,
+  openNote,
   query,
   ready,
   resetDatabase,
@@ -39,14 +39,14 @@ async function typeQuestion(page: Page, question: string): Promise<void> {
   await page.keyboard.type(question);
 }
 
-test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだページがわかる', async ({ browser }) => {
+test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだノートがわかる', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '宮沢賢治');
+  await openNote(page, '宮沢賢治');
   await body(page).click();
   await page.keyboard.type('岩手の人');
   await expect.poll(() => stored('宮沢賢治')).toBe('岩手の人');
 
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await body(page).click();
   await page.keyboard.type('[[宮沢賢治]]の本');
   await page.keyboard.press('Enter');
@@ -67,7 +67,7 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
     /宮沢賢治/,
     /どんな話？/,
     /これは代役の返事です。聞かれたことは「どんな話？」です。/,
-    '読んだページは2つです。',
+    '読んだノートは2つです。',
     /宮沢賢治/,
     '以上です。',
     '返事を待つ間のメモ',
@@ -80,9 +80,9 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
   for (const n of [1, 2]) expect((await lines(page).nth(n).boundingBox())?.height).toBe(28);
 
   const icon = lines(page).nth(2).locator('.ref-icon');
-  await expect(icon).toContainText('参考1ページ');
+  await expect(icon).toContainText('参考1件');
   await icon.click();
-  await expect(panel(page)).toContainText('この返事のために読んだページ');
+  await expect(panel(page)).toContainText('この返事のために読んだノート');
   await expect(panel(page).getByRole('link')).toHaveText(['宮沢賢治']);
   await expectAccessible(page);
   await page.keyboard.press('Escape');
@@ -95,15 +95,15 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
         '[[宮沢賢治]]の本',
         '@AI どんな話？',
         '- [[AI.icon]] これは代役の返事です。聞かれたことは「どんな話？」です。',
-        '- 読んだページは**2つ**です。',
+        '- 読んだノートは**2つ**です。',
         '  - [[宮沢賢治]]',
         '- 以上です。',
         '返事を待つ間のメモ',
       ].join('\n'),
     );
-  // 開き直しても、読んだページは残っている。
+  // 開き直しても、読んだノートは残っている。
   await page.reload();
-  await expect(lines(page).nth(2)).toContainText('参考1ページ');
+  await expect(lines(page).nth(2)).toContainText('参考1件');
   await lines(page).nth(2).locator('.ref-icon').click();
   await panel(page).getByRole('link').click();
   await expect(page.getByLabel('タイトル')).toHaveValue('宮沢賢治');
@@ -112,7 +112,7 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
 
 test('短い返事も、一度に現れずに、打つように少しずつ増える', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '相談');
+  await openNote(page, '相談');
   await body(page).click();
   await typeQuestion(page, 'どう思う？');
   const growth = await watchGrowth(page);
@@ -123,9 +123,9 @@ test('短い返事も、一度に現れずに、打つように少しずつ増�
   expect(problems).toEqual([]);
 });
 
-test('Webを検索した返事には、使ったページへのリンクが付く', async ({ browser }) => {
+test('Webを検索した返事には、使ったノートへのリンクが付く', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '調べもの');
+  await openNote(page, '調べもの');
   await body(page).click();
   await typeQuestion(page, '今日のニュースを検索して');
   await page.keyboard.press('Enter');
@@ -140,7 +140,7 @@ test('Webを検索した返事には、使ったページへのリンクが付�
       [
         '@AI 今日のニュースを検索して',
         '- [[AI.icon]] これは代役の返事です。聞かれたことは「今日のニュースを検索して」です。',
-        '- 読んだページは**1つ**です。',
+        '- 読んだノートは**1つ**です。',
         '- Webで調べました。[代役のニュース](https://example.com/news)',
         '- 以上です。',
         '- 出典：[代役の図鑑](https://example.com/book)',
@@ -152,7 +152,7 @@ test('Webを検索した返事には、使ったページへのリンクが付�
 
 test('質問に書いたURLの記事を読んで答える', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '調べもの');
+  await openNote(page, '調べもの');
   await body(page).click();
   await typeQuestion(page, 'https://example.com/paper を読んで');
   await page.keyboard.press('Enter');
@@ -167,18 +167,18 @@ test('長い返事の途中で2人が書いても、どちらの文字も消え�
   test.setTimeout(90_000);
   const alice = await start(browser);
   const bob = await invite(browser, alice.page);
-  await openPage(alice.page, '相談');
+  await openNote(alice.page, '相談');
   await body(alice.page).click();
   await alice.page.keyboard.type('上の行');
   await alice.page.keyboard.press('Enter');
   await typeQuestion(alice.page, '長く教えて');
-  await openPage(bob.page, '相談');
+  await openNote(bob.page, '相談');
   await expect(body(bob.page)).toContainText('長く教えて');
   await alice.page.keyboard.press('Enter');
 
   // aliceは下の行に、bobは返事の中に、書き続ける。途中で同期サーバーも入れ替える。
   const typed = { alice: '', bob: '' };
-  await expect(lines(bob.page).nth(3)).toContainText('読んだページ');
+  await expect(lines(bob.page).nth(3)).toContainText('読んだノート');
   await lines(bob.page).nth(3).click();
   await bob.page.keyboard.press('End');
   for (let n = 0; n < 12; n++) {
@@ -197,7 +197,7 @@ test('長い返事の途中で2人が書いても、どちらの文字も消え�
   await expect.poll(() => stored('相談')).toContain(typed.alice);
 
   const saved = await stored('相談');
-  expect(saved).toContain(`読んだページは**1つ**です。${typed.bob}`);
+  expect(saved).toContain(`読んだノートは**1つ**です。${typed.bob}`);
   for (let n = 1; n <= 24; n++) expect(saved).toContain(`  - ${n}行目の、長い返事の続き\n`);
   for (const { page, problems } of [alice, bob]) {
     await expect.poll(async () => (await lines(page).allInnerTexts()).length).toBe(30);
@@ -209,8 +209,8 @@ test('長い返事の途中で2人が書いても、どちらの文字も消え�
 
 test('止める、うまくいかない、もう一度聞く', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  // まだないページの1行目からでも聞ける。
-  await openPage(page, '新しいページ');
+  // まだないノートの1行目からでも聞ける。
+  await openNote(page, '新しいノート');
   await page.keyboard.type('');
   await typeQuestion(page, '長く教えて');
   await page.keyboard.press('Enter');
@@ -225,7 +225,7 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await expect(panel(page)).toContainText('途中で止めた返事です');
   await page.keyboard.press('Escape');
 
-  await openPage(page, '失敗するページ');
+  await openNote(page, '失敗するノート');
   await typeQuestion(page, '失敗する？');
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText('混み合っていて');
@@ -238,7 +238,7 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await expect(bar(page)).toHaveCount(0);
 
   await query("update agent_runs set cost = 5000000, status = 'failed'");
-  await openPage(page, '上限のページ');
+  await openNote(page, '上限のノート');
   await typeQuestion(page, 'まだ聞ける？');
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText('無料プランで今月使えるAIの分を、使い切りました');
@@ -251,7 +251,7 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
 
 test('続けて2つ聞いても、切れている間に聞いてやめても、思ったとおりになる', async ({ browser }) => {
   const { page, context, problems } = await start(browser);
-  await openPage(page, '相談');
+  await openNote(page, '相談');
   await body(page).click();
   for (const question of ['1つめ', '2つめ']) {
     await typeQuestion(page, question);
@@ -290,7 +290,7 @@ test('前からある行、写してきた行、アイコンだけの行、Shift
   browser,
 }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '問い');
+  await openNote(page, '問い');
   await body(page).click();
   await typeQuestion(page, 'どう思う？');
   await expect.poll(() => stored('問い')).toBe('@AI どう思う？');
@@ -347,7 +347,7 @@ test('AIを切ったプロジェクトでは、AIに関わるものが何も出�
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await expect(page.getByText('AIを使わない設定になっています')).toBeVisible();
 
-  await openPage(page, '問い');
+  await openNote(page, '問い');
   await body(page).click();
   await page.keyboard.type('@A');
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText([/^@alice/]);

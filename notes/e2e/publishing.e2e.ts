@@ -4,7 +4,7 @@ import {
   expectAccessible,
   invite,
   openAs,
-  openPage,
+  openNote,
   query,
   resetDatabase,
   type Sync,
@@ -23,7 +23,7 @@ test.beforeEach(resetDatabase);
 const IMAGE = 'https://img.example/sky.png';
 
 async function write(page: Page, title: string, lines: string[], until: string) {
-  await openPage(page, title);
+  await openNote(page, title);
   await body(page).click();
   for (const line of lines) {
     await page.keyboard.type(line);
@@ -33,7 +33,7 @@ async function write(page: Page, title: string, lines: string[], until: string) 
 }
 
 async function openPublication(page: Page) {
-  await page.getByLabel('ページの操作').click();
+  await page.getByLabel('ノートの操作').click();
   await page.getByRole('button', { name: '一般公開', exact: true }).click();
   return page.getByRole('dialog');
 }
@@ -56,7 +56,7 @@ const serveImage = (context: BrowserContext) =>
     }),
   );
 
-test('所有者が公開したページを、ログインしていない人が読める。やめると読めなくなる', async ({
+test('所有者が公開したノートを、ログインしていない人が読める。やめると読めなくなる', async ({
   browser,
 }) => {
   const { context, page, problems } = await start(browser);
@@ -100,7 +100,7 @@ test('所有者が公開したページを、ログインしていない人が�
   await expectAccessible(stranger.page);
 
   // リンクの行き先も公開すると、押せるようになる。
-  await openPage(page, '行き方');
+  await openNote(page, '行き方');
   await publish(page);
   await stranger.page.reload();
   await article.getByRole('link', { name: '行き方' }).click();
@@ -108,7 +108,7 @@ test('所有者が公開したページを、ログインしていない人が�
   await stranger.page.goBack();
 
   // 書き足した分も、読み直せば見える。
-  await openPage(page, '夏のお知らせ');
+  await openNote(page, '夏のお知らせ');
   await body(page).click();
   await page.keyboard.press('Control+End');
   await page.keyboard.type('雨なら中止');
@@ -120,7 +120,7 @@ test('所有者が公開したページを、ログインしていない人が�
   await page.getByRole('dialog').getByRole('button', { name: '公開をやめる' }).click();
   await expect(page.getByRole('button', { name: '公開中' })).toHaveCount(0);
   await stranger.page.reload();
-  await expect(stranger.page.getByRole('heading', { name: 'ページを開けません' })).toBeVisible();
+  await expect(stranger.page.getByRole('heading', { name: 'ノートを開けません' })).toBeVisible();
   await expectAccessible(stranger.page);
   expect([...problems, ...stranger.problems]).toEqual([]);
 });
@@ -131,7 +131,7 @@ test('参加者は公開中だとわかるが、切り替えられない。所�
   const host = await start(browser);
   const guest = await invite(browser, host.page);
   await write(host.page, 'お知らせ', ['はじめまして'], 'はじめまして');
-  await openPage(guest.page, 'お知らせ');
+  await openNote(guest.page, 'お知らせ');
   const url = await publish(host.page);
 
   // 開いたままの画面にも、すぐに出る。
@@ -140,20 +140,20 @@ test('参加者は公開中だとわかるが、切り替えられない。所�
   await expect(dialog.getByLabel('公開のURL')).toHaveValue(url);
   await expect(dialog.getByRole('button', { name: '公開をやめる' })).toHaveCount(0);
   await dialog.getByRole('button', { name: '閉じる' }).click();
-  await guest.page.getByLabel('ページの操作').click();
+  await guest.page.getByLabel('ノートの操作').click();
   await expect(guest.page.getByRole('button', { name: '履歴' })).toBeVisible();
   await expect(guest.page.getByRole('button', { name: '一般公開', exact: true })).toHaveCount(0);
 
   await guest.page.goto('/projects/notes/settings');
-  await expect(guest.page.getByRole('heading', { name: '一般公開しているページ' })).toBeVisible();
+  await expect(guest.page.getByRole('heading', { name: '一般公開しているノート' })).toBeVisible();
   await expect(guest.page.getByRole('button', { name: /公開をやめる/ })).toHaveCount(0);
 
   await host.page.goto('/projects/notes/settings');
   await expect(host.page.getByRole('link', { name: 'お知らせ' })).toBeVisible();
   await expectAccessible(host.page);
   await host.page.getByRole('button', { name: '「お知らせ」の公開をやめる' }).click();
-  await expect(host.page.getByRole('heading', { name: '一般公開しているページ' })).toHaveCount(0);
-  expect(await query('select 1 from pages where published_at is not null')).toEqual([]);
+  await expect(host.page.getByRole('heading', { name: '一般公開しているノート' })).toHaveCount(0);
+  expect(await query('select 1 from notes where published_at is not null')).toEqual([]);
   expect([...host.problems, ...guest.problems]).toEqual([]);
 });
 
@@ -164,7 +164,7 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   const host = await start(browser);
   const guest = await invite(browser, host.page);
   await write(host.page, '写真集', ['夏の写真'], '夏の写真');
-  await openPage(guest.page, '写真集');
+  await openNote(guest.page, '写真集');
   const url = await publish(host.page);
   const stranger = await openAs(browser);
   await stranger.page.goto(url);
@@ -175,13 +175,13 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
 
   const { page } = host;
   await page.goto('/admin');
-  await page.getByRole('link', { name: '公開ページを開く' }).click();
-  const field = page.getByLabel('公開ページのURL');
+  await page.getByRole('link', { name: '公開ノートを開く' }).click();
+  const field = page.getByLabel('公開ノートのURL');
   await field.fill('http://127.0.0.1/projects/notes/notes/写真集');
-  await page.getByRole('button', { name: 'ページを確かめる' }).click();
-  await expect(page.getByRole('alert')).toContainText('公開ページのURLではない');
+  await page.getByRole('button', { name: 'ノートを確かめる' }).click();
+  await expect(page.getByRole('alert')).toContainText('公開ノートのURLではない');
   await field.fill(url);
-  await page.getByRole('button', { name: 'ページを確かめる' }).click();
+  await page.getByRole('button', { name: 'ノートを確かめる' }).click();
   await expect(page.getByRole('heading', { name: '「写真集」' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'alice@example.com' })).toBeVisible();
   await expectAccessible(page);
@@ -194,7 +194,7 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   await expectAccessible(page);
 
   await stranger.page.reload();
-  await expect(stranger.page.getByRole('heading', { name: 'ページを開けません' })).toBeVisible();
+  await expect(stranger.page.getByRole('heading', { name: 'ノートを開けません' })).toBeVisible();
 
   // 開いたままの参加者の画面にも、すぐに出る。
   await guest.page.getByRole('button', { name: '公開を止められています' }).click();
@@ -214,8 +214,8 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   await page.getByRole('button', { name: /公開してよいことにする/ }).click();
   await expect(page.getByText('公開してよいことにしました')).toBeVisible();
   await stranger.page.reload();
-  await expect(stranger.page.getByRole('heading', { name: 'ページを開けません' })).toBeVisible();
-  await openPage(page, '写真集');
+  await expect(stranger.page.getByRole('heading', { name: 'ノートを開けません' })).toBeVisible();
+  await openNote(page, '写真集');
   expect(await publish(page)).toBe(url);
   await stranger.page.reload();
   await expect(stranger.page.getByRole('article')).toContainText('夏の写真');

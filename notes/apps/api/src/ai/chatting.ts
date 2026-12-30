@@ -10,8 +10,8 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, chats, chatTurns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { indexOwnEdits } from '../pages/indexing.ts';
-import { listTitles } from '../pages/pages.ts';
+import { indexOwnEdits } from '../notes/indexing.ts';
+import { listTitles } from '../notes/notes.ts';
 import { requireAi } from './agents.ts';
 import type { Model } from './model.ts';
 import { runInPrivate } from './private-talk.ts';
@@ -19,7 +19,7 @@ import {
   buildChatPrompt,
   CHAT_SYSTEM,
   type PastTurn,
-  RECENT_PAGES,
+  RECENT_NOTES,
   TIME_ZONE,
   TOOLS,
 } from './prompt.ts';
@@ -42,7 +42,7 @@ import { readWithTool, textOf } from './tools.ts';
 import { ALLOW_URL, SeenUrls, webFor } from './web.ts';
 
 /**
- * ページを開かずに、プロジェクトの全体について聞くチャット。
+ * ノートを開かずに、プロジェクトの全体について聞くチャット。
  *
  * AIにできるのは、同じプロジェクトとWebを読むことだけで、ノートには何も書かない。
  * 会話は話した本人にだけ見せ、消せば文章は残さない。費用は、返事と同じく、聞いた人の分から引く。
@@ -51,9 +51,9 @@ import { ALLOW_URL, SeenUrls, webFor } from './web.ts';
 const LISTED = 200;
 const TITLE_MAX = 60;
 const TIME_LIMIT_MS = 5 * 60_000;
-/** 何も渡さずに始まるので、ページの中で聞かれたときより、多めに調べてよい。 */
+/** 何も渡さずに始まるので、ノートの中で聞かれたときより、多めに調べてよい。 */
 const TURNS_MAX = 8;
-/** 最初に渡す、最近のページの名前の数。 */
+/** 最初に渡す、最近のノートの名前の数。 */
 const TITLES_MAX = 100;
 /** 前のやり取りから渡す量。新しいものから入れる。 */
 const HISTORY_CHARACTERS = 12_000;
@@ -267,7 +267,7 @@ export async function answerInChat(
       question: asked.question,
       today: new Date(),
     }),
-    tools: [...TOOLS, RECENT_PAGES],
+    tools: [...TOOLS, RECENT_NOTES],
     ...webFor(model, TIME_ZONE),
     limit: run.cost,
     turnsMax: TURNS_MAX,
@@ -294,7 +294,7 @@ export async function answerInChat(
     db.update(chatTurns).set({ answer }).where(eq(chatTurns.runId, run.id));
   const result = await runInPrivate(db, run, { talk, stopping, timeout, read, save });
 
-  // 途中で終わっても、書けた分と、もとにしたページは残す。
+  // 途中で終わっても、書けた分と、もとにしたノートは残す。
   const credits = written.trim() ? urls.creditsFor(written) : '';
   if (credits) written += `\n${credits}`;
   const answer = read();

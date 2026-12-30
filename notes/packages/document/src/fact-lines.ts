@@ -1,19 +1,19 @@
 import {
   isTypeRelation,
   NO_FACTS,
-  type PageFacts,
-  type PageProperty,
+  type NoteFacts,
+  type NoteProperty,
+  noteKey,
+  noteTitleSchema,
   PROPERTIES_MAX,
   PROPERTY_VALUES_MAX,
-  pageKey,
-  pageTitleSchema,
 } from '@brainoid/contract';
 import type { ElementNode } from 'lexical';
 import { type FactsStore, isShortEnough, toName } from './facts.ts';
 import { $readLine, type Line, lineText, textLine } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
 import { maskText } from './reference-sync.ts';
-import { findRelation, linkedTitles, pageLink, pageMention, scanReferences } from './references.ts';
+import { findRelation, linkedTitles, noteLink, noteMention, scanReferences } from './references.ts';
 
 /**
  * 本文に書かれた「名前:: 値」の行と、タイトルの下の欄との行き来。
@@ -30,7 +30,7 @@ export const maskedLine = (line: Line): string =>
  * 欄に移せる行。字下げした行、引用、見出しの中のものは、文章の一部なので移さない。
  * 値のない「参加者::」も、その下に続きを書くための行かもしれないので、そのままにする。
  */
-export function readFactLine(line: Line): PageProperty | null {
+export function readFactLine(line: Line): NoteProperty | null {
   if (line.kind !== 'text' || line.indent > 0) return null;
   if (line.spans.some(({ formats }) => formats.includes('code'))) return null;
   const text = lineText(line);
@@ -47,22 +47,22 @@ function splitValues(value: string): string[] {
   const isList =
     found.length > 1 &&
     found.every(({ target }) =>
-      target.kind === 'page' ? !target.title.startsWith('/') : target.kind === 'mention',
+      target.kind === 'note' ? !target.title.startsWith('/') : target.kind === 'mention',
     );
   if (!isList) return [value];
   let rest = value;
   for (const { start, end } of found.toReversed()) rest = rest.slice(0, start) + rest.slice(end);
   if (!/^[\s、,，・]*$/.test(rest)) return [value];
   return found.map(({ start, end, target }) => {
-    if (target.kind !== 'page') return value.slice(start, end);
-    return target.isMention ? pageMention(target.title) : pageLink(target.title);
+    if (target.kind !== 'note') return value.slice(start, end);
+    return target.isMention ? noteMention(target.title) : noteLink(target.title);
   });
 }
 
 /** 「[[本]]」とも、ただの「本」とも書ける。 */
 function typesIn(value: string): string[] {
   const titles = linkedTitles(value);
-  return titles.length ? titles : pageTitleSchema.safeParse(value).success ? [value] : [];
+  return titles.length ? titles : noteTitleSchema.safeParse(value).success ? [value] : [];
 }
 
 /** いまカーソルのある行を、欄に移す。移したら、その名前を返す。行は空になって残る。 */
@@ -85,7 +85,7 @@ export function $takeFactLine(line: ElementNode, facts: FactsStore): string | nu
 }
 
 export interface TakenFacts {
-  facts: PageFacts;
+  facts: NoteFacts;
   /** 本文から外す行の番号。 */
   taken: ReadonlySet<number>;
 }
@@ -95,18 +95,18 @@ export interface TakenFacts {
  * 箇条書きの中のものは、欄に写し、文章としても残す。
  * 型が2つ書かれていたら、先のものを型にする。残りは、消さずに本文に残す。
  */
-export function takeFacts(lines: readonly Line[], before: PageFacts = NO_FACTS): TakenFacts {
+export function takeFacts(lines: readonly Line[], before: NoteFacts = NO_FACTS): TakenFacts {
   let { type } = before;
   const properties = before.properties.map(({ name, values }) => ({ name, values: [...values] }));
   const taken = new Set<number>();
 
-  const put = ({ name, values }: PageProperty): boolean => {
+  const put = ({ name, values }: NoteProperty): boolean => {
     if (isTypeRelation(name)) {
       type ??= values[0] ?? null;
-      return values.every((value) => pageKey(value) === pageKey(type ?? ''));
+      return values.every((value) => noteKey(value) === noteKey(type ?? ''));
     }
     if (toName(name) === null) return false;
-    const known = properties.find((property) => pageKey(property.name) === pageKey(name));
+    const known = properties.find((property) => noteKey(property.name) === noteKey(name));
     const added = values.filter((value) => !known?.values.includes(value));
     const count = (known?.values.length ?? 0) + added.length;
     if (count > PROPERTY_VALUES_MAX || (!known && properties.length === PROPERTIES_MAX))
@@ -126,7 +126,7 @@ export function takeFacts(lines: readonly Line[], before: PageFacts = NO_FACTS):
     const relation = findRelation(text);
     const titles = relation ? linkedTitles(text.slice(relation.stop)) : [];
     if (relation && titles.length) {
-      const values = isTypeRelation(relation.name) ? titles : titles.map(pageLink);
+      const values = isTypeRelation(relation.name) ? titles : titles.map(noteLink);
       put({ name: relation.name, values });
     }
   });
@@ -146,12 +146,12 @@ export const withoutTaken = (lines: readonly Line[], { taken }: TakenFacts): Lin
   lines.filter((_, index) => !taken.has(index));
 
 /** 欄と本文を、1つの文章として並べる。AIに読ませるときと、エージェントの指示を比べるときに使う。 */
-export const withFacts = ({ type, properties }: PageFacts, lines: readonly Line[]): Line[] => {
+export const withFacts = ({ type, properties }: NoteFacts, lines: readonly Line[]): Line[] => {
   const facts = [
-    ...(type === null ? [] : [`型:: ${pageLink(type)}`]),
+    ...(type === null ? [] : [`型:: ${noteLink(type)}`]),
     ...properties.map(({ name, values }) => `${name}:: ${values.join('、')}`.trim()),
   ].map((text) => textLine(text));
   return facts.length && lines.length ? [...facts, textLine(''), ...lines] : [...facts, ...lines];
 };
-export const formatFacts = (facts: PageFacts, lines: readonly Line[]): string =>
+export const formatFacts = (facts: NoteFacts, lines: readonly Line[]): string =>
   formatMarkdown(withFacts(facts, lines)).trim();

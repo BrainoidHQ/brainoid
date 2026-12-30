@@ -1,0 +1,56 @@
+import {
+  NOTE_KIND_NAMES,
+  type NoteKind,
+  type NoteSummary,
+  type SearchResult,
+} from '@brainoid/contract';
+import { Link } from 'react-router';
+import { notePath } from '../links.ts';
+import { formatDate } from './format.ts';
+
+/** ノートの一覧。1行に、タイトルと、本文の書き出しか見つかった場所。 */
+export function NoteLines(props: { slug: string; notes: readonly (NoteSummary | SearchResult)[] }) {
+  return (
+    <ul className="lines">
+      {props.notes.map((note) => (
+        <li key={note.id}>
+          <Link className="line" to={notePath(props.slug, note.title)}>
+            <span className="body">
+              {note.title}
+              <KindMark kind={note.kind} />
+              {note.isProvisional && <ProvisionalMark />}
+              <Preview note={note} />
+            </span>
+            <span className="meta">{formatDate(note.updatedAt)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** ただのノートではないものに付ける、種類の印。 */
+export const KindMark = ({ kind }: { kind: NoteKind }) =>
+  kind === 'note' ? null : (
+    <span className="mark kind" data-kind={kind}>
+      {NOTE_KIND_NAMES[kind]}
+    </span>
+  );
+
+/** エージェントが書いて、まだだれも手を付けていないノートの印。 */
+export const ProvisionalMark = () => <span className="mark">仮</span>;
+
+function Preview({ note }: { note: NoteSummary | SearchResult }) {
+  if ('excerpt' in note) {
+    return note.excerpt && <small className="excerpt">{note.excerpt}</small>;
+  }
+  if (!note.snippet.length) return null;
+  return (
+    <small className="snippet">
+      {note.snippet.map(({ text, hit }, n) =>
+        // biome-ignore lint/suspicious/noArrayIndexKey: 並びが変わらない、1回きりの文字
+        hit ? <mark key={n}>{text}</mark> : <span key={n}>{text}</span>,
+      )}
+    </small>
+  );
+}

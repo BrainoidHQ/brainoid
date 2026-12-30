@@ -12,12 +12,12 @@ import { log } from './log.ts';
  */
 export type BusMessage =
   /** 本文の更新を、この番号まで保存した。 */
-  | { type: 'updates'; pageId: string; seq: number }
-  /** タイトルが変わったか、ページが消えた・戻った。 */
-  | { type: 'page'; pageId: string }
+  | { type: 'updates'; noteId: string; seq: number }
+  /** タイトルが変わったか、ノートが消えた・戻った。 */
+  | { type: 'note'; noteId: string }
   /** AIの返事の状態が変わった。 */
-  | { type: 'replies'; pageId: string }
-  /** この名前のページにつながるページが変わった。 */
+  | { type: 'replies'; noteId: string }
+  /** この名前のノートにつながるノートが変わった。 */
   | { type: 'links'; projectId: string; keys: string[] }
   /** 参加者かプロジェクトが変わった。開いている人の権限を確かめ直す。 */
   | { type: 'access'; projectId: string }
@@ -26,14 +26,14 @@ export type BusMessage =
   | {
       type: 'presence';
       from: string;
-      pageId: string;
+      noteId: string;
       sessionId: string;
       user: unknown;
       cursor: unknown;
     }
-  | { type: 'left'; from: string; pageId: string; sessionId: string }
-  /** このページを開いた。いる人は、自分の場所を知らせてほしい。 */
-  | { type: 'who'; from: string; pageId: string };
+  | { type: 'left'; from: string; noteId: string; sessionId: string }
+  /** このノートを開いた。いる人は、自分の場所を知らせてほしい。 */
+  | { type: 'who'; from: string; noteId: string };
 
 const CHANNEL = 'brainoid';
 // NOTIFYで送れるのは8000バイトまで。

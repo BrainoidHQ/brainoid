@@ -3,13 +3,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api.ts';
-import { ADMIN_PATH, publicPagePath } from '../../links.ts';
+import { ADMIN_PATH, publicNotePath } from '../../links.ts';
 import { formatDate } from '../../parts/format.ts';
 import { Notice } from '../../parts/notice.tsx';
 
 const stopsKey = ['publication-stops'];
 
-/** 一般公開されたページのうち、問題のあるものを止める。 */
+/** 一般公開されたノートのうち、問題のあるものを止める。 */
 export function PublicationsPage() {
   const queries = useQueryClient();
   const find = useMutation({ mutationFn: api.findPublication });
@@ -34,34 +34,34 @@ export function PublicationsPage() {
 
   return (
     <>
-      <title>公開ページ | Brainoid Notes</title>
+      <title>公開ノート | Brainoid Notes</title>
       <nav className="bar">
         <Link to={ADMIN_PATH}>管理画面</Link>
       </nav>
-      <h1>公開ページ</h1>
+      <h1>公開ノート</h1>
       <p>
-        問題があると知らせを受けたページの一般公開を、止められます。止めると、すぐに読めなくなり、所有者も公開し直せません。プロジェクトの中では、これまでどおり読み書きできます。
+        問題があると知らせを受けたノートの一般公開を、止められます。止めると、すぐに読めなくなり、所有者も公開し直せません。プロジェクトの中では、これまでどおり読み書きできます。
       </p>
       <form className="fields" onSubmit={submit}>
         <label>
-          公開ページのURL
+          公開ノートのURL
           <input
             name="url"
             required
             autoComplete="off"
             spellCheck={false}
-            placeholder={`${location.origin}${publicPagePath('…')}`}
+            placeholder={`${location.origin}${publicNotePath('…')}`}
           />
         </label>
         {isUnreadable && (
           <p className="notice" role="alert">
-            公開ページのURLではないようです。「{publicPagePath('')}
+            公開ノートのURLではないようです。「{publicNotePath('')}
             」の後ろまで、すべて貼ってください
           </p>
         )}
         <Notice error={find.error} />
         <button type="submit" disabled={find.isPending}>
-          ページを確かめる
+          ノートを確かめる
         </button>
       </form>
       {find.data && (
@@ -116,15 +116,15 @@ function Found({ publication, onStopped }: FoundProps) {
     <section>
       <h2>
         {stop
-          ? '公開を止めたページ'
+          ? '公開を止めたノート'
           : title === null
-            ? 'いまは公開していないページ'
+            ? 'いまは公開していないノート'
             : `「${title}」`}
       </h2>
       {title !== null && (
         <p>
-          <a href={publicPagePath(publicId)} target="_blank" rel="noreferrer">
-            公開しているページを開く
+          <a href={publicNotePath(publicId)} target="_blank" rel="noreferrer">
+            公開しているノートを開く
           </a>
         </p>
       )}
@@ -178,7 +178,7 @@ function StopLine({ stop, isPending, onLift }: StopLineProps) {
       <div className="line">
         <span className="body">
           {stop.reason}
-          <small>{publicPagePath(stop.publicId)}</small>
+          <small>{publicNotePath(stop.publicId)}</small>
           <small>
             {formatDate(stop.stoppedAt)}に止めました。
             {stop.liftedAt && `${formatDate(stop.liftedAt)}に、公開してよいことにしました。`}
@@ -188,7 +188,7 @@ function StopLine({ stop, isPending, onLift }: StopLineProps) {
           <button
             type="button"
             className="quiet"
-            aria-label={`「${stop.reason}」で止めたページを、公開してよいことにする`}
+            aria-label={`「${stop.reason}」で止めたノートを、公開してよいことにする`}
             disabled={isPending}
             onClick={onLift}
           >

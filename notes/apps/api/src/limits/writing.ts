@@ -14,7 +14,7 @@ export async function recordWriting(
   tx: Queryable,
   written: ReadonlyMap<string, number>,
 ): Promise<void> {
-  // 2つのページで同時に数えても、互いに待ち合わないように、同じ順に書く。
+  // 2つのノートで同時に数えても、互いに待ち合わないように、同じ順に書く。
   const rows = [...written].sort(([a], [b]) => (a < b ? -1 : 1));
   if (!rows.length) return;
   await tx

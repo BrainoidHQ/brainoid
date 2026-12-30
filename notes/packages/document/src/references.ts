@@ -1,14 +1,14 @@
-import { PAGE_TITLE_MAX, pageKey } from '@brainoid/contract';
+import { NOTE_TITLE_MAX, noteKey } from '@brainoid/contract';
 
 /**
- * 本文の中の参照（ページ、メンション、アイコン、URL、画像）。
+ * 本文の中の参照（ノート、メンション、アイコン、URL、画像）。
  *
  * 参照は「Markdownの文字そのもの」として本文に入っていて、ここで読み取る。
  * 文字を直せば行き先が変わり、書き出せばそのままMarkdownになる。
  */
 export type ReferenceTarget =
-  /** isMentionなら `@[[エージェント]]`。ページへのリンクでもあるので、改名にも付いていく。 */
-  | { kind: 'page'; title: string; isMention: boolean }
+  /** isMentionなら `@[[エージェント]]`。ノートへのリンクでもあるので、改名にも付いていく。 */
+  | { kind: 'note'; title: string; isMention: boolean }
   /** `@AI` か `@ユーザー名`。いない人の名前かもしれないので、色を付けるかは画面で決める。 */
   | { kind: 'mention'; name: string }
   | { kind: 'icon'; name: string }
@@ -40,7 +40,7 @@ const AT = String.raw`(?<![\w.+\-])[@＠]`;
 const MENTIONED = String.raw`[\w\-]+|[\p{L}\p{M}\p{N}_\-]+`;
 
 const SOURCE = [
-  String.raw`(?<at>${AT})?\[\[(?<title>[^[\]\n]{1,${PAGE_TITLE_MAX + 100}})\]\]`,
+  String.raw`(?<at>${AT})?\[\[(?<title>[^[\]\n]{1,${NOTE_TITLE_MAX + 100}})\]\]`,
   String.raw`!\[(?<alt>[^[\]\n]*)\]\((?<image>${URL_BODY})\)`,
   String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL_BODY})\)`,
   String.raw`(?<!\w)(?<bare>${URL_BODY})`,
@@ -81,7 +81,7 @@ function toReference(match: RegExpExecArray): Reference | null {
       return { start: from, end, target, parts: [{ start: from, end, syntax: true }] };
     }
     const isMention = at !== undefined;
-    const target = { kind: 'page', title: title.replace(/\s+/gu, ' ').trim(), isMention } as const;
+    const target = { kind: 'note', title: title.replace(/\s+/gu, ' ').trim(), isMention } as const;
     if (!isMention) return { start, end, target, parts: around(start, end, 2, 2) };
     const mark = { start, end: start + 1, syntax: false };
     return { start, end, target, parts: [mark, ...around(start + 1, end, 2, 2)] };
@@ -130,8 +130,8 @@ function around(start: number, end: number, before: number, after: number): Refe
   ];
 }
 
-export const pageLink = (title: string) => `[[${title}]]`;
-export const pageMention = (title: string) => `@${pageLink(title)}`;
+export const noteLink = (title: string) => `[[${title}]]`;
+export const noteMention = (title: string) => `@${noteLink(title)}`;
 export const mention = (name: string) => `@${name}`;
 export const iconLink = (name: string) => `[[${name}${ICON_SUFFIX}]]`;
 
@@ -157,19 +157,19 @@ export const readRelation = (text: string): string | null => findRelation(text)?
 /** 関係名として書けるか。改名した先のタイトルに使えない文字があると、書き換えられない。 */
 export const isRelationName = (name: string) => findRelation(`${name}::`)?.name === name;
 
-/** 文字の中の、同じプロジェクトのページへのリンクの行き先。 */
+/** 文字の中の、同じプロジェクトのノートへのリンクの行き先。 */
 export const linkedTitles = (text: string): string[] =>
   scanReferences(text).flatMap(({ target }) =>
-    target.kind === 'page' && !target.title.startsWith('/') ? [target.title] : [],
+    target.kind === 'note' && !target.title.startsWith('/') ? [target.title] : [],
   );
 
-/** 改名したページへのリンクを書き換えた文字。 */
+/** 改名したノートへのリンクを書き換えた文字。 */
 export function renameLinks(text: string, oldKey: string, newTitle: string): string {
   let renamed = '';
   let from = 0;
   for (const { start, end, target } of scanReferences(text)) {
-    if (target.kind !== 'page' || pageKey(target.title) !== oldKey) continue;
-    const link = target.isMention ? pageMention(newTitle) : pageLink(newTitle);
+    if (target.kind !== 'note' || noteKey(target.title) !== oldKey) continue;
+    const link = target.isMention ? noteMention(newTitle) : noteLink(newTitle);
     renamed += text.slice(from, start) + link;
     from = end;
   }

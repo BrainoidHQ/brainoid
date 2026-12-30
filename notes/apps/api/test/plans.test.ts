@@ -26,7 +26,7 @@ useApi();
 
 async function create(change: Partial<CreateCoupon> = {}): Promise<CreatedCoupon> {
   await ok(call(alice, 'POST', '/session'));
-  const input = { note: 'ボブさん', months: 3, people: 1, ...change };
+  const input = { memo: 'ボブさん', months: 3, people: 1, ...change };
   return ok(call<CreatedCoupon>(alice, 'POST', '/admin/coupons', input));
 }
 const list = () => ok(call<Coupon[]>(alice, 'GET', '/admin/coupons'));
@@ -82,7 +82,7 @@ describe('クーポンを渡す', () => {
     await expectError(call(dave, 'POST', '/session'), 403, 'invite_required');
 
     const [listed] = await list();
-    expect(listed).toMatchObject({ note: 'ボブさん', people: 2, useCount: 2, isRevoked: false });
+    expect(listed).toMatchObject({ memo: 'ボブさん', people: 2, useCount: 2, isRevoked: false });
     expect(listed?.usedBy.map(({ displayName }) => displayName)).toEqual(['bob', 'carol']);
     expect(listed).not.toHaveProperty('token');
   });
@@ -142,7 +142,7 @@ describe('クーポンを作れる人', () => {
   it('運営する人だけが、作り、見て、取り消せる', async () => {
     const coupon = await create();
     await ok(apply(bob, coupon));
-    const input = { note: '', months: 1, people: 1 };
+    const input = { memo: '', months: 1, people: 1 };
     for (const [who, status, code] of [
       [bob, 403, 'forbidden'],
       [null, 401, 'unauthenticated'],
@@ -158,7 +158,7 @@ describe('クーポンを作れる人', () => {
   it('おかしな期間や人数では作れない', async () => {
     await ok(call(alice, 'POST', '/session'));
     for (const change of [{ months: 2 }, { people: 0 }, { people: 101 }, { people: 1.5 }]) {
-      const input = { note: '', months: 1, people: 1, ...change };
+      const input = { memo: '', months: 1, people: 1, ...change };
       await expectError(call(alice, 'POST', '/admin/coupons', input), 400, 'bad_request');
     }
   });
@@ -188,7 +188,7 @@ describe('プランと、使えるAIの量', () => {
     const refused = await ask();
     expect(refused).toMatchObject({ status: 429, body: { error: { code: 'ai_limit' } } });
     expect(JSON.stringify(refused.body)).toContain('無料プランで今月使えるAIの分');
-    await ok(call(bob, 'POST', `${root}/pages`, { title: '続き', kind: 'page' }));
+    await ok(call(bob, 'POST', `${root}/notes`, { title: '続き', kind: 'note' }));
   });
 
   it('使い切っても、ほかの人は使える', async () => {

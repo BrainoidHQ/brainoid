@@ -5,35 +5,35 @@ import {
   describeSchedule,
   describeTrigger,
   isActiveReply,
+  type NoteChange,
+  type NoteTrigger,
   nextRunAt,
-  type PageChange,
-  type PageTrigger,
   parseSchedule,
   parseTrigger,
   type ReplyProblem,
   SCHEDULE_EXAMPLES,
 } from '@brainoid/contract';
-import { $readLines, type AgentPage, type FactsStore, readAgent } from '@brainoid/document';
+import { $readLines, type AgentNote, type FactsStore, readAgent } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api } from '../api.ts';
-import { pagePath } from '../links.ts';
+import { notePath } from '../links.ts';
 import { formatTime } from '../parts/format.ts';
+import { ProvisionalMark } from '../parts/note-lines.tsx';
 import { Notice } from '../parts/notice.tsx';
-import { ProvisionalMark } from '../parts/page-lines.tsx';
 import { Impossible, useInstructionCheck } from './agent-check.tsx';
 import { compareLines } from './compare-lines.ts';
 import { useReading } from './use-reading.ts';
 
 /**
- * 種類がエージェントのページの下に出る。指示は本文に書き、ここでは動かすかどうかを決める。
+ * 種類がエージェントのノートの下に出る。指示は本文に書き、ここでは動かすかどうかを決める。
  */
 
 interface AgentPanelProps {
   slug: string;
-  pageId: string | null;
+  noteId: string | null;
   editor: LexicalEditor;
   facts: FactsStore;
   isOwner: boolean;
@@ -41,11 +41,11 @@ interface AgentPanelProps {
   whenSaved(): Promise<string | null>;
 }
 
-export const agentKey = (slug: string, pageId: string | null) => [
+export const agentKey = (slug: string, noteId: string | null) => [
   'projects',
   slug,
   'agent',
-  pageId,
+  noteId,
 ];
 
 const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -60,9 +60,9 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
   if (agent.text) return <Permission {...props} agent={agent} />;
   return (
     <section className="agent" aria-label="エージェント">
-      <h2>頼みたいことを、このページに書いてください</h2>
+      <h2>頼みたいことを、このノートに書いてください</h2>
       <p>
-        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」、「[[本]]にページが追加されたら」、「[[タスク]]の状態が完了になったら」のように書くと、そのときに実行します。ほかのページから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」、「[[本]]にノートが追加されたら」、「[[タスク]]の状態が完了になったら」のように書くと、そのときに実行します。ほかのノートから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
       </p>
     </section>
   );
@@ -70,16 +70,16 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
 
 interface PermissionProps extends Omit<AgentPanelProps, 'editor' | 'facts'> {
   /** いま画面に見えている指示。 */
-  agent: AgentPage;
+  agent: AgentNote;
 }
 
-function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps) {
+function Permission({ slug, noteId, agent, isOwner, whenSaved }: PermissionProps) {
   const queries = useQueryClient();
-  const queryKey = agentKey(slug, pageId);
+  const queryKey = agentKey(slug, noteId);
   const known = useQuery({
     queryKey,
-    queryFn: () => api.getAgent(slug, pageId ?? ''),
-    enabled: pageId !== null,
+    queryFn: () => api.getAgent(slug, noteId ?? ''),
+    enabled: noteId !== null,
     staleTime: 0,
     refetchInterval: ({ state }) => (state.data?.runs.some(isActiveReply) ? 5_000 : false),
   });
@@ -102,7 +102,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
     },
     onSettled: () => queries.invalidateQueries({ queryKey }),
   });
-  if (!data) return pageId ? <Notice error={known.error} onRetry={() => refetch()} /> : null;
+  if (!data) return noteId ? <Notice error={known.error} onRetry={() => refetch()} /> : null;
 
   const status = data.status === 'active' && !isSame ? 'changed' : data.status;
   const isWorking = data.runs.some(isActiveReply);
@@ -116,16 +116,16 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
         <>
           <p>
             {trigger
-              ? `${describeTrigger(trigger)}${data.waiting ? `いまは、${data.waiting}ページが順番を待っています。` : ''}`
+              ? `${describeTrigger(trigger)}${data.waiting ? `いまは、${data.waiting}件のノートが順番を待っています。` : ''}`
               : data.nextRunAt
                 ? `次は、${formatTime(data.nextRunAt)}に実行します。`
-                : '「今すぐ実行」を押すか、ページの中で「@」のメンションで頼まれると、実行します。'}
+                : '「今すぐ実行」を押すか、ノートの中で「@」のメンションで頼まれると、実行します。'}
             {data.fillsProperties && '空のプロパティを埋めます。'}
             {data.webSearch ? 'Webも調べます。' : 'Webは調べません。'}
           </p>
           {isOwner && (
             <div className="choices">
-              {/* きっかけになったページがないと、何をするのかが決まらない。 */}
+              {/* きっかけになったノートがないと、何をするのかが決まらない。 */}
               {!trigger && (
                 <button
                   type="button"
@@ -144,7 +144,7 @@ function Permission({ slug, pageId, agent, isOwner, whenSaved }: PermissionProps
       ) : isOwner ? (
         <Approval
           slug={slug}
-          pageId={pageId}
+          noteId={noteId}
           agent={agent}
           trigger={trigger}
           before={data}
@@ -169,18 +169,18 @@ const STATUS: Record<AgentStatus, string> = {
 };
 
 /** 動かす前に知っておいてほしい、きっかけの決まり。 */
-const TRIGGER_NOTES: Record<PageTrigger['event'], string> = {
-  added: 'もう型が付いているページでは、実行しません。',
+const TRIGGER_NOTES: Record<NoteTrigger['event'], string> = {
+  added: 'もう型が付いているノートでは、実行しません。',
   edited:
     'AIが書いた分では、実行しません。書き換えるたびに実行するので、費用の上限に早く達することがあります。',
   changed: 'AIが入れた値では、実行しません。',
   filled: 'AIが入れた値では、実行しません。',
-  became: 'AIが入れた値と、もうその値になっているページでは、実行しません。',
+  became: 'AIが入れた値と、もうその値になっているノートでは、実行しません。',
 };
 
-interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'pageId' | 'agent'> {
-  /** ページに起きることを待つなら、そのできごと。 */
-  trigger: PageTrigger | null;
+interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'noteId' | 'agent'> {
+  /** ノートに起きることを待つなら、そのできごと。 */
+  trigger: NoteTrigger | null;
   /** 前に承認したときに許したこと。 */
   before: Pick<Agent, 'webSearch' | 'fillsProperties'>;
   isPending: boolean;
@@ -189,14 +189,14 @@ interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'pageId' | 'agent
 
 /** 何を許すことになるのかを、動かす前に見せる。 */
 function Approval(props: ApprovalProps) {
-  const { slug, pageId, agent, trigger, before, isPending, onSend } = props;
+  const { slug, noteId, agent, trigger, before, isPending, onSend } = props;
   const [webSearch, setWebSearch] = useState(before.webSearch);
-  // 自分で選ぶまでは、前に許したとおりにする。初めてなら、ページに起きることを待つときだけ許す。
+  // 自分で選ぶまでは、前に許したとおりにする。初めてなら、ノートに起きることを待つときだけ許す。
   const [chosen, setChosen] = useState<boolean | null>(null);
   const fillsProperties = chosen ?? before.fillsProperties ?? trigger !== null;
   const input = { text: agent.text, webSearch, fillsProperties };
-  const queryKey = [...agentKey(slug, pageId), 'check'];
-  const check = useInstructionCheck({ slug, pageId, queryKey, input });
+  const queryKey = [...agentKey(slug, noteId), 'check'];
+  const check = useInstructionCheck({ slug, noteId, queryKey, input });
   const schedule = agent.when === null ? null : parseSchedule(agent.when);
   const isUnreadable = agent.when !== null && !schedule && !trigger;
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -208,9 +208,9 @@ function Approval(props: ApprovalProps) {
   return (
     <form onSubmit={submit}>
       <p>
-        できるのは、このプロジェクトを読むこと、新しいページを「仮」として作ること、つながりを提案すること
+        できるのは、このプロジェクトを読むこと、新しいノートを「仮」として作ること、つながりを提案すること
         {fillsProperties && '、空のプロパティを埋めること'}だけです。
-        {fillsProperties ? '人が書いた値と本文は' : 'いまあるページは'}書き換えません。
+        {fillsProperties ? '人が書いた値と本文は' : 'いまあるノートは'}書き換えません。
       </p>
       {isUnreadable ? (
         <p className="notice">
@@ -233,7 +233,7 @@ function Approval(props: ApprovalProps) {
         </p>
       )}
       <p>
-        承認すると、参加者はだれでも、ページの中で「@」のメンションを使って頼めるようになります。使ったAIの量は、だれが頼んでも、承認した人の分から引きます。
+        承認すると、参加者はだれでも、ノートの中で「@」のメンションを使って頼めるようになります。使ったAIの量は、だれが頼んでも、承認した人の分から引きます。
       </p>
       <label className="check">
         <input
@@ -245,8 +245,8 @@ function Approval(props: ApprovalProps) {
         <span>
           空のプロパティを埋める
           <small>
-            {trigger && 'きっかけになったページと、'}
-            メンションで頼まれたページだけ。書いてある値は変えません
+            {trigger && 'きっかけになったノートと、'}
+            メンションで頼まれたノートだけ。書いてある値は変えません
           </small>
         </span>
       </label>
@@ -336,14 +336,14 @@ const PROBLEMS: Record<ReplyProblem, string> = {
   limit: '費用の上限に達しているので、実行しませんでした。',
 };
 
-function describeRun({ status, problem, note }: AgentRun): string {
+function describeRun({ status, problem, summary }: AgentRun): string {
   if (status === 'waiting') return '順番を待っています';
   if (status === 'writing') return '実行中です';
   const ending = problem ? PROBLEMS[problem] : status === 'stopped' ? '途中で止めました。' : '';
-  return `${ending}${note}` || '終わりました。';
+  return `${ending}${summary}` || '終わりました。';
 }
 
-function describeChange(change: PageChange | null): string {
+function describeChange(change: NoteChange | null): string {
   if (!change) return 'が追加された';
   if (change.event === 'edited') return 'が書き換えられた';
   const value = change.after.map((text) => text.replace(/^\[\[(.+)\]\]$/u, '$1')).join('、');
@@ -361,7 +361,7 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
   const canUndo =
     !isActiveReply(run) &&
     !run.isUndone &&
-    (run.pages.some((page) => page.isProvisional) ||
+    (run.notes.some((note) => note.isProvisional) ||
       run.filled.length > 0 ||
       run.suggested.length > 0);
   return (
@@ -370,12 +370,12 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
         <div className="body">
           {run.askedIn && (
             <small>
-              <Link to={pagePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> で頼まれた仕事
+              <Link to={notePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> で頼まれた仕事
             </small>
           )}
           {run.triggeredBy && (
             <small>
-              <Link to={pagePath(slug, run.triggeredBy.title)}>{run.triggeredBy.title}</Link>{' '}
+              <Link to={notePath(slug, run.triggeredBy.title)}>{run.triggeredBy.title}</Link>{' '}
               {describeChange(run.change)}ときの仕事
             </small>
           )}
@@ -383,23 +383,23 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
           {run.filled.length > 0 && !run.isUndone && (
             <small>埋めたプロパティ：{run.filled.join('、')}</small>
           )}
-          {run.pages.length > 0 && (
+          {run.notes.length > 0 && (
             <ul className="written">
-              {run.pages.map((page) => (
-                <li key={page.id}>
-                  <Link to={pagePath(slug, page.title)}>{page.title}</Link>
-                  {page.isProvisional && <ProvisionalMark />}
+              {run.notes.map((note) => (
+                <li key={note.id}>
+                  <Link to={notePath(slug, note.title)}>{note.title}</Link>
+                  {note.isProvisional && <ProvisionalMark />}
                 </li>
               ))}
             </ul>
           )}
           {run.suggested.length > 0 && (
             <small>
-              つながりを提案したページ：
-              {run.suggested.map((page, index) => (
-                <span key={page.id}>
+              つながりを提案したノート：
+              {run.suggested.map((note, index) => (
+                <span key={note.id}>
                   {index > 0 && '、'}
-                  <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+                  <Link to={notePath(slug, note.title)}>{note.title}</Link>
                 </span>
               ))}
             </small>

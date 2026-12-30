@@ -29,7 +29,7 @@ const agent = (markdown: string) => {
 const tidy = (markdown: string, title = '題') =>
   formatMarkdown(tidyAgentLines(parseMarkdown(markdown), title));
 
-describe('エージェントのページを読む', () => {
+describe('エージェントのノートを読む', () => {
   it('欄に書いたことも含めた指示の全文と、「いつ」を取り出す', () => {
     const text = 'いつ:: 毎朝7時\n\nニュースを**3つ**まで';
     expect(agent(text)).toEqual({ text, when: '毎朝7時' });
@@ -74,14 +74,14 @@ describe('エージェントが書いた文章を整える', () => {
   it('読んでいない行き先のリンクだけを、文字にする', () => {
     const isUnwanted = (target: ReferenceTarget) =>
       ('url' in target && target.url.includes('evil')) ||
-      (target.kind === 'page' && target.title.startsWith('/'));
+      (target.kind === 'note' && target.title.startsWith('/'));
     const clean = (markdown: string) =>
       formatMarkdown(withoutLinks(parseMarkdown(markdown), isUnwanted));
     expect(clean('- [記事](https://evil.example/1)と[元](https://ok.example)')).toBe(
       '- 記事と[元](https://ok.example)',
     );
-    expect(clean('もと：https://evil.example/?q=1 [[/other/page]] [[近く]]')).toBe(
-      'もと：（URLは省きました） /other/page [[近く]]',
+    expect(clean('もと：https://evil.example/?q=1 [[/other/note]] [[近く]]')).toBe(
+      'もと：（URLは省きました） /other/note [[近く]]',
     );
     expect(clean('https://e**vil.example**/x')).toBe('（URLは省きました）');
     expect(clean('[https://evil.example](https://evil.example)')).toBe('（URLは省きました）');
@@ -109,7 +109,7 @@ describe('エージェントが書いた文章を整える', () => {
   it('行き先をすべて数える。書式で分かれていても、コードやリンクの名前の中でも見落とさない', () => {
     const { links, urls, outside } = referencesOf(
       parseMarkdown(
-        'https://a.example/1 [b](https://b.example/2)\n[[/other/page]] [[近く]]\n`https://code.example`\n[**c**](https://c.example/3)\n[[https://d.example]]',
+        'https://a.example/1 [b](https://b.example/2)\n[[/other/note]] [[近く]]\n`https://code.example`\n[**c**](https://c.example/3)\n[[https://d.example]]',
       ),
     );
     expect(urls).toEqual([
@@ -121,7 +121,7 @@ describe('エージェントが書いた文章を整える', () => {
     ]);
     // 押して開けるものだけ。コードの中は、AIが好きに書けるので、読んだURLとして覚えない。
     expect(links).toEqual(['https://a.example/1', 'https://b.example/2', 'https://c.example/3']);
-    expect(outside).toEqual(['/other/page']);
+    expect(outside).toEqual(['/other/note']);
   });
 
   it('どんな書き方を組み合わせても、確かめを通ったあとに、画像や知らない行き先が現れることはない', () => {
@@ -145,7 +145,7 @@ describe('エージェントが書いた文章を整える', () => {
         '\n',
         '- ',
       ],
-      ...['&#33;', '&#91;', '&#40;', 'alice.icon', 'AI.icon', '/other/page', 'a'],
+      ...['&#33;', '&#91;', '&#40;', 'alice.icon', 'AI.icon', '/other/note', 'a'],
       ...['::', '：：', 'https://evil.example/x.png', '@', '＠', 'AI'],
     ];
     let accepted = 0;
@@ -177,7 +177,7 @@ describe('エージェントが書いた文章を整える', () => {
               addresseeOf(target) !== null ||
               target.kind === 'image' ||
               target.kind === 'url' ||
-              (target.kind === 'page' && target.title.startsWith('/')),
+              (target.kind === 'note' && target.title.startsWith('/')),
           ),
           JSON.stringify({ seed, source, text }),
         ).toEqual([]);

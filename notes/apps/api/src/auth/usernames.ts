@@ -1,4 +1,4 @@
-import { pageKey, usernameSchema } from '@brainoid/contract';
+import { noteKey, usernameSchema } from '@brainoid/contract';
 import { desc, eq, inArray } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import { usernames } from '../db/schema.ts';
@@ -37,7 +37,7 @@ export async function ensureUsername(
     const name = n === 1 ? base : `${base}${n < 20 ? n : Math.floor(Math.random() * 1_000_000)}`;
     const [taken] = await db
       .insert(usernames)
-      .values({ nameKey: pageKey(name), name, userId })
+      .values({ nameKey: noteKey(name), name, userId })
       .onConflictDoNothing()
       .returning();
     if (taken) return name;
@@ -45,7 +45,7 @@ export async function ensureUsername(
 }
 
 export async function changeUsername(db: Database, userId: string, name: string): Promise<string> {
-  const nameKey = pageKey(name);
+  const nameKey = noteKey(name);
   await db.transaction(async (tx) => {
     const [saved] = await tx
       .insert(usernames)

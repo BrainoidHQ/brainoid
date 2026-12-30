@@ -3,7 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.ts';
-import { pagePath, projectPath } from '../links.ts';
+import { notePath, projectPath } from '../links.ts';
 import { formatTime } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { FactList } from '../parts/value-text.tsx';
@@ -14,41 +14,41 @@ export function HistoryRoute() {
 }
 
 function History({ project: { slug, name } }: { project: ProjectSummary }) {
-  const { pageId = '' } = useParams();
+  const { noteId = '' } = useParams();
   const navigate = useNavigate();
   const [chosen, setChosen] = useState<string | null>(null);
-  const queryKey = ['projects', slug, 'versions', pageId];
-  const page = useQuery({
-    queryKey: ['projects', slug, 'page-by-id', pageId],
-    queryFn: () => api.getPage(slug, pageId),
+  const queryKey = ['projects', slug, 'versions', noteId];
+  const note = useQuery({
+    queryKey: ['projects', slug, 'note-by-id', noteId],
+    queryFn: () => api.getNote(slug, noteId),
     staleTime: 0,
   });
   const versions = useQuery({
     queryKey,
-    queryFn: () => api.listVersions(slug, pageId),
+    queryFn: () => api.listVersions(slug, noteId),
     staleTime: 0,
   });
   const versionId = chosen ?? versions.data?.[0]?.id;
   const version = useQuery({
     queryKey: [...queryKey, versionId],
-    queryFn: () => api.getVersion(slug, pageId, versionId ?? ''),
+    queryFn: () => api.getVersion(slug, noteId, versionId ?? ''),
     enabled: Boolean(versionId),
   });
   const restore = useMutation({
-    mutationFn: () => api.restoreVersion(slug, pageId, versionId ?? ''),
-    onSuccess: () => navigate(pagePath(slug, page.data?.title ?? '')),
+    mutationFn: () => api.restoreVersion(slug, noteId, versionId ?? ''),
+    onSuccess: () => navigate(notePath(slug, note.data?.title ?? '')),
   });
-  if (!page.data) return <Notice error={page.error} />;
+  if (!note.data) return <Notice error={note.error} />;
   const isLatest = versionId === versions.data?.[0]?.id;
 
   return (
     <>
-      <title>{`「${page.data.title}」の履歴 | ${name}`}</title>
+      <title>{`「${note.data.title}」の履歴 | ${name}`}</title>
       <nav className="bar">
         <Link to={projectPath(slug)}>{name}</Link>
       </nav>
       <h1>
-        <Link to={pagePath(slug, page.data.title)}>{page.data.title}</Link>の履歴
+        <Link to={notePath(slug, note.data.title)}>{note.data.title}</Link>の履歴
       </h1>
       <Notice error={versions.error ?? version.error ?? restore.error} />
       {versions.data?.length === 0 && <p>まだ何も書かれていません。</p>}

@@ -5,7 +5,7 @@ import {
   expectAccessible,
   invite,
   lines,
-  openPage,
+  openNote,
   query,
   ready,
   resetDatabase,
@@ -44,7 +44,7 @@ async function addProperty(page: Page, name: string, value: string): Promise<voi
 }
 
 async function write(page: Page, title: string, text: string[]): Promise<void> {
-  await openPage(page, title);
+  await openNote(page, title);
   await body(page).click();
   for (const [index, line] of text.entries()) {
     if (index > 0) await page.keyboard.press('Enter');
@@ -53,7 +53,7 @@ async function write(page: Page, title: string, text: string[]): Promise<void> {
   await expect.poll(() => stored(title)).toBe(text.join('\n'));
 }
 
-/** エージェントのページを書き、承認する。 */
+/** エージェントのノートを書き、承認する。 */
 async function approved(browser: Browser) {
   const visitor = await start(browser);
   const { page } = visitor;
@@ -68,20 +68,20 @@ async function approved(browser: Browser) {
   return visitor;
 }
 /** いま動かし、終わるのを待つ。 */
-async function runNow(page: Page, done = 'ページを1つ作りました。'): Promise<void> {
+async function runNow(page: Page, done = 'ノートを1つ作りました。'): Promise<void> {
   await agent(page).getByRole('button', { name: '今すぐ実行' }).click();
   await expect(agent(page).locator('.lines > li').first()).toContainText(done);
 }
 
-test('指示を書いて承認すると働き、書いたものは仮のページになる', async ({ browser }) => {
+test('指示を書いて承認すると働き、書いたものは仮のノートになる', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await write(page, '読書会', ['月に1回、集まって読む']);
   await expect(agent(page)).toHaveCount(0);
   await expect(proposals(page)).toHaveCount(0);
 
-  await openPage(page, 'ニュース係');
+  await openNote(page, 'ニュース係');
   await toAgent(page);
-  await expect(agent(page)).toContainText('頼みたいことを、このページに書いてください');
+  await expect(agent(page)).toContainText('頼みたいことを、このノートに書いてください');
   await body(page).click();
   await page.keyboard.type('[[読書会]]に関わる');
   await expect(agent(page)).toContainText('この指示を、エージェントに任せられます');
@@ -113,32 +113,32 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   const written = agent(page).getByRole('link', { name: '代役のまとめ 1' });
   await expect(written).toBeVisible();
   await expect(agent(page)).toContainText('仮');
-  await expect(agent(page)).toContainText('つながりを提案したページ：読書会');
+  await expect(agent(page)).toContainText('つながりを提案したノート：読書会');
   await expectAccessible(page);
 
-  // 最近の一覧は、人が書いたページだけ。仮のページは、1行の先にまとまっている。
+  // 最近の一覧は、人が書いたノートだけ。仮のノートは、1行の先にまとまっている。
   await page.goto('/projects/notes');
   await expect(page.locator('.grid > li')).toHaveText([/ニュース係/, /読書会/]);
-  await page.getByRole('link', { name: 'エージェントが書いた仮のページが1つあります' }).click();
+  await page.getByRole('link', { name: 'エージェントが書いた仮のノートが1つあります' }).click();
   await expectAccessible(page);
   await page.getByRole('link', { name: /代役のまとめ 1/ }).click();
   await ready(page);
   const notice = page.locator('.notice.calm');
-  await expect(notice).toContainText('ニュース係が書いた、仮のページです');
+  await expect(notice).toContainText('ニュース係が書いた、仮のノートです');
   await expect(lines(page).last()).toContainText('https://example.com/news');
   await expectAccessible(page);
 
-  // 書き足すと通常のページになる。知らせの場所は残り、書いている行は動かない。
+  // 書き足すと通常のノートになる。知らせの場所は残り、書いている行は動かない。
   // 真ん中にはリンクがあるので、余白を押す。余白でも書き始められる。
   await body(page).click({ position: { x: 6, y: 6 } });
   await page.keyboard.press('Control+End');
   const line = await lines(page).last().boundingBox();
   await page.keyboard.type(' 読んだ');
-  await expect(notice).toContainText('通常のページになりました');
+  await expect(notice).toContainText('通常のノートになりました');
   expect((await lines(page).last().boundingBox())?.y).toBe(line?.y);
   await page.goto('/projects/notes');
   await expect(page.locator('.grid > li')).toContainText(['代役のまとめ 1']);
-  await expect(page.getByText('仮のページが')).toHaveCount(0);
+  await expect(page.getByText('仮のノートが')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
 
@@ -147,8 +147,8 @@ test('ほかの人が指示を変えると休み、所有者が違いを見て�
 }) => {
   const { page, problems } = await approved(browser);
   const guest = await invite(browser, page);
-  await openPage(page, 'ニュース係');
-  await openPage(guest.page, 'ニュース係');
+  await openNote(page, 'ニュース係');
+  await openNote(guest.page, 'ニュース係');
   await expect(agent(guest.page)).toContainText('エージェントが動いています');
   await expect(agent(guest.page).getByRole('button', { name: /動かす|止める/ })).toHaveCount(0);
 
@@ -180,7 +180,7 @@ test('ほかの人が指示を変えると休み、所有者が違いを見て�
 
   await query("update agents set next_run_at = now() - interval '1 minute'");
   await fetch(`${WORKER_URL}/tick`, { method: 'POST' });
-  await expect(agent(guest.page)).toContainText('ページを1つ作りました。');
+  await expect(agent(guest.page)).toContainText('ノートを1つ作りました。');
   await expect.poll(() => stored('代役のまとめ 1')).not.toContain('example.com');
   expect([...problems, ...guest.problems]).toEqual([]);
 });
@@ -206,7 +206,7 @@ test('できないことを頼んでいると、動かす前に指摘する。�
   await page.setViewportSize({ width: 1280, height: 720 });
 
   // 開き直しても残る。直し始めると消え、直した指示は、確かめてから動かす。
-  await openPage(page, 'ニュース係');
+  await openNote(page, 'ニュース係');
   await expect(warning).toContainText('メールは送れません');
   await body(page).click();
   await page.keyboard.press('Control+End');
@@ -240,7 +240,7 @@ test('つながりの提案は、足すと欄に入り、断ると消える', as
   await runNow(page);
   await expect(agent(page).locator('.lines > li')).toHaveCount(2);
 
-  await openPage(page, '読書会');
+  await openNote(page, '読書会');
   await expect(proposals(page).getByRole('listitem')).toHaveText([
     /代役のまとめ 1/,
     /代役のまとめ 2/,
@@ -253,7 +253,7 @@ test('つながりの提案は、足すと欄に入り、断ると消える', as
   // 自分がつないだので、つないだ先は仮ではなくなる。
   await page.goto('/projects/notes');
   await expect(page.locator('.grid > li')).toContainText(['代役のまとめ 1']);
-  await expect(page.getByText('仮のページが1つ')).toBeVisible();
+  await expect(page.getByText('仮のノートが1つ')).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -269,9 +269,9 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await ready(page);
   await page.getByRole('button', { name: '削除', exact: true }).first().click();
   await expect(page).toHaveURL(/provisional$/);
-  await expect(page.getByText('仮のページは、もうありません')).toBeVisible();
+  await expect(page.getByText('仮のノートは、もうありません')).toBeVisible();
 
-  await openPage(page, 'ニュース係');
+  await openNote(page, 'ニュース係');
   await agent(page).getByRole('button', { name: '止める' }).click();
   await expect(agent(page)).toContainText('停止しています');
   await expect(agent(page).getByRole('button', { name: 'この指示で動かす' })).toBeVisible();
@@ -279,20 +279,20 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await page.goto('/projects/notes/settings');
   await expect(page.getByText('エージェントの分は、承認した人の分に入ります。')).toBeVisible();
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
-  await openPage(page, 'ニュース係');
+  await openNote(page, 'ニュース係');
   await expect(lines(page)).toHaveCount(1);
   await page.waitForTimeout(600);
   await expect(agent(page)).toHaveCount(0);
   expect(problems).toEqual([]);
 });
 
-test('ページの中で「@エージェント名」と書いてEnterを押すと、下に返事が来る', async ({
+test('ノートの中で「@エージェント名」と書いてEnterを押すと、下に返事が来る', async ({
   browser,
 }) => {
   const { page, problems } = await approved(browser);
   // 承認するのは所有者だけ。承認されたエージェントには、参加者もだれでも頼める。
   const guest = await invite(browser, page);
-  await openPage(guest.page, '会議');
+  await openNote(guest.page, '会議');
   await body(guest.page).click();
   await guest.page.keyboard.type('@ニュ');
   await guest.page.getByRole('option', { name: '@ニュース係' }).click();
@@ -320,7 +320,7 @@ test('ページの中で「@エージェント名」と書いてEnterを押す�
     .poll(() => stored('会議'))
     .toContain('@[[ニュース係]] 今週のぶんをまとめて\n- [[AI.icon]]');
 
-  // メンションを押すと、エージェントのページが開く。どこで頼まれた仕事かも、そこでわかる。
+  // メンションを押すと、エージェントのノートが開く。どこで頼まれた仕事かも、そこでわかる。
   await asked.locator('.to-ai').click();
   await expect(guest.page.getByLabel('タイトル')).toHaveValue('ニュース係');
   const work = agent(guest.page).locator('.lines > li').first();
@@ -328,10 +328,10 @@ test('ページの中で「@エージェント名」と書いてEnterを押す�
   await expectAccessible(guest.page);
 
   // 止めると、頼んでも動かない。理由が出る。
-  await openPage(page, 'ニュース係');
+  await openNote(page, 'ニュース係');
   await agent(page).getByRole('button', { name: '止める' }).click();
   await expect(agent(page)).toContainText('停止しています');
-  await openPage(guest.page, '相談');
+  await openNote(guest.page, '相談');
   await body(guest.page).click();
   await guest.page.keyboard.type('@[[ニュース係]] まだ頼める？');
   await guest.page.keyboard.press('Enter');
@@ -342,7 +342,7 @@ test('ページの中で「@エージェント名」と書いてEnterを押す�
   expect([...problems, ...guest.problems]).toEqual([]);
 });
 
-test('クラスにページが追加されると、エージェントが空のプロパティと表紙を埋める', async ({
+test('クラスにノートが追加されると、エージェントが空のプロパティと表紙を埋める', async ({
   browser,
 }) => {
   const { page, problems } = await start(browser);
@@ -352,23 +352,23 @@ test('クラスにページが追加されると、エージェントが空の�
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="300"><rect width="200" height="300" fill="#345"/></svg>',
     }),
   );
-  await openPage(page, '本');
+  await openNote(page, '本');
   await page.getByLabel('種類').selectOption('クラス');
   await addProperty(page, '著者', '人物');
   await addProperty(page, '表紙', '画像');
   await addProperty(page, '読んだ日', '日付');
-  await expect.poll(() => query("select 1 from pages where title = '本'")).toHaveLength(1);
+  await expect.poll(() => query("select 1 from notes where title = '本'")).toHaveLength(1);
 
   await write(page, '司書', ['書誌と表紙を埋める']);
   await toAgent(page);
-  // 「いつ」の欄に移ると、どのクラスにページが追加されたときかを選べる。
+  // 「いつ」の欄に移ると、どのクラスにノートが追加されたときかを選べる。
   await facts(page).getByRole('combobox', { name: 'いつ' }).click();
-  await page.getByRole('option', { name: '「本」にページが追加されたら' }).click();
-  await expect(agent(page)).toContainText('型が「本」のページが追加されると');
+  await page.getByRole('option', { name: '「本」にノートが追加されたら' }).click();
+  await expect(agent(page)).toContainText('型が「本」のノートが追加されると');
   const filling = agent(page).getByLabel(/空のプロパティを埋める/);
   await expect(filling).toBeChecked();
   await filling.uncheck();
-  await expect(agent(page)).toContainText('いまあるページは書き換えません');
+  await expect(agent(page)).toContainText('いまあるノートは書き換えません');
   await filling.check();
   await expect(agent(page)).toContainText('人が書いた値と本文は書き換えません');
   await expectAccessible(page);
@@ -377,7 +377,7 @@ test('クラスにページが追加されると、エージェントが空の�
   await expect(agent(page)).toContainText('空のプロパティを埋めます。Webも調べます。');
   await expect(agent(page).getByRole('button', { name: '今すぐ実行' })).toHaveCount(0);
 
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await facts(page).getByRole('button', { name: '型を付ける' }).click();
   await page.keyboard.type('本');
   await expect(page.getByRole('listbox').getByRole('option').first()).toContainText('本');
@@ -386,11 +386,11 @@ test('クラスにページが追加されると、エージェントが空の�
   await author.fill('宮沢賢治');
   await page.keyboard.press('Enter');
   await expect.poll(() => query('select 1 from agent_arrivals')).toHaveLength(1);
-  await openPage(page, '司書');
-  await expect(agent(page)).toContainText('いまは、1ページが順番を待っています');
+  await openNote(page, '司書');
+  await expect(agent(page)).toContainText('いまは、1件のノートが順番を待っています');
 
-  await openPage(page, '銀河鉄道の夜');
-  await query("update pages set updated_at = updated_at - interval '2 minutes'");
+  await openNote(page, '銀河鉄道の夜');
+  await query("update notes set updated_at = updated_at - interval '2 minutes'");
   await fetch(`${WORKER_URL}/tick`, { method: 'POST' });
   // 開いている画面に、そのまま届く。人が書いた値は変わらない。
   await expect(facts(page).locator('.fact').filter({ hasText: '読んだ日' })).toContainText(
@@ -400,7 +400,7 @@ test('クラスにページが追加されると、エージェントが空の�
   await expect(facts(page).locator('img')).toBeVisible();
   await expectAccessible(page);
 
-  await openPage(page, '司書');
+  await openNote(page, '司書');
   const work = agent(page).locator('.lines > li').first();
   await expect(work).toContainText('銀河鉄道の夜 が追加されたときの仕事');
   await expect(work).toContainText('空の欄を2つ埋めました。');
@@ -408,7 +408,7 @@ test('クラスにページが追加されると、エージェントが空の�
   await expectAccessible(page);
   await work.getByRole('button', { name: '取り消す' }).click();
   await expect(work).toContainText('取り消しました');
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await expect(facts(page).locator('.fact')).toHaveCount(3);
   await expect(facts(page)).toContainText('宮沢賢治');
   await expect(facts(page)).not.toContainText('代役');
@@ -420,11 +420,11 @@ test('プロパティが決めた値になったら働くエージェントを�
   browser,
 }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, 'タスク');
+  await openNote(page, 'タスク');
   await page.getByLabel('種類').selectOption('クラス');
   await addProperty(page, '状態', '文字');
   await addProperty(page, '完了日', '日付');
-  await expect.poll(() => query("select 1 from pages where title = 'タスク'")).toHaveLength(1);
+  await expect.poll(() => query("select 1 from notes where title = 'タスク'")).toHaveLength(1);
 
   await write(page, '記録係', ['完了日を埋める']);
   await toAgent(page);
@@ -432,10 +432,10 @@ test('プロパティが決めた値になったら働くエージェントを�
   const when = facts(page).getByRole('combobox', { name: 'いつ' });
   await when.click();
   await expect(page.getByRole('listbox').getByRole('option')).toHaveText([
-    '「タスク」にページが追加されたら',
+    '「タスク」にノートが追加されたら',
     '「タスク」の「状態」が変わったら',
     '「タスク」の「完了日」が変わったら',
-    '「タスク」のページが書き換えられたら',
+    '「タスク」のノートが書き換えられたら',
   ]);
   await when.fill('タスクの状');
   await expect(
@@ -447,7 +447,7 @@ test('プロパティが決めた値になったら働くエージェントを�
   await when.fill('タスクの状態が完了になったら');
   await page.getByRole('option', { name: '「タスク」の状態が完了になったら' }).click();
   await expect(agent(page)).toContainText(
-    '型が「タスク」のページで、人が「状態」を「完了」にすると、入力が止まってから1〜2分後に実行します。',
+    '型が「タスク」のノートで、人が「状態」を「完了」にすると、入力が止まってから1〜2分後に実行します。',
   );
   await expect(agent(page).getByLabel(/空のプロパティを埋める/)).toBeChecked();
   await expectAccessible(page);
@@ -455,7 +455,7 @@ test('プロパティが決めた値になったら働くエージェントを�
   await expect(agent(page)).toContainText('エージェントが動いています');
   await expect(agent(page).getByRole('button', { name: '今すぐ実行' })).toHaveCount(0);
 
-  await openPage(page, '洗濯');
+  await openNote(page, '洗濯');
   await facts(page).getByRole('button', { name: '型を付ける' }).click();
   await page.keyboard.type('タスク');
   await expect(page.getByRole('listbox').getByRole('option').first()).toContainText('タスク');
@@ -463,14 +463,14 @@ test('プロパティが決めた値になったら働くエージェントを�
   await facts(page).getByRole('combobox', { name: '状態' }).fill('完了');
   await page.keyboard.press('Enter');
   await expect.poll(() => query('select 1 from agent_arrivals')).toHaveLength(1);
-  await query("update pages set updated_at = updated_at - interval '2 minutes'");
+  await query("update notes set updated_at = updated_at - interval '2 minutes'");
   await fetch(`${WORKER_URL}/tick`, { method: 'POST' });
   await expect(facts(page).locator('.fact').filter({ hasText: '完了日' })).toContainText(
     '代役の完了日',
   );
   await expect(facts(page).locator('.fact').filter({ hasText: '状態' })).toContainText('完了');
 
-  await openPage(page, '記録係');
+  await openNote(page, '記録係');
   const work = agent(page).locator('.lines > li').first();
   await expect(work).toContainText('洗濯 の「状態」が「完了」になったときの仕事');
   await expect(work).toContainText('埋めたプロパティ：完了日');

@@ -9,7 +9,7 @@ const isUnseen = (target: ReferenceTarget) =>
 const tidy = (markdown: string) => tidyAnswer(markdown, isUnseen);
 
 describe('画面にだけ見せる答えの手入れ', () => {
-  it('ページへのリンクと、もとからあるURLは残す', () => {
+  it('ノートへのリンクと、もとからあるURLは残す', () => {
     const answer = `**2件**あります。\n- [[宮沢賢治]]\n  - [ニュース](${NEWS})`;
     expect(tidy(answer)).toBe(answer);
   });

@@ -3,12 +3,12 @@ import {
   CLOSE,
   type CreatedInvite,
   type Me,
-  type PageKind,
-  type PageSummary,
+  type NoteKind,
+  type NoteSummary,
   type PeopleView,
   type PersonUsage,
   type ProjectSummary,
-  type PublicPage,
+  type PublicNote,
   USAGE_DAYS,
 } from '@brainoid/contract';
 import { formatFacts } from '@brainoid/document';
@@ -18,8 +18,8 @@ import { runDueAgents } from '../src/ai/turns.ts';
 import { work } from '../src/ai/work.ts';
 import { Refusals } from '../src/limits/refusals.ts';
 import { recordWriting } from '../src/limits/writing.ts';
-import { appendUpdate, loadDocument } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { appendUpdate, loadDocument } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { purgeExpired } from '../src/purge.ts';
 import { scripted } from './ai-tools.ts';
 import {
@@ -73,11 +73,11 @@ const stop = (userId: string, reason = 'AIの使いすぎ', who = alice) =>
 const restore = (userId: string, who = alice) =>
   call(who, 'DELETE', `/admin/people/${userId}/stop`);
 
-async function write(who: Person, title: string, text: string, kind: PageKind = 'page') {
-  const page = await ok(call<PageSummary>(who, 'POST', `${root}/pages`, { title, kind }));
-  await appendUpdate(database.db, page.id, documentOf(text), who === bob ? bobId : aliceId);
-  await indexPage(database.db, page.id);
-  return page;
+async function write(who: Person, title: string, text: string, kind: NoteKind = 'note') {
+  const note = await ok(call<NoteSummary>(who, 'POST', `${root}/notes`, { title, kind }));
+  await appendUpdate(database.db, note.id, documentOf(text), who === bob ? bobId : aliceId);
+  await indexNote(database.db, note.id);
+  return note;
 }
 const spend = (payer: string, dollars: number, { when = 'now()', status = 'done' } = {}) =>
   database.pool.query(
@@ -136,7 +136,7 @@ describe('利用者の一覧', () => {
     const grant = (userId: string, endsAt: string) =>
       database.pool.query(
         `with coupon as (
-           insert into coupons (id, token_hash, note, people, expires_at)
+           insert into coupons (id, token_hash, memo, people, expires_at)
            values (gen_random_uuid(), gen_random_uuid()::text, '', 1, now()) returning id)
          insert into plan_grants (id, user_id, coupon_id, ends_at)
          select gen_random_uuid(), $1, id, ${endsAt} from coupon`,
@@ -210,7 +210,7 @@ describe('上限に届いた時間', () => {
 
 describe('利用を止める', () => {
   it('何もできなくなり、理由がわかる。元に戻すと、そのまま続けられる', async () => {
-    const page = await write(bob, '感想', '残しておきたい文章');
+    const note = await write(bob, '感想', '残しておきたい文章');
     expect((await stop(bobId, '  AIを使いすぎています  ')).status).toBe(204);
 
     const refused = await call(bob, 'POST', '/session');
@@ -220,7 +220,7 @@ describe('利用を止める', () => {
     );
     await expectError(call(bob, 'GET', '/projects'), 403, 'account_disabled');
     await expectError(call(bob, 'DELETE', '/account'), 403, 'account_disabled');
-    expect(await appendUpdate(database.db, page.id, documentOf('続き'), bobId)).toBeNull();
+    expect(await appendUpdate(database.db, note.id, documentOf('続き'), bobId)).toBeNull();
     const [stopped] = await find('stopped');
     expect(stopped).toMatchObject({ id: bobId, stopped: { reason: 'AIを使いすぎています' } });
     expect(Date.now() - Date.parse(stopped?.stopped?.at ?? '')).toBeLessThan(60_000);
@@ -229,7 +229,7 @@ describe('利用を止める', () => {
 
     expect((await restore(bobId)).status).toBe(204);
     expect(await names('stopped')).toEqual([]);
-    const markdown = await database.pool.query('select markdown from page_snapshots');
+    const markdown = await database.pool.query('select markdown from note_snapshots');
     expect(markdown.rows).toEqual([{ markdown: '残しておきたい文章' }]);
     expect(await ok(call<ProjectSummary[]>(bob, 'GET', '/projects'))).toMatchObject([
       { slug: project.slug, role: 'owner' },
@@ -253,7 +253,7 @@ describe('利用を止める', () => {
   });
 
   it('開いている画面は、その場で切れる。ほかの人の画面は切れない', async () => {
-    const page = await write(alice, '共同のページ', '本文');
+    const note = await write(alice, '共同のノート', '本文');
     const line = new Line();
     await line.start();
     try {
@@ -263,7 +263,7 @@ describe('利用を止める', () => {
         const socket = new WebSocket(line.url);
         const token = await signToken(who);
         socket.onopen = () =>
-          socket.send(JSON.stringify({ type: 'open', token, pageId: page.id, since: null }));
+          socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
         socket.onmessage = () => opened.push(who.name);
         socket.onclose = ({ code }) => closed.push([who.name, code]);
       }
@@ -291,9 +291,9 @@ describe('利用を止める', () => {
   });
 
   it('承認したエージェントは休み、元に戻すと、また働く', async () => {
-    const page = await write(bob, 'ニュース係', 'いつ:: 毎朝7時\n\nまとめる', 'agent');
-    const path = `${root}/pages/${page.id}/agent`;
-    const { document } = await loadDocument(database.db, page.id);
+    const note = await write(bob, 'ニュース係', 'いつ:: 毎朝7時\n\nまとめる', 'agent');
+    const path = `${root}/notes/${note.id}/agent`;
+    const { document } = await loadDocument(database.db, note.id);
     await ok(
       call(bob, 'POST', `${path}/approve`, {
         text: formatFacts(document.facts(), readDocument(document.encode())),
@@ -316,13 +316,13 @@ describe('利用を止める', () => {
     expect(await due()).toBe(1);
   });
 
-  it('一般公開したページは、そのまま読める', async () => {
-    const page = await write(bob, '公開した感想', '本文');
+  it('一般公開したノートは、そのまま読める', async () => {
+    const note = await write(bob, '公開した感想', '本文');
     const { publicId } = await ok(
-      call<PageSummary>(bob, 'PUT', `${root}/pages/${page.id}/publication`),
+      call<NoteSummary>(bob, 'PUT', `${root}/notes/${note.id}/publication`),
     );
     await ok(stop(bobId));
-    const shown = await ok(call<PublicPage>(null, 'GET', `/public/pages/${publicId}`));
+    const shown = await ok(call<PublicNote>(null, 'GET', `/public/notes/${publicId}`));
     expect(shown.title).toBe('公開した感想');
   });
 });

@@ -10,32 +10,32 @@ import type {
   CreateCoupon,
   CreatedCoupon,
   CreatedInvite,
-  DeletedPage,
+  DeletedNote,
   ErrorBody,
   ErrorCode,
-  ImportPages,
+  ImportNotes,
   ImportResult,
   Invite,
   InvitePreview,
   LinkSuggestion,
   Me,
   Member,
-  PageClass,
-  PageCollection,
-  PageKind,
-  PageList,
-  PageOrigin,
-  PageSummary,
-  PageVersion,
-  PageVersionContent,
+  NoteClass,
+  NoteCollection,
+  NoteKind,
+  NoteList,
+  NoteOrigin,
+  NoteSummary,
+  NoteVersion,
+  NoteVersionContent,
   PeopleView,
   PersonUsage,
   ProjectSummary,
   Publication,
   PublicationStop,
   PublicConfig,
-  PublicPage,
-  RelatedPages,
+  PublicNote,
+  RelatedNotes,
   Reply,
   Rewrite,
   RewriteRequest,
@@ -104,7 +104,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 }
 
 const project = (slug: string) => `/projects/${encodeURIComponent(slug)}`;
-const page = (slug: string, pageId: string) => `${project(slug)}/pages/${pageId}`;
+const note = (slug: string, noteId: string) => `${project(slug)}/notes/${noteId}`;
 
 export const api = {
   config: () => request<PublicConfig>('GET', '/config'),
@@ -154,10 +154,10 @@ export const api = {
   previewInvite: (token: string) => request<InvitePreview>('POST', '/invites/preview', { token }),
   acceptInvite: (token: string) => request<{ slug: string }>('POST', '/invites/accept', { token }),
 
-  listPages: (slug: string, after: string | null) =>
-    request<PageList>(
+  listNotes: (slug: string, after: string | null) =>
+    request<NoteList>(
       'GET',
-      `${project(slug)}/pages?${new URLSearchParams({ after: after ?? '' })}`,
+      `${project(slug)}/notes?${new URLSearchParams({ after: after ?? '' })}`,
     ),
   search: (slug: string, query: string, skip: number) =>
     request<SearchPage>(
@@ -165,74 +165,74 @@ export const api = {
       `${project(slug)}/search?${new URLSearchParams({ q: query, skip: String(skip) })}`,
     ),
   getRelated: (slug: string, title: string, isAll: boolean) =>
-    request<RelatedPages>(
+    request<RelatedNotes>(
       'GET',
       `${project(slug)}/related?${new URLSearchParams({ title, all: isAll ? '1' : '' })}`,
     ),
   getCollection: (slug: string, title: string, by: string) =>
-    request<PageCollection>(
+    request<NoteCollection>(
       'GET',
       `${project(slug)}/collection?${new URLSearchParams({ title, by })}`,
     ),
-  findPage: (slug: string, title: string) =>
-    request<PageSummary | null>(
+  findNote: (slug: string, title: string) =>
+    request<NoteSummary | null>(
       'GET',
-      `${project(slug)}/page-by-title?${new URLSearchParams({ title })}`,
+      `${project(slug)}/note-by-title?${new URLSearchParams({ title })}`,
     ),
-  getPage: (slug: string, pageId: string) => request<PageSummary>('GET', page(slug, pageId)),
-  createPage: (slug: string, title: string, kind: PageKind) =>
-    request<PageSummary>('POST', `${project(slug)}/pages`, { title, kind }),
-  renamePage: (slug: string, pageId: string, title: string) =>
-    request<PageSummary>('PATCH', page(slug, pageId), { title }),
-  changeKind: (slug: string, pageId: string, kind: PageKind) =>
-    request<PageSummary>('PATCH', page(slug, pageId), { kind }),
-  deletePage: (slug: string, pageId: string) => request<void>('DELETE', page(slug, pageId)),
-  restorePage: (slug: string, pageId: string) =>
-    request<PageSummary>('POST', `${page(slug, pageId)}/restore`),
-  listDeletedPages: (slug: string) =>
-    request<DeletedPage[]>('GET', `${project(slug)}/deleted-pages`),
+  getNote: (slug: string, noteId: string) => request<NoteSummary>('GET', note(slug, noteId)),
+  createNote: (slug: string, title: string, kind: NoteKind) =>
+    request<NoteSummary>('POST', `${project(slug)}/notes`, { title, kind }),
+  renameNote: (slug: string, noteId: string, title: string) =>
+    request<NoteSummary>('PATCH', note(slug, noteId), { title }),
+  changeKind: (slug: string, noteId: string, kind: NoteKind) =>
+    request<NoteSummary>('PATCH', note(slug, noteId), { kind }),
+  deleteNote: (slug: string, noteId: string) => request<void>('DELETE', note(slug, noteId)),
+  restoreNote: (slug: string, noteId: string) =>
+    request<NoteSummary>('POST', `${note(slug, noteId)}/restore`),
+  listDeletedNotes: (slug: string) =>
+    request<DeletedNote[]>('GET', `${project(slug)}/deleted-notes`),
 
-  publishPage: (slug: string, pageId: string) =>
-    request<PageSummary>('PUT', `${page(slug, pageId)}/publication`),
-  unpublishPage: (slug: string, pageId: string) =>
-    request<PageSummary>('DELETE', `${page(slug, pageId)}/publication`),
-  getPublicationStop: (slug: string, pageId: string) =>
-    request<PublicationStop | null>('GET', `${page(slug, pageId)}/publication-stop`),
-  listPublishedPages: (slug: string) =>
-    request<PageSummary[]>('GET', `${project(slug)}/published-pages`),
-  readPublicPage: (publicId: string) =>
-    request<PublicPage>('GET', `/public/pages/${encodeURIComponent(publicId)}`),
+  publishNote: (slug: string, noteId: string) =>
+    request<NoteSummary>('PUT', `${note(slug, noteId)}/publication`),
+  unpublishNote: (slug: string, noteId: string) =>
+    request<NoteSummary>('DELETE', `${note(slug, noteId)}/publication`),
+  getPublicationStop: (slug: string, noteId: string) =>
+    request<PublicationStop | null>('GET', `${note(slug, noteId)}/publication-stop`),
+  listPublishedNotes: (slug: string) =>
+    request<NoteSummary[]>('GET', `${project(slug)}/published-notes`),
+  readPublicNote: (publicId: string) =>
+    request<PublicNote>('GET', `/public/notes/${encodeURIComponent(publicId)}`),
 
   suggestTitles: (slug: string, query: string, relation: string) =>
     request<string[]>(
       'GET',
       `${project(slug)}/titles?${new URLSearchParams({ q: query, relation })}`,
     ),
-  /** 何も書いていないうちに見せる候補。その項目に使われているか、決めた型のページだけにする。 */
+  /** 何も書いていないうちに見せる候補。その項目に使われているか、決めた型のノートだけにする。 */
   suggestFitting: (slug: string, relation: string) =>
     request<string[]>(
       'GET',
       `${project(slug)}/titles?${new URLSearchParams({ relation, fitting: '' })}`,
     ),
   findClass: (slug: string, title: string) =>
-    request<PageClass | null>('GET', `${project(slug)}/class?${new URLSearchParams({ title })}`),
+    request<NoteClass | null>('GET', `${project(slug)}/class?${new URLSearchParams({ title })}`),
   suggestProperties: (slug: string, query: string) =>
     request<string[]>('GET', `${project(slug)}/properties?${new URLSearchParams({ q: query })}`),
   existingTitles: (slug: string, titles: string[], from: string | null) =>
     request<string[]>('POST', `${project(slug)}/titles/existing`, { titles, from }),
 
-  listReplies: (slug: string, pageId: string) =>
-    request<Reply[]>('GET', `${page(slug, pageId)}/replies`),
-  ask: (slug: string, pageId: string, question: string) =>
-    request<Reply>('POST', `${page(slug, pageId)}/replies`, { question }),
-  stopReply: (slug: string, pageId: string, replyId: string) =>
-    request<void>('POST', `${page(slug, pageId)}/replies/${replyId}/stop`),
-  requestRewrite: (slug: string, pageId: string, input: RewriteRequest) =>
-    request<Rewrite>('POST', `${page(slug, pageId)}/rewrites`, input),
-  getRewrite: (slug: string, pageId: string, id: string) =>
-    request<Rewrite>('GET', `${page(slug, pageId)}/rewrites/${id}`),
-  dropRewrite: (slug: string, pageId: string, id: string) =>
-    request<void>('DELETE', `${page(slug, pageId)}/rewrites/${id}`),
+  listReplies: (slug: string, noteId: string) =>
+    request<Reply[]>('GET', `${note(slug, noteId)}/replies`),
+  ask: (slug: string, noteId: string, question: string) =>
+    request<Reply>('POST', `${note(slug, noteId)}/replies`, { question }),
+  stopReply: (slug: string, noteId: string, replyId: string) =>
+    request<void>('POST', `${note(slug, noteId)}/replies/${replyId}/stop`),
+  requestRewrite: (slug: string, noteId: string, input: RewriteRequest) =>
+    request<Rewrite>('POST', `${note(slug, noteId)}/rewrites`, input),
+  getRewrite: (slug: string, noteId: string, id: string) =>
+    request<Rewrite>('GET', `${note(slug, noteId)}/rewrites/${id}`),
+  dropRewrite: (slug: string, noteId: string, id: string) =>
+    request<void>('DELETE', `${note(slug, noteId)}/rewrites/${id}`),
 
   listChats: (slug: string) => request<ChatSummary[]>('GET', `${project(slug)}/chats`),
   getChat: (slug: string, id: string) => request<Chat>('GET', `${project(slug)}/chats/${id}`),
@@ -244,43 +244,43 @@ export const api = {
   deleteChat: (slug: string, id: string) => request<void>('DELETE', `${project(slug)}/chats/${id}`),
 
   listAgents: (slug: string) => request<string[]>('GET', `${project(slug)}/agents`),
-  getAgent: (slug: string, pageId: string) => request<Agent>('GET', `${page(slug, pageId)}/agent`),
-  getAgentCheck: (slug: string, pageId: string) =>
-    request<AgentCheck | null>('GET', `${page(slug, pageId)}/agent/check`),
-  checkAgent: (slug: string, pageId: string, input: { text: string } & AgentPermission) =>
-    request<AgentCheck>('POST', `${page(slug, pageId)}/agent/check`, input),
+  getAgent: (slug: string, noteId: string) => request<Agent>('GET', `${note(slug, noteId)}/agent`),
+  getAgentCheck: (slug: string, noteId: string) =>
+    request<AgentCheck | null>('GET', `${note(slug, noteId)}/agent/check`),
+  checkAgent: (slug: string, noteId: string, input: { text: string } & AgentPermission) =>
+    request<AgentCheck>('POST', `${note(slug, noteId)}/agent/check`, input),
   approveAgent: (
     slug: string,
-    pageId: string,
+    noteId: string,
     input: { text: string; timeZone: string } & AgentPermission,
-  ) => request<void>('POST', `${page(slug, pageId)}/agent/approve`, input),
-  stopAgent: (slug: string, pageId: string) =>
-    request<void>('POST', `${page(slug, pageId)}/agent/stop`),
-  runAgent: (slug: string, pageId: string) =>
-    request<void>('POST', `${page(slug, pageId)}/agent/run`),
+  ) => request<void>('POST', `${note(slug, noteId)}/agent/approve`, input),
+  stopAgent: (slug: string, noteId: string) =>
+    request<void>('POST', `${note(slug, noteId)}/agent/stop`),
+  runAgent: (slug: string, noteId: string) =>
+    request<void>('POST', `${note(slug, noteId)}/agent/run`),
   undoRun: (slug: string, runId: string) =>
     request<UndoneRun>('POST', `${project(slug)}/runs/${runId}/undo`),
   listProvisional: (slug: string) =>
-    request<PageSummary[]>('GET', `${project(slug)}/provisional-pages`),
-  getOrigin: (slug: string, pageId: string) =>
-    request<PageOrigin | null>('GET', `${page(slug, pageId)}/origin`),
-  keepPage: (slug: string, pageId: string) =>
-    request<PageSummary>('POST', `${page(slug, pageId)}/keep`),
-  listSuggestions: (slug: string, pageId: string) =>
-    request<LinkSuggestion[]>('GET', `${page(slug, pageId)}/suggestions`),
-  decideSuggestion: (slug: string, pageId: string, id: string, accept: boolean) =>
-    request<void>('POST', `${page(slug, pageId)}/suggestions/${id}`, { accept }),
+    request<NoteSummary[]>('GET', `${project(slug)}/provisional-notes`),
+  getOrigin: (slug: string, noteId: string) =>
+    request<NoteOrigin | null>('GET', `${note(slug, noteId)}/origin`),
+  keepNote: (slug: string, noteId: string) =>
+    request<NoteSummary>('POST', `${note(slug, noteId)}/keep`),
+  listSuggestions: (slug: string, noteId: string) =>
+    request<LinkSuggestion[]>('GET', `${note(slug, noteId)}/suggestions`),
+  decideSuggestion: (slug: string, noteId: string, id: string, accept: boolean) =>
+    request<void>('POST', `${note(slug, noteId)}/suggestions/${id}`, { accept }),
 
-  listVersions: (slug: string, pageId: string) =>
-    request<PageVersion[]>('GET', `${page(slug, pageId)}/versions`),
-  getVersion: (slug: string, pageId: string, versionId: string) =>
-    request<PageVersionContent>('GET', `${page(slug, pageId)}/versions/${versionId}`),
-  restoreVersion: (slug: string, pageId: string, versionId: string) =>
-    request<void>('POST', `${page(slug, pageId)}/versions/${versionId}/restore`),
+  listVersions: (slug: string, noteId: string) =>
+    request<NoteVersion[]>('GET', `${note(slug, noteId)}/versions`),
+  getVersion: (slug: string, noteId: string, versionId: string) =>
+    request<NoteVersionContent>('GET', `${note(slug, noteId)}/versions/${versionId}`),
+  restoreVersion: (slug: string, noteId: string, versionId: string) =>
+    request<void>('POST', `${note(slug, noteId)}/versions/${versionId}/restore`),
 
-  getMarkdown: async (slug: string, pageId: string) =>
-    (await send('GET', `${page(slug, pageId)}/markdown`)).text(),
+  getMarkdown: async (slug: string, noteId: string) =>
+    (await send('GET', `${note(slug, noteId)}/markdown`)).text(),
   exportProject: async (slug: string) => (await send('GET', `${project(slug)}/export`)).blob(),
-  importPages: (slug: string, pages: ImportPages['pages']) =>
-    request<ImportResult>('POST', `${project(slug)}/import`, { pages }),
+  importNotes: (slug: string, notes: ImportNotes['notes']) =>
+    request<ImportResult>('POST', `${project(slug)}/import`, { notes }),
 };

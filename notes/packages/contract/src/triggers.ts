@@ -1,9 +1,9 @@
 /**
- * 「いつ:: [[タスク]]の「状態」が「完了」になったら」の読み取り。ページに起きたことで働くエージェントに使う。
+ * 「いつ:: [[タスク]]の「状態」が「完了」になったら」の読み取り。ノートに起きたことで働くエージェントに使う。
  * 画面とサーバーが同じ読み方をするので、承認する人が見たとおりのときに動く。
  */
 
-export type PageTrigger =
+export type NoteTrigger =
   /** 人が型を付けた。 */
   | { event: 'added'; type: string }
   /** 人が、本文か欄を書き換えた。 */
@@ -20,22 +20,22 @@ const WHEN = '(?:ら|とき|時)(?:に|は)?。?';
 
 const ADDED = new RegExp(
   `^${TYPE}` +
-    String.raw`(?:(?:の|に)\s*(?:新しい)?\s*ページ|の?型のページ|に)?[がを]?\s*` +
+    String.raw`(?:(?:の|に)\s*(?:新しい)?\s*(?:ノート|ページ)|の?型の(?:ノート|ページ)|に)?[がを]?\s*` +
     `(?:追加された|追加した|作成された|作成した|作られた|作った|できた|増えた)${WHEN}$`,
   'u',
 );
 const EDITED = new RegExp(
   `^${TYPE}` +
-    String.raw`(?:の\s*(?:ページ|本文|内容|中身)|の?型のページ)?[がを]\s*` +
+    String.raw`(?:の\s*(?:ノート|ページ|本文|内容|中身)|の?型の(?:ノート|ページ))?[がを]\s*` +
     `(?:書き換えられた|書き換わった|書き換えた|編集された|編集した|更新された|更新した|変更された|変更した|変わった|変えた)${WHEN}$`,
   'u',
 );
 const PROPERTY = new RegExp(
   `^${TYPE}` +
-    String.raw`(?:の?型)?(?:のページ)?の\s*(?:「(?<quoted>[^「」]+)」|(?<bare>[^「」[\]]+?))\s*(?:の値)?[がを]\s*` +
+    String.raw`(?:の?型)?(?:の(?:ノート|ページ))?の\s*(?:「(?<quoted>[^「」]+)」|(?<bare>[^「」[\]]+?))\s*(?:の値)?[がを]\s*` +
     `(?:(?<changed>変わった|変えた|変更された|変更した)` +
     '|(?<filled>入った|入れた|入力された|入力した|埋まった|埋めた)' +
-    String.raw`|(?:「(?<value>[^「」]+)」|\[\[(?<page>[^[\]]+)\]\]|(?<word>[^「」[\]]+?))\s*に\s*(?:なった|した|変わった|変えた))${WHEN}$`,
+    String.raw`|(?:「(?<value>[^「」]+)」|\[\[(?<note>[^[\]]+)\]\]|(?<word>[^「」[\]]+?))\s*に\s*(?:なった|した|変わった|変えた))${WHEN}$`,
   'u',
 );
 /** かっこなしで書かれたら、プロパティのことかがわからない言葉。 */
@@ -45,7 +45,7 @@ const NOT_VALUE =
   /^(?:空|から|空欄|空白)$|(?:以上|以下|以外|未満|より.*|または.*|もしくは.*|[、,・].*)$/u;
 
 /** 読み取れなければnull。推測で動かさず、書き方を案内する。 */
-export function parseTrigger(source: string): PageTrigger | null {
+export function parseTrigger(source: string): NoteTrigger | null {
   const text = source.normalize('NFKC').trim();
   const typeOf = ({ link, name }: Record<string, string | undefined> = {}) =>
     (link ?? name)?.trim() ?? '';
@@ -63,41 +63,41 @@ export function parseTrigger(source: string): PageTrigger | null {
   if (!property || property === '型' || NOT_PROPERTY.test(quoted ? '' : property)) return null;
   if (changed) return { event: 'changed', type, property };
   if (filled) return { event: 'filled', type, property };
-  const value = (match.value ?? match.page ?? word ?? '').trim();
+  const value = (match.value ?? match.note ?? word ?? '').trim();
   if (!value || (word !== undefined && NOT_VALUE.test(value))) return null;
   return { event: 'became', type, property, value };
 }
 
 /** 「いつ」の欄に、候補から入れる文字。 */
-export const whenAdded = (type: string) => `[[${type}]]にページが追加されたら`;
-export const whenEdited = (type: string) => `[[${type}]]のページが書き換えられたら`;
+export const whenAdded = (type: string) => `[[${type}]]にノートが追加されたら`;
+export const whenEdited = (type: string) => `[[${type}]]のノートが書き換えられたら`;
 export const whenChanged = (type: string, property: string) =>
   `[[${type}]]の「${property}」が変わったら`;
 
 /** 書いている途中で働かせないように、手が止まるのを待つ分数と、書き続けていても働かせる分数。 */
-export const patienceFor = ({ event }: PageTrigger) =>
+export const patienceFor = ({ event }: NoteTrigger) =>
   event === 'edited' ? { settled: 10, longest: 60 } : { settled: 1, longest: 10 };
 
 /** 承認する人に見せる、読み取った結果。見回りは1分ごとなので、少し遅れて始まる。 */
-export function describeTrigger(trigger: PageTrigger): string {
-  const pages = `型が「${trigger.type}」のページ`;
+export function describeTrigger(trigger: NoteTrigger): string {
+  const notes = `型が「${trigger.type}」のノート`;
   const { settled } = patienceFor(trigger);
   const start = `、入力が止まってから${settled}〜${settled + 1}分後に実行します。`;
   switch (trigger.event) {
     case 'added':
-      return `${pages}が追加されると${start}`;
+      return `${notes}が追加されると${start}`;
     case 'edited':
-      return `${pages}を人が書き換えると${start}`;
+      return `${notes}を人が書き換えると${start}`;
     case 'changed':
-      return `${pages}で、人が「${trigger.property}」を変えると${start}`;
+      return `${notes}で、人が「${trigger.property}」を変えると${start}`;
     case 'filled':
-      return `${pages}で、人が空の「${trigger.property}」に値を入れると${start}`;
+      return `${notes}で、人が空の「${trigger.property}」に値を入れると${start}`;
     case 'became':
-      return `${pages}で、人が「${trigger.property}」を「${trigger.value}」にすると${start}`;
+      return `${notes}で、人が「${trigger.property}」を「${trigger.value}」にすると${start}`;
   }
 }
 
-/** 欄の値を比べるための形。ページへのリンクで書いても、文字のまま書いても、同じ値とみなす。 */
+/** 欄の値を比べるための形。ノートへのリンクで書いても、文字のまま書いても、同じ値とみなす。 */
 const valueKey = (value: string) =>
   value
     .normalize('NFKC')
@@ -109,7 +109,7 @@ const valueKey = (value: string) =>
 
 /** 欄の値がbeforeからafterに変わったのは、待っていたことか。 */
 export function isAwaited(
-  trigger: Extract<PageTrigger, { property: string }>,
+  trigger: Extract<NoteTrigger, { property: string }>,
   before: readonly string[],
   after: readonly string[],
 ): boolean {

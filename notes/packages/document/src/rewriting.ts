@@ -1,4 +1,4 @@
-import { pageKey } from '@brainoid/contract';
+import { noteKey } from '@brainoid/contract';
 import { maskedLine } from './fact-lines.ts';
 import { type Line, lineText, replaceText } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';
@@ -10,7 +10,7 @@ import { type Reference, scanReferences } from './references.ts';
  * 選んだ人の文章として本文に入るので、もとの文章か、頼みの中になかったものは、文字だけにする。
  * - リンクと画像：開くだけで、ノートの中身をURLに載せて送らされるおそれがある
  * - メンションとアイコン：書いていない頼みや、ほかの人の発言に見えてしまう
- * プロジェクトの中のページへのリンクは、外につながらないので、新しく増えてもよい。
+ * プロジェクトの中のノートへのリンクは、外につながらないので、新しく増えてもよい。
  */
 export function tidyRewrite(result: string, source: string, request = ''): string {
   const known = new Set(
@@ -34,16 +34,16 @@ export function tidyRewrite(result: string, source: string, request = ''): strin
 }
 
 const isInside = ({ target }: Reference) =>
-  target.kind === 'page' && !target.isMention && !target.title.startsWith('/');
+  target.kind === 'note' && !target.isMention && !target.title.startsWith('/');
 
 function keyOf({ target }: Reference): string {
   switch (target.kind) {
-    case 'page':
-      return `${target.isMention ? '@' : ''}[[${pageKey(target.title)}`;
+    case 'note':
+      return `${target.isMention ? '@' : ''}[[${noteKey(target.title)}`;
     case 'mention':
-      return `@${pageKey(target.name)}`;
+      return `@${noteKey(target.name)}`;
     case 'icon':
-      return `icon:${pageKey(target.name)}`;
+      return `icon:${noteKey(target.name)}`;
     case 'url':
       return target.url;
     case 'image':
@@ -54,7 +54,7 @@ function keyOf({ target }: Reference): string {
 /** 記号を外して、読む人に見えていた文字だけを残す。 */
 function labelOf({ target, start, end, parts }: Reference, text: string): string {
   switch (target.kind) {
-    case 'page':
+    case 'note':
       return target.title.replace(/^\/+/, '');
     case 'mention':
       return target.name;

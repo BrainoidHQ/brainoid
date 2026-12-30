@@ -4,14 +4,14 @@ import type {
   ChatSummary,
   CreatedInvite,
   Me,
-  PageSummary,
+  NoteSummary,
 } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Model } from '../src/ai/model.ts';
 import { createStandIn } from '../src/ai/stand-in.ts';
 import { work } from '../src/ai/work.ts';
-import { appendUpdate } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { appendUpdate } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { scripted } from './ai-tools.ts';
 import {
   alice,
@@ -41,11 +41,11 @@ beforeEach(async () => {
   await ok(call(bob, 'POST', '/invites/accept', { token }));
 });
 
-async function write(title: string, markdown: string): Promise<PageSummary> {
-  const page = await ok(call<PageSummary>(alice, 'POST', `${root}/pages`, { title }));
-  await appendUpdate(database.db, page.id, documentOf(markdown), aliceId);
-  await indexPage(database.db, page.id);
-  return page;
+async function write(title: string, markdown: string): Promise<NoteSummary> {
+  const note = await ok(call<NoteSummary>(alice, 'POST', `${root}/notes`, { title }));
+  await appendUpdate(database.db, note.id, documentOf(markdown), aliceId);
+  await indexNote(database.db, note.id);
+  return note;
 }
 
 const start = (question: string, who: Person = alice) =>
@@ -67,7 +67,7 @@ async function ask(question: string, model: Model, chat?: Chat): Promise<Chat> {
 const tool = (name: string, input: Record<string, unknown>) => ({ tool: name, input });
 
 describe('チャットで聞く', () => {
-  it('ページを探して読み、答えと、読んだページを残す', async () => {
+  it('ノートを探して読み、答えと、読んだノートを残す', async () => {
     const author = await write('宮沢賢治', '岩手の人');
     await write('銀河鉄道の夜', '著者:: [[宮沢賢治]]\n読んだ');
     const asked = await ok(start('宮沢賢治は\nどこの人？'));
@@ -78,8 +78,8 @@ describe('チャットで聞く', () => {
     expect(queue.runs).toEqual([asked.turns[0]?.id]);
 
     const model = scripted(
-      [tool('search_pages', { query: '岩手' })],
-      [tool('read_page', { title: '宮沢賢治' })],
+      [tool('search_notes', { query: '岩手' })],
+      [tool('read_note', { title: '宮沢賢治' })],
       ['**岩手**の人です（[[宮沢賢治]]）。'],
     );
     await finish(model);
@@ -98,13 +98,13 @@ describe('チャットで聞く', () => {
 
     const [started] = model.started;
     expect(started?.tools.map(({ name }) => name)).toEqual([
-      'search_pages',
-      'read_page',
-      'recent_pages',
+      'search_notes',
+      'read_note',
+      'recent_notes',
     ]);
     expect(started?.webSearch?.maxUses).toBe(3);
-    expect(started?.prompt).toContain('ノートの名前は「読書ノート」');
-    expect(started?.prompt).toContain('全部で2ページ');
+    expect(started?.prompt).toContain('プロジェクトの名前は「読書ノート」');
+    expect(started?.prompt).toContain('全部で2件');
     expect(started?.prompt).toContain('[[銀河鉄道の夜]] [[宮沢賢治]]');
     expect(started?.prompt).not.toContain('岩手');
   });
@@ -192,9 +192,9 @@ describe('チャットで聞く', () => {
   });
 
   it('代役でも、ひととおり動く', async () => {
-    const page = await write('宮沢賢治', '岩手の人');
+    const note = await write('宮沢賢治', '岩手の人');
     const chat = await ask('宮沢賢治はどんな人？', createStandIn(0));
-    expect(chat.turns[0]).toMatchObject({ status: 'done', reads: [{ id: page.id }] });
+    expect(chat.turns[0]).toMatchObject({ status: 'done', reads: [{ id: note.id }] });
     expect(chat.turns[0]?.answer).toContain('- [[宮沢賢治]]を読みました。');
   });
 });

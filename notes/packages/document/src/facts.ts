@@ -1,20 +1,20 @@
 import {
   isTypeRelation,
-  type PageFacts,
+  type NoteFacts,
+  noteKey,
+  noteTitleSchema,
   PROPERTIES_MAX,
   PROPERTY_IMAGE_MAX,
   PROPERTY_VALUE_MAX,
   PROPERTY_VALUES_MAX,
   type PropertyDefinition,
-  pageKey,
-  pageTitleSchema,
 } from '@brainoid/contract';
 import type * as Y from '@y/y';
 import { readImage } from './images.ts';
 import { isRelationName, linkedTitles, renameLinks } from './references.ts';
 
 /**
- * ページの型とプロパティ。本文には混ぜず、同じ文書の中の、別の場所に置く。
+ * ノートの型とプロパティ。本文には混ぜず、同じ文書の中の、別の場所に置く。
  * 同じ文書なので、同時に書いたときの合わせ方、送り損ねた分の控え、履歴は、本文と同じに働く。
  *
  * 項目も値も、名前を鍵にして1つずつ置く。2人が同時に「著者」を足しても欄は1つになり、
@@ -35,8 +35,8 @@ type Stored = { type: string } | { property: StoredProperty } | { value: StoredV
 
 const TYPE = 'type';
 // 名前にも値にも改行は入らないので、つなげても取り違えない。
-const propertyKey = (name: string) => `property\n${pageKey(name)}`;
-const valueKey = (name: string, text: string) => `value\n${pageKey(name)}\n${text}`;
+const propertyKey = (name: string) => `property\n${noteKey(name)}`;
+const valueKey = (name: string, text: string) => `value\n${noteKey(name)}\n${text}`;
 
 export class FactsStore {
   private readonly doc: Y.Doc;
@@ -48,7 +48,7 @@ export class FactsStore {
     this.node = doc.get(FACTS_ROOT);
   }
 
-  read(): PageFacts {
+  read(): NoteFacts {
     const { type, properties } = this.load();
     return {
       type,
@@ -81,7 +81,7 @@ export class FactsStore {
     const name = toName(rawName);
     if (name === null) return;
     const { properties } = this.load();
-    const known = properties.find((property) => pageKey(property.name) === pageKey(name));
+    const known = properties.find((property) => noteKey(property.name) === noteKey(name));
     if (!known) {
       this.put(propertyKey(name), { property: { name, at: next(properties) } });
     }
@@ -118,26 +118,26 @@ export class FactsStore {
   }
 
   /** いまの中身に関わらず、渡したとおりにする。 */
-  replace(facts: PageFacts): void {
+  replace(facts: NoteFacts): void {
     for (const { name } of this.load().properties) this.removeProperty(name);
     this.setType(facts.type);
     this.merge(facts);
   }
 
   /** 足りない分だけを足す。型がすでにあれば、変えない。 */
-  merge({ type, properties }: PageFacts): void {
+  merge({ type, properties }: NoteFacts): void {
     if (this.load().type === null) this.setType(type);
     for (const { name, values } of properties) this.add(name, values);
   }
 
-  /** 改名したページへのリンクと、そのページの名前を使ったプロパティを、新しい名前にする。 */
+  /** 改名したノートへのリンクと、そのノートの名前を使ったプロパティを、新しい名前にする。 */
   rename(oldKey: string, newTitle: string): void {
     const { type, properties } = this.load();
-    if (type !== null && pageKey(type) === oldKey) this.setType(newTitle);
+    if (type !== null && noteKey(type) === oldKey) this.setType(newTitle);
     for (const { name, values } of properties) {
       for (const { text } of values)
         this.changeValue(name, text, renameLinks(text, oldKey, newTitle));
-      if (pageKey(name) === oldKey) this.renameProperty(name, newTitle);
+      if (noteKey(name) === oldKey) this.renameProperty(name, newTitle);
     }
   }
 
@@ -145,7 +145,7 @@ export class FactsStore {
     const property = this.find(before);
     const name = toName(after);
     if (!property || name === null) return;
-    const isNew = !this.find(name) || pageKey(name) === pageKey(before);
+    const isNew = !this.find(name) || noteKey(name) === noteKey(before);
     this.removeProperty(before);
     // 新しい名前の欄がもうあれば、そこに値を足す。
     if (isNew) this.put(propertyKey(name), { property: { name, at: property.at } });
@@ -160,7 +160,7 @@ export class FactsStore {
   }
 
   private find(name: string) {
-    return this.load().properties.find((property) => pageKey(property.name) === pageKey(name));
+    return this.load().properties.find((property) => noteKey(property.name) === noteKey(name));
   }
 
   /**
@@ -176,7 +176,7 @@ export class FactsStore {
       if (key === TYPE) type = toTitle(stored.type);
       const { property, value } = stored;
       if (isPlaced(property) && key === propertyKey(property.name)) {
-        found.set(pageKey(property.name), { ...property, values: [] });
+        found.set(noteKey(property.name), { ...property, values: [] });
       }
       if (isPlaced(value) && 'text' in value && typeof value.text === 'string') {
         const { name, at, text } = value;
@@ -184,13 +184,13 @@ export class FactsStore {
       }
     });
     for (const value of values) {
-      const key = pageKey(value.name);
+      const key = noteKey(value.name);
       const property = found.get(key) ?? { name: value.name, at: value.at, values: [] };
       property.values.push(value);
       found.set(key, property);
     }
     const properties = [...found.values()].toSorted(
-      (a, b) => a.at - b.at || compare(pageKey(a.name), pageKey(b.name)),
+      (a, b) => a.at - b.at || compare(noteKey(a.name), noteKey(b.name)),
     );
     for (const property of properties) {
       property.values.sort((a, b) => a.at - b.at || compare(a.text, b.text));
@@ -200,11 +200,11 @@ export class FactsStore {
 }
 
 /** 値が入っているか、型があるか。 */
-export const hasFacts = ({ type, properties }: PageFacts): boolean =>
+export const hasFacts = ({ type, properties }: NoteFacts): boolean =>
   type !== null || properties.length > 0;
 
-/** クラスのページの欄を、プロパティの定義として読む。 */
-export const definitionsOf = ({ properties }: PageFacts): PropertyDefinition[] =>
+/** クラスのノートの欄を、プロパティの定義として読む。 */
+export const definitionsOf = ({ properties }: NoteFacts): PropertyDefinition[] =>
   properties.map(({ name, values }) => {
     const value = values.join('、');
     return { name, value, target: linkedTitles(value)[0] ?? null };
@@ -225,7 +225,7 @@ const isPlaced = (value: unknown): value is StoredProperty =>
   toName(value.name) === value.name &&
   Number.isFinite(value.at);
 
-const toTitle = (value: unknown): string | null => pageTitleSchema.safeParse(value).data ?? null;
+const toTitle = (value: unknown): string | null => noteTitleSchema.safeParse(value).data ?? null;
 
 /** プロパティの名前。型と同じ名前は、型の欄と紛らわしいので使えない。 */
 export function toName(value: string): string | null {

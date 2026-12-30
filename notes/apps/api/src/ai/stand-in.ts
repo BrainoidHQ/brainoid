@@ -20,11 +20,11 @@ const CHUNK = 7;
  * 渡された文章をそのまま使って、本物と同じように少しずつ返す。
  * 質問に「長く」と書くと長い返事になり、「失敗」と書くと混み合っているふりをする。
  * 「検索」と書くとWebを調べたふりを、URLを付けて「読んで」と書くと記事を読んだふりをする。
- * エージェントとして働くときは、ページを1つ作り、指示にリンクのあるページに、つながりを提案する。
+ * エージェントとして働くときは、ノートを1つ作り、指示にリンクのあるノートに、つながりを提案する。
  * メンションで頼まれたときは、「作って」と書いてあればそうし、なければ返事だけをする。「長く」と書くと長い返事になる。
  * 指示を確かめるときは、「メール」と書いた行を、できないこととして指摘する。
- * ページが追加されたり、変わったりして働くときは、空のプロパティを、代わりの値で埋める。
- * チャットでは、質問に名前が出てくるページを読んで答える。
+ * ノートが追加されたり、変わったりして働くときは、空のプロパティを、代わりの値で埋める。
+ * チャットでは、質問に名前が出てくるノートを読んで答える。
  * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
  */
 export function createStandIn(delay = DELAY_MS): Model {
@@ -34,10 +34,10 @@ export function createStandIn(delay = DELAY_MS): Model {
     price: { input: 1, cacheWrite: 1, cacheRead: 1, output: 1, search: 1 },
     start(options) {
       const { prompt, tools, webSearch, webReading } = options;
-      if (tools.some((tool) => tool.name === 'create_page')) return agentOf(options, delay);
+      if (tools.some((tool) => tool.name === 'create_note')) return agentOf(options, delay);
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
       if (prompt.includes('</selection>')) return editorOf(options, delay);
-      if (tools.some((tool) => tool.name === 'recent_pages')) return talkerOf(options, delay);
+      if (tools.some((tool) => tool.name === 'recent_notes')) return talkerOf(options, delay);
       const question = lineIn(prompt, 'question') ?? '';
       const isSearching = webSearch !== undefined && question.includes('検索');
       const link = question.includes('読んで') ? question.match(/https?:[^\s)]+/)?.[0] : undefined;
@@ -112,7 +112,7 @@ function talkerOf({ prompt }: StartOptions, delay: number): Conversation {
       if (question.includes('失敗')) throw new ModelError('busy', new Error('代役の失敗'));
       if (!hasRead) {
         hasRead = true;
-        const calls = titles.map((title) => ({ id: title, name: 'read_page', input: { title } }));
+        const calls = titles.map((title) => ({ id: title, name: 'read_note', input: { title } }));
         yield { type: 'end', reason: 'tools', calls };
         return;
       }
@@ -158,7 +158,7 @@ function editorOf({ prompt }: StartOptions, delay: number): Conversation {
 
 function agentOf(options: StartOptions, delay: number): Conversation {
   const { prompt, webSearch } = options;
-  if (/relation="(?:追加された|値が変わった|書き換えられた)ページ/.test(prompt)) {
+  if (/relation="(?:追加された|値が変わった|書き換えられた)ノート/.test(prompt)) {
     return fillerOf(options, delay);
   }
   const written = prompt.match(/<written>\n([\s\S]*?)\n<\/written>/)?.[1]?.split('\n') ?? [];
@@ -172,7 +172,7 @@ function agentOf(options: StartOptions, delay: number): Conversation {
   );
   const report =
     request === null
-      ? 'ページを1つ作りました。'
+      ? 'ノートを1つ作りました。'
       : [
           REPLY_START,
           isAnswerOnly
@@ -183,12 +183,12 @@ function agentOf(options: StartOptions, delay: number): Conversation {
         ].join('\n');
   const work: ToolCall[] = [
     {
-      id: 'page',
-      name: 'create_page',
+      id: 'note',
+      name: 'create_note',
       input: {
         title,
         body: [
-          'これは代役が作ったページです。',
+          'これは代役が作ったノートです。',
           ...(source ? [`[[${source}]]を読みました。`] : []),
           ...(webSearch ? [`もとにした記事：${FOUND}`] : []),
         ].join('\n'),
@@ -199,7 +199,7 @@ function agentOf(options: StartOptions, delay: number): Conversation {
           {
             id: 'link',
             name: 'suggest_link',
-            input: { page: source, relation: '関連', target: title },
+            input: { note: source, relation: '関連', target: title },
           },
         ]
       : []),
@@ -234,7 +234,7 @@ function checkerOf({ prompt }: StartOptions, delay: number): Conversation {
       input: {
         quote,
         reason:
-          'メールは送れません。代わりに、送りたい内容を新しいページに書くことはできます（代役の指摘です）。',
+          'メールは送れません。代わりに、送りたい内容を新しいノートに書くことはできます（代役の指摘です）。',
       },
     }));
   let turn = 0;
@@ -285,7 +285,7 @@ function fillerOf({ prompt, tools, webSearch }: StartOptions, delay: number): Co
 }
 
 const titlesIn = (prompt: string) =>
-  [...prompt.matchAll(/<page title="([^"]*)"/g)].map((match) => match[1] ?? '');
+  [...prompt.matchAll(/<note title="([^"]*)"/g)].map((match) => match[1] ?? '');
 
 /** 頼まれた行の、メンションを除いた文字。 */
 const lineIn = (prompt: string, tag: 'question' | 'request') =>
@@ -299,7 +299,7 @@ function answerTo(question: string, prompt: string, found: readonly string[]): s
   const more = question.includes('長く') ? 24 : 0;
   return [
     `これは代役の返事です。聞かれたことは「${question}」です。`,
-    `読んだページは**${titles.length}つ**です。`,
+    `読んだノートは**${titles.length}つ**です。`,
     ...titles.slice(1).map((title) => `- [[${title}]]`),
     ...found,
     ...Array.from({ length: more }, (_, n) => `- ${n + 1}行目の、長い返事の続き`),

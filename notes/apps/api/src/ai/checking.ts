@@ -10,11 +10,11 @@ import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
-import { indexPage } from '../pages/indexing.ts';
-import { getPage } from '../pages/pages.ts';
+import { indexNote } from '../notes/indexing.ts';
+import { getNote } from '../notes/notes.ts';
 import { requireOwner } from '../projects/projects.ts';
 import { describeAgent } from './agent-tools.ts';
-import { readAgentPage, requireAi } from './agents.ts';
+import { readAgentNote, requireAi } from './agents.ts';
 import { type Model, ModelError } from './model.ts';
 import { buildCheckPrompt, buildCheckSystem, CHECK_TOOLS, IMPOSSIBLE_MAX } from './prompt.ts';
 import {
@@ -25,7 +25,7 @@ import {
   giveUpAbandoned,
   handOver,
   lockBudget,
-  type PageRun,
+  type NoteRun,
   type Run,
   type RunResult,
   requireAgentBudget,
@@ -74,7 +74,7 @@ const PERMISSIONS: readonly AgentPermission[] = [true, false].flatMap((webSearch
 /** いまの指示を、確かめている途中か、確かめ終わった記録。 */
 async function findRun(
   db: Queryable,
-  pageId: string,
+  noteId: string,
   marks: readonly string[],
 ): Promise<Run | null> {
   const [run] = await db
@@ -82,7 +82,7 @@ async function findRun(
     .from(agentRuns)
     .where(
       and(
-        eq(agentRuns.pageId, pageId),
+        eq(agentRuns.noteId, noteId),
         inArray(agentRuns.question, [...marks]),
         gt(agentRuns.createdAt, FRESH),
         or(active, eq(agentRuns.status, 'done')),
@@ -104,18 +104,18 @@ const toCheck = (text: string, run: Run): AgentCheck => ({
 export async function findCheck(
   db: Database,
   project: ProjectSummary,
-  pageId: string,
+  noteId: string,
 ): Promise<AgentCheck | null> {
-  await getPage(db, project, pageId);
+  await getNote(db, project, noteId);
   await giveUpAbandoned(db);
-  const page = await readAgentPage(db, pageId);
-  if (!page) return null;
+  const note = await readAgentNote(db, noteId);
+  if (!note) return null;
   const run = await findRun(
     db,
-    pageId,
-    PERMISSIONS.map((permission) => markOf(page.text, permission)),
+    noteId,
+    PERMISSIONS.map((permission) => markOf(note.text, permission)),
   );
-  return run && toCheck(page.text, run);
+  return run && toCheck(note.text, run);
 }
 
 /** 所有者が見ている指示を、確かめてもらう。もう確かめてあれば、その結果を返す。 */
@@ -123,15 +123,15 @@ export async function requestCheck(
   deps: AskingDependencies,
   project: ProjectSummary,
   userId: string,
-  pageId: string,
+  noteId: string,
   { text, ...permission }: { text: string } & AgentPermission,
 ): Promise<AgentCheck> {
   requireOwner(project);
   const enqueue = requireAi(deps, project);
-  await getPage(deps.db, project, pageId);
+  await getNote(deps.db, project, noteId);
   // 承認するときと同じ形にそろえてから、見比べる。
-  await indexPage(deps.db, pageId);
-  if ((await readAgentPage(deps.db, pageId))?.text !== text) {
+  await indexNote(deps.db, noteId);
+  if ((await readAgentNote(deps.db, noteId))?.text !== text) {
     throw new AppError(
       'agent_changed',
       '確かめている間に、指示が変わりました。もう一度読んでから、承認してください',
@@ -141,15 +141,15 @@ export async function requestCheck(
   const { run, isNew } = await deps.db.transaction(async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
-    const same = await findRun(tx, pageId, [question]);
+    const same = await findRun(tx, noteId, [question]);
     if (same) return { run: same, isNew: false };
     await requireAgentBudget(tx, deps.env, userId, userId);
     const [created] = await tx
       .insert(agentRuns)
       .values({
         projectId: project.id,
-        pageId,
-        agentId: pageId,
+        noteId,
+        agentId: noteId,
         userId,
         payerId: userId,
         question,
@@ -166,15 +166,15 @@ export async function requestCheck(
   return toCheck(text, run);
 }
 
-/** 働く側。指示を読むだけで、ページやWebは読まず、何も書かない。 */
+/** 働く側。指示を読むだけで、ノートやWebは読まず、何も書かない。 */
 export async function checkInstructions(
   db: Database,
   model: Model,
-  run: PageRun,
+  run: NoteRun,
 ): Promise<RunResult> {
   const permission = permissionOf(run);
-  const page = await readAgentPage(db, run.pageId);
-  if (!page || markOf(page.text, permission) !== run.question)
+  const note = await readAgentNote(db, run.noteId);
+  if (!note || markOf(note.text, permission) !== run.question)
     return { status: 'stopped', cost: 0 };
 
   const impossible: ImpossiblePart[] = [];
@@ -182,7 +182,7 @@ export async function checkInstructions(
   const talk = new Talk({
     model,
     system: systemFor(permission, model.canReadArticles),
-    prompt: buildCheckPrompt(page.text),
+    prompt: buildCheckPrompt(note.text),
     tools: CHECK_TOOLS,
     limit: run.cost,
     turnsMax: TURNS_MAX,
@@ -190,7 +190,7 @@ export async function checkInstructions(
     onText: () => {},
     runTool: async ({ name, input }) => {
       if (name !== 'point_out') return 'その道具はありません。';
-      const part = readPart(input, page.text);
+      const part = readPart(input, note.text);
       if (part && impossible.length < IMPOSSIBLE_MAX) impossible.push(part);
       return '受け取りました。ほかになければ、「なし」とだけ書いて終わってください。';
     },

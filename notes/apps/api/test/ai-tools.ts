@@ -7,7 +7,7 @@ import {
   type StartOptions,
   type Turn,
 } from '../src/ai/model.ts';
-import { PageParticipant } from '../src/ai/participant.ts';
+import { NoteParticipant } from '../src/ai/participant.ts';
 import { NO_USAGE } from '../src/ai/pricing.ts';
 import { database } from './setup.ts';
 
@@ -21,7 +21,7 @@ type Step =
   | { found: string[] }
   /** 記事を丸ごと読んだことにする。nullなら、読めなかったことにする。 */
   | { read: string | null; tokens?: number }
-  /** ここまでの文章のもとにしたページ。 */
+  /** ここまでの文章のもとにしたノート。 */
   | { cited: string; title?: string }
   | { end: 'refused' | 'too_long' | 'paused' }
   | { fail: 'busy' | 'unavailable' };
@@ -85,9 +85,9 @@ export function scripted(...script: Step[][]): ScriptedModel {
 }
 
 /** 本文の中の、すべての参照と、その印。 */
-export async function marksIn(page: { id: string }): Promise<{ id: string; text: string }[]> {
-  const run = { id: crypto.randomUUID(), pageId: page.id, agent: null };
-  const { writer } = await PageParticipant.join(database.db, run);
+export async function marksIn(note: { id: string }): Promise<{ id: string; text: string }[]> {
+  const run = { id: crypto.randomUUID(), noteId: note.id, agent: null };
+  const { writer } = await NoteParticipant.join(database.db, run);
   const marks = writer.look(() =>
     $lines()
       .flatMap((line) => line.getChildren().filter($isReferenceNode))

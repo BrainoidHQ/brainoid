@@ -4,7 +4,7 @@ export interface FieldChoice {
   /** 選んだときに入る値。 */
   value: string;
   name: string;
-  note?: string;
+  hint?: string;
 }
 
 interface ChoiceFieldProps {
@@ -113,7 +113,7 @@ export function ChoiceField(props: ChoiceFieldProps) {
           role="listbox"
           aria-label={`${label}の候補`}
         >
-          {choices.map(({ value, name, note }, order) => (
+          {choices.map(({ value, name, hint }, order) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: キーの操作は、入力欄にカーソルを置いたまま上で受ける
             <div
               key={value}
@@ -126,7 +126,7 @@ export function ChoiceField(props: ChoiceFieldProps) {
               onClick={() => onChoose(value)}
             >
               <span>{name}</span>
-              {note && <small>{note}</small>}
+              {hint && <small>{hint}</small>}
             </div>
           ))}
         </div>

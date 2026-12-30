@@ -1,15 +1,15 @@
 import type {
   Me,
-  PageClass,
-  PageCollection,
-  PageSummary,
-  RelatedPages,
+  NoteClass,
+  NoteCollection,
+  NoteSummary,
+  RelatedNotes,
   SearchPage,
 } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { appendUpdate, loadDocument } from '../src/pages/content.ts';
-import { findUnsearchable, indexPage } from '../src/pages/indexing.ts';
-import { rewriteOldLinks } from '../src/pages/pages.ts';
+import { appendUpdate, loadDocument } from '../src/notes/content.ts';
+import { findUnsearchable, indexNote } from '../src/notes/indexing.ts';
+import { rewriteOldLinks } from '../src/notes/notes.ts';
 import {
   alice,
   call,
@@ -38,36 +38,36 @@ const path = (name: string, query: Record<string, string>, at = root) =>
   `${at}/${name}?${new URLSearchParams(query)}`;
 
 /** 古い順に入れる。 */
-async function add(pages: Record<string, string>, at = root): Promise<void> {
-  const entries = Object.entries(pages).map(([title, markdown], n) => ({
+async function add(notes: Record<string, string>, at = root): Promise<void> {
+  const entries = Object.entries(notes).map(([title, markdown], n) => ({
     title,
     markdown,
     updatedAt: new Date(Date.UTC(2020, 0, 1, 0, n)).toISOString(),
   }));
-  await ok(call(alice, 'POST', `${at}/import`, { pages: entries }));
+  await ok(call(alice, 'POST', `${at}/import`, { notes: entries }));
 }
 const find = (title: string) =>
-  ok(call<PageSummary>(alice, 'GET', path('page-by-title', { title })));
+  ok(call<NoteSummary>(alice, 'GET', path('note-by-title', { title })));
 const rename = async (title: string, next: string) =>
-  ok(call(alice, 'PATCH', `${root}/pages/${(await find(title)).id}`, { title: next }));
+  ok(call(alice, 'PATCH', `${root}/notes/${(await find(title)).id}`, { title: next }));
 
 /** 読みやすいように、名前だけにする。 */
 async function related(title: string) {
-  const found = await ok(call<RelatedPages>(alice, 'GET', path('related', { title })));
-  const names = (pages: PageSummary[]) => pages.map((page) => page.title);
+  const found = await ok(call<RelatedNotes>(alice, 'GET', path('related', { title })));
+  const names = (notes: NoteSummary[]) => notes.map((note) => note.title);
   return {
-    linking: Object.fromEntries(found.linking.map((group) => [group.relation, names(group.pages)])),
+    linking: Object.fromEntries(found.linking.map((group) => [group.relation, names(group.notes)])),
     shared: Object.fromEntries(
-      found.shared.map((group) => [`${group.relation}:${group.title}`, names(group.pages)]),
+      found.shared.map((group) => [`${group.relation}:${group.title}`, names(group.notes)]),
     ),
     collected: found.collected,
   };
 }
 async function collection(title: string, by = '') {
-  const found = await ok(call<PageCollection>(alice, 'GET', path('collection', { title, by })));
+  const found = await ok(call<NoteCollection>(alice, 'GET', path('collection', { title, by })));
   return {
     ...found,
-    groups: found.groups.map((group) => [group.title, group.pages.map((page) => page.title)]),
+    groups: found.groups.map((group) => [group.title, group.notes.map((note) => note.title)]),
   };
 }
 const search = async (q: string, at = root) =>
@@ -83,8 +83,8 @@ const BOOKS = {
   旅のメモ: '[[宮沢賢治]]の記念館に行った。[[猫]]がいた',
 };
 
-describe('関連ページ', () => {
-  it('まだないページでも、関係名ごとに、指しているページが並ぶ', async () => {
+describe('関連ノート', () => {
+  it('まだないノートでも、関係名ごとに、指しているノートが並ぶ', async () => {
     await add(BOOKS);
     expect(await related('宮沢賢治')).toEqual({
       linking: {
@@ -96,12 +96,12 @@ describe('関連ページ', () => {
     });
   });
 
-  it('著者として並ぶページは、ただのリンクとしてもう一度は並べない', async () => {
+  it('著者として並ぶノートは、ただのリンクとしてもう一度は並べない', async () => {
     await add({ 本: '著者:: [[誰か]]\n[[誰か]]の代表作', メモ: '[[誰か]]' });
     expect((await related('誰か')).linking).toEqual({ 著者: ['本'], '': ['メモ'] });
   });
 
-  it('同じ先を指しているページが、先ごとに並ぶ。型は一覧で見られるので出さない', async () => {
+  it('同じ先を指しているノートが、先ごとに並ぶ。型は一覧で見られるので出さない', async () => {
     await add(BOOKS);
     expect((await related('銀河鉄道の夜')).shared).toEqual({
       '著者:宮沢賢治': ['旅のメモ', '共著の本', '注文の多い料理店'],
@@ -109,7 +109,7 @@ describe('関連ページ', () => {
     });
   });
 
-  it('直接つながっているページは、同じ先のほうには重ねて出さない', async () => {
+  it('直接つながっているノートは、同じ先のほうには重ねて出さない', async () => {
     await add({ A: '[[話題]]', B: '[[A]] [[話題]]', C: '[[話題]]' });
     expect(await related('A')).toMatchObject({
       linking: { '': ['B'] },
@@ -117,14 +117,14 @@ describe('関連ページ', () => {
     });
   });
 
-  it('表記の違い、自分へのリンク、コードの中、削除したページを、正しく扱う', async () => {
+  it('表記の違い、自分へのリンク、コードの中、削除したノートを、正しく扱う', async () => {
     await add({
       TypeScript: '[[TypeScript]]',
       全角: '[[ＴｙｐｅＳｃｒｉｐｔ]]',
       コード: '`[[TypeScript]]`\n```\n[[TypeScript]]\n```',
       消す: '[[typescript]]',
     });
-    await ok(call(alice, 'DELETE', `${root}/pages/${(await find('消す')).id}`));
+    await ok(call(alice, 'DELETE', `${root}/notes/${(await find('消す')).id}`));
     expect((await related('typescript')).linking).toEqual({ '': ['全角'] });
   });
 
@@ -143,7 +143,7 @@ describe('関連ページ', () => {
     });
   });
 
-  it('「型」という名前のページを改名しても、書き換えは終わる', async () => {
+  it('「型」という名前のノートを改名しても、書き換えは終わる', async () => {
     await add({ こころ: '型:: [[本]]', 型: '種類のこと', 著者: '書いた人' });
     await rename('型', '分類');
     await rename('著者', '型');
@@ -161,14 +161,14 @@ describe('関連ページ', () => {
   it('多いときは50件ずつ。頼めば全部', async () => {
     await add(Object.fromEntries(Array.from({ length: 60 }, (_, n) => [`元${n}`, '[[先]]'])));
     const get = (all: string) =>
-      ok(call<RelatedPages>(alice, 'GET', path('related', { title: '先', all })));
-    expect((await get('')).linking).toMatchObject([{ total: 60, pages: { length: 50 } }]);
-    expect((await get('1')).linking[0]?.pages).toHaveLength(60);
+      ok(call<RelatedNotes>(alice, 'GET', path('related', { title: '先', all })));
+    expect((await get('')).linking).toMatchObject([{ total: 60, notes: { length: 50 } }]);
+    expect((await get('1')).linking[0]?.notes).toHaveLength(60);
   });
 });
 
-describe('型のページ', () => {
-  it('その型のページが新しい順に並び、使える関係名がわかる', async () => {
+describe('型のノート', () => {
+  it('その型のノートが新しい順に並び、使える関係名がわかる', async () => {
     await add(BOOKS);
     expect((await related('本')).collected).toBe(5);
     expect((await related('本')).linking).toEqual({});
@@ -192,7 +192,7 @@ describe('型のページ', () => {
     ]);
   });
 
-  it('関係名のページには、その関係の先ごとの一覧が出る', async () => {
+  it('関係名のノートには、その関係の先ごとの一覧が出る', async () => {
     await add(BOOKS);
     expect((await related('著者')).collected).toBe(4);
     expect(await collection('著者')).toMatchObject({
@@ -208,12 +208,12 @@ describe('型のページ', () => {
 
   it('本を書いた直後に、著者別の一覧に入っている', async () => {
     await add(BOOKS);
-    const page = await ok(
-      call<PageSummary>(alice, 'POST', `${root}/pages`, { title: '坊っちゃん' }),
+    const note = await ok(
+      call<NoteSummary>(alice, 'POST', `${root}/notes`, { title: '坊っちゃん' }),
     );
     // 同期サーバーが保存しただけで、まだ反映していない状態。
     const update = documentOf('type:: [[本]]\n著者:: [[夏目漱石]]');
-    await appendUpdate(database.db, page.id, update, me.id);
+    await appendUpdate(database.db, note.id, update, me.id);
     expect((await collection('本', '著者')).groups).toContainEqual([
       '夏目漱石',
       ['坊っちゃん', '共著の本', 'こころ'],
@@ -223,13 +223,13 @@ describe('型のページ', () => {
 
 describe('クラス', () => {
   const classOf = (title: string) =>
-    ok(call<PageClass | null>(alice, 'GET', path('class', { title })));
+    ok(call<NoteClass | null>(alice, 'GET', path('class', { title })));
   const makeClass = async (title: string, markdown: string) => {
     await add({ [title]: markdown });
-    await ok(call(alice, 'PATCH', `${root}/pages/${(await find(title)).id}`, { kind: 'class' }));
+    await ok(call(alice, 'PATCH', `${root}/notes/${(await find(title)).id}`, { kind: 'class' }));
   };
 
-  it('クラスのページの欄が、プロパティの定義になる', async () => {
+  it('クラスのノートの欄が、プロパティの定義になる', async () => {
     await makeClass('本', '著者:: [[人物]]\n読んだ日:: 日付');
     expect(await classOf('本')).toEqual({
       title: '本',
@@ -252,16 +252,16 @@ describe('クラス', () => {
       著者のない本: '型:: [[本]]\n読んだ日:: 2024-05-01',
     });
     const found = await ok(
-      call<PageCollection>(alice, 'GET', path('collection', { title: '本', by: '' })),
+      call<NoteCollection>(alice, 'GET', path('collection', { title: '本', by: '' })),
     );
     expect(found.columns).toEqual(['読んだ日', '著者']);
-    expect(found.groups[0]?.pages.map(({ title, values }) => [title, values])).toEqual([
+    expect(found.groups[0]?.notes.map(({ title, values }) => [title, values])).toEqual([
       ['著者のない本', [['2024-05-01'], []]],
       ['共著の本', [[], ['[[夏目漱石]]', '[[宮沢賢治]]']]],
     ]);
   });
 
-  it('クラスのページは、そのページの著者としては数えない', async () => {
+  it('クラスのノートは、そのノートの著者としては数えない', async () => {
     await makeClass('本', '著者:: [[人物]]');
     expect((await related('人物')).linking).toEqual({ '': ['本'] });
     expect((await related('著者')).collected).toBe(0);
@@ -275,7 +275,7 @@ describe('クラス', () => {
     expect((await related('メモ')).shared).toEqual({ ':人物': ['別のメモ'] });
   });
 
-  it('値の候補には、入ると決めたクラスのページを先に出す', async () => {
+  it('値の候補には、入ると決めたクラスのノートを先に出す', async () => {
     await makeClass('本', '著者:: [[人物]]');
     await add({ 宮沢賢治: '型:: [[人物]]', 宮沢賢治記念館: '場所' });
     const suggest = (q: string, relation: string) =>
@@ -331,14 +331,14 @@ describe('検索', () => {
     await add({ 割合: '達成率は100%だった', 数: '1000回', 道: 'C:\\temp_a', 別: 'C:\\tempXa' });
     expect(await titles('100%')).toEqual(['割合']);
     expect(await titles('temp_')).toEqual(['道']);
-    expect(await titles("'; drop table pages; --")).toEqual([]);
+    expect(await titles("'; drop table notes; --")).toEqual([]);
   });
 
-  it('ほかのプロジェクトと、削除したページは出ない。改名したら新しい名前で見つかる', async () => {
+  it('ほかのプロジェクトと、削除したノートは出ない。改名したら新しい名前で見つかる', async () => {
     const other = await project('Other');
     await add({ 秘密: '共通の言葉' }, other);
     await add({ 残る: '共通の言葉', 消す: '共通の言葉' });
-    await ok(call(alice, 'DELETE', `${root}/pages/${(await find('消す')).id}`));
+    await ok(call(alice, 'DELETE', `${root}/notes/${(await find('消す')).id}`));
     expect(await titles('共通の言葉')).toEqual(['残る']);
     await rename('残る', '改めた名前');
     expect(await titles('改めた')).toEqual(['改めた名前']);
@@ -347,8 +347,8 @@ describe('検索', () => {
     await expectError(call(alice, 'GET', '/projects/nothing/search?q=a'), 404, 'not_found');
   });
 
-  it('本文のないページも、タイトルで見つかる', async () => {
-    await ok(call(alice, 'POST', `${root}/pages`, { title: '白紙' }));
+  it('本文のないノートも、タイトルで見つかる', async () => {
+    await ok(call(alice, 'POST', `${root}/notes`, { title: '白紙' }));
     expect(await titles('白紙')).toEqual(['白紙']);
   });
 
@@ -369,23 +369,23 @@ describe('検索', () => {
 
   it('古い写しも、見つけて作り直せる', async () => {
     await add(BOOKS);
-    await database.pool.query('delete from page_search');
+    await database.pool.query('delete from note_search');
     await database.pool.query(`update links set target_title = '', relation_name = ''`);
-    const { rows: versions } = await database.pool.query('select id from page_snapshots');
+    const { rows: versions } = await database.pool.query('select id from note_snapshots');
     const ids = await findUnsearchable(database.db);
     expect(ids).toHaveLength(6);
-    for (const id of ids) await indexPage(database.db, id);
+    for (const id of ids) await indexNote(database.db, id);
     expect(await findUnsearchable(database.db)).toEqual([]);
     expect(await titles('記念館')).toEqual(['旅のメモ']);
     expect(Object.keys((await related('宮沢賢治')).linking)).toEqual(['著者', '']);
     // 作り直しただけでは、履歴は増えない。
-    const { rows: after } = await database.pool.query('select id from page_snapshots');
+    const { rows: after } = await database.pool.query('select id from note_snapshots');
     expect(after).toHaveLength(versions.length);
   });
 });
 
 describe('リンクの候補', () => {
-  it('まだないページも候補になり、同じ関係で使った名前が先に来る', async () => {
+  it('まだないノートも候補になり、同じ関係で使った名前が先に来る', async () => {
     await add({ ...BOOKS, 夏の予定: '海', 夏休み: '山' });
     const suggest = (q: string, relation = '') =>
       ok(call<string[]>(alice, 'GET', path('titles', { q, relation })));

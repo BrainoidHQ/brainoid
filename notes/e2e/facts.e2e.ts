@@ -4,7 +4,7 @@ import {
   expectAccessible,
   invite,
   lines,
-  openPage,
+  openNote,
   query,
   resetDatabase,
   type Sync,
@@ -29,12 +29,12 @@ const field = (page: Page, name: string) =>
   facts(page).getByRole('combobox', { name, exact: true });
 /** 入力欄の候補。種類のプルダウンの選択肢は含まない。 */
 const options = (page: Page) => page.getByRole('listbox').getByRole('option');
-const related = (page: Page) => page.getByRole('complementary', { name: 'つながっているページ' });
+const related = (page: Page) => page.getByRole('complementary', { name: 'つながっているノート' });
 
 /** 保存された欄。「著者: [[宮沢賢治]]」の形で、画面の順に並べる。 */
 const storedFacts = async (title: string): Promise<string[]> => {
   const found = await query<{ name: string; values: string[] }>(
-    `select o.name, o.values from page_properties o join pages p on p.id = o.page_id
+    `select o.name, o.values from note_properties o join notes p on p.id = o.note_id
      where p.title = $1 order by o.position`,
     [title],
   );
@@ -51,7 +51,7 @@ async function addProperty(page: Page, name: string): Promise<void> {
 
 /** クラス「本」に、著者と読んだ日を決める。 */
 async function defineBook(page: Page): Promise<void> {
-  await openPage(page, '本');
+  await openNote(page, '本');
   await page.getByLabel('種類').selectOption('クラス');
   await addProperty(page, '著者');
   await page.keyboard.type('人物');
@@ -70,25 +70,25 @@ async function chooseType(page: Page, type: string): Promise<void> {
   await page.keyboard.press('Enter');
 }
 
-test('クラスのページで項目を決めると、その型のページに欄が並び、一覧の列になる', async ({
+test('クラスのノートで項目を決めると、その型のノートに欄が並び、一覧の列になる', async ({
   browser,
 }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, 'メモ');
-  // 型のないページには、小さなボタンのほかに何も出さない。
+  await openNote(page, 'メモ');
+  // 型のないノートには、小さなボタンのほかに何も出さない。
   await expect(rows(page)).toHaveCount(0);
   await expect(facts(page).getByRole('button')).toHaveText(['型を付ける']);
 
   await defineBook(page);
   await expectAccessible(page);
 
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await chooseType(page, '本');
   // 選んだら、そのまま最初の欄に書ける。候補にない名前も書ける。
   await expect(field(page, '著者')).toBeFocused();
   await expectAccessible(page);
   await page.keyboard.type('宮沢賢治');
-  await expect(options(page)).toHaveText(['宮沢賢治新しいページ', '宮沢賢治文字のまま']);
+  await expect(options(page)).toHaveText(['宮沢賢治新しいノート', '宮沢賢治文字のまま']);
   await page.keyboard.press('Enter');
   // 何も書かずにEnterを押すと、次の欄へ進む。
   await page.keyboard.press('Enter');
@@ -104,7 +104,7 @@ test('クラスのページで項目を決めると、その型のページに�
     .toEqual(['著者: [[宮沢賢治]]', '読んだ日: 2026-12-05']);
 
   // 空のままでもよい。欄は出るが、何も保存しない。
-  await openPage(page, 'こころ');
+  await openNote(page, 'こころ');
   await chooseType(page, '本');
   await expect(field(page, '著者')).toBeFocused();
   await expect.poll(() => query(`select 1 from links where relation_key = '型'`)).toHaveLength(2);
@@ -119,7 +119,7 @@ test('クラスのページで項目を決めると、その型のページに�
   await expect(table.getByRole('row').nth(2)).toHaveText('銀河鉄道の夜宮沢賢治2026-12-05');
   await table.getByRole('button', { name: '読んだ日' }).click();
   await expect(page).toHaveURL(/sort=/);
-  // 書いていないページは、いつも最後になる。
+  // 書いていないノートは、いつも最後になる。
   await expect(table.getByRole('row').nth(1)).toContainText('銀河鉄道の夜');
   await expectAccessible(page);
   expect(problems).toEqual([]);
@@ -127,7 +127,7 @@ test('クラスのページで項目を決めると、その型のページに�
 
 test('本文に「著者:: 〇〇」と打つと欄に移り、1回で元に戻せる', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await body(page).click();
   await page.keyboard.type('著者:: [[宮沢賢治]]');
   await expect(page.getByText('Enterで欄に移す')).toBeVisible();
@@ -166,7 +166,7 @@ test('本文に「著者:: 〇〇」と打つと欄に移り、1回で元に戻�
 
 test('値を直す、消す、欄を消す', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '銀河鉄道の夜');
+  await openNote(page, '銀河鉄道の夜');
   await chooseType(page, '本');
   await expect(facts(page)).toContainText('種類を「クラス」にすると');
   await addProperty(page, '感想');
@@ -195,11 +195,11 @@ test('値を直す、消す、欄を消す', async ({ browser }) => {
 test('2人が同時に同じ項目を足しても、欄は1つになり、値はどちらも残る', async ({ browser }) => {
   const alice = await start(browser);
   const bob = await invite(browser, alice.page);
-  await openPage(alice.page, '銀河鉄道の夜');
+  await openNote(alice.page, '銀河鉄道の夜');
   await body(alice.page).click();
   await alice.page.keyboard.type('夜の旅');
   await expect.poll(() => stored('銀河鉄道の夜')).toBe('夜の旅');
-  await openPage(bob.page, '銀河鉄道の夜');
+  await openNote(bob.page, '銀河鉄道の夜');
   await expect(body(bob.page)).toHaveText('夜の旅');
 
   // 互いの変更が届かないうちに、同じ項目を足す。

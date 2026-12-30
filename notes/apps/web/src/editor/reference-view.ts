@@ -3,7 +3,7 @@ import {
   isActiveReply,
   isAiName,
   type Member,
-  pageKey,
+  noteKey,
   type Reply,
 } from '@brainoid/contract';
 import {
@@ -92,17 +92,17 @@ export class ReferenceView {
 
   setMembers(members: readonly Member[]): void {
     this.people = new Map(
-      members.flatMap((member) => member.usernames.map((name) => [pageKey(name), member])),
+      members.flatMap((member) => member.usernames.map((name) => [noteKey(name), member])),
     );
     for (const key of this.keys) this.decorate(key);
   }
 
   isPerson(name: string): boolean {
-    return isAiName(name) || this.people.has(pageKey(name));
+    return isAiName(name) || this.people.has(noteKey(name));
   }
 
   setAgents(titles: readonly string[]): void {
-    this.agents = new Set(titles.map(pageKey));
+    this.agents = new Set(titles.map(noteKey));
     for (const key of this.keys) this.decorate(key);
   }
 
@@ -144,8 +144,8 @@ export class ReferenceView {
     this.decorateMention(element, target);
     element.dataset.href = target ? this.hrefOf(target) : '';
     applyHref(element);
-    if (target?.kind === 'page') {
-      element.classList.toggle('missing', this.exists.get(pageKey(target.title)) === false);
+    if (target?.kind === 'note') {
+      element.classList.toggle('missing', this.exists.get(noteKey(target.title)) === false);
       this.checkLater(target.title);
     }
     if (target?.kind !== 'mention') {
@@ -156,15 +156,15 @@ export class ReferenceView {
   /** AIやエージェントに頼んだ行は、あとで見てもすぐわかるように、強い印にする。人なら色だけ。いない名前には、何もしない。 */
   private decorateMention(element: HTMLElement, target: ReferenceTarget | null): void {
     const to = addresseeOf(target);
-    const isRequest = to !== null && (to.agent === null || this.agents.has(pageKey(to.agent)));
+    const isRequest = to !== null && (to.agent === null || this.agents.has(noteKey(to.agent)));
     if (isRequest) this.options.onAiUsed();
     element.classList.toggle('to-ai', isRequest);
     if (target?.kind !== 'mention') return;
-    const person = isRequest ? undefined : this.people.get(pageKey(target.name));
+    const person = isRequest ? undefined : this.people.get(noteKey(target.name));
     element.classList.toggle('to-person', person !== undefined);
     // 名前を変えた人は、いまの名前で見せる。本文の文字は、書いたときのまま。
     const [current = target.name] = person?.usernames ?? [];
-    const isRenamed = pageKey(current) !== pageKey(target.name);
+    const isRenamed = noteKey(current) !== noteKey(target.name);
     element.classList.toggle('renamed', isRenamed);
     const figure = element.firstElementChild as HTMLElement;
     figure.textContent = isRenamed ? mention(current) : '';
@@ -172,7 +172,7 @@ export class ReferenceView {
     element.title = isRenamed ? `前の名前は${mention(target.name)}` : (person?.displayName ?? '');
   }
 
-  /** AIのアイコン。返事のものなら、何ページを読んだかも添える。押すと、ページは開かずに説明が出る。 */
+  /** AIのアイコン。返事のものなら、何ノートを読んだかも添える。押すと、ノートは開かずに説明が出る。 */
   private decorateReply(element: HTMLElement, replyId: string | null): void {
     this.options.onAiUsed();
     const reply = this.replies.get(replyId ?? '');
@@ -186,7 +186,7 @@ export class ReferenceView {
 
   private hrefOf(target: ReferenceTarget): string {
     switch (target.kind) {
-      case 'page':
+      case 'note':
         return linkPath(this.options.slug, target.title);
       case 'icon':
         return linkPath(this.options.slug, target.name);
@@ -201,7 +201,7 @@ export class ReferenceView {
   // ---- 開いても何もないリンク ----
 
   private checkLater(title: string): void {
-    const key = pageKey(title);
+    const key = noteKey(title);
     if (title.startsWith('/') || this.exists.has(key) || this.unchecked.has(key)) return;
     this.unchecked.set(key, title);
     this.checkTimer ??= setTimeout(() => void this.check(), CHECK_DELAY_MS);
@@ -213,7 +213,7 @@ export class ReferenceView {
     for (const [key] of asked) this.unchecked.delete(key);
     try {
       const found = await this.options.findExisting(asked.map(([, title]) => title));
-      const keys = new Set(found.map(pageKey));
+      const keys = new Set(found.map(noteKey));
       for (const [key] of asked) this.exists.set(key, keys.has(key));
       for (const key of this.keys) this.decorate(key);
     } catch {
@@ -300,7 +300,7 @@ function showFigure(
   target: ReferenceTarget | null,
   people: ReadonlyMap<string, Member>,
 ): void {
-  const member = target?.kind === 'icon' ? people.get(pageKey(target.name)) : undefined;
+  const member = target?.kind === 'icon' ? people.get(noteKey(target.name)) : undefined;
   const source = target?.kind === 'image' ? target.url : member?.photoUrl;
   const label = target?.kind === 'image' ? target.alt : target?.kind === 'icon' ? target.name : '';
   const shown = `${target?.kind} ${source ?? ''} ${label}`;
@@ -341,10 +341,10 @@ function showAiFigure(figure: HTMLElement, reads: number): void {
   face.className = 'avatar ai';
   face.textContent = AI_NAME;
   figure.replaceChildren(face);
-  figure.title = reads ? '読んだページを見る' : AI_NAME;
+  figure.title = reads ? '読んだノートを見る' : AI_NAME;
   if (!reads) return;
-  const note = document.createElement('span');
-  note.className = 'reads';
-  note.textContent = `参考${reads}ページ`;
-  figure.append(note);
+  const label = document.createElement('span');
+  label.className = 'reads';
+  label.textContent = `参考${reads}件`;
+  figure.append(label);
 }

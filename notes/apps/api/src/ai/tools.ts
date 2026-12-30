@@ -1,14 +1,14 @@
 import type { ProjectSummary } from '@brainoid/contract';
 import type { Database } from '../db/client.ts';
-import { findPageByTitle, listPages } from '../pages/pages.ts';
-import { searchPages } from '../pages/search.ts';
-import { kindNote, listLinkedFrom, readText } from './context.ts';
+import { findNoteByTitle, listNotes } from '../notes/notes.ts';
+import { searchNotes } from '../notes/search.ts';
+import { kindLabel, listLinkedFrom, readText } from './context.ts';
 import type { ToolCall } from './model.ts';
-import { clean, RECENT_PAGES } from './prompt.ts';
+import { clean, RECENT_NOTES } from './prompt.ts';
 
 export interface ToolOutcome {
   text: string;
-  /** 読んだページのIDと、リンクになっているURL。 */
+  /** 読んだノートのIDと、リンクになっているURL。 */
   read?: string;
   urls?: string[];
 }
@@ -16,7 +16,7 @@ export interface ToolOutcome {
 const RESULTS = 12;
 const RECENT = 50;
 /** AIが書いたものを、人が書いたものと同じように、よりどころにしないための印。 */
-const PROVISIONAL = '（AIが書いて、まだ人が確かめていないページ）';
+const PROVISIONAL = '（AIが書いて、まだ人が確かめていないノート）';
 const READ_CHARACTERS = 12_000;
 
 /**
@@ -30,8 +30,8 @@ export async function readWithTool(
 ): Promise<ToolOutcome> {
   const value = (key: string) => textOf(input, key, 300);
   switch (name) {
-    case 'search_pages': {
-      const { results } = await searchPages(db, project, value('query'), 0);
+    case 'search_notes': {
+      const { results } = await searchNotes(db, project, value('query'), 0);
       if (!results.length) return { text: '見つかりませんでした。' };
       const lines = results.slice(0, RESULTS).map(({ title, snippet, isProvisional }) => {
         const text = snippet.map((part) => part.text).join('');
@@ -39,29 +39,29 @@ export async function readWithTool(
       });
       return { text: clean(lines.join('\n')) };
     }
-    case 'read_page': {
+    case 'read_note': {
       const title = value('title').replace(/^\[\[|\]\]$/g, '');
-      const page = await findPageByTitle(db, project, title);
-      const linkedFrom = await listLinkedFrom(db, project, page?.title ?? title);
-      const body = page && (await readText(db, page.id, READ_CHARACTERS));
+      const note = await findNoteByTitle(db, project, title);
+      const linkedFrom = await listLinkedFrom(db, project, note?.title ?? title);
+      const body = note && (await readText(db, note.id, READ_CHARACTERS));
       const text = [
-        page
-          ? `[[${page.title}]]${kindNote(page.kind)}${page.isProvisional ? PROVISIONAL : ''}\n${body?.text || '（本文はまだありません）'}`
-          : 'まだ書かれていないページです。',
+        note
+          ? `[[${note.title}]]${kindLabel(note.kind)}${note.isProvisional ? PROVISIONAL : ''}\n${body?.text || '（本文はまだありません）'}`
+          : 'まだ書かれていないノートです。',
         ...linkedFrom,
       ].join('\n\n');
-      return page
-        ? { text: clean(text), read: page.id, urls: body?.urls ?? [] }
+      return note
+        ? { text: clean(text), read: note.id, urls: body?.urls ?? [] }
         : { text: clean(text) };
     }
-    case RECENT_PAGES.name: {
-      const { pages } = await listPages(db, project, null);
-      const lines = pages
+    case RECENT_NOTES.name: {
+      const { notes } = await listNotes(db, project, null);
+      const lines = notes
         .slice(0, RECENT)
         .map(
           ({ title, excerpt, updatedAt }) => `${updatedAt.slice(0, 10)} [[${title}]] ${excerpt}`,
         );
-      return { text: clean(lines.join('\n')) || 'まだページがありません。' };
+      return { text: clean(lines.join('\n')) || 'まだノートがありません。' };
     }
     default:
       return { text: 'その道具はありません。' };

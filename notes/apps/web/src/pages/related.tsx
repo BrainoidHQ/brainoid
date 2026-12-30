@@ -1,30 +1,30 @@
 import {
-  type CollectedPage,
+  type CollectedNote,
   type CollectionGroup,
-  type LinkingPages,
-  type PageSummary,
-  pageKey,
+  type LinkingNotes,
+  type NoteSummary,
+  noteKey,
   type SharedTarget,
 } from '@brainoid/contract';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
-import { connectionsKey, pagePath } from '../links.ts';
+import { connectionsKey, notePath } from '../links.ts';
 import { Choice, Choices } from '../parts/choice.tsx';
 import { type ListForm, ListFormChoices, useListForm } from '../parts/list-form.tsx';
-import { PageGrid } from '../parts/page-grid.tsx';
-import { KindMark, PageLines, ProvisionalMark } from '../parts/page-lines.tsx';
+import { NoteGrid } from '../parts/note-grid.tsx';
+import { KindMark, NoteLines, ProvisionalMark } from '../parts/note-lines.tsx';
 import { plainValue, ValueTexts } from '../parts/value-text.tsx';
 
 interface RelatedProps {
   slug: string;
   title: string;
-  /** まだないページ。同期サーバーから知らせが来ないので、ときどき見に行く。 */
+  /** まだないノート。同期サーバーから知らせが来ないので、ときどき見に行く。 */
   isDraft: boolean;
 }
 
-/** 本文の下に出る、つながっているページ。何もつながっていなければ、何も出さない。 */
+/** 本文の下に出る、つながっているノート。何もつながっていなければ、何も出さない。 */
 export function Related({ slug, title, isDraft }: RelatedProps) {
   const [isAll, setIsAll] = useState(false);
   const related = useQuery({
@@ -40,7 +40,7 @@ export function Related({ slug, title, isDraft }: RelatedProps) {
   if (!linking.length && !shared.length && !collected) return null;
 
   return (
-    <aside className="related" aria-label="つながっているページ">
+    <aside className="related" aria-label="つながっているノート">
       {collected > 0 && <Collection slug={slug} title={title} isDraft={isDraft} />}
       {linking.map((group) => (
         <Linking
@@ -57,19 +57,19 @@ export function Related({ slug, title, isDraft }: RelatedProps) {
   );
 }
 
-function Linking(props: { slug: string; group: LinkingPages; onShowAll: (() => void) | null }) {
+function Linking(props: { slug: string; group: LinkingNotes; onShowAll: (() => void) | null }) {
   const { slug, group, onShowAll } = props;
-  const rest = group.total - group.pages.length;
+  const rest = group.total - group.notes.length;
   return (
     <section>
       <h2>
         {group.relation ? (
-          <Link to={pagePath(slug, group.relation)}>{group.relation}</Link>
+          <Link to={notePath(slug, group.relation)}>{group.relation}</Link>
         ) : (
-          'このページへのリンク'
+          'このノートへのリンク'
         )}
       </h2>
-      <PageLines slug={slug} pages={group.pages} />
+      <NoteLines slug={slug} notes={group.notes} />
       {rest > 0 && <Rest count={rest} onShowAll={onShowAll} />}
     </section>
   );
@@ -78,40 +78,40 @@ function Linking(props: { slug: string; group: LinkingPages; onShowAll: (() => v
 function Rest({ count, onShowAll }: { count: number; onShowAll: (() => void) | null }) {
   return onShowAll ? (
     <button type="button" onClick={onShowAll}>
-      残りの{count}ページも表示
+      残りの{count}件も表示
     </button>
   ) : (
-    <p>ほかに{count}ページあります。</p>
+    <p>ほかに{count}件あります。</p>
   );
 }
 
 function Shared({ slug, group }: { slug: string; group: SharedTarget }) {
-  const rest = group.total - group.pages.length;
+  const rest = group.total - group.notes.length;
   return (
     <section>
       <h2>
-        <Link to={pagePath(slug, group.title)}>{group.title}</Link>
+        <Link to={notePath(slug, group.title)}>{group.title}</Link>
         <span className="meta">
           {group.relation ? `${group.relation}が同じ` : '同じリンクがある'}
         </span>
       </h2>
-      <PageLines slug={slug} pages={group.pages} />
+      <NoteLines slug={slug} notes={group.notes} />
       {rest > 0 && (
-        <Link className="rest" to={pagePath(slug, group.title)}>
-          「{group.title}」で、残りの{rest}ページも見る
+        <Link className="rest" to={notePath(slug, group.title)}>
+          「{group.title}」で、残りの{rest}件も見る
         </Link>
       )}
     </section>
   );
 }
 
-// ---- 型のページと、関係名のページ ----
+// ---- 型のノートと、関係名のノート ----
 
-/** 型に「本」を選んだページの一覧。まとめ方と並べ方はURLに残るので、そのまま人に渡せる。 */
+/** 型に「本」を選んだノートの一覧。まとめ方と並べ方はURLに残るので、そのまま人に渡せる。 */
 function Collection({ slug, title, isDraft }: RelatedProps) {
   const [params, setParams] = useSearchParams();
   const by = params.get('by') ?? '';
-  const [form, setForm] = useListForm(`${slug}/${pageKey(title)}`);
+  const [form, setForm] = useListForm(`${slug}/${noteKey(title)}`);
   const collection = useQuery({
     queryKey: [...connectionsKey(slug), 'collection', title, by],
     queryFn: () => api.getCollection(slug, title, by),
@@ -124,13 +124,13 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
   const groupBy = (relation: string) =>
     setParams(relation ? { by: relation } : {}, { replace: true, preventScrollReset: true });
   const isGrouped = kind === 'relation' || Boolean(by);
-  const pages = groups[0]?.pages ?? [];
+  const notes = groups[0]?.notes ?? [];
 
   return (
     <section>
       <h2>
-        {kind === 'type' ? `「${title}」のページ` : `${title}ごとのページ`}
-        <span className="meta">{total}ページ</span>
+        {kind === 'type' ? `「${title}」のノート` : `${title}ごとのノート`}
+        <span className="meta">{total}件</span>
       </h2>
       <div className="views">
         {relations.length > 0 && (
@@ -151,13 +151,13 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
         <Groups slug={slug} by={by || title} groups={groups} form={form} />
       ) : form === 'grid' ? (
         // 表で並べ替えてから切り替えたら、その順のまま並べる。
-        <PageGrid slug={slug} pages={sortPages(pages, columns, params)} />
+        <NoteGrid slug={slug} notes={sortNotes(notes, columns, params)} />
       ) : columns.length > 0 ? (
-        <PageTable slug={slug} columns={columns} pages={pages} />
+        <NoteTable slug={slug} columns={columns} notes={notes} />
       ) : (
-        <PageLines slug={slug} pages={pages} />
+        <NoteLines slug={slug} notes={notes} />
       )}
-      {shown < total && <p>新しく書かれた{shown}ページを並べています。</p>}
+      {shown < total && <p>新しく書かれた{shown}件を並べています。</p>}
     </section>
   );
 }
@@ -176,15 +176,15 @@ function Groups({ slug, by, groups, form }: GroupsProps) {
         <li key={group.title ?? ''}>
           <h3>
             {group.title === null ? (
-              `${by}のないページ`
+              `${by}のないノート`
             ) : (
-              <Link to={pagePath(slug, group.title)}>{group.title}</Link>
+              <Link to={notePath(slug, group.title)}>{group.title}</Link>
             )}
           </h3>
           {form === 'grid' ? (
-            <PageGrid slug={slug} pages={group.pages} />
+            <NoteGrid slug={slug} notes={group.notes} />
           ) : (
-            <Titles slug={slug} pages={group.pages} />
+            <Titles slug={slug} notes={group.notes} />
           )}
         </li>
       ))}
@@ -192,23 +192,23 @@ function Groups({ slug, by, groups, form }: GroupsProps) {
   );
 }
 
-function Titles({ slug, pages }: { slug: string; pages: PageSummary[] }) {
+function Titles({ slug, notes }: { slug: string; notes: NoteSummary[] }) {
   return (
     <ul>
-      {pages.map((page) => (
-        <li key={page.id}>
-          <Link to={pagePath(slug, page.title)}>{page.title}</Link>
-          <KindMark kind={page.kind} />
-          {page.isProvisional && <ProvisionalMark />}
+      {notes.map((note) => (
+        <li key={note.id}>
+          <Link to={notePath(slug, note.title)}>{note.title}</Link>
+          <KindMark kind={note.kind} />
+          {note.isProvisional && <ProvisionalMark />}
         </li>
       ))}
     </ul>
   );
 }
 
-/** クラスのページで決めたプロパティを、列にして並べる。見出しを押すと、その順に並ぶ。 */
-function PageTable(props: { slug: string; columns: readonly string[]; pages: CollectedPage[] }) {
-  const { slug, columns, pages } = props;
+/** クラスのノートで決めたプロパティを、列にして並べる。見出しを押すと、その順に並ぶ。 */
+function NoteTable(props: { slug: string; columns: readonly string[]; notes: CollectedNote[] }) {
+  const { slug, columns, notes } = props;
   const [params, setParams] = useSearchParams();
   const { sort, isDescending } = readSort(params);
   const sortBy = (name: string) => {
@@ -230,22 +230,22 @@ function PageTable(props: { slug: string; columns: readonly string[]; pages: Col
     </th>
   );
   return (
-    <div className="page-table">
+    <div className="note-table">
       <table>
         <thead>
           <tr>{[TITLE, ...columns].map(heading)}</tr>
         </thead>
         <tbody>
-          {sortPages(pages, columns, params).map((page) => (
-            <tr key={page.id}>
+          {sortNotes(notes, columns, params).map((note) => (
+            <tr key={note.id}>
               <th scope="row">
-                <Link to={pagePath(slug, page.title)}>{page.title}</Link>
-                <KindMark kind={page.kind} />
-                {page.isProvisional && <ProvisionalMark />}
+                <Link to={notePath(slug, note.title)}>{note.title}</Link>
+                <KindMark kind={note.kind} />
+                {note.isProvisional && <ProvisionalMark />}
               </th>
               {columns.map((name, index) => (
                 <td key={name}>
-                  <ValueTexts slug={slug} values={page.values[index] ?? []} />
+                  <ValueTexts slug={slug} values={note.values[index] ?? []} />
                 </td>
               ))}
             </tr>
@@ -264,22 +264,22 @@ const readSort = (params: URLSearchParams) => ({
   isDescending: params.has('desc'),
 });
 
-function sortPages(
-  pages: readonly CollectedPage[],
+function sortNotes(
+  notes: readonly CollectedNote[],
   columns: readonly string[],
   params: URLSearchParams,
-): readonly CollectedPage[] {
+): readonly CollectedNote[] {
   const { sort, isDescending } = readSort(params);
   const index = columns.indexOf(sort);
-  if (index === -1 && sort !== TITLE) return pages;
-  const keyOf = (page: CollectedPage) =>
-    index === -1 ? page.title : (page.values[index] ?? []).map(plainValue).join('、');
-  return pages
-    .map((page) => ({ page, key: keyOf(page) }))
+  if (index === -1 && sort !== TITLE) return notes;
+  const keyOf = (note: CollectedNote) =>
+    index === -1 ? note.title : (note.values[index] ?? []).map(plainValue).join('、');
+  return notes
+    .map((note) => ({ note, key: keyOf(note) }))
     .toSorted((a, b) => {
-      // まだ書いていないページは、どちらの順でも最後に置く。
+      // まだ書いていないノートは、どちらの順でも最後に置く。
       if (!a.key || !b.key) return Number(!a.key) - Number(!b.key);
       return order.compare(a.key, b.key) * (isDescending ? -1 : 1);
     })
-    .map(({ page }) => page);
+    .map(({ note }) => note);
 }

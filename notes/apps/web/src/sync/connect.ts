@@ -1,5 +1,5 @@
-import type { PageKind } from '@brainoid/contract';
-import { type ConnectionOptions, PageConnection } from '@brainoid/document';
+import type { NoteKind } from '@brainoid/contract';
+import { type ConnectionOptions, NoteConnection } from '@brainoid/document';
 import { createYDoc } from '@lexical/y';
 import { ApiError, api, currentIdentity } from '../api.ts';
 import { listUnsent, openUnsentStore } from './unsent.ts';
@@ -8,9 +8,9 @@ import { syncUrl } from './url.ts';
 /** この間、画面が隠れていたら切る。戻ってきたら、続きから受け取る。 */
 const HIDDEN_LIMIT_MS = 5 * 60 * 1000;
 
-export function connectPage(options: Omit<ConnectionOptions, 'url' | 'getToken'>): PageConnection {
+export function connectNote(options: Omit<ConnectionOptions, 'url' | 'getToken'>): NoteConnection {
   let writer: string | undefined;
-  const connection = new PageConnection({
+  const connection = new NoteConnection({
     ...options,
     url: syncUrl(),
     async getToken(forceRefresh) {
@@ -38,10 +38,10 @@ export function connectPage(options: Omit<ConnectionOptions, 'url' | 'getToken'>
   return connection;
 }
 
-/** ページを作る。作れない相手なら、繰り返さないようにnullを返す。 */
-export async function createPageFor(slug: string, title: string, kind: PageKind = 'page') {
+/** ノートを作る。作れない相手なら、繰り返さないようにnullを返す。 */
+export async function createNoteFor(slug: string, title: string, kind: NoteKind = 'note') {
   try {
-    return await api.createPage(slug, title, kind);
+    return await api.createNote(slug, title, kind);
   } catch (error) {
     const permanent = ['not_found', 'bad_request', 'invite_required', 'account_disabled'];
     if (error instanceof ApiError && permanent.includes(error.code)) return null;
@@ -53,11 +53,11 @@ export async function createPageFor(slug: string, title: string, kind: PageKind 
 export async function sendLeftovers(userId: string): Promise<void> {
   const places = await listUnsent(userId).catch(() => []);
   for (const place of places) {
-    const connection: PageConnection = connectPage({
-      page:
-        'pageId' in place
-          ? { id: place.pageId }
-          : { create: async () => (await createPageFor(place.slug, place.title))?.id ?? null },
+    const connection: NoteConnection = connectNote({
+      note:
+        'noteId' in place
+          ? { id: place.noteId }
+          : { create: async () => (await createNoteFor(place.slug, place.title))?.id ?? null },
       doc: createYDoc(),
       store: openUnsentStore(userId, place),
       // 控えを重ね終えたところで離れる。残りは、送り終えてから切れる。

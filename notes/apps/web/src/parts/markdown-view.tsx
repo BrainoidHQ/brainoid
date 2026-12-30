@@ -9,7 +9,7 @@ import {
 } from '@brainoid/document';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import { Avatar } from './avatar.tsx';
-import { PageLink } from './page-link.tsx';
+import { NoteLink } from './note-link.tsx';
 import { Picture } from './picture.tsx';
 
 interface MarkdownViewProps {
@@ -103,11 +103,11 @@ function ReferenceText({ slug, hasFigures, reference, children }: ReferenceTextP
   if (target.kind === 'icon') return target.name;
   const label = target.kind === 'image' ? target.alt || target.url : children;
   if (slug === null) return <span className="ref">{label}</span>;
-  if (target.kind === 'page') {
+  if (target.kind === 'note') {
     return (
-      <PageLink slug={slug} title={target.title}>
+      <NoteLink slug={slug} title={target.title}>
         {label}
-      </PageLink>
+      </NoteLink>
     );
   }
   return (

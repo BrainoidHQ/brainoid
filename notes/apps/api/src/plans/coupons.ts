@@ -26,7 +26,7 @@ const LISTED = 200;
 
 const toCoupon = (row: Row, usedBy: Coupon['usedBy']): Coupon => ({
   id: row.id,
-  note: row.note,
+  memo: row.memo,
   months: row.months,
   people: row.people,
   useCount: row.useCount,

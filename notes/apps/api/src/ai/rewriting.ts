@@ -5,7 +5,7 @@ import { and, eq } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { agentRuns, rewrites } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { getPage } from '../pages/pages.ts';
+import { getNote } from '../notes/notes.ts';
 import { requireAi } from './agents.ts';
 import { readText } from './context.ts';
 import type { Model } from './model.ts';
@@ -48,12 +48,12 @@ export async function requestRewrite(
   deps: AskingDependencies,
   project: ProjectSummary,
   userId: string,
-  pageId: string,
+  noteId: string,
   request: RewriteRequest,
 ): Promise<Rewrite> {
   const { db, env } = deps;
   const enqueue = requireAi(deps, project);
-  await getPage(db, project, pageId);
+  await getNote(db, project, noteId);
   const run = await db.transaction(async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
@@ -63,7 +63,7 @@ export async function requestRewrite(
       .insert(agentRuns)
       .values({
         projectId: project.id,
-        pageId,
+        noteId,
         userId,
         payerId: userId,
         question: randomUUID(),
@@ -80,11 +80,11 @@ export async function requestRewrite(
 }
 
 /** 頼んだ人のものだけを探す。ほかの人には、あることも知らせない。 */
-const isOwn = (project: ProjectSummary, userId: string, pageId: string, rewriteId: string) =>
+const isOwn = (project: ProjectSummary, userId: string, noteId: string, rewriteId: string) =>
   and(
     eq(agentRuns.id, rewriteId),
     eq(agentRuns.projectId, project.id),
-    eq(agentRuns.pageId, pageId),
+    eq(agentRuns.noteId, noteId),
     eq(agentRuns.userId, userId),
     eq(agentRuns.purpose, 'rewrite'),
   );
@@ -93,7 +93,7 @@ export async function getRewrite(
   db: Database,
   project: ProjectSummary,
   userId: string,
-  pageId: string,
+  noteId: string,
   rewriteId: string,
 ): Promise<Rewrite> {
   await giveUpAbandoned(db);
@@ -101,7 +101,7 @@ export async function getRewrite(
     .select({ run: agentRuns, text: rewrites.result })
     .from(agentRuns)
     .innerJoin(rewrites, eq(rewrites.runId, agentRuns.id))
-    .where(isOwn(project, userId, pageId, rewriteId));
+    .where(isOwn(project, userId, noteId, rewriteId));
   if (!found) throw new AppError('not_found', 'この変更案は、もうありません');
   return toRewrite(found.run, found.text);
 }
@@ -111,13 +111,13 @@ export async function dropRewrite(
   db: Database,
   project: ProjectSummary,
   userId: string,
-  pageId: string,
+  noteId: string,
   rewriteId: string,
 ): Promise<void> {
   const [run] = await db
     .update(agentRuns)
     .set({ stopRequested: true })
-    .where(isOwn(project, userId, pageId, rewriteId))
+    .where(isOwn(project, userId, noteId, rewriteId))
     .returning({ id: agentRuns.id });
   if (run) await db.delete(rewrites).where(eq(rewrites.runId, run.id));
 }
@@ -128,12 +128,12 @@ export async function rewrite(
   db: Database,
   model: Model,
   run: Run,
-  { page }: Place,
+  { note }: Place,
 ): Promise<RunResult> {
   const [asked] = await db.select().from(rewrites).where(eq(rewrites.runId, run.id));
   if (!asked) return { status: 'stopped', cost: 0 };
   const { order, text, isPart } = asked.request;
-  const around = aroundOf((await readText(db, page.id, Number.POSITIVE_INFINITY)).text, text);
+  const around = aroundOf((await readText(db, note.id, Number.POSITIVE_INFINITY)).text, text);
 
   let written = '';
   const stopping = new AbortController();
@@ -141,7 +141,7 @@ export async function rewrite(
   const talk = new Talk({
     model,
     system: REWRITE_SYSTEM,
-    prompt: buildRewritePrompt({ title: page.title, around, text, isPart, order }),
+    prompt: buildRewritePrompt({ title: note.title, around, text, isPart, order }),
     tools: [],
     limit: run.cost,
     turnsMax: 1,
@@ -169,15 +169,15 @@ export async function rewrite(
   return { status: 'done', ...spent };
 }
 
-/** ページのうち、選んだ文章の近くだけ。見つからなければ、先頭から。 */
-export function aroundOf(page: string, text: string): string {
-  if (page.length <= AROUND_CHARACTERS) return page;
+/** ノートのうち、選んだ文章の近くだけ。見つからなければ、先頭から。 */
+export function aroundOf(note: string, text: string): string {
+  if (note.length <= AROUND_CHARACTERS) return note;
   const first = text.trim().split('\n', 1)[0] ?? '';
-  const at = Math.max(0, page.indexOf(first)) + text.length / 2;
+  const at = Math.max(0, note.indexOf(first)) + text.length / 2;
   const from = Math.max(
     0,
-    Math.min(Math.floor(at - AROUND_CHARACTERS / 2), page.length - AROUND_CHARACTERS),
+    Math.min(Math.floor(at - AROUND_CHARACTERS / 2), note.length - AROUND_CHARACTERS),
   );
   const to = from + AROUND_CHARACTERS;
-  return `${from > 0 ? '（前略）\n' : ''}${page.slice(from, to)}${to < page.length ? '\n（後略）' : ''}`;
+  return `${from > 0 ? '（前略）\n' : ''}${note.slice(from, to)}${to < note.length ? '\n（後略）' : ''}`;
 }

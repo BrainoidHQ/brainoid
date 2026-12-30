@@ -11,11 +11,11 @@ import {
 import { and, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, pages, planGrants, users, withdrawnCosts } from '../db/schema.ts';
+import { agentRuns, notes, planGrants, users, withdrawnCosts } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
-import { getPage } from '../pages/pages.ts';
+import { getNote } from '../notes/notes.ts';
 import { isGoing, planOf } from '../plans/plans.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
@@ -23,9 +23,9 @@ import type { Enqueue } from './queue.ts';
 /** AIが働いた記録と、費用の上限。返事の文章は本文にだけあり、ここには残さない。 */
 
 export type Run = typeof agentRuns.$inferSelect;
-/** ページの中で働いた記録。チャットの答えのほかは、どれもこれになる。 */
-export type PageRun = Run & { pageId: string };
-export const isPageRun = (run: Run): run is PageRun => run.pageId !== null;
+/** ノートの中で働いた記録。チャットの答えのほかは、どれもこれになる。 */
+export type NoteRun = Run & { noteId: string };
+export const isNoteRun = (run: Run): run is NoteRun => run.noteId !== null;
 
 export const DOLLAR = 1_000_000;
 /** 1つのプロジェクトと、1人が、同時に頼める仕事の数。ほかの人への返事を、後ろで待たせ続けない。 */
@@ -273,15 +273,15 @@ export async function handOver(db: Database, enqueue: Enqueue, run: Run): Promis
   }
 }
 
-/** 頼んだページと、働いているエージェントのページを開いている人に知らせる。 */
+/** 頼んだノートと、働いているエージェントのノートを開いている人に知らせる。 */
 export async function announce(
   db: Queryable,
-  { pageId, agentId, purpose }: Pick<Run, 'pageId' | 'agentId'> & Partial<Pick<Run, 'purpose'>>,
+  { noteId, agentId, purpose }: Pick<Run, 'noteId' | 'agentId'> & Partial<Pick<Run, 'purpose'>>,
 ): Promise<void> {
   // 頼んだ人だけのものは、ほかの人の画面を動かさない。
   if (purpose) return;
-  for (const id of new Set([pageId, agentId])) {
-    if (id) await publish(db, { type: 'replies', pageId: id });
+  for (const id of new Set([noteId, agentId])) {
+    if (id) await publish(db, { type: 'replies', noteId: id });
   }
 }
 
@@ -294,33 +294,33 @@ export const toReply = (run: Run, agent: string | null, reads: Reply['reads']): 
   reads,
 });
 
-/** いまもあるページの、IDとタイトル。 */
+/** いまもあるノートの、IDとタイトル。 */
 export async function titlesOf(
   db: Queryable,
-  pageIds: readonly string[],
+  noteIds: readonly string[],
 ): Promise<Map<string, string>> {
-  const ids = [...new Set(pageIds)];
+  const ids = [...new Set(noteIds)];
   if (!ids.length) return new Map();
   const rows = await db
-    .select({ id: pages.id, title: pages.title })
-    .from(pages)
-    .where(and(inArray(pages.id, ids), isNull(pages.deletedAt)));
-  return new Map(rows.map((page) => [page.id, page.title]));
+    .select({ id: notes.id, title: notes.title })
+    .from(notes)
+    .where(and(inArray(notes.id, ids), isNull(notes.deletedAt)));
+  return new Map(rows.map((note) => [note.id, note.title]));
 }
 
 export async function listReplies(
   db: Database,
   project: ProjectSummary,
-  pageId: string,
+  noteId: string,
 ): Promise<Reply[]> {
-  await getPage(db, project, pageId);
+  await getNote(db, project, noteId);
   await giveUpAbandoned(db);
   const runs = await db
     .select()
     .from(agentRuns)
     .where(
       and(
-        eq(agentRuns.pageId, pageId),
+        eq(agentRuns.noteId, noteId),
         ne(agentRuns.question, ''),
         isNull(agentRuns.checked),
         isNull(agentRuns.purpose),
@@ -348,7 +348,7 @@ export async function listReplies(
 export async function stopReply(
   db: Database,
   project: ProjectSummary,
-  pageId: string,
+  noteId: string,
   runId: string,
 ): Promise<void> {
   const [run] = await db
@@ -358,7 +358,7 @@ export async function stopReply(
       and(
         eq(agentRuns.id, runId),
         eq(agentRuns.projectId, project.id),
-        eq(agentRuns.pageId, pageId),
+        eq(agentRuns.noteId, noteId),
       ),
     )
     .returning();
@@ -430,7 +430,7 @@ export interface RunResult {
   cost?: number;
   usage?: Usage;
   model?: string;
-  note?: string;
+  summary?: string;
   /** 指示を確かめただけなら、その結果。 */
   checked?: Run['checked'];
 }
@@ -441,7 +441,7 @@ export class TooLong extends Error {}
 export async function finishRun(
   db: Queryable,
   run: Run,
-  { status, problem = null, cost, usage, model, note, checked }: RunResult,
+  { status, problem = null, cost, usage, model, summary, checked }: RunResult,
 ): Promise<void> {
   await db
     .update(agentRuns)
@@ -451,7 +451,7 @@ export async function finishRun(
       finishedAt: new Date(),
       ...(cost === undefined ? {} : { cost }),
       ...(model ? { model } : {}),
-      ...(note ? { note } : {}),
+      ...(summary ? { summary } : {}),
       ...(checked ? { checked } : {}),
       ...(usage
         ? {

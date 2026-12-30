@@ -3,7 +3,7 @@ import {
   body,
   expectAccessible,
   invite,
-  openPage,
+  openNote,
   query,
   resetDatabase,
   type Sync,
@@ -25,9 +25,9 @@ test.afterEach(async () => {
 const field = (page: Page) => page.getByRole('textbox', { name: '質問' });
 const answers = (page: Page) => page.locator('.answer');
 
-test('ページを開かずに聞き、読んだページへ移り、続きを聞く', async ({ browser }) => {
+test('ノートを開かずに聞き、読んだノートへ移り、続きを聞く', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '宮沢賢治');
+  await openNote(page, '宮沢賢治');
   await body(page).click();
   await page.keyboard.type('岩手の人');
   await expect.poll(() => stored('宮沢賢治')).toBe('岩手の人');
@@ -45,13 +45,13 @@ test('ページを開かずに聞き、読んだページへ移り、続きを�
   await expect(answers(page).getByRole('status')).toBeVisible();
   await expect(answers(page)).toContainText('以上です。');
   await expect(answers(page).getByRole('status')).toHaveCount(0);
-  await expect(answers(page).locator('footer')).toContainText('読んだページ：宮沢賢治');
+  await expect(answers(page).locator('footer')).toContainText('読んだノート：宮沢賢治');
   await expectAccessible(page);
 
   await answers(page).getByRole('button', { name: 'コピー' }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('- [[宮沢賢治]]');
 
-  // 答えの中のリンクからページを開き、戻ってきて続ける。
+  // 答えの中のリンクからノートを開き、戻ってきて続ける。
   await answers(page).locator('.markdown').getByRole('link', { name: '宮沢賢治' }).click();
   await expect(body(page)).toContainText('岩手の人');
   await page.goBack();

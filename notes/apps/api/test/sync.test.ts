@@ -4,7 +4,7 @@ import {
   decodeFrame,
   encodeUpdate,
   type Me,
-  type PageSummary,
+  type NoteSummary,
   type ProjectSummary,
   type ServerMessage,
 } from '@brainoid/contract';
@@ -12,8 +12,8 @@ import { $lines, lineText, parseMarkdown } from '@brainoid/document';
 import { type Bytes, createDocument, readDocument } from '@brainoid/document/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $split, $type } from '../../../packages/document/test/client.ts';
-import { appendUpdate, loadDocument } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { appendUpdate, loadDocument } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { Room, type Session } from '../src/sync/room.ts';
 import {
   alice,
@@ -33,15 +33,15 @@ useApi();
 
 let aliceId: string;
 let project: ProjectSummary;
-let page: PageSummary;
+let note: NoteSummary;
 let lines: Line[] = [];
 let writers: Writer[] = [];
 
 beforeEach(async () => {
   aliceId = (await ok(call<Me>(alice, 'POST', '/session'))).id;
   project = await createBlankProject(alice, 'Notes');
-  page = await ok(
-    call<PageSummary>(alice, 'POST', `/projects/${project.slug}/pages`, { title: 'ページ' }),
+  note = await ok(
+    call<NoteSummary>(alice, 'POST', `/projects/${project.slug}/notes`, { title: 'ノート' }),
   );
 });
 afterEach(async () => {
@@ -60,7 +60,7 @@ async function line(options?: ConstructorParameters<typeof Line>[0]): Promise<Li
   return added;
 }
 function open(on: Line, who: Person = alice, store?: MemoryStore): Writer {
-  const writer = new Writer(on, { id: page.id }, who, store);
+  const writer = new Writer(on, { id: note.id }, who, store);
   writers.push(writer);
   return writer;
 }
@@ -71,14 +71,14 @@ async function invite(who: Person): Promise<string> {
   return (await ok(call<Me>(who, 'POST', '/session'))).id;
 }
 async function storedText(): Promise<string> {
-  const { document } = await loadDocument(database.db, page.id);
+  const { document } = await loadDocument(database.db, note.id);
   const text = readDocument(document.encode()).map(lineText).join('\n');
   document.destroy();
   return text;
 }
 
 const excerpt = async () =>
-  (await ok(call<PageSummary>(alice, 'GET', `/projects/${project.slug}/pages/${page.id}`))).excerpt;
+  (await ok(call<NoteSummary>(alice, 'GET', `/projects/${project.slug}/notes/${note.id}`))).excerpt;
 const typeAtEnd = (writer: Writer, text: string) =>
   writer.edit(() => {
     const last = $lines().length - 1;
@@ -94,7 +94,7 @@ async function agree(all: readonly Writer[]): Promise<void> {
 }
 
 describe('同期', () => {
-  it('空のページを2人が同時に開いて書いても、どちらも残る', async () => {
+  it('空のノートを2人が同時に開いて書いても、どちらも残る', async () => {
     const on = await line();
     await invite(bob);
     const [a, b] = [open(on), open(on, bob)] as const;
@@ -122,7 +122,7 @@ describe('同期', () => {
     for (let n = 0; n < 20; n++) expect(b.text()).toContain(`<${n}>`);
     // 番号は、飛ばず、重ならない。
     const { rows } = await database.pool.query<{ seqs: string[] }>(
-      'select array_agg(seq order by seq) as seqs from page_updates',
+      'select array_agg(seq order by seq) as seqs from note_updates',
     );
     expect(rows[0]?.seqs.map(Number)).toEqual(rows[0]?.seqs.map((_, index) => index + 1));
   });
@@ -176,7 +176,7 @@ describe('同期', () => {
     await agree([a, b]);
     await database.pool.query(`
       create function fail() returns trigger language plpgsql as $$ begin raise 'full'; end $$;
-      create trigger fail before insert on page_updates execute function fail();
+      create trigger fail before insert on note_updates execute function fail();
     `);
     try {
       typeAtEnd(a, '後');
@@ -185,7 +185,7 @@ describe('同期', () => {
       expect(a.store.items.size).toBeGreaterThan(0);
       expect(b.text()).toBe('前');
     } finally {
-      await database.pool.query('drop trigger fail on page_updates; drop function fail()');
+      await database.pool.query('drop trigger fail on note_updates; drop function fail()');
     }
     await agree([a, b]);
     expect(b.text()).toBe('前後');
@@ -194,7 +194,7 @@ describe('同期', () => {
   it('切れている間に書いて画面を閉じても、次に開いたときに送られる', async () => {
     const on = await line();
     const store = new MemoryStore();
-    const closed = new Writer(on, { id: page.id }, alice, store);
+    const closed = new Writer(on, { id: note.id }, alice, store);
     await closed.opened();
     typeAtEnd(closed, '送った分。');
     await closed.saved();
@@ -219,13 +219,13 @@ describe('同期', () => {
     closed.connection.leave();
   });
 
-  it('まだないページは、書いたときに作られる。作れなければ、作れるまで待つ', async () => {
+  it('まだないノートは、書いたときに作られる。作れなければ、作れるまで待つ', async () => {
     const on = await line();
     let attempts = 0;
     const create = async () => {
       if (++attempts < 3) throw new Error('つながらない');
-      const path = `/projects/${project.slug}/pages`;
-      return (await ok(call<PageSummary>(alice, 'POST', path, { title: '新しい' }))).id;
+      const path = `/projects/${project.slug}/notes`;
+      return (await ok(call<NoteSummary>(alice, 'POST', path, { title: '新しい' }))).id;
     };
     const people = [1, 2].map(() => new Writer(on, { create }, alice)) as [Writer, Writer];
     writers.push(...people);
@@ -238,7 +238,7 @@ describe('同期', () => {
     await agree([a, b]);
     expect(a.markdown()).toHaveLength(1);
     expect(a.text()).toMatch(/^(アリスボブ|ボブアリス)$/);
-    const { rows } = await database.pool.query("select title from pages where title = '新しい'");
+    const { rows } = await database.pool.query("select title from notes where title = '新しい'");
     expect(rows).toHaveLength(1);
   });
 
@@ -255,15 +255,15 @@ describe('同期', () => {
   it('APIからの編集も、開いている画面に届く', async () => {
     const on = await line();
     const target = await ok(
-      call<PageSummary>(alice, 'POST', `/projects/${project.slug}/pages`, { title: '行き先' }),
+      call<NoteSummary>(alice, 'POST', `/projects/${project.slug}/notes`, { title: '行き先' }),
     );
     const writer = open(on);
     await writer.opened();
     typeAtEnd(writer, '[[行き先]] へ');
     await writer.saved();
-    await indexPage(database.db, page.id);
+    await indexNote(database.db, note.id);
     await ok(
-      call(alice, 'PATCH', `/projects/${project.slug}/pages/${target.id}`, { title: '新しい先' }),
+      call(alice, 'PATCH', `/projects/${project.slug}/notes/${target.id}`, { title: '新しい先' }),
     );
     await until(() => writer.text() === '[[新しい先]] へ', '書き換えが届く');
   });
@@ -277,8 +277,8 @@ describe('同期', () => {
       typeAtEnd(a, text);
       await a.saved();
     }
-    await indexPage(database.db, page.id);
-    await database.pool.query('delete from page_updates');
+    await indexNote(database.db, note.id);
+    await database.pool.query('delete from note_updates');
     b.connection.resume();
     await agree([a, b]);
     expect(b.text()).toBe('123');
@@ -294,11 +294,11 @@ describe('同期', () => {
 });
 
 describe('つながり', () => {
-  it('つながるページが変わると、その先を開いている人にだけ伝わる', async () => {
+  it('つながるノートが変わると、その先を開いている人にだけ伝わる', async () => {
     const [one, two] = [await line(), await line()];
     const create = (title: string) =>
-      ok(call<PageSummary>(alice, 'POST', `/projects/${project.slug}/pages`, { title }));
-    const open = (on: Line, { id }: PageSummary) => {
+      ok(call<NoteSummary>(alice, 'POST', `/projects/${project.slug}/notes`, { title }));
+    const open = (on: Line, { id }: NoteSummary) => {
       const writer = new Writer(on, { id }, alice);
       writers.push(writer);
       return writer;
@@ -308,19 +308,19 @@ describe('つながり', () => {
       await create('本'),
       await create('別'),
     ];
-    const book = open(one, page);
+    const book = open(one, note);
     // 別のサーバーで開いている人にも伝わる。
     const watching = { author: open(two, author), type: open(two, type), other: open(two, other) };
     await Promise.all([book, ...Object.values(watching)].map((writer) => writer.opened()));
 
     typeAtEnd(book, '著者:: [[夏目漱石]]');
-    await until(() => watching.author.relatedChanges === 1, '著者のページに伝わる');
+    await until(() => watching.author.relatedChanges === 1, '著者のノートに伝わる');
     book.edit(() => $split(0, $lines()[0]?.getTextContentSize() ?? 0));
     typeAtEnd(book, 'type:: [[本]]');
     // まとめ方に関わるので、つながる先のすべてに伝える。
     await until(
       () => watching.type.relatedChanges === 1 && watching.author.relatedChanges === 2,
-      '型のページに伝わる',
+      '型のノートに伝わる',
     );
     // つながりが変わらない編集では、読み直させない。
     book.edit(() => $split(1, $lines()[1]?.getTextContentSize() ?? 0));
@@ -330,34 +330,34 @@ describe('つながり', () => {
     expect(Object.values(watching).map((writer) => writer.relatedChanges)).toEqual([2, 1, 0]);
   }, 20_000);
 
-  it('起動したときに、検索の写しがないページを作り直す', async () => {
+  it('起動したときに、検索の写しがないノートを作り直す', async () => {
     await ok(
       call(alice, 'POST', `/projects/${project.slug}/import`, {
-        pages: Array.from({ length: 70 }, (_, n) => ({ title: `p${n}`, markdown: '見つかる' })),
+        notes: Array.from({ length: 70 }, (_, n) => ({ title: `p${n}`, markdown: '見つかる' })),
       }),
     );
-    await database.pool.query('delete from page_search');
+    await database.pool.query('delete from note_search');
     await line();
     await until(async () => {
-      const { rows } = await database.pool.query('select count(*)::int as count from page_search');
+      const { rows } = await database.pool.query('select count(*)::int as count from note_search');
       return rows[0].count === 71;
-    }, '全ページの写しができる');
+    }, 'すべてのノートの写しができる');
   });
 });
 
 describe('誰が開けるか', () => {
-  it('参加していない人、消えたページ、期限切れのログインは開けない', async () => {
+  it('参加していない人、消えたノート、期限切れのログインは開けない', async () => {
     const on = await line();
     const stranger = open(on, carol);
     await stranger.reaches('gone');
-    await ok(call(alice, 'DELETE', `/projects/${project.slug}/pages/${page.id}`));
+    await ok(call(alice, 'DELETE', `/projects/${project.slug}/notes/${note.id}`));
     await open(on).reaches('gone');
 
     const code = await new Promise<number>((resolve) => {
       const socket = new WebSocket(on.url);
       socket.onopen = async () => {
         const token = await signToken(alice, { exp: 1 });
-        socket.send(JSON.stringify({ type: 'open', token, pageId: page.id, since: null }));
+        socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
       };
       socket.onclose = (event) => resolve(event.code);
     });
@@ -384,7 +384,7 @@ describe('誰が開けるか', () => {
       '参加者から外す',
       (id: string) => call(alice, 'DELETE', `/projects/${project.slug}/members/${id}`),
     ],
-    ['ページを消す', () => call(alice, 'DELETE', `/projects/${project.slug}/pages/${page.id}`)],
+    ['ノートを消す', () => call(alice, 'DELETE', `/projects/${project.slug}/notes/${note.id}`)],
   ])('開いている途中の人も、%sと開けない', async (_, revoke) => {
     const on = await line();
     const bobId = await invite(bob);
@@ -392,11 +392,11 @@ describe('誰が開けるか', () => {
     const blocker = await database.pool.connect();
     let b: Writer;
     try {
-      await blocker.query('begin; lock table page_snapshots in access exclusive mode');
+      await blocker.query('begin; lock table note_snapshots in access exclusive mode');
       b = open(on, bob);
       await until(async () => {
         const { rows } = await blocker.query(
-          "select 1 from pg_locks where relation = 'page_snapshots'::regclass and not granted",
+          "select 1 from pg_locks where relation = 'note_snapshots'::regclass and not granted",
         );
         return rows.length > 0;
       }, '本文を読もうとする');
@@ -448,7 +448,7 @@ describe('今いる人', () => {
 
 describe('部屋', () => {
   it('ほかのサーバーが先に保存した更新を、番号の順に、抜かさず配る', async () => {
-    const room = new Room(database.db, page.id, project.id);
+    const room = new Room(database.db, note.id, project.id);
     const heard: number[] = [];
     const session = (id: string, hear: boolean): Session => ({
       id,
@@ -466,11 +466,11 @@ describe('部屋', () => {
     const [first, second, third, fourth] = updates as [Bytes, Bytes, Bytes, Bytes];
     await room.receive(sender, 1, first);
     // 知らせが届く前に、こちらの保存が割り込んだ場合。
-    await appendUpdate(database.db, page.id, second, aliceId);
+    await appendUpdate(database.db, note.id, second, aliceId);
     await room.receive(sender, 2, third);
     expect(heard).toEqual([1, 2, 3]);
     // 壊れた更新のあとで作り直す間に、進んでいた場合。
-    await appendUpdate(database.db, page.id, fourth, aliceId);
+    await appendUpdate(database.db, note.id, fourth, aliceId);
     await room.receive(sender, 3, new Uint8Array([1, 2, 3]));
     await room.catchUp(4);
     expect(heard).toEqual([1, 2, 3, 4]);
@@ -498,7 +498,7 @@ describe('壊れた相手', () => {
       socket.onopen = resolve;
     });
     const token = await signToken(alice);
-    socket.send(JSON.stringify({ type: 'open', token, pageId: page.id, since: null }));
+    socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
     const next = async (type: ServerMessage['type']) => {
       await until(() => messages.some((message) => message.type === type), type);
       return messages.splice(0).find((message) => message.type === type);
@@ -537,7 +537,7 @@ describe('壊れた相手', () => {
     expect(await next('saved')).toEqual({ type: 'saved', id: 1, seq: 1 });
     socket.send(encodeUpdate(2, update));
     expect(await next('saved')).toEqual({ type: 'saved', id: 2, seq: 1 });
-    const { rows } = await database.pool.query('select count(*)::int as count from page_updates');
+    const { rows } = await database.pool.query('select count(*)::int as count from note_updates');
     expect(rows).toEqual([{ count: 1 }]);
     socket.close();
   });
@@ -568,7 +568,7 @@ describe('壊れた相手', () => {
     await new Promise((resolve) => {
       socket.onopen = resolve;
     });
-    const hello = JSON.stringify({ type: 'open', token: 'x', pageId: page.id, since: null });
+    const hello = JSON.stringify({ type: 'open', token: 'x', noteId: note.id, since: null });
     return { socket, closed, asked, hello };
   }
 

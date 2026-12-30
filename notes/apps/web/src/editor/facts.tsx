@@ -1,11 +1,11 @@
 import {
   NO_FACTS,
-  type PageClass,
-  type PageFacts,
-  type PageKind,
+  type NoteClass,
+  type NoteFacts,
+  type NoteKind,
+  noteKey,
+  noteTitleSchema,
   type PropertyDefinition,
-  pageKey,
-  pageTitleSchema,
   parseSchedule,
   parseTrigger,
   whenAdded,
@@ -17,7 +17,7 @@ import {
   imageSource,
   imageText,
   linkedTitles,
-  pageLink,
+  noteLink,
   readImage,
   toName,
 } from '@brainoid/document';
@@ -33,19 +33,19 @@ import {
 } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
-import { connectionsKey, pagePath } from '../links.ts';
+import { connectionsKey, notePath } from '../links.ts';
 import { ChoiceField, type FieldChoice } from '../parts/choice-field.tsx';
 import { ValueText } from '../parts/value-text.tsx';
 
 /**
  * タイトルの下の、型とプロパティの欄。
- * 型のないページでは「型を付ける」だけを小さく出す。型を選ぶと、クラスのページで決めた欄が並ぶ。
+ * 型のないノートでは「型を付ける」だけを小さく出す。型を選ぶと、クラスのノートで決めた欄が並ぶ。
  * どの欄も空のままでよく、決めたものと違うことを書いてもよい。
  */
 
 interface FactsProps {
   slug: string;
-  kind: PageKind;
+  kind: NoteKind;
   /** 編集画面ができるまではnull。 */
   facts: FactsStore | null;
   editor: LexicalEditor | null;
@@ -73,16 +73,16 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
   }, [typeClass]);
 
   const definitions = [...(kind === 'agent' ? [WHEN] : []), ...(typeClass?.properties ?? [])];
-  const defined = new Set(definitions.map(({ name }) => pageKey(name)));
-  const valuesOf = (key: string) => properties.find(({ name }) => pageKey(name) === key)?.values;
+  const defined = new Set(definitions.map(({ name }) => noteKey(name)));
+  const valuesOf = (key: string) => properties.find(({ name }) => noteKey(name) === key)?.values;
   const rows = [
     ...definitions.map((definition) => ({
       definition,
       name: definition.name,
-      values: valuesOf(pageKey(definition.name)) ?? [],
+      values: valuesOf(noteKey(definition.name)) ?? [],
     })),
     ...properties
-      .filter(({ name }) => !defined.has(pageKey(name)))
+      .filter(({ name }) => !defined.has(noteKey(name)))
       .map((property) => ({ definition: null, ...property })),
   ];
   return (
@@ -90,7 +90,7 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
       <div className="fact-heads">
         {children}
         {/* クラスは型を決める側、エージェントは働く側なので、付いているときだけ見せる。 */}
-        {facts && (kind === 'page' || type !== null) && (
+        {facts && (kind === 'note' || type !== null) && (
           <Type
             slug={slug}
             type={type}
@@ -103,13 +103,13 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
         )}
       </div>
       {kind === 'class' && !rows.length && (
-        <p className="fact-note">
-          この型のページに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
+        <p className="fact-hint">
+          この型のノートに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
         </p>
       )}
       {type !== null && typeClass === null && !rows.length && (
-        <p className="fact-note">
-          <Link to={pagePath(slug, type)}>「{type}」のページ</Link>
+        <p className="fact-hint">
+          <Link to={notePath(slug, type)}>「{type}」のノート</Link>
           の種類を「クラス」にすると、ここに出すプロパティを決められます
         </p>
       )}
@@ -117,7 +117,7 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
         <dl>
           {rows.map(({ definition, name, values }) => (
             <Property
-              key={pageKey(name)}
+              key={noteKey(name)}
               slug={slug}
               kind={kind}
               name={name}
@@ -125,20 +125,20 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
               definition={definition}
               facts={facts}
               isEditable={isEditable}
-              isOpened={opened === pageKey(name)}
+              isOpened={opened === noteKey(name)}
               onClosed={() => setOpened(null)}
-              isTaken={taken !== null && pageKey(taken) === pageKey(name)}
+              isTaken={taken !== null && noteKey(taken) === noteKey(name)}
             />
           ))}
         </dl>
       )}
-      {facts && isEditable && (type !== null || rows.length > 0 || kind !== 'page') && (
+      {facts && isEditable && (type !== null || rows.length > 0 || kind !== 'note') && (
         <AddProperty
           slug={slug}
           known={rows.map(({ name }) => name)}
           onAdd={(name) => {
             facts.edit(() => facts.add(name));
-            setOpened(pageKey(name));
+            setOpened(noteKey(name));
           }}
         />
       )}
@@ -151,7 +151,7 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
 
 const WHEN: PropertyDefinition = { name: 'いつ', value: '例：毎朝7時', target: null };
 
-function useFacts(facts: FactsStore | null): PageFacts {
+function useFacts(facts: FactsStore | null): NoteFacts {
   const latest = useRef({ text: '', value: NO_FACTS });
   const subscribe = useCallback(
     (listener: () => void) => facts?.observe(listener) ?? (() => {}),
@@ -174,10 +174,10 @@ function useEditable(editor: LexicalEditor | null): boolean {
   return useSyncExternalStore(subscribe, () => editor?.isEditable() ?? false);
 }
 
-/** 型に選んだページがクラスなら、その定義。クラスでなければnull、まだ分からなければundefined。 */
-function useClass(slug: string, type: string | null): PageClass | null | undefined {
+/** 型に選んだノートがクラスなら、その定義。クラスでなければnull、まだ分からなければundefined。 */
+function useClass(slug: string, type: string | null): NoteClass | null | undefined {
   const found = useQuery({
-    queryKey: [...connectionsKey(slug), 'class', pageKey(type ?? '')],
+    queryKey: [...connectionsKey(slug), 'class', noteKey(type ?? '')],
     queryFn: () => api.findClass(slug, type ?? ''),
     enabled: type !== null,
     staleTime: 0,
@@ -196,14 +196,14 @@ interface TypeProps {
 
 function Type({ slug, type, isEditable, onChange }: TypeProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const choices = usePageChoices(slug, '型', draft, (title) => title);
+  const choices = useNoteChoices(slug, '型', draft, (title) => title);
   const close = () => setDraft(null);
 
   if (type !== null) {
     return (
       <span className="fact-type">
         <span className="fact-name">型</span>
-        <Link to={pagePath(slug, type)}>{type}</Link>
+        <Link to={notePath(slug, type)}>{type}</Link>
         {isEditable && <Remove label={`型「${type}」を外す`} onRemove={() => onChange(null)} />}
       </span>
     );
@@ -235,8 +235,8 @@ function Type({ slug, type, isEditable, onChange }: TypeProps) {
   );
 }
 
-/** 書いている文字に合うページと、まだない名前。draftがnullなら、探さない。 */
-function usePageChoices(
+/** 書いている文字に合うノートと、まだない名前。draftがnullなら、探さない。 */
+function useNoteChoices(
   slug: string,
   relation: string,
   draft: string | null,
@@ -245,7 +245,7 @@ function usePageChoices(
   const typed = (draft ?? '').trim().replace(/^\[\[|\]\]$/g, '');
   const isAsked = draft !== null && !typed.includes('[[');
   const titles = useQuery({
-    queryKey: ['projects', slug, 'titles', pageKey(typed), pageKey(relation)],
+    queryKey: ['projects', slug, 'titles', noteKey(typed), noteKey(relation)],
     queryFn: () =>
       typed ? api.suggestTitles(slug, typed, relation) : api.suggestFitting(slug, relation),
     enabled: isAsked,
@@ -255,18 +255,18 @@ function usePageChoices(
   if (!isAsked) return [];
   const names = sameFirst(titles.data ?? [], typed);
   const choices: FieldChoice[] = names.map((name) => ({ name, value: toValue(name) }));
-  const title = pageTitleSchema.safeParse(typed).data;
-  if (title && !names.some((name) => pageKey(name) === pageKey(title))) {
-    choices.push({ name: title, value: toValue(title), note: '新しいページ' });
+  const title = noteTitleSchema.safeParse(typed).data;
+  if (title && !names.some((name) => noteKey(name) === noteKey(title))) {
+    choices.push({ name: title, value: toValue(title), hint: '新しいノート' });
   }
   return choices;
 }
 
 /** 前の文字で探した結果も混じるので、いまの文字に合うものだけにする。同じ名前があれば先頭にする。 */
 function sameFirst(names: readonly string[], typed: string): string[] {
-  const key = pageKey(typed);
-  const found = names.filter((name) => pageKey(name).includes(key));
-  const isSame = (name: string) => pageKey(name) === key;
+  const key = noteKey(typed);
+  const found = names.filter((name) => noteKey(name).includes(key));
+  const isSame = (name: string) => noteKey(name) === key;
   return [...found.filter(isSame), ...found.filter((name) => !isSame(name))];
 }
 
@@ -274,10 +274,10 @@ function sameFirst(names: readonly string[], typed: string): string[] {
 
 interface PropertyProps {
   slug: string;
-  kind: PageKind;
+  kind: NoteKind;
   name: string;
   values: readonly string[];
-  /** 型のクラスで決めた欄。このページだけの欄ならnull。 */
+  /** 型のクラスで決めた欄。このノートだけの欄ならnull。 */
   definition: PropertyDefinition | null;
   facts: FactsStore;
   isEditable: boolean;
@@ -324,7 +324,7 @@ function Property(props: PropertyProps) {
   return (
     <div className="fact" data-taken={isTaken || undefined}>
       <dt className="fact-name">
-        <Link to={pagePath(slug, name)}>{name}</Link>
+        <Link to={notePath(slug, name)}>{name}</Link>
       </dt>
       <dd>
         {values.map((value) =>
@@ -410,7 +410,7 @@ const Remove = ({ label, onRemove }: { label: string; onRemove: () => void }) =>
 
 interface ValueFieldProps {
   slug: string;
-  kind: PageKind;
+  kind: NoteKind;
   name: string;
   definition: PropertyDefinition | null;
   /** 書き直す前の値。新しく足すなら空。 */
@@ -436,34 +436,34 @@ function ValueField(props: ValueFieldProps) {
   const isLinked = linkedTitles(typed).length > 0;
   const isWhen = definition === WHEN;
   const image = toImage(kind, definition, typed);
-  // クラスのページでは、値の代わりに、何が入るかを選ぶ。候補はほかのクラスになる。
-  // エージェントの「いつ」では、どのクラスのページに、何が起きたときかを選べる。
-  const pages = usePageChoices(
+  // クラスのノートでは、値の代わりに、何が入るかを選ぶ。候補はほかのクラスになる。
+  // エージェントの「いつ」では、どのクラスのノートに、何が起きたときかを選べる。
+  const notes = useNoteChoices(
     slug,
     kind === 'class' || isWhen ? '型' : name,
     isActive && !isLinked && !image && (typed || !isText || isWhen) ? draft : null,
-    isWhen ? whenAdded : pageLink,
+    isWhen ? whenAdded : noteLink,
   );
-  const watched = isWhen && isActive ? readWatched(typed, pages) : null;
+  const watched = isWhen && isActive ? readWatched(typed, notes) : null;
   const watchedClass = useClass(slug, watched?.type ?? null);
-  const title = isText || isLinked ? null : (pageTitleSchema.safeParse(typed).data ?? null);
+  const title = isText || isLinked ? null : (noteTitleSchema.safeParse(typed).data ?? null);
 
   const own: FieldChoice[] = typed
     ? [
         {
           name: typed,
           value: image ?? typed,
-          ...(isLinked ? {} : { note: image ? '画像' : '文字のまま' }),
+          ...(isLinked ? {} : { hint: image ? '画像' : '文字のまま' }),
         },
       ]
     : [];
   const fixed = fixedChoices(kind, definition, typed);
-  const links = isText ? pages.map((page) => ({ note: 'リンク', ...page })) : pages;
+  const links = isText ? notes.map((note) => ({ hint: 'リンク', ...note })) : notes;
   const choices = isWhen
     ? whenChoices(
         typed,
         own,
-        pages,
+        notes,
         watched && watchedClass ? { ...watched, ...watchedClass } : null,
       )
     : isText
@@ -474,7 +474,7 @@ function ValueField(props: ValueFieldProps) {
   function leave() {
     setActive(false);
     setDraft('');
-    if (typed !== original) onPut(image ?? (title === null ? typed : pageLink(title)));
+    if (typed !== original) onPut(image ?? (title === null ? typed : noteLink(title)));
     onClose();
   }
   return (
@@ -511,11 +511,11 @@ function describe(definition: PropertyDefinition | null): string | undefined {
   return what && `${what === '数' ? '数値' : what}を入力`;
 }
 
-const existing = (pages: readonly FieldChoice[]) => pages.filter(({ note }) => note === undefined);
+const existing = (notes: readonly FieldChoice[]) => notes.filter(({ hint }) => hint === undefined);
 
 /** 「いつ」に書きかけたクラスの名前と、その続き。クラスが1つしかなければ、書く前からそれにする。 */
-function readWatched(typed: string, pages: readonly FieldChoice[]) {
-  const [only, ...others] = existing(pages);
+function readWatched(typed: string, notes: readonly FieldChoice[]) {
+  const [only, ...others] = existing(notes);
   if (!typed) return only && !others.length ? { type: only.name, rest: '' } : null;
   const match = typed.match(
     /^(?:\[\[(?<link>[^[\]]+)\]\]|「(?<name>[^「」]+)」|(?<bare>[^[\]「」の]+))(?<rest>の.*)?$/u,
@@ -528,17 +528,17 @@ function readWatched(typed: string, pages: readonly FieldChoice[]) {
 function whenChoices(
   typed: string,
   own: FieldChoice[],
-  pages: FieldChoice[],
-  watched: (PageClass & { type: string; rest: string }) | null,
+  notes: FieldChoice[],
+  watched: (NoteClass & { type: string; rest: string }) | null,
 ): FieldChoice[] {
-  const events = existing(pages).map(({ value }) => value);
+  const events = existing(notes).map(({ value }) => value);
   if (watched) {
     const { type, rest, properties } = watched;
     // 「タスクの状態が完了になったら」のように、かっこを付けずに書いた続きも、読める形に直して出す。
     events.unshift(`[[${type}]]${rest}`);
     const [wanted = ''] = rest.replace(/^の「?/u, '').split(/[」がを]/u);
     for (const { name } of properties) {
-      if (pageKey(name).includes(pageKey(wanted))) events.push(whenChanged(type, name));
+      if (noteKey(name).includes(noteKey(wanted))) events.push(whenChanged(type, name));
     }
     if (!wanted) events.push(whenEdited(type));
   }
@@ -549,7 +549,7 @@ function whenChoices(
   return isReadable ? [...own, ...choices] : [...choices, ...own];
 }
 
-/** クラスのページで選べる、ページではないもの。 */
+/** クラスのノートで選べる、ノートではないもの。 */
 const PLAIN_KINDS = ['日付', '数', '文字', '画像'];
 
 const isImageField = (definition: PropertyDefinition | null) => definition?.value === '画像';
@@ -558,24 +558,24 @@ const isImageField = (definition: PropertyDefinition | null) => definition?.valu
  * 書いたURLを、画像として入れるなら、その文字。画像の欄ではどのURLも、何を入れるか決めていない欄では、
  * 画像と分かるURLだけを画像にする。欄に初めから入っていたURLは、だれかがこの欄で入れ直すまで、画像にしない。
  */
-function toImage(kind: PageKind, definition: PropertyDefinition | null, typed: string) {
+function toImage(kind: NoteKind, definition: PropertyDefinition | null, typed: string) {
   if (kind === 'class' || !(isImageField(definition) || (!definition?.value && imageSource(typed))))
     return null;
   return imageText(typed);
 }
 
 /**
- * リンクではなく、文字として書く値か。クラスでページを入れると決めた欄は、リンクにする。
+ * リンクではなく、文字として書く値か。クラスでノートを入れると決めた欄は、リンクにする。
  * 何も決めていなければ、数や日付やURLでない限り、リンクにする。同じ著者の本が、つながるように。
  */
-function isPlainText(kind: PageKind, definition: PropertyDefinition | null, typed: string) {
+function isPlainText(kind: NoteKind, definition: PropertyDefinition | null, typed: string) {
   if (kind === 'class') return PLAIN_KINDS.includes(typed);
   if (definition?.target) return false;
   return Boolean(definition?.value) || /^(?:[\d０-９]|https?:)/.test(typed);
 }
 
 function fixedChoices(
-  kind: PageKind,
+  kind: NoteKind,
   definition: PropertyDefinition | null,
   typed: string,
 ): FieldChoice[] {
@@ -583,13 +583,13 @@ function fixedChoices(
     return PLAIN_KINDS.filter((name) => name.startsWith(typed)).map((name) => ({
       name,
       value: name,
-      note: name === '画像' ? '表紙や顔写真' : 'リンクにしない',
+      hint: name === '画像' ? '表紙や顔写真' : 'リンクにしない',
     }));
   }
   if (!typed && !definition?.target && definition?.value.includes('日付')) {
     // 年月日の順に書くと、一覧で並べ替えられる。
     const today = new Date().toLocaleDateString('sv-SE');
-    return [{ name: today, value: today, note: '今日' }];
+    return [{ name: today, value: today, hint: '今日' }];
   }
   return [];
 }
@@ -606,12 +606,12 @@ interface AddPropertyProps {
   onAdd(name: string): void;
 }
 
-/** クラスで決めた欄のほかに、このページだけの欄を足す。 */
+/** クラスで決めた欄のほかに、このノートだけの欄を足す。 */
 function AddProperty({ slug, known, onAdd }: AddPropertyProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const typed = (draft ?? '').trim();
   const names = useQuery({
-    queryKey: ['projects', slug, 'properties', pageKey(typed)],
+    queryKey: ['projects', slug, 'properties', noteKey(typed)],
     queryFn: () => api.suggestProperties(slug, typed),
     enabled: draft !== null,
     placeholderData: keepPreviousData,
@@ -625,12 +625,12 @@ function AddProperty({ slug, known, onAdd }: AddPropertyProps) {
       </button>
     );
   }
-  const used = new Set(known.map(pageKey));
-  const found = sameFirst(names.data ?? [], typed).filter((name) => !used.has(pageKey(name)));
+  const used = new Set(known.map(noteKey));
+  const found = sameFirst(names.data ?? [], typed).filter((name) => !used.has(noteKey(name)));
   const choices: FieldChoice[] = found.map((name) => ({ name, value: name }));
   const name = toName(typed);
-  if (name !== null && ![...used, ...found.map(pageKey)].includes(pageKey(name))) {
-    choices.push({ name, value: name, note: '新しいプロパティ' });
+  if (name !== null && ![...used, ...found.map(noteKey)].includes(noteKey(name))) {
+    choices.push({ name, value: name, hint: '新しいプロパティ' });
   }
   return (
     <ChoiceField

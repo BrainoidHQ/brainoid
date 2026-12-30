@@ -1,6 +1,6 @@
 import { imageSource, imageText } from './images.ts';
 import { type Format, joinSpans, type Line, type Span, textLine } from './lines.ts';
-import { iconLink, pageLink } from './references.ts';
+import { iconLink, noteLink } from './references.ts';
 
 /** Cosense（旧Scrapbox）の「Export Pages」で得られるJSON。使う部分だけを書く。 */
 export interface CosenseExport {
@@ -163,7 +163,7 @@ function bracket(body: string, formats: readonly Format[]): Span[] {
   if (url) return plain(external(url[1] ?? (url[4] as string), url[2] ?? url[3]));
 
   const isTitle = body.trim() && !/[[\]\n]/.test(body) && !/^[NS]\d+(\.\d+)?,[EW]\d/.test(body);
-  return plain(isTitle ? pageLink(body.trim()) : `[${body}]`);
+  return plain(isTitle ? noteLink(body.trim()) : `[${body}]`);
 }
 
 const add = (formats: readonly Format[], format: Format): readonly Format[] =>
@@ -175,11 +175,11 @@ function external(url: string, label: string | undefined): string {
   return label ? `[${label.replace(/[[\]]/g, '')}](${url})` : url;
 }
 
-/** #タグ は、同じ名前のページへのリンクと同じ意味。 */
+/** #タグ は、同じ名前のノートへのリンクと同じ意味。 */
 function withTags(text: string, formats: readonly Format[]): Span[] {
   const converted = text.replace(
     /(^|[\s\u3000])#([^\s\u3000[\]#`]+)/gu,
-    (_match, before: string, tag: string) => `${before}${pageLink(tag)}`,
+    (_match, before: string, tag: string) => `${before}${noteLink(tag)}`,
   );
   return [{ text: converted, formats }];
 }

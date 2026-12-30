@@ -3,7 +3,7 @@ import { useState } from 'react';
 /** 読めなかった画像の代わりに出す。押すと、もとのURLを開いて確かめられる。 */
 export const BROKEN_IMAGE = '画像を表示できません';
 
-/** 外にある画像。どのページで見ているかは、画像の置き場所に伝えない。 */
+/** 外にある画像。どのノートで見ているかは、画像の置き場所に伝えない。 */
 export function Picture({ url, alt }: { url: string; alt: string }) {
   const [broken, setBroken] = useState<string | null>(null);
   return (

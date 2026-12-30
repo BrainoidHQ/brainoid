@@ -168,10 +168,10 @@ export async function ok<T>(reply: Promise<Reply<T>>): Promise<T> {
   return body;
 }
 
-/** 使い方のページも入っていない、空のプロジェクト。 */
+/** 使い方のノートも入っていない、空のプロジェクト。 */
 export async function createBlankProject(who: Person, name: string): Promise<ProjectSummary> {
   const project = await ok(call<ProjectSummary>(who, 'POST', '/projects', { name }));
-  await database.pool.query('delete from pages where project_id = $1', [project.id]);
+  await database.pool.query('delete from notes where project_id = $1', [project.id]);
   return project;
 }
 

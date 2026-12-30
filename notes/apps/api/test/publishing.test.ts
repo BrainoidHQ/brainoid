@@ -1,17 +1,17 @@
 import type {
   CreatedInvite,
-  PageSummary,
+  NoteSummary,
   ProjectSummary,
   Publication,
   PublicationStop,
   PublicConfig,
-  PublicPage,
+  PublicNote,
 } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runDueAgents } from '../src/ai/turns.ts';
 import { work } from '../src/ai/work.ts';
-import { appendUpdate } from '../src/pages/content.ts';
-import { indexPage } from '../src/pages/indexing.ts';
+import { appendUpdate } from '../src/notes/content.ts';
+import { indexNote } from '../src/notes/indexing.ts';
 import { marksIn, scripted } from './ai-tools.ts';
 import {
   alice,
@@ -31,7 +31,7 @@ import {
   useApi,
 } from './setup.ts';
 
-/** ページごとの一般公開。ログインしていない人に見えるものと、見えないもの。 */
+/** ノートごとの一般公開。ログインしていない人に見えるものと、見えないもの。 */
 
 useApi();
 
@@ -45,33 +45,33 @@ beforeEach(async () => {
   await ok(call(bob, 'POST', '/invites/accept', { token }));
 });
 
-async function type(page: Pick<PageSummary, 'id'>, markdown: string) {
+async function type(note: Pick<NoteSummary, 'id'>, markdown: string) {
   const { rows } = await database.pool.query("select id from users where email like 'alice%'");
-  await appendUpdate(database.db, page.id, documentOf(markdown), rows[0].id);
-  await indexPage(database.db, page.id);
+  await appendUpdate(database.db, note.id, documentOf(markdown), rows[0].id);
+  await indexNote(database.db, note.id);
 }
-async function write(title: string, markdown = '', kind = 'page') {
-  const page = await ok(call<PageSummary>(alice, 'POST', `${root}/pages`, { title, kind }));
-  await type(page, markdown);
-  return page;
+async function write(title: string, markdown = '', kind = 'note') {
+  const note = await ok(call<NoteSummary>(alice, 'POST', `${root}/notes`, { title, kind }));
+  await type(note, markdown);
+  return note;
 }
-const publication = (page: Pick<PageSummary, 'id'>) => `${root}/pages/${page.id}/publication`;
-const publish = (page: Pick<PageSummary, 'id'>, who: Person = alice) =>
-  call<PageSummary>(who, 'PUT', publication(page));
-async function publicIdOf(page: Pick<PageSummary, 'id'>): Promise<string> {
-  const { publicId } = await ok(publish(page));
+const publication = (note: Pick<NoteSummary, 'id'>) => `${root}/notes/${note.id}/publication`;
+const publish = (note: Pick<NoteSummary, 'id'>, who: Person = alice) =>
+  call<NoteSummary>(who, 'PUT', publication(note));
+async function publicIdOf(note: Pick<NoteSummary, 'id'>): Promise<string> {
+  const { publicId } = await ok(publish(note));
   expect(publicId).toMatch(/^[\w-]{22}$/);
   return publicId as string;
 }
 /** ログインしていない人として読む。 */
-const read = (publicId: string) => call<PublicPage>(null, 'GET', `/public/pages/${publicId}`);
+const read = (publicId: string) => call<PublicNote>(null, 'GET', `/public/notes/${publicId}`);
 const expectHidden = (publicId: string) => expectError(read(publicId), 404, 'not_found');
 
 describe('切り替える', () => {
   it('最初は非公開。所有者が公開すると、ログインしていなくても読める', async () => {
-    const page = await write('お知らせ', '**はじめまして**\n- 一つめ');
-    expect(page.publicId).toBeNull();
-    const publicId = await publicIdOf(page);
+    const note = await write('お知らせ', '**はじめまして**\n- 一つめ');
+    expect(note.publicId).toBeNull();
+    const publicId = await publicIdOf(note);
     expect(await ok(read(publicId))).toEqual({
       title: 'お知らせ',
       facts: { type: null, properties: [] },
@@ -79,92 +79,92 @@ describe('切り替える', () => {
       links: [],
     });
     // 参加者は、だれでも公開中だとわかる。
-    const seen = await ok(call<PageSummary>(bob, 'GET', `${root}/pages/${page.id}`));
+    const seen = await ok(call<NoteSummary>(bob, 'GET', `${root}/notes/${note.id}`));
     expect(seen.publicId).toBe(publicId);
     expect(
-      (await ok(call<PageSummary[]>(bob, 'GET', `${root}/published-pages`))).map(({ id }) => id),
-    ).toEqual([page.id]);
+      (await ok(call<NoteSummary[]>(bob, 'GET', `${root}/published-notes`))).map(({ id }) => id),
+    ).toEqual([note.id]);
   });
 
   it('切り替えられるのは所有者だけ', async () => {
-    const page = await write('お知らせ');
-    await expectError(publish(page, bob), 403, 'forbidden');
-    await expectError(call(null, 'PUT', publication(page)), 401, 'unauthenticated');
+    const note = await write('お知らせ');
+    await expectError(publish(note, bob), 403, 'forbidden');
+    await expectError(call(null, 'PUT', publication(note)), 401, 'unauthenticated');
     await call(carol, 'POST', '/session');
-    expect((await publish(page, carol)).status).toBeGreaterThanOrEqual(400);
-    const publicId = await publicIdOf(page);
-    await expectError(call(bob, 'DELETE', publication(page)), 403, 'forbidden');
+    expect((await publish(note, carol)).status).toBeGreaterThanOrEqual(400);
+    const publicId = await publicIdOf(note);
+    await expectError(call(bob, 'DELETE', publication(note)), 403, 'forbidden');
     await ok(read(publicId));
   });
 
   it('公開したあとの書き直しも、そのまま見える', async () => {
-    const page = await write('お知らせ', '古い');
-    const publicId = await publicIdOf(page);
-    await type(page, '新しい');
+    const note = await write('お知らせ', '古い');
+    const publicId = await publicIdOf(note);
+    await type(note, '新しい');
     expect((await ok(read(publicId))).markdown).toContain('新しい');
   });
 
   it('やめると読めなくなり、もう一度公開すると同じURLに戻る', async () => {
-    const page = await write('お知らせ');
-    const publicId = await publicIdOf(page);
-    expect((await ok(call<PageSummary>(alice, 'DELETE', publication(page)))).publicId).toBeNull();
+    const note = await write('お知らせ');
+    const publicId = await publicIdOf(note);
+    expect((await ok(call<NoteSummary>(alice, 'DELETE', publication(note)))).publicId).toBeNull();
     await expectHidden(publicId);
-    expect(await ok(call(bob, 'GET', `${root}/published-pages`))).toEqual([]);
-    expect(await publicIdOf(page)).toBe(publicId);
+    expect(await ok(call(bob, 'GET', `${root}/published-notes`))).toEqual([]);
+    expect(await publicIdOf(note)).toBe(publicId);
     // 公開中にもう一度押しても、変わらない。
-    expect(await publicIdOf(page)).toBe(publicId);
+    expect(await publicIdOf(note)).toBe(publicId);
     await ok(read(publicId));
   });
 
-  it('ページを削除すると終わり、戻しただけでは公開に戻らない', async () => {
-    const page = await write('お知らせ');
-    const publicId = await publicIdOf(page);
-    await ok(call(bob, 'DELETE', `${root}/pages/${page.id}`));
+  it('ノートを削除すると終わり、戻しただけでは公開に戻らない', async () => {
+    const note = await write('お知らせ');
+    const publicId = await publicIdOf(note);
+    await ok(call(bob, 'DELETE', `${root}/notes/${note.id}`));
     await expectHidden(publicId);
-    await expectError(publish(page), 404, 'not_found');
-    const restored = await ok(call<PageSummary>(bob, 'POST', `${root}/pages/${page.id}/restore`));
+    await expectError(publish(note), 404, 'not_found');
+    const restored = await ok(call<NoteSummary>(bob, 'POST', `${root}/notes/${note.id}/restore`));
     expect(restored.publicId).toBeNull();
     await expectHidden(publicId);
   });
 
-  it('プロジェクトを削除すると、公開したページも読めない', async () => {
+  it('プロジェクトを削除すると、公開したノートも読めない', async () => {
     const publicId = await publicIdOf(await write('お知らせ'));
     await ok(call(alice, 'DELETE', root));
     await expectHidden(publicId);
   });
 
-  it('ほかのプロジェクトのページは、番号を知っていても公開できない', async () => {
-    const page = await write('お知らせ');
+  it('ほかのプロジェクトのノートは、番号を知っていても公開できない', async () => {
+    const note = await write('お知らせ');
     const other = await createBlankProject(alice, 'Other');
     await expectError(
-      call(alice, 'PUT', `/projects/${other.slug}/pages/${page.id}/publication`),
+      call(alice, 'PUT', `/projects/${other.slug}/notes/${note.id}/publication`),
       404,
       'not_found',
     );
-    expect(await ok(call(alice, 'GET', `${root}/published-pages`))).toEqual([]);
+    expect(await ok(call(alice, 'GET', `${root}/published-notes`))).toEqual([]);
   });
 });
 
 describe('ログインしていない人に見えるもの', () => {
-  it('非公開のページと、ないページは、見分けられない', async () => {
-    const page = await write('秘密');
-    const hidden = await read(page.id);
+  it('非公開のノートと、ないノートは、見分けられない', async () => {
+    const note = await write('秘密');
+    const hidden = await read(note.id);
     const missing = await read('AAAAAAAAAAAAAAAAAAAAAA');
     expect(hidden.status).toBe(404);
     expect(hidden).toEqual(missing);
     expect(await read('%00')).toEqual(missing);
-    const publicId = await publicIdOf(page);
-    await ok(call(alice, 'DELETE', publication(page)));
+    const publicId = await publicIdOf(note);
+    await ok(call(alice, 'DELETE', publication(note)));
     expect(await read(publicId)).toEqual(missing);
   });
 
   it('リンクの行き先は、公開しているものだけを伝える', async () => {
     const open = await write('公開の話');
     await write('非公開の話');
-    const page = await write('入口', '[[公開の話]] [[非公開の話]] [[まだない話]] [[入口]]');
-    // 非公開のページから、公開のページにリンクしていても、外には出ない。
+    const note = await write('入口', '[[公開の話]] [[非公開の話]] [[まだない話]] [[入口]]');
+    // 非公開のノートから、公開のノートにリンクしていても、外には出ない。
     await write('下書き', '[[入口]]');
-    const publicId = await publicIdOf(page);
+    const publicId = await publicIdOf(note);
     const linksOf = async () =>
       (await ok(read(publicId))).links.map(({ title }) => title).toSorted();
     expect(await linksOf()).toEqual(['入口']);
@@ -176,16 +176,16 @@ describe('ログインしていない人に見えるもの', () => {
     expect(await linksOf()).toEqual(['入口']);
   });
 
-  it('参加者の名前、プロジェクトの名前、ページの番号、関連ページは、どこにも出ない', async () => {
-    const page = await write(
+  it('参加者の名前、プロジェクトの名前、ノートの番号、関連ノートは、どこにも出ない', async () => {
+    const note = await write(
       '議事録',
       '型:: [[会議]]\n担当:: @alice\n\n@bob [[alice.icon]] 賛成\n[[/secret-team/給与]] を見る',
     );
     await write('関連する話', '[[議事録]]');
-    const publicId = await publicIdOf(page);
-    const response = await rawRequest(`/api/public/pages/${publicId}`);
+    const publicId = await publicIdOf(note);
+    const response = await rawRequest(`/api/public/notes/${publicId}`);
     const text = await response.text();
-    const body = JSON.parse(text) as PublicPage;
+    const body = JSON.parse(text) as PublicNote;
     expect(Object.keys(body).toSorted()).toEqual(['facts', 'links', 'markdown', 'title']);
     expect(body.facts).toEqual({
       type: '会議',
@@ -193,7 +193,7 @@ describe('ログインしていない人に見えるもの', () => {
     });
     expect(body.markdown).toBe('@メンバー [[メンバー.icon]] 賛成\n給与 を見る');
     expect(text).not.toMatch(/alice|bob|secret|関連する話/i);
-    expect(text).not.toContain(page.id);
+    expect(text).not.toContain(note.id);
     expect(text).not.toContain(project.id);
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(text)));
@@ -207,13 +207,13 @@ describe('ログインしていない人に見えるもの', () => {
   });
 
   it('公開の番号では、書き込みも、中の人向けの読み取りもできない', async () => {
-    const page = await write('お知らせ', '本文');
-    const publicId = await publicIdOf(page);
+    const note = await write('お知らせ', '本文');
+    const publicId = await publicIdOf(note);
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-      expect((await call(null, method, `/public/pages/${publicId}`)).status).toBe(404);
+      expect((await call(null, method, `/public/notes/${publicId}`)).status).toBe(404);
     }
     for (const path of ['', '/markdown', '/related', '/history']) {
-      expect((await call(null, 'GET', `${root}/pages/${page.id}${path}`)).status).toBe(401);
+      expect((await call(null, 'GET', `${root}/notes/${note.id}${path}`)).status).toBe(401);
     }
     expect((await ok(read(publicId))).markdown).toBe('本文');
   });
@@ -226,7 +226,7 @@ it('読まれ続けても、回線ごとに、送った量で止める', async (
     { CLIENT_IP_HEADER: 'x-forwarded-for' },
   );
   const request = (publicId: string, ip: string) =>
-    app.request(`/api/public/pages/${publicId}`, { headers: { 'X-Forwarded-For': ip } });
+    app.request(`/api/public/notes/${publicId}`, { headers: { 'X-Forwarded-For': ip } });
   /** 断られるまでに読めた回数。 */
   async function countReads(publicId: string, ip: string): Promise<number> {
     for (let count = 0; count < 20; count++) {
@@ -248,21 +248,21 @@ it('読まれ続けても、回線ごとに、送った量で止める', async (
 });
 
 describe('運営する人が止める', () => {
-  // aliceは、運営する人でもある。bobのプロジェクトのページを止める。
+  // aliceは、運営する人でもある。bobのプロジェクトのノートを止める。
   let theirs: ProjectSummary;
-  let page: PageSummary;
+  let note: NoteSummary;
   let publicId: string;
-  const pageOf = () => `/projects/${theirs.slug}/pages/${page.id}`;
+  const noteOf = () => `/projects/${theirs.slug}/notes/${note.id}`;
   const admin = (id: string) => `/admin/publications/${id}`;
   const stop = (who: Person | null = alice, reason = '写真の無断転載') =>
     call<Publication>(who, 'POST', `${admin(publicId)}/stop`, { reason });
   const stops = () => ok(call<PublicationStop[]>(alice, 'GET', admin('stops')));
   beforeEach(async () => {
     theirs = await createBlankProject(bob, 'Their Notes');
-    page = await ok(
-      call<PageSummary>(bob, 'POST', `/projects/${theirs.slug}/pages`, { title: '写真集' }),
+    note = await ok(
+      call<NoteSummary>(bob, 'POST', `/projects/${theirs.slug}/notes`, { title: '写真集' }),
     );
-    publicId = (await ok(call<PageSummary>(bob, 'PUT', `${pageOf()}/publication`)))
+    publicId = (await ok(call<NoteSummary>(bob, 'PUT', `${noteOf()}/publication`)))
       .publicId as string;
   });
 
@@ -275,9 +275,9 @@ describe('運営する人が止める', () => {
       stop: null,
     });
     await expectError(call(alice, 'GET', admin('AAAAAAAAAAAAAAAAAAAAAA')), 404, 'not_found');
-    await expectError(call(alice, 'GET', admin(page.id)), 404, 'not_found');
-    // 所有者が公開をやめたページのことは、運営する人にも伝えない。
-    await ok(call(bob, 'DELETE', `${pageOf()}/publication`));
+    await expectError(call(alice, 'GET', admin(note.id)), 404, 'not_found');
+    // 所有者が公開をやめたノートのことは、運営する人にも伝えない。
+    await ok(call(bob, 'DELETE', `${noteOf()}/publication`));
     expect((await ok(call<Publication>(alice, 'GET', admin(publicId)))).owners).toEqual([]);
     expect((await ok(call<Publication>(alice, 'GET', admin(publicId)))).title).toBeNull();
   });
@@ -286,26 +286,26 @@ describe('運営する人が止める', () => {
     const { stop: made } = await ok(stop());
     expect(made).toMatchObject({ publicId, reason: '写真の無断転載', liftedAt: null });
     await expectHidden(publicId);
-    await expectError(call(bob, 'PUT', `${pageOf()}/publication`), 403, 'forbidden');
+    await expectError(call(bob, 'PUT', `${noteOf()}/publication`), 403, 'forbidden');
     await expectHidden(publicId);
-    expect(await ok(call<PageSummary>(bob, 'GET', pageOf()))).toMatchObject({
+    expect(await ok(call<NoteSummary>(bob, 'GET', noteOf()))).toMatchObject({
       publicId: null,
       isPublicationStopped: true,
     });
-    expect(await ok(call(bob, 'GET', `${pageOf()}/publication-stop`))).toEqual(made);
+    expect(await ok(call(bob, 'GET', `${noteOf()}/publication-stop`))).toEqual(made);
     expect(
-      await ok(call<PageSummary[]>(bob, 'GET', `/projects/${theirs.slug}/published-pages`)),
-    ).toMatchObject([{ id: page.id, isPublicationStopped: true }]);
+      await ok(call<NoteSummary[]>(bob, 'GET', `/projects/${theirs.slug}/published-notes`)),
+    ).toMatchObject([{ id: note.id, isPublicationStopped: true }]);
     // 削除して戻しても、公開をやめる操作をしても、止まったまま。
-    await ok(call(bob, 'DELETE', `${pageOf()}/publication`));
-    await ok(call(bob, 'DELETE', pageOf()));
-    await ok(call(bob, 'POST', `${pageOf()}/restore`));
-    await expectError(call(bob, 'PUT', `${pageOf()}/publication`), 403, 'forbidden');
+    await ok(call(bob, 'DELETE', `${noteOf()}/publication`));
+    await ok(call(bob, 'DELETE', noteOf()));
+    await ok(call(bob, 'POST', `${noteOf()}/restore`));
+    await expectError(call(bob, 'PUT', `${noteOf()}/publication`), 403, 'forbidden');
   });
 
   it('公開と同時に止めても、公開されたまま残らない', async () => {
-    await ok(call(bob, 'DELETE', `${pageOf()}/publication`));
-    await Promise.all([stop(), call(bob, 'PUT', `${pageOf()}/publication`)]);
+    await ok(call(bob, 'DELETE', `${noteOf()}/publication`));
+    await Promise.all([stop(), call(bob, 'PUT', `${noteOf()}/publication`)]);
     await expectHidden(publicId);
   });
 
@@ -320,14 +320,14 @@ describe('運営する人が止める', () => {
     await ok(call(alice, 'DELETE', admin(`stops/${made?.id}`)));
     await expectError(call(alice, 'DELETE', admin(`stops/${made?.id}`)), 404, 'not_found');
     await expectHidden(publicId);
-    expect(await ok(call(bob, 'GET', `${pageOf()}/publication-stop`))).toBeNull();
-    const again = await ok(call<PageSummary>(bob, 'PUT', `${pageOf()}/publication`));
+    expect(await ok(call(bob, 'GET', `${noteOf()}/publication-stop`))).toBeNull();
+    const again = await ok(call<NoteSummary>(bob, 'PUT', `${noteOf()}/publication`));
     expect(again).toMatchObject({ publicId, isPublicationStopped: false });
     await ok(read(publicId));
     expect(await stops()).toMatchObject([{ publicId, liftedAt: expect.any(String) }]);
   });
 
-  it('ページやプロジェクトが完全に消えても、止めた記録は残る', async () => {
+  it('ノートやプロジェクトが完全に消えても、止めた記録は残る', async () => {
     await ok(stop());
     await database.pool.query('delete from projects where id = $1', [theirs.id]);
     expect(await stops()).toMatchObject([{ publicId, reason: '写真の無断転載' }]);
@@ -345,7 +345,7 @@ describe('運営する人が止める', () => {
     await expectError(call(bob, 'DELETE', admin(`stops/${made?.id}`)), 403, 'forbidden');
     // 参加していない人には、理由も見えない。
     await call(carol, 'POST', '/session');
-    expect((await call(carol, 'GET', `${pageOf()}/publication-stop`)).status).not.toBe(200);
+    expect((await call(carol, 'GET', `${noteOf()}/publication-stop`)).status).not.toBe(200);
   });
 
   it('問題を知らせる窓口は、決めたときだけ渡す', async () => {
@@ -359,11 +359,11 @@ describe('運営する人が止める', () => {
 });
 
 describe('AIとエージェント', () => {
-  const agentPath = (page: PageSummary) => `${root}/pages/${page.id}/agent`;
+  const agentPath = (note: NoteSummary) => `${root}/notes/${note.id}/agent`;
   /** 「本」を待ち、空の欄を埋めるエージェント。 */
   async function librarian() {
     await write('本', '著者:: [[人物]]', 'class');
-    const text = 'いつ:: [[本]]にページが追加されたら\n\n書誌を埋める';
+    const text = 'いつ:: [[本]]にノートが追加されたら\n\n書誌を埋める';
     const agent = await write('司書', text, 'agent');
     await ok(
       call(alice, 'POST', `${agentPath(agent)}/approve`, {
@@ -376,17 +376,17 @@ describe('AIとエージェント', () => {
     return agent;
   }
   const settle = () =>
-    database.pool.query("update pages set updated_at = updated_at - interval '2 minutes'");
+    database.pool.query("update notes set updated_at = updated_at - interval '2 minutes'");
   const finish = async (model: ReturnType<typeof scripted>) =>
     expect(await work(database.db, model, queue.runs.at(-1) as string, async () => null)).toBe(
       'finished',
     );
   const fill = { tool: 'fill_property', input: { name: '著者', value: '夏目漱石' } };
 
-  it('公開したページの欄は、頼まれていないエージェントには埋めさせない', async () => {
+  it('公開したノートの欄は、頼まれていないエージェントには埋めさせない', async () => {
     await librarian();
-    const page = await write('こころ', '型:: [[本]]');
-    const publicId = await publicIdOf(page);
+    const note = await write('こころ', '型:: [[本]]');
+    const publicId = await publicIdOf(note);
     await settle();
     expect(await runDueAgents(asking)).toBe(1);
     const model = scripted([fill], ['済み']);
@@ -398,24 +398,24 @@ describe('AIとエージェント', () => {
 
   it('働いている間に公開しても、そこから先は書かせない', async () => {
     await librarian();
-    const page = await write('こころ', '型:: [[本]]');
+    const note = await write('こころ', '型:: [[本]]');
     await settle();
     await runDueAgents(asking);
-    const model = scripted([() => ok(publish(page)), fill], ['済み']);
+    const model = scripted([() => ok(publish(note)), fill], ['済み']);
     await finish(model);
     expect(model.turns.flatMap(({ results }) => results.map(({ text }) => text))).toEqual([
-      'このページは一般公開しているので、頼まれたときだけ書けます。',
+      'このノートは一般公開しているので、頼まれたときだけ書けます。',
     ]);
   });
 
-  it('参加者がメンションで頼んだときは、公開したページでも埋める', async () => {
+  it('参加者がメンションで頼んだときは、公開したノートでも埋める', async () => {
     await librarian();
-    const page = await write('こころ', '型:: [[本]]\n\n@[[司書]] 著者を埋めて');
-    const publicId = await publicIdOf(page);
-    const question = (await marksIn(page)).find(({ text }) => text === '@[[司書]]')?.id;
-    await ok(call(bob, 'POST', `${root}/pages/${page.id}/replies`, { question }));
+    const note = await write('こころ', '型:: [[本]]\n\n@[[司書]] 著者を埋めて');
+    const publicId = await publicIdOf(note);
+    const question = (await marksIn(note)).find(({ text }) => text === '@[[司書]]')?.id;
+    await ok(call(bob, 'POST', `${root}/notes/${note.id}/replies`, { question }));
     await finish(scripted([fill], ['埋めました。']));
-    await indexPage(database.db, page.id);
+    await indexNote(database.db, note.id);
     expect((await ok(read(publicId))).facts.properties).toEqual([
       { name: '著者', values: ['[[夏目漱石]]'] },
     ]);
@@ -431,15 +431,15 @@ describe('AIとエージェント', () => {
     expect(names.filter((name) => /publi|share|公開/.test(name))).toEqual([]);
   });
 
-  it('エージェントが作った仮のページを公開すると、正式なページになる', async () => {
+  it('エージェントが作った仮のノートを公開すると、正式なノートになる', async () => {
     const agent = await librarian();
     await ok(call(alice, 'POST', `${agentPath(agent)}/run`));
-    const create = { tool: 'create_page', input: { title: '下書き', body: '本文' } };
+    const create = { tool: 'create_note', input: { title: '下書き', body: '本文' } };
     await finish(scripted([create], ['済み']));
-    const provisional = () => ok(call<PageSummary[]>(alice, 'GET', `${root}/provisional-pages`));
-    const [page] = await provisional();
-    if (!page) throw new Error('仮のページがありません');
-    await publicIdOf(page);
+    const provisional = () => ok(call<NoteSummary[]>(alice, 'GET', `${root}/provisional-notes`));
+    const [note] = await provisional();
+    if (!note) throw new Error('仮のノートがありません');
+    await publicIdOf(note);
     expect(await provisional()).toEqual([]);
   });
 });

@@ -12,8 +12,8 @@ import { formatDate } from '../parts/format.ts';
 import { FreshLink } from '../parts/fresh-link.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { InProject } from './in-project.tsx';
-import { PublishedPages } from './publication.tsx';
-import { DeletedPages, Transfer } from './transfer.tsx';
+import { PublishedNotes } from './publication.tsx';
+import { DeletedNotes, Transfer } from './transfer.tsx';
 
 export function SettingsRoute() {
   return <InProject>{(project) => <Settings project={project} />}</InProject>;
@@ -30,10 +30,10 @@ function Settings({ project }: { project: ProjectSummary }) {
       <h1>設定</h1>
       <Members project={project} />
       {isOwner && <Invites project={project} />}
-      <PublishedPages project={project} />
+      <PublishedNotes project={project} />
       {serverHasAi() && <Ai project={project} />}
       <Transfer project={project} />
-      <DeletedPages project={project} />
+      <DeletedNotes project={project} />
       {/* 名前が変わったら、入力欄も新しい値から始める。 */}
       {isOwner && <Names key={`${project.slug}/${project.name}`} project={project} />}
       <Leaving project={project} />
@@ -190,7 +190,7 @@ function Ai({ project }: { project: ProjectSummary }) {
         <>
           <p>
             行に<code>@AI</code>
-            と書いてEnterを押すと、下に返事が来ます。聞いたときだけ、そのページと、つながっているページの文章をAIに送ります。
+            と書いてEnterを押すと、下に返事が来ます。聞いたときだけ、そのノートと、つながっているノートの文章をAIに送ります。
           </p>
           <p>
             ノートだけではわからないときは、Webも調べ、返事に出典を付けます。検索の言葉は、外の検索サービスに送られます。
@@ -199,7 +199,7 @@ function Ai({ project }: { project: ProjectSummary }) {
             文字を選んで「AIで直す」を押すと、書き直し、要約、翻訳の案が出ます。選ぶまで、本文は変わりません。
           </p>
           <p>
-            上の「AIに聞く」を押すと、ページを開かなくても、プロジェクトの全体について聞けます。会話は、聞いた本人にだけ見えます。
+            上の「AIに聞く」を押すと、ノートを開かなくても、プロジェクトの全体について聞けます。会話は、聞いた本人にだけ見えます。
           </p>
           <p>
             タイトルの下の種類で「エージェント」を選び、本文に指示を書くと、そのとおりに働くエージェントになります。所有者が承認するまで動きません。承認したエージェントには、「@」のメンションでも頼めます。

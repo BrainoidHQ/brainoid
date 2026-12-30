@@ -1,6 +1,6 @@
 import {
   encodeFrame,
-  MAX_PAGE_BYTES,
+  MAX_NOTE_BYTES,
   type PresenceUser,
   type ServerMessage,
 } from '@brainoid/contract';
@@ -8,8 +8,8 @@ import { InvalidUpdateError, type ServerDocument } from '@brainoid/document/serv
 import type { Database } from '../db/client.ts';
 import { addWork, timed, workingFor } from '../limits/work.ts';
 import { log } from '../log.ts';
-import { appendUpdate, loadDocument, updatesAfter } from '../pages/content.ts';
-import { indexPage } from '../pages/indexing.ts';
+import { appendUpdate, loadDocument, updatesAfter } from '../notes/content.ts';
+import { indexNote } from '../notes/indexing.ts';
 import { Shelf } from './shelf.ts';
 
 /** 1つの接続。1人が2つの画面で開けば、2つになる。 */
@@ -40,14 +40,14 @@ export interface RoomOptions {
 }
 
 /**
- * 開かれている1ページ。
+ * 開かれている1つのノート。
  *
  * 守る決まりは1つ。更新は、保存が済んでから、通し番号の順に配る。
  * 手元の本文は、更新が壊れていないかを確かめるための写しで、
  * 少しでも疑わしくなったら捨てて、データベースから作り直す。
  */
 export class Room {
-  readonly pageId: string;
+  readonly noteId: string;
   readonly projectId: string;
   readonly sessions = new Map<string, Session>();
   /** 開いている途中の人も含めた人数。0になるまで、部屋を片付けない。 */
@@ -66,12 +66,12 @@ export class Room {
 
   constructor(
     db: Database,
-    pageId: string,
+    noteId: string,
     projectId: string,
     { onWork = () => {}, shelf = new Shelf() }: RoomOptions = {},
   ) {
     this.db = db;
-    this.pageId = pageId;
+    this.noteId = noteId;
     this.projectId = projectId;
     this.onWork = onWork;
     this.shelf = shelf;
@@ -81,7 +81,7 @@ export class Room {
   private enqueue(task: () => Promise<void>, userId?: string): Promise<void> {
     const paid = () => (userId ? workingFor((ms) => this.onWork(userId, ms), task) : task());
     const run = this.work.then(paid).catch((err: unknown) => {
-      log.error({ err, pageId: this.pageId }, '同期の処理に失敗しました');
+      log.error({ err, noteId: this.noteId }, '同期の処理に失敗しました');
       this.reset();
       for (const session of this.sessions.values()) session.askToReconnect();
     });
@@ -94,7 +94,7 @@ export class Room {
       this.shelf.keep(this, this.bytes);
       return this.document;
     }
-    const { document, seq } = await loadDocument(this.db, this.pageId);
+    const { document, seq } = await loadDocument(this.db, this.noteId);
     this.document = document;
     this.bytes = timed(() => document.encode().length);
     this.shelf.keep(this, this.bytes);
@@ -138,7 +138,7 @@ export class Room {
 
   private async missingSince(since: number | null) {
     if (since === null || since > this.seq || this.seq - since > CATCH_UP_LIMIT) return null;
-    const missing = await updatesAfter(this.db, this.pageId, since);
+    const missing = await updatesAfter(this.db, this.noteId, since);
     const upToHere = missing.filter((row) => row.seq <= this.seq);
     // 古い更新は、30日たつと消える。抜けがあったら、まとめて送り直す。
     return upToHere.length === this.seq - since ? upToHere : null;
@@ -158,7 +158,7 @@ export class Room {
         added = timed(() => document.apply(update));
       } catch (error) {
         if (!(error instanceof InvalidUpdateError)) throw error;
-        log.warn({ err: error, pageId: this.pageId }, '壊れた更新を断りました');
+        log.warn({ err: error, noteId: this.noteId }, '壊れた更新を断りました');
         refuse('broken');
         return;
       }
@@ -169,16 +169,16 @@ export class Room {
       }
 
       const bytes = this.bytesWith(document, added);
-      // 大きすぎるページでも、減らす書き換えは受け取る。
-      if (bytes > MAX_PAGE_BYTES && bytes > this.bytes) {
+      // 大きすぎるノートでも、減らす書き換えは受け取る。
+      if (bytes > MAX_NOTE_BYTES && bytes > this.bytes) {
         refuse('too_large');
         return;
       }
       this.bytes = bytes;
 
-      const seq = await appendUpdate(this.db, this.pageId, added, session.user.id);
+      const seq = await appendUpdate(this.db, this.noteId, added, session.user.id);
       if (seq === null) {
-        // 保存しなかった分を、手元の本文から取り除く。ページが消えたときは、ほかの人にも知らせが届く。
+        // 保存しなかった分を、手元の本文から取り除く。ノートが消えたときは、ほかの人にも知らせが届く。
         this.reset();
         session.dismiss();
         return;
@@ -198,7 +198,7 @@ export class Room {
   /** 更新を足したあとの大きさ。消した分は減るので、上限に近いときは、測り直す。 */
   private bytesWith(document: ServerDocument, added: Uint8Array): number {
     const atMost = this.bytes + added.length;
-    return atMost > MAX_PAGE_BYTES ? timed(() => document.encode().length) : atMost;
+    return atMost > MAX_NOTE_BYTES ? timed(() => document.encode().length) : atMost;
   }
 
   /** ほかのサーバーが保存した更新を取り込んで配る。 */
@@ -211,7 +211,7 @@ export class Room {
 
   private async distributeUpTo(document: ServerDocument, last: number): Promise<void> {
     while (this.seq < last) {
-      const rows = await updatesAfter(this.db, this.pageId, this.seq);
+      const rows = await updatesAfter(this.db, this.noteId, this.seq);
       if (rows.length === 0) return;
       for (const { seq, update } of rows) {
         if (seq > last) return;
@@ -240,9 +240,9 @@ export class Room {
     this.unindexed = null;
     await workingFor(
       (ms) => this.onWork(userId, ms),
-      () => indexPage(this.db, this.pageId),
+      () => indexNote(this.db, this.noteId),
     ).catch((err: unknown) =>
-      log.error({ err, pageId: this.pageId }, '一覧やリンクに反映できませんでした'),
+      log.error({ err, noteId: this.noteId }, '一覧やリンクに反映できませんでした'),
     );
   }
 

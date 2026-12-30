@@ -1,11 +1,11 @@
-import { AI_NAME, type Member, pageKey } from '@brainoid/contract';
-import { $completeMention, mention, pageMention } from '@brainoid/document';
+import { AI_NAME, type Member, noteKey } from '@brainoid/contract';
+import { $completeMention, mention, noteMention } from '@brainoid/document';
 import { useQuery } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { api } from '../api.ts';
 import { type Choice, ChoiceList } from './choice-list.tsx';
-import type { OpenTyping } from './page-editor.ts';
+import type { OpenTyping } from './note-editor.ts';
 
 const NO_AGENTS: string[] = [];
 
@@ -55,11 +55,11 @@ export function Mentions(props: MentionsProps) {
 }
 
 const toAsk = (agents: readonly string[]): MentionChoice[] => [
-  { name: mention(AI_NAME), note: 'AIに聞く', text: mention(AI_NAME), words: ['えーあい'] },
+  { name: mention(AI_NAME), hint: 'AIに聞く', text: mention(AI_NAME), words: ['えーあい'] },
   ...agents.map((title) => ({
     name: mention(title),
-    note: 'エージェント',
-    text: pageMention(title),
+    hint: 'エージェント',
+    text: noteMention(title),
     words: [],
   })),
 ];
@@ -69,7 +69,7 @@ const toPerson = ({ usernames: [username], displayName }: Member): MentionChoice
     ? [
         {
           name: mention(username),
-          note: displayName,
+          hint: displayName,
           text: mention(username),
           words: [displayName],
         },
@@ -78,9 +78,9 @@ const toPerson = ({ usernames: [username], displayName }: Member): MentionChoice
 
 /** 書いた文字を名前に含むもの。その文字から始まるものを先に出す。 */
 function find(typed: string, choices: readonly MentionChoice[]): MentionChoice[] {
-  const key = pageKey(typed);
+  const key = noteKey(typed);
   const rank = ({ name, words }: MentionChoice) => {
-    const names = [name.slice(1), ...words].map(pageKey);
+    const names = [name.slice(1), ...words].map(noteKey);
     if (names.some((one) => one.startsWith(key))) return 0;
     return names.some((one) => one.includes(key)) ? 1 : 2;
   };

@@ -4,7 +4,7 @@ import {
   expectAccessible,
   lines,
   openAs,
-  openPage,
+  openNote,
   resetDatabase,
   type Sync,
   signIn,
@@ -29,7 +29,7 @@ const menu = (page: Page) => page.getByRole('listbox', { name: '入れるもの'
 
 test('文字を選ぶとボタンが出て、書式と行の形を変えられる', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '書式');
+  await openNote(page, '書式');
   await body(page).click();
   await page.keyboard.type('とても大事な話');
   await page.keyboard.press('Enter');
@@ -69,7 +69,7 @@ test('文字を選ぶとボタンが出て、書式と行の形を変えられ�
   await expect.poll(() => stored('書式')).toBe('**とても**大事な話\n次の行');
   await press(page, '太字');
   await press(page, 'リンク');
-  await expect(page.locator('.ref-page')).toHaveText('[[とても]]');
+  await expect(page.locator('.ref-note')).toHaveText('[[とても]]');
   await expect(bar(page)).toHaveCount(0);
 
   // 選んだまま本文から出たら、消える。
@@ -84,7 +84,7 @@ test('文字を選ぶとボタンが出て、書式と行の形を変えられ�
 
 test('「/」の一覧から、行の形やリンクを入れる', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '一覧');
+  await openNote(page, '一覧');
   await body(page).click();
   await page.keyboard.type('/');
   await expect(menu(page).getByRole('option').first()).toHaveText('箇条書き- と空白');
@@ -122,7 +122,7 @@ test('「/」の一覧から、行の形やリンクを入れる', async ({ brow
 
 test('空の行の「＋」からも、同じ一覧が開く', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await openPage(page, '案内');
+  await openNote(page, '案内');
   const add = page.getByRole('button', { name: '見出しや引用などを入れる' });
   await expect(page.getByText('入力するか、「/」で見出しや引用を追加')).toBeVisible();
   await expectAccessible(page);
@@ -137,7 +137,7 @@ test('空の行の「＋」からも、同じ一覧が開く', async ({ browser 
   expect(problems).toEqual([]);
 });
 
-test('最初のプロジェクトに、書き換えて試せる使い方のページがある', async ({ browser }) => {
+test('最初のプロジェクトに、書き換えて試せる使い方のノートがある', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
   await signIn(page, 'alice@example.com');

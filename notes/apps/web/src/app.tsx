@@ -12,8 +12,8 @@ import { PublicationsPage } from './pages/admin/publications.tsx';
 import { CouponPage } from './pages/coupon.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
-import { NewPageRoute } from './pages/new-page.tsx';
-import { PageListRoute } from './pages/page-list.tsx';
+import { NewNoteRoute } from './pages/new-note.tsx';
+import { NoteListRoute } from './pages/note-list.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
 import { InviteRequired, SignIn, Stopped } from './pages/sign-in.tsx';
@@ -21,16 +21,16 @@ import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
 
 // 編集画面は大きいので、一覧を先に出してから読み込む。
-const loadPage = () => import('./pages/page.tsx');
-const PageRoute = lazy(async () => ({ default: (await loadPage()).PageRoute }));
+const loadNote = () => import('./pages/note.tsx');
+const NoteRoute = lazy(async () => ({ default: (await loadNote()).NoteRoute }));
 const ChatRoute = lazy(async () => ({
   default: (await import('./pages/chat.tsx')).ChatRoute,
 }));
 const SettingsRoute = lazy(async () => ({
   default: (await import('./pages/settings.tsx')).SettingsRoute,
 }));
-const PublicPageRoute = lazy(async () => ({
-  default: (await import('./pages/public-page.tsx')).PublicPageRoute,
+const PublicNoteRoute = lazy(async () => ({
+  default: (await import('./pages/public-note.tsx')).PublicNoteRoute,
 }));
 
 export function App() {
@@ -42,7 +42,7 @@ export function App() {
         path="/p/:publicId"
         element={
           <Suspense>
-            <PublicPageRoute />
+            <PublicNoteRoute />
           </Suspense>
         }
       />
@@ -56,14 +56,14 @@ export function App() {
           <Route path="publications" element={<PublicationsPage />} />
         </Route>
         <Route path="/projects/:slug">
-          <Route index element={<PageListRoute />} />
-          <Route path="notes/:title" element={<PageRoute />} />
-          <Route path="new" element={<NewPageRoute />} />
+          <Route index element={<NoteListRoute />} />
+          <Route path="notes/:title" element={<NoteRoute />} />
+          <Route path="new" element={<NewNoteRoute />} />
           <Route path="chat/:chatId?" element={<ChatRoute />} />
           <Route path="settings" element={<SettingsRoute />} />
           <Route path="provisional" element={<ProvisionalRoute />} />
-          <Route path="history/:pageId" element={<HistoryRoute />} />
-          {/* URLの後ろを削って「notes」で終わったときなど。ページの一覧は、プロジェクトの最初の画面にある。 */}
+          <Route path="history/:noteId" element={<HistoryRoute />} />
+          {/* URLの後ろを削って「notes」で終わったときなど。ノートの一覧は、プロジェクトの最初の画面にある。 */}
           <Route path="*" element={<Navigate to=".." replace />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
@@ -93,7 +93,7 @@ function Members() {
   const userId = session.data?.id;
   useEffect(() => {
     if (!userId) return;
-    void loadPage();
+    void loadNote();
     void import('./sync/connect.ts').then(({ sendLeftovers }) => sendLeftovers(userId));
   }, [userId]);
 

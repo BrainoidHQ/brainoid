@@ -1,9 +1,9 @@
 import {
   IMPORT_BATCH_MAX,
-  IMPORT_PAGE_MAX,
-  type ImportPages,
-  PAGE_TITLE_MAX,
-  pageTitleSchema,
+  IMPORT_NOTE_MAX,
+  type ImportNotes,
+  NOTE_TITLE_MAX,
+  noteTitleSchema,
 } from '@brainoid/contract';
 import {
   type CosenseExport,
@@ -11,19 +11,19 @@ import {
   formatMarkdown,
   lineText,
   parseMarkdown,
-  readPageFile,
+  readNoteFile,
 } from '@brainoid/document';
 
-export type ImportPage = ImportPages['pages'][number];
+export type ImportNote = ImportNotes['notes'][number];
 
 /** 1回に送る大きさ。サーバーの上限（8MB）に収める。大きいと、時間内に終わらず、ほかの人の取り込みも待たせる。 */
 const BATCH_CHARACTERS = 1_000_000;
 
-/** 選んだファイルを読み、取り込むページにする。変換はブラウザの中で済ませる。 */
+/** 選んだファイルを読み、取り込むノートにする。変換はブラウザの中で済ませる。 */
 export async function readImportFiles(
   files: readonly File[],
-): Promise<{ pages: ImportPage[]; problem: string | null }> {
-  const found: ImportPage[] = [];
+): Promise<{ notes: ImportNote[]; problem: string | null }> {
+  const found: ImportNote[] = [];
   const failed: string[] = [];
   for (const file of files) {
     try {
@@ -34,21 +34,21 @@ export async function readImportFiles(
       failed.push(file.name);
     }
   }
-  const isLong = ({ markdown }: ImportPage) => markdown.length > IMPORT_PAGE_MAX;
+  const isLong = ({ markdown }: ImportNote) => markdown.length > IMPORT_NOTE_MAX;
   const long = found.filter(isLong).map(({ title }) => title);
   const problems = [
     failed.length &&
       `読み取れないファイルがありました：${failed.join('、')}。Cosenseの「Export pages」で書き出したJSONか、Markdownのファイルを選んでください`,
     long.length &&
-      `長すぎて取り込めないページがありました：${long.join('、')}。1ページは${IMPORT_PAGE_MAX / 10_000}万文字までです。分けてから、もう一度選んでください`,
+      `長すぎて取り込めないノートがありました：${long.join('、')}。1つのノートは${IMPORT_NOTE_MAX / 10_000}万文字までです。分けてから、もう一度選んでください`,
   ].filter(Boolean);
   return {
-    pages: found.filter((page) => !isLong(page)),
+    notes: found.filter((note) => !isLong(note)),
     problem: problems.length ? problems.join('。') : null,
   };
 }
 
-function readCosense(text: string): ImportPage[] {
+function readCosense(text: string): ImportNote[] {
   const exported = JSON.parse(text) as CosenseExport;
   if (!Array.isArray(exported.pages)) throw new Error('Cosenseの形ではありません');
   return exported.pages.map((page) => ({
@@ -60,8 +60,8 @@ function readCosense(text: string): ImportPage[] {
 }
 
 /** 1行目が見出しなら、それをタイトルにする。なければファイル名を使う。 */
-function readMarkdown(file: File, text: string): ImportPage {
-  const { kind, facts, rest } = readPageFile(text.replace(/^\uFEFF/, ''));
+function readMarkdown(file: File, text: string): ImportNote {
+  const { kind, facts, rest } = readNoteFile(text.replace(/^\uFEFF/, ''));
   const lines = parseMarkdown(rest);
   const [first] = lines;
   let title = file.name.replace(/\.[^.]+$/, '');
@@ -86,21 +86,21 @@ const toIso = (time: number) => new Date(time).toISOString();
 
 /** タイトルに使えない文字は、よく似た文字に置き換える。 */
 function toTitle(title: string): string {
-  const cleaned = title.replaceAll('[', '［').replaceAll(']', '］').slice(0, PAGE_TITLE_MAX);
-  return pageTitleSchema.catch('無題').parse(cleaned);
+  const cleaned = title.replaceAll('[', '［').replaceAll(']', '］').slice(0, NOTE_TITLE_MAX);
+  return noteTitleSchema.catch('無題').parse(cleaned);
 }
 
-export function* splitIntoBatches(pages: readonly ImportPage[]): Generator<ImportPage[]> {
-  let batch: ImportPage[] = [];
+export function* splitIntoBatches(notes: readonly ImportNote[]): Generator<ImportNote[]> {
+  let batch: ImportNote[] = [];
   let size = 0;
-  for (const page of pages) {
+  for (const note of notes) {
     if (batch.length === IMPORT_BATCH_MAX || (batch.length && size > BATCH_CHARACTERS)) {
       yield batch;
       batch = [];
       size = 0;
     }
-    batch.push(page);
-    size += page.markdown.length;
+    batch.push(note);
+    size += note.markdown.length;
   }
   if (batch.length) yield batch;
 }

@@ -1,19 +1,19 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { PageSummary, ReplyProblem } from '@brainoid/contract';
+import type { NoteSummary, ReplyProblem } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
 import { log } from '../log.ts';
-import { indexOwnEdits, indexPage } from '../pages/indexing.ts';
-import { getPage } from '../pages/pages.ts';
-import { AGENT_TIME_LIMIT_MS, hasWritten, noteOf, prepareAgent } from './agent-work.ts';
+import { indexNote, indexOwnEdits } from '../notes/indexing.ts';
+import { getNote } from '../notes/notes.ts';
+import { AGENT_TIME_LIMIT_MS, hasWritten, prepareAgent, summaryOf } from './agent-work.ts';
 import { contextLimit, gatherContext } from './context.ts';
 import { type Model, ModelError } from './model.ts';
 import { Pacer } from './pacer.ts';
-import { PageParticipant } from './participant.ts';
+import { NoteParticipant } from './participant.ts';
 import type { FindPicture } from './pictures.ts';
 import { NO_USAGE } from './pricing.ts';
 import { buildPrompt, SYSTEM, TIME_ZONE, TOOLS } from './prompt.ts';
-import { type PageRun, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
+import { type NoteRun, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
 import { searchCost, Talk } from './talk.ts';
 import { readWithTool, textOf } from './tools.ts';
 import { ALLOW_URL, SEARCHES_MAX, SeenUrls, webFor } from './web.ts';
@@ -33,13 +33,13 @@ const TURNS_MAX = 6;
 export async function answer(
   db: Database,
   model: Model,
-  run: PageRun,
+  run: NoteRun,
   place: Place,
   findPicture: FindPicture,
 ): Promise<RunResult> {
-  const agent = run.agentId ? await getPage(db, place.project, run.agentId) : null;
+  const agent = run.agentId ? await getNote(db, place.project, run.agentId) : null;
   const urls = new SeenUrls();
-  const participant = await PageParticipant.join(db, {
+  const participant = await NoteParticipant.join(db, {
     ...run,
     agent,
     isUnwanted: (target) => urls.isUnseen(target),
@@ -49,8 +49,8 @@ export async function answer(
     return await answering.complete();
   } finally {
     await participant.leave().catch((err: unknown) => log.warn({ err }, '退出を知らせられません'));
-    await indexPage(db, run.pageId).catch((err: unknown) =>
-      log.error({ err, pageId: run.pageId }, '一覧やリンクに反映できませんでした'),
+    await indexNote(db, run.noteId).catch((err: unknown) =>
+      log.error({ err, noteId: run.noteId }, '一覧やリンクに反映できませんでした'),
     );
   }
 }
@@ -58,11 +58,11 @@ export async function answer(
 class Answering {
   private readonly db: Database;
   private readonly model: Model;
-  private readonly run: PageRun;
+  private readonly run: NoteRun;
   private readonly place: Place;
-  private readonly participant: PageParticipant;
-  /** 頼まれたエージェントのページ。AIに聞いたのならnull。 */
-  private readonly agent: PageSummary | null;
+  private readonly participant: NoteParticipant;
+  /** 頼まれたエージェントのノート。AIに聞いたのならnull。 */
+  private readonly agent: NoteSummary | null;
   private readonly urls: SeenUrls;
   private readonly findPicture: FindPicture;
   private readonly abort = new AbortController();
@@ -76,16 +76,16 @@ class Answering {
   private checkedAt = 0;
   private appearedAt = Date.now();
   private conversation: Talk | null = null;
-  private note = '';
+  private summary = '';
   private readonly reads = new Set<string>();
 
   constructor(
     db: Database,
     model: Model,
-    run: PageRun,
+    run: NoteRun,
     place: Place,
-    participant: PageParticipant,
-    agent: PageSummary | null,
+    participant: NoteParticipant,
+    agent: NoteSummary | null,
     urls: SeenUrls,
     findPicture: FindPicture,
   ) {
@@ -136,7 +136,7 @@ class Answering {
       await this.work;
     }
     if (this.failure) throw this.failure;
-    // 途中で止めても、書けた分のもとにしたページは示す。
+    // 途中で止めても、書けた分のもとにしたノートは示す。
     const credits = this.text.trim() ? this.urls.creditsFor(this.text) : '';
     if (credits) this.append(`\n${credits}`);
 
@@ -157,7 +157,7 @@ class Answering {
       problem: this.isStopped ? null : problem,
       usage: this.conversation?.total() ?? NO_USAGE,
       cost: this.conversation?.cost() ?? 0,
-      note: this.note,
+      summary: this.summary,
     };
   }
 
@@ -171,7 +171,7 @@ class Answering {
     const context = await gatherContext(
       db,
       place.project,
-      place.page,
+      place.note,
       asked,
       contextLimit(run.cost - searchCost(SEARCHES_MAX, model.price), model),
     );
@@ -198,7 +198,7 @@ class Answering {
         if (call.name === ALLOW_URL.name) return urls.allow(textOf(call.input, 'url', 2_000));
         const { text, read, urls: noted = [] } = await readWithTool(db, place.project, call);
         urls.learnNoted(noted);
-        if (read && read !== place.page.id) await this.remember([read]);
+        if (read && read !== place.note.id) await this.remember([read]);
         return text;
       },
     });
@@ -206,7 +206,7 @@ class Answering {
   }
 
   /** エージェントとして働く。返事は、書いてよいと確かめ終わった行から順に見せる（agent-reply.ts）。 */
-  private async workAs(agent: PageSummary): Promise<ReplyProblem | null> {
+  private async workAs(agent: NoteSummary): Promise<ReplyProblem | null> {
     const { db, model, run, participant, place } = this;
     if (run.userId) await indexOwnEdits(db, place.project.id, run.userId);
     const work = await prepareAgent({
@@ -214,16 +214,16 @@ class Answering {
       model,
       run,
       project: place.project,
-      page: agent,
+      note: agent,
       about: {
         reason: 'asked',
-        page: place.page,
+        note: place.note,
         asked: readAsked(participant.state(), run.question, run.id),
       },
       findPicture: this.findPicture,
       signal: this.abort.signal,
       urls: this.urls,
-      remember: (pageIds) => this.remember(pageIds),
+      remember: (noteIds) => this.remember(noteIds),
       onReply: (text) => this.append(text),
     });
     if (!work) {
@@ -232,13 +232,13 @@ class Answering {
     }
     this.conversation = work.talk;
     const problem = await work.run();
-    this.note = noteOf(this.text);
+    this.summary = summaryOf(this.text);
     return problem;
   }
 
-  private async remember(pageIds: readonly string[]): Promise<void> {
+  private async remember(noteIds: readonly string[]): Promise<void> {
     const before = this.reads.size;
-    for (const id of pageIds) this.reads.add(id);
+    for (const id of noteIds) this.reads.add(id);
     if (this.reads.size > before) await recordReads(this.db, this.run, [...this.reads]);
   }
 

@@ -187,7 +187,7 @@ describe('メンション', () => {
       ),
     );
 
-  it('AI、ユーザー名、エージェントのページを読む。空白を含む名前も、終わりがわかる', () => {
+  it('AI、ユーザー名、エージェントのノートを読む。空白を含む名前も、終わりがわかる', () => {
     open('|');
     type('@AIこれを直して。@yoseioさん、＠健太 へ。@[[調べもの 係]]に頼む');
     expect(references()).toEqual(['@AI', '@yoseio', '＠健太', '@[[調べもの 係]]']);
@@ -195,7 +195,7 @@ describe('メンション', () => {
       { kind: 'mention', name: 'AI' },
       { kind: 'mention', name: 'yoseio' },
       { kind: 'mention', name: '健太' },
-      { kind: 'page', title: '調べもの 係', isMention: true },
+      { kind: 'note', title: '調べもの 係', isMention: true },
     ]);
     expect(markdown()).toBe('@AIこれを直して。@yoseioさん、＠健太 へ。@[[調べもの 係]]に頼む');
   });
@@ -575,7 +575,7 @@ describe('画像', () => {
   it.each([
     ['[公式](|', url],
     ['![](|)', url],
-    ['|', 'https://e.com/page'],
+    ['|', 'https://e.com/note'],
     ['|abc', url],
   ])('%s に %s を貼っても、画像に変えない', (source, text) => {
     open(source);

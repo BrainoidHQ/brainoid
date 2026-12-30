@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api } from '../api.ts';
-import { pagePath } from '../links.ts';
+import { notePath } from '../links.ts';
 import type { AskedLine } from './ask-watch.ts';
 
 /** AIやエージェントへの頼みごとと、返事の状態。返事の文章は本文として届くので、ここでは扱わない。 */
@@ -29,14 +29,14 @@ export interface Replies {
 
 interface RepliesOptions {
   slug: string;
-  pageId: string | null;
+  noteId: string | null;
   /** 本文に、AIの返事か、頼んだ行があるか。なければ、問い合わせもしない。 */
   isUsed: boolean;
   /** 書いた分が保存されるのを待つ。保存できなければnull。 */
   whenSaved(): Promise<string | null>;
 }
 
-export function useReplies({ slug, pageId, isUsed, whenSaved }: RepliesOptions): Replies {
+export function useReplies({ slug, noteId, isUsed, whenSaved }: RepliesOptions): Replies {
   const queries = useQueryClient();
   const [asking, setAsking] = useState<Asking | null>(null);
   /** 続けて聞いたときは、いちばん新しい質問のことだけを知らせる。 */
@@ -44,9 +44,9 @@ export function useReplies({ slug, pageId, isUsed, whenSaved }: RepliesOptions):
   const cancelled = useRef(new Set<number>());
   const keyOf = (id: string | null) => ['projects', slug, 'replies', id];
   const replies = useQuery({
-    queryKey: keyOf(pageId),
-    queryFn: () => api.listReplies(slug, pageId ?? ''),
-    enabled: isUsed && pageId !== null,
+    queryKey: keyOf(noteId),
+    queryFn: () => api.listReplies(slug, noteId ?? ''),
+    enabled: isUsed && noteId !== null,
     staleTime: 0,
     // 知らせが届かなかったときの備え。書いている間だけ、ときどき見に行く。
     refetchInterval: ({ state }) => (state.data?.some(isActiveReply) ? 5_000 : false),
@@ -86,13 +86,13 @@ export function useReplies({ slug, pageId, isUsed, whenSaved }: RepliesOptions):
     asking,
     ask,
     async stop(replyId) {
-      if (pageId) await api.stopReply(slug, pageId, replyId).catch(() => {});
+      if (noteId) await api.stopReply(slug, noteId, replyId).catch(() => {});
     },
     dismiss() {
       cancelled.current.add(latest.current);
       setAsking(null);
     },
-    refresh: () => void queries.invalidateQueries({ queryKey: keyOf(pageId) }),
+    refresh: () => void queries.invalidateQueries({ queryKey: keyOf(noteId) }),
   };
 }
 
@@ -207,29 +207,29 @@ const ENDINGS: Partial<Record<ReplyStatus, string>> = {
 
 function AboutReply(props: { slug: string; reply: Reply; onStop(replyId: string): Promise<void> }) {
   const { slug, reply, onStop } = props;
-  const note = reply.problem ? PROBLEMS[reply.problem] : ENDINGS[reply.status];
+  const ending = reply.problem ? PROBLEMS[reply.problem] : ENDINGS[reply.status];
   const isActive = isActiveReply(reply);
   return (
     <>
       {reply.agent !== null && (
         <p>
-          <Link to={pagePath(slug, reply.agent)}>{reply.agent}</Link> の返事です
+          <Link to={notePath(slug, reply.agent)}>{reply.agent}</Link> の返事です
         </p>
       )}
-      {note && <p>{note}</p>}
+      {ending && <p>{ending}</p>}
       {reply.reads.length > 0 ? (
         <>
-          <h2>この返事のために読んだページ</h2>
+          <h2>この返事のために読んだノート</h2>
           <ul>
-            {reply.reads.map((page) => (
-              <li key={page.id}>
-                <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+            {reply.reads.map((note) => (
+              <li key={note.id}>
+                <Link to={notePath(slug, note.title)}>{note.title}</Link>
               </li>
             ))}
           </ul>
         </>
       ) : (
-        !isActive && <p>読んだのは、このページだけです</p>
+        !isActive && <p>読んだのは、このノートだけです</p>
       )}
       {isActive && (
         <button type="button" onClick={() => void onStop(reply.id)}>

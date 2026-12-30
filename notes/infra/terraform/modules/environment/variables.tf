@@ -32,13 +32,13 @@ variable "allowed_emails" {
 }
 
 variable "admin_emails" {
-  description = "このサービスを運営する人。招待なしで登録でき、クーポンを作れて、ページの一般公開を止められる"
+  description = "このサービスを運営する人。招待なしで登録でき、クーポンを作れて、ノートの一般公開を止められる"
   type        = list(string)
   default     = []
 }
 
 variable "contact_email" {
-  description = "公開ページなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、案内を出さない"
+  description = "公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、案内を出さない"
   type        = string
   default     = ""
   validation {

@@ -11,7 +11,7 @@ export interface Limits {
   signup: Allowance;
   /** 1人が呼べる回数。 */
   request: Allowance;
-  /** 1人が行える、行が増えたり、ほかのページまで書き換えたりする操作。重さはhttp/app.tsで決める。 */
+  /** 1人が行える、行が増えたり、ほかのノートまで書き換えたりする操作。重さはhttp/app.tsで決める。 */
   change: Allowance;
   /** 1人が同時に進められる数と、順番を待てる数。 */
   requestsAtOnce: number;
@@ -43,7 +43,7 @@ export const LIMITS: Limits = {
   change: { burst: 300, perSecond: 0.5 },
   requestsAtOnce: 4,
   requestsWaiting: 40,
-  // いちばん大きなページを読むのに、2秒ほどかかる。
+  // いちばん大きなノートを読むのに、2秒ほどかかる。
   work: { burst: 20_000, perSecond: 100 },
 
   // 同期サーバーが入れ替わると、同じ職場や学校の全員が、一度につなぎ直す。

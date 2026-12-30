@@ -11,7 +11,7 @@ import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 
 import { Link, useNavigate, useParams } from 'react-router';
 import { canAsk } from '../ai.ts';
 import { ApiError, api } from '../api.ts';
-import { chatPath, pagePath, projectPath } from '../links.ts';
+import { chatPath, notePath, projectPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { CopyButton } from '../parts/copy-button.tsx';
 import { MarkdownView } from '../parts/markdown-view.tsx';
@@ -24,7 +24,7 @@ export function ChatRoute() {
 
 const POLL_MS = 700;
 
-/** ページを開かずに、プロジェクトの全体について聞く。会話は、話した本人にだけ見える。 */
+/** ノートを開かずに、プロジェクトの全体について聞く。会話は、話した本人にだけ見える。 */
 function ChatPage({ project }: { project: ProjectSummary }) {
   const { slug, name } = project;
   const { chatId } = useParams();
@@ -81,7 +81,7 @@ function ChatPage({ project }: { project: ProjectSummary }) {
         <section aria-label="会話">
           {!chatId && (
             <p className="about">
-              「{name}」のページを探して答えます。ノートにないことは、Webも調べます。
+              「{name}」のノートを探して答えます。ノートにないことは、Webも調べます。
               <br />
               会話は、あなたにだけ見えます。ノートには何も書きません。
             </p>
@@ -191,25 +191,25 @@ function Answer({ slug, turn }: { slug: string; turn: ChatTurn }) {
     <div className="answer">
       {answer && <MarkdownView slug={slug} markdown={answer} />}
       {isActive && (
-        <p className="note" role="status">
+        <p className="message" role="status">
           {answer
             ? 'AIが書いています'
             : reads.length > 0
-              ? `${reads.length}ページを読んでいます`
+              ? `${reads.length}件のノートを読んでいます`
               : 'AIが調べています'}
         </p>
       )}
-      {status === 'stopped' && <p className="note">途中で止めた答えです</p>}
+      {status === 'stopped' && <p className="message">途中で止めた答えです</p>}
       {problem && <p role="alert">{PROBLEMS[problem]}</p>}
       {!isActive && (answer || reads.length > 0) && (
         <footer>
           {reads.length > 0 && (
             <span>
-              読んだページ：
-              {reads.map((page, index) => (
-                <span key={page.id}>
+              読んだノート：
+              {reads.map((note, index) => (
+                <span key={note.id}>
                   {index > 0 && '、'}
-                  <Link to={pagePath(slug, page.title)}>{page.title}</Link>
+                  <Link to={notePath(slug, note.title)}>{note.title}</Link>
                 </span>
               ))}
             </span>

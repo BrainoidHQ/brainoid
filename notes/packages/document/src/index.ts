@@ -1,5 +1,5 @@
 export {
-  type AgentPage,
+  type AgentNote,
   type AgentReferences,
   readAgent,
   readWhen,
@@ -42,7 +42,7 @@ export {
   ReferenceNode,
   SCHEMA_VERSION,
 } from './nodes.ts';
-export { formatPageFile, type PageFile, readPageFile } from './page-file.ts';
+export { formatNoteFile, type NoteFile, readNoteFile } from './note-file.ts';
 export {
   $insertBelowPassage,
   $isPassageUnchanged,
@@ -59,8 +59,8 @@ export {
   isRelationName,
   linkedTitles,
   mention,
-  pageLink,
-  pageMention,
+  noteLink,
+  noteMention,
   type Reference,
   type ReferenceTarget,
   type Relation,
