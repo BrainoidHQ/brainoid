@@ -10,3 +10,9 @@ allowBuilds:
   esbuild: false
   protobufjs: false
   re2: false
+# 開発用の道具が、脆弱性のある古い部品をまだ使っているので、直った版に替える。
+# 道具（drizzle-kit、firebase-tools）が新しい部品を使うようになったら消す。
+overrides:
+  "@esbuild-kit/core-utils>esbuild": 0.25.12
+  "archiver-utils>glob": 14.0.9
+  "exegesis>glob": 14.0.9
