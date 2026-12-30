@@ -63,9 +63,13 @@ describe('プロジェクト', () => {
   });
 
   it('日本語の名前や、使えない名前でも、URLの名前が決まる', async () => {
-    for (const name of ['読書メモ', 'api', 'a', '---']) {
+    for (const name of ['読書メモ', 'a', '---']) {
       expect((await create(name)).slug).toMatch(/^[a-z0-9]{10}$/);
     }
+  });
+
+  it('ほかの画面と同じ名前も、そのままURLに使える', async () => {
+    expect((await create('Admin')).slug).toBe('admin');
   });
 
   it('同じ名前でも作れる。同時に作っても失敗しない', async () => {

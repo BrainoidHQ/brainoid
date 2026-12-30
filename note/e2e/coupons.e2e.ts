@@ -22,8 +22,9 @@ test('クーポンを作って友達に渡し、友達が自分のプロジェ�
   await signIn(alice, 'alice@example.com');
   await expect(alice.getByText('無料プラン')).toBeVisible();
   await expect(alice.getByText('今月使えるAIの残りは100%です。')).toBeVisible();
+  await alice.goto('/admin');
   await alice.getByRole('link', { name: 'クーポンを開く' }).click();
-  await expect(alice).toHaveURL(/\/account\/coupons$/);
+  await expect(alice).toHaveURL('/admin/coupons');
   await expectAccessible(alice);
 
   await alice.getByLabel('渡す人のメモ').fill('ボブさん');
@@ -59,10 +60,6 @@ test('クーポンを作って友達に渡し、友達が自分のプロジェ�
   await expect(bob.getByRole('heading', { level: 1 })).toHaveText('ボブのノート');
   await bob.getByRole('link', { name: 'アカウント' }).click();
   await expect(bob.getByText(/^AIプラン（\d{4}年\d+月\d+日まで。/)).toBeVisible();
-  // 運営する人でなければ、クーポンの画面には入れない。
-  await expect(bob.getByRole('link', { name: 'クーポンを開く' })).toHaveCount(0);
-  await bob.goto('/account/coupons');
-  await expect(bob).toHaveURL(/\/account$/);
   await expectAccessible(bob);
 
   await alice.reload();
@@ -74,7 +71,7 @@ test('クーポンを作って友達に渡し、友達が自分のプロジェ�
 
 test('取り消したクーポンや、欠けたリンクは、使えないと伝える', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
-  await page.goto('/account');
+  await page.goto('/admin');
   await signIn(page, 'alice@example.com');
   await page.getByRole('link', { name: 'クーポンを開く' }).click();
   await page.getByLabel('渡す人のメモ').fill('キャロルさん');

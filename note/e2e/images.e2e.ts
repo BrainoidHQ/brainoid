@@ -147,7 +147,7 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   await page.keyboard.type('記念館に行った');
   await expect.poll(() => stored('旅のメモ')).toBe('記念館に行った');
 
-  await page.goto('/notes');
+  await page.goto('/projects/notes');
   const list = page.getByRole('main').getByRole('listitem');
   await expect(list).toHaveCount(3);
   // 選ぶまでは、グリッドで見せる。
@@ -242,7 +242,7 @@ test('クラスのページの一覧も、まとめ方を選んだまま、グ�
   await page.reload();
   await expect(related.getByRole('heading', { level: 3 })).toHaveCount(2);
   await expect(cards).toHaveCount(0);
-  await page.goto('/notes');
+  await page.goto('/projects/notes');
   await expect(page.locator('.card')).toHaveCount(4);
   await openPage(page, '著者');
   await expect(related.getByRole('heading', { level: 3 })).toHaveCount(2);

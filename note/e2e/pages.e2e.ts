@@ -49,7 +49,7 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   await expect(page.getByLabel('タイトル')).toBeFocused();
   await page.keyboard.type('こころ');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/notes/${encodeURIComponent('こころ')}`);
+  await expect(page).toHaveURL(`/projects/notes/notes/${encodeURIComponent('こころ')}`);
   await expect(body(page)).toBeFocused();
   // 開いただけでは、ページは増えない。
   expect(await query('select 1 from pages')).toHaveLength(0);
@@ -122,7 +122,7 @@ test('リンクを押して新しいページを書き、改名してもつな�
   });
   await page.getByLabel('タイトル').fill('行き先');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/notes/${encodeURIComponent('行き先')}`);
+  await expect(page).toHaveURL(`/projects/notes/notes/${encodeURIComponent('行き先')}`);
   await expect(body(page)).toBeFocused();
   await expect(body(page)).toHaveAttribute('data-mark', 'same');
 
@@ -131,7 +131,7 @@ test('リンクを押して新しいページを書き、改名してもつな�
   await expect(page.locator('.ref-page')).not.toHaveClass(/missing/);
   // 古い名前のURLでも、今のページに着く。
   await openPage(page, '100%/A?B#C');
-  await expect(page).toHaveURL(`/notes/${encodeURIComponent('行き先')}`);
+  await expect(page).toHaveURL(`/projects/notes/notes/${encodeURIComponent('行き先')}`);
   await expect(body(page)).toHaveText('行き先の本文');
 
   // 空いた名前を書いて開けば、新しいページになる。
@@ -176,7 +176,7 @@ test('改名の返事が届く前に戻っても、連れ戻されない', async
   });
   await page.getByLabel('タイトル').fill('今の名前');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/notes/${encodeURIComponent('今の名前')}`);
+  await expect(page).toHaveURL(`/projects/notes/notes/${encodeURIComponent('今の名前')}`);
   await page.goBack();
   await expect(body(page)).toContainText('見て');
 
@@ -185,7 +185,7 @@ test('改名の返事が届く前に戻っても、連れ戻されない', async
   await (await answered).finished();
   // 返事を受け取った画面が動く間を置いてから、確かめる。
   await page.waitForTimeout(300);
-  await expect(page).toHaveURL(`/notes/${encodeURIComponent('もと')}`);
+  await expect(page).toHaveURL(`/projects/notes/notes/${encodeURIComponent('もと')}`);
   await expect(body(page)).toContainText('見て');
   expect(problems).toEqual([]);
 });
@@ -476,7 +476,7 @@ test('参加者から外れた人の画面は、その場で止まる', async ({
   await body(bob.page).click();
   await bob.page.keyboard.type('bobの文');
   await expect.poll(() => stored('共有')).toBe('bobの文');
-  await alice.page.goto('/notes/-/settings');
+  await alice.page.goto('/projects/notes/settings');
   await alice.page.getByRole('button', { name: 'bobを外す' }).click();
   await alice.page.getByRole('dialog').getByRole('button', { name: '外す' }).click();
   await expect(bob.page.getByRole('alert')).toContainText('もう開けません');
@@ -508,7 +508,7 @@ test('履歴から戻し、削除して、元に戻す', async ({ browser }) => 
   await menu.click();
   await page.getByRole('button', { name: '削除' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '削除' }).click();
-  await expect(page).toHaveURL(/\/notes$/);
+  await expect(page).toHaveURL(/\/projects\/notes$/);
   await expect(page.getByRole('listitem')).toHaveCount(0);
   await page.getByRole('link', { name: '設定' }).click();
   await page.getByRole('button', { name: '元に戻す' }).click();

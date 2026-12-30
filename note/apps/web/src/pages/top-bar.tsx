@@ -9,14 +9,13 @@ import { useProject } from './in-project.tsx';
 
 /** どの画面でも上にある帯。プロジェクトの中では、探すことと新しく書くことを、いつでも始められる。 */
 export function TopBar({ me }: { me: Me }) {
-  const isAccount = useMatch('/account/*') !== null;
-  const slug = useMatch('/:slug/*')?.params.slug;
+  const slug = useMatch('/projects/:slug/*')?.params.slug;
   return (
     <header className="top">
       <Link to="/" className="wordmark">
         <Logo />
       </Link>
-      {slug && !isAccount && <ProjectTools key={slug} slug={slug} />}
+      {slug && <ProjectTools key={slug} slug={slug} />}
       <Link to="/account" aria-label="アカウント" title={me.displayName}>
         <Avatar name={me.displayName} photoUrl={me.photoUrl} />
       </Link>
@@ -48,7 +47,7 @@ function ProjectTools({ slug }: { slug: string }) {
 }
 
 const SEARCH_DELAY_MS = 150;
-const LIST = '/:slug';
+const LIST = '/projects/:slug';
 const IS_APPLE = /Mac|iPhone|iPad/.test(navigator.platform);
 
 /**

@@ -1,4 +1,4 @@
-import type { Me } from '@brainoid/contract';
+import type { CreatedInvite, Me, ProjectSummary } from '@brainoid/contract';
 import { describe, expect, it } from 'vitest';
 import { parseServerEnv, parseSyncEnv } from '../src/env.ts';
 import {
@@ -6,6 +6,7 @@ import {
   bob,
   call,
   callWithToken,
+  carol,
   database,
   expectError,
   ok,
@@ -94,6 +95,32 @@ describe('トークンの検査', () => {
 
   it('ログインしていなければ401', async () => {
     await expectError(call(null, 'GET', '/projects'), 401, 'unauthenticated');
+  });
+});
+
+describe('運営する人だけの道', () => {
+  it('どの道でも、あるかどうかを答える前に、運営する人かを確かめる', async () => {
+    await ok(call(alice, 'POST', '/session'));
+    const { slug } = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name: 'Notes' }));
+    const { token } = await ok(call<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`));
+    await ok(call(bob, 'POST', '/invites/accept', { token }));
+    // 最後の1つは、まだない道。確かめるのを忘れたまま足すことがないように、ここも守られている。
+    for (const path of ['/admin', '/admin/coupons', '/admin/publications/stops', '/admin/new']) {
+      await expectError(call(null, 'GET', path), 401, 'unauthenticated');
+      await expectError(call(carol, 'GET', path), 403, 'invite_required');
+      await expectError(call(bob, 'GET', path), 403, 'forbidden');
+    }
+    await ok(call(alice, 'GET', '/admin/coupons'));
+    await expectError(call(alice, 'GET', '/admin/new'), 404, 'not_found');
+  });
+
+  it('メールアドレスが未確認なら、運営する人のアドレスでも入れない', async () => {
+    await ok(call(alice, 'POST', '/session'));
+    const token = await signToken(alice, { email_verified: false });
+    expect(await callWithToken(token, '/admin/coupons', 'GET')).toMatchObject({
+      status: 403,
+      body: { error: { code: 'email_unverified' } },
+    });
   });
 });
 

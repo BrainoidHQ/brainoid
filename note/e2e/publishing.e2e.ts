@@ -143,11 +143,11 @@ test('参加者は公開中だとわかるが、切り替えられない。所�
   await expect(guest.page.getByRole('button', { name: '履歴' })).toBeVisible();
   await expect(guest.page.getByRole('button', { name: '一般公開', exact: true })).toHaveCount(0);
 
-  await guest.page.goto('/notes/-/settings');
+  await guest.page.goto('/projects/notes/settings');
   await expect(guest.page.getByRole('heading', { name: '一般公開しているページ' })).toBeVisible();
   await expect(guest.page.getByRole('button', { name: /公開をやめる/ })).toHaveCount(0);
 
-  await host.page.goto('/notes/-/settings');
+  await host.page.goto('/projects/notes/settings');
   await expect(host.page.getByRole('link', { name: 'お知らせ' })).toBeVisible();
   await expectAccessible(host.page);
   await host.page.getByRole('button', { name: '「お知らせ」の公開をやめる' }).click();
@@ -173,10 +173,10 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   );
 
   const { page } = host;
-  await page.goto('/account');
+  await page.goto('/admin');
   await page.getByRole('link', { name: '公開ページを開く' }).click();
   const field = page.getByLabel('公開ページのURL');
-  await field.fill('http://127.0.0.1/notes/写真集');
+  await field.fill('http://127.0.0.1/projects/notes/notes/写真集');
   await page.getByRole('button', { name: 'ページを確かめる' }).click();
   await expect(page.getByRole('alert')).toContainText('公開ページのURLではない');
   await field.fill(url);
@@ -202,14 +202,14 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   );
   await expectAccessible(guest.page);
 
-  await page.goto('/notes/-/settings');
+  await page.goto('/projects/notes/settings');
   await expect(page.getByText('運営者が、一般公開を止めています。')).toBeVisible();
   await page.getByRole('link', { name: '写真集' }).click();
   const dialog = await openPublication(page);
   await expect(dialog).toContainText('運営者が止めています');
   await expect(dialog.getByRole('button')).toHaveText(['閉じる']);
 
-  await page.goto('/account/publications');
+  await page.goto('/admin/publications');
   await page.getByRole('button', { name: /公開してよいことにする/ }).click();
   await expect(page.getByText('公開してよいことにしました')).toBeVisible();
   await stranger.page.reload();

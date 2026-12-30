@@ -8,15 +8,15 @@ import {
 } from '@brainoid/contract';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
-import { Link, Navigate } from 'react-router';
-import { api } from '../api.ts';
-import { useMe } from '../app.tsx';
-import { getContactEmail } from '../contact.ts';
-import { Avatar } from '../parts/avatar.tsx';
-import { Choice, Choices } from '../parts/choice.tsx';
-import { Confirm } from '../parts/confirm.tsx';
-import { formatDate, formatDollars, formatMegabytes } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
+import { Link } from 'react-router';
+import { api } from '../../api.ts';
+import { getContactEmail } from '../../contact.ts';
+import { ADMIN_PATH } from '../../links.ts';
+import { Avatar } from '../../parts/avatar.tsx';
+import { Choice, Choices } from '../../parts/choice.tsx';
+import { Confirm } from '../../parts/confirm.tsx';
+import { formatDate, formatDollars, formatMegabytes } from '../../parts/format.ts';
+import { Notice } from '../../parts/notice.tsx';
 
 const queryKey = ['people'];
 const VIEWS: [PeopleView, string][] = [
@@ -26,13 +26,8 @@ const VIEWS: [PeopleView, string][] = [
   ['stopped', '止めている人'],
 ];
 
-/** だれが多く使っているかを見て、使いすぎる人の利用を止める。運営する人だけが開ける。 */
+/** だれが多く使っているかを見て、使いすぎる人の利用を止める。 */
 export function PeoplePage() {
-  const { isAdmin } = useMe();
-  return isAdmin ? <People /> : <Navigate to="/account" replace />;
-}
-
-function People() {
   const queries = useQueryClient();
   const [view, setView] = useState<PeopleView>('ai');
   const [query, setQuery] = useState('');
@@ -61,7 +56,7 @@ function People() {
     <>
       <title>利用者 | Brainoid Note</title>
       <nav className="bar">
-        <Link to="/account">アカウント</Link>
+        <Link to={ADMIN_PATH}>管理画面</Link>
       </nav>
       <h1>利用者</h1>
       <p>

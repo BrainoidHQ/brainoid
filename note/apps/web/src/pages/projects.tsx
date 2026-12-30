@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
+import { projectPath } from '../links.ts';
 import { Notice } from '../parts/notice.tsx';
 
 /** 使っているプロジェクト。削除したものは、アカウントの画面に置く。 */
@@ -18,7 +19,7 @@ export function ProjectsPage() {
         <ul className="lines">
           {active.map((project) => (
             <li key={project.id}>
-              <Link className="line" to={`/${project.slug}`}>
+              <Link className="line" to={projectPath(project.slug)}>
                 <span className="body">{project.name}</span>
                 <span className="meta">{project.memberCount}人</span>
               </Link>
@@ -41,7 +42,7 @@ function NewProjectLine({ isFirst }: { isFirst: boolean }) {
     mutationFn: api.createProject,
     onSuccess: async (project) => {
       await queries.invalidateQueries({ queryKey: ['projects'] });
-      navigate(`/${project.slug}`);
+      navigate(projectPath(project.slug));
     },
   });
 

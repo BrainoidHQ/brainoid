@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { createProjectSchema, slugSchema, updateProjectSchema, usernameSchema } from './index.ts';
 
 describe('slugSchema', () => {
-  it.each(['abc', 'my-notes', '2026', `a${'b'.repeat(30)}c`])('%s は使える', (slug) => {
-    expect(slugSchema.safeParse(slug).success).toBe(true);
-  });
+  it.each(['abc', 'my-notes', '2026', `a${'b'.repeat(30)}c`, 'admin', 'projects'])(
+    '%s は使える',
+    (slug) => {
+      expect(slugSchema.safeParse(slug).success).toBe(true);
+    },
+  );
 
-  it.each(['ab', '-abc', 'abc-', 'ABC', '日本語', 'a_b', `a${'b'.repeat(31)}c`, 'api', 'invite'])(
+  it.each(['ab', '-abc', 'abc-', 'ABC', '日本語', 'a_b', `a${'b'.repeat(31)}c`])(
     '%s は使えない',
     (slug) => {
       expect(slugSchema.safeParse(slug).success).toBe(false);

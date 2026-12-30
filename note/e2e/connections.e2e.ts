@@ -120,7 +120,7 @@ test('上の帯から、本文まで探せる', async ({ browser }) => {
   await page.keyboard.type('猫');
   await expect(page.getByLabel('タイトル')).toHaveValue('猫');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(`/notes?q=${encodeURIComponent('猫')}`);
+  await expect(page).toHaveURL(`/projects/notes?q=${encodeURIComponent('猫')}`);
   await expect(field).toBeFocused();
   await expect(page.getByRole('listitem')).toHaveText([/^猫/, /^日記/]);
   await expect(page.getByRole('listitem').last().locator('mark')).toHaveText('猫');
@@ -142,7 +142,7 @@ test('上の帯から、本文まで探せる', async ({ browser }) => {
   await expect(page.getByRole('link', { name: '「の猫」というページを作る' })).toBeVisible();
   await expectAccessible(page);
   await field.fill('');
-  await expect(page).toHaveURL(/\/notes$/);
+  await expect(page).toHaveURL(/\/projects\/notes$/);
   await expect(page.getByRole('listitem')).toHaveCount(2);
 
   await field.fill('どこにもない言葉');

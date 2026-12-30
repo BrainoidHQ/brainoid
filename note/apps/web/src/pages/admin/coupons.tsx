@@ -8,22 +8,17 @@ import {
 } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { Link, Navigate } from 'react-router';
-import { api } from '../api.ts';
-import { useMe } from '../app.tsx';
-import { formatDate, formatDay, formatMonths } from '../parts/format.ts';
-import { FreshLink } from '../parts/fresh-link.tsx';
-import { Notice } from '../parts/notice.tsx';
+import { Link } from 'react-router';
+import { api } from '../../api.ts';
+import { ADMIN_PATH } from '../../links.ts';
+import { formatDate, formatDay, formatMonths } from '../../parts/format.ts';
+import { FreshLink } from '../../parts/fresh-link.tsx';
+import { Notice } from '../../parts/notice.tsx';
 
 const queryKey = ['coupons'];
 
-/** AIプランを無料で使えるクーポンを作り、だれに渡したかを見返す。運営する人だけが開ける。 */
+/** AIプランを無料で使えるクーポンを作り、だれに渡したかを見返す。 */
 export function CouponsPage() {
-  const { isAdmin } = useMe();
-  return isAdmin ? <Coupons /> : <Navigate to="/account" replace />;
-}
-
-function Coupons() {
   const queries = useQueryClient();
   const coupons = useQuery({ queryKey, queryFn: api.listCoupons });
   const refresh = () => queries.invalidateQueries({ queryKey });
@@ -50,7 +45,7 @@ function Coupons() {
     <>
       <title>クーポン | Brainoid Note</title>
       <nav className="bar">
-        <Link to="/account">アカウント</Link>
+        <Link to={ADMIN_PATH}>管理画面</Link>
       </nav>
       <h1>クーポン</h1>
       <p>

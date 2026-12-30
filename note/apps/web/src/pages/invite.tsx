@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
+import { projectPath } from '../links.ts';
 import { Notice } from '../parts/notice.tsx';
 import { SignInButton } from './sign-in.tsx';
 
@@ -23,7 +24,7 @@ export function InvitePage() {
     mutationFn: () => api.acceptInvite(token),
     onSuccess: async ({ slug }) => {
       await queries.invalidateQueries();
-      navigate(`/${slug}`, { replace: true });
+      navigate(projectPath(slug), { replace: true });
     },
   });
 

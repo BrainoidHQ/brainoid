@@ -4,6 +4,7 @@ import {
   invite,
   openAs,
   query,
+  ready,
   resetDatabase,
   signIn,
   start,
@@ -58,22 +59,41 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
   expect([...aliceProblems, ...bobProblems]).toEqual([]);
 });
 
+test('ほかの画面のURLと同じ名前の、プロジェクトもページも、そのまま開ける', async ({ browser }) => {
+  const { page, problems } = await openAs(browser);
+  await page.goto('/');
+  await signIn(page, 'alice@example.com');
+  await page.getByLabel('新しいプロジェクトの名前').fill('Admin');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/projects/admin');
+  await page.goto('/projects/admin/notes/settings');
+  await ready(page);
+  await expect(page.getByLabel('タイトル')).toHaveValue('settings');
+  await page.goto('/projects/admin/settings');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('設定');
+  // URLの後ろを削って開いても、行き止まりにしない。
+  await page.goto('/projects/admin/notes');
+  await expect(page).toHaveURL('/projects/admin');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Admin');
+  expect(problems).toEqual([]);
+});
+
 test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
   await signIn(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('My Notes');
   await page.getByRole('button', { name: '作る' }).click();
-  await expect(page).toHaveURL(/\/my-notes$/);
+  await expect(page).toHaveURL(/\/projects\/my-notes$/);
   await page.getByRole('link', { name: '設定' }).click();
-  await expect(page).toHaveURL(/\/my-notes\/-\/settings$/);
+  await expect(page).toHaveURL(/\/projects\/my-notes\/settings$/);
 
   await page.getByLabel('URLの名前').fill('API');
   await page.getByRole('button', { name: '変更を保存' }).click();
   await expect(page.getByRole('alert')).toContainText('半角の英小文字');
   await page.getByLabel('URLの名前').fill('notes');
   await page.getByRole('button', { name: '変更を保存' }).click();
-  await expect(page).toHaveURL(/\/notes\/-\/settings$/);
+  await expect(page).toHaveURL(/\/projects\/notes\/settings$/);
 
   await page.getByRole('button', { name: 'プロジェクトから抜ける' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '抜ける' }).click();

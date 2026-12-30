@@ -1,22 +1,16 @@
 import { type Publication, type PublicationStop, STOP_REASON_MAX } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, Fragment, useState } from 'react';
-import { Link, Navigate } from 'react-router';
-import { api } from '../api.ts';
-import { useMe } from '../app.tsx';
-import { publicPagePath } from '../links.ts';
-import { formatDate } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
+import { Link } from 'react-router';
+import { api } from '../../api.ts';
+import { ADMIN_PATH, publicPagePath } from '../../links.ts';
+import { formatDate } from '../../parts/format.ts';
+import { Notice } from '../../parts/notice.tsx';
 
 const stopsKey = ['publication-stops'];
 
-/** 一般公開されたページのうち、問題のあるものを止める。運営する人だけが開ける。 */
+/** 一般公開されたページのうち、問題のあるものを止める。 */
 export function PublicationsPage() {
-  const { isAdmin } = useMe();
-  return isAdmin ? <Publications /> : <Navigate to="/account" replace />;
-}
-
-function Publications() {
   const queries = useQueryClient();
   const find = useMutation({ mutationFn: api.findPublication });
   const stops = useQuery({ queryKey: stopsKey, queryFn: api.listPublicationStops });
@@ -42,7 +36,7 @@ function Publications() {
     <>
       <title>公開ページ | Brainoid Note</title>
       <nav className="bar">
-        <Link to="/account">アカウント</Link>
+        <Link to={ADMIN_PATH}>管理画面</Link>
       </nav>
       <h1>公開ページ</h1>
       <p>

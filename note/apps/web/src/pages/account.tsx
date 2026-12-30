@@ -6,13 +6,7 @@ import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { useSession } from '../auth.tsx';
-import {
-  COUPONS_PATH,
-  PEOPLE_PATH,
-  PUBLICATIONS_PATH,
-  projectPath,
-  settingsPath,
-} from '../links.ts';
+import { projectPath, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
@@ -73,23 +67,6 @@ export function AccountPage() {
         </form>
       </section>
       {serverHasAi() && <Plan />}
-      {me.isAdmin && (
-        <section>
-          <h2>運営</h2>
-          <p>
-            多く使っている人を確かめて、利用を止められます。
-            <Link to={PEOPLE_PATH}>利用者を開く</Link>
-          </p>
-          <p>
-            {PLAN_NAMES.ai}を無料で使えるリンクを作って、人に渡せます。
-            <Link to={COUPONS_PATH}>クーポンを開く</Link>
-          </p>
-          <p>
-            問題のあるページの一般公開を止められます。
-            <Link to={PUBLICATIONS_PATH}>公開ページを開く</Link>
-          </p>
-        </section>
-      )}
       <DeletedProjects />
       <section className="leaving">
         <button type="button" className="quiet" onClick={signOut}>

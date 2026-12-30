@@ -5,16 +5,17 @@ import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router'
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
 import { AccountPage } from './pages/account.tsx';
+import { AdminPage, Admins } from './pages/admin/admin.tsx';
+import { CouponsPage } from './pages/admin/coupons.tsx';
+import { PeoplePage } from './pages/admin/people.tsx';
+import { PublicationsPage } from './pages/admin/publications.tsx';
 import { CouponPage } from './pages/coupon.tsx';
-import { CouponsPage } from './pages/coupons.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { NewPageRoute } from './pages/new-page.tsx';
 import { PageListRoute } from './pages/page-list.tsx';
-import { PeoplePage } from './pages/people.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
-import { PublicationsPage } from './pages/publications.tsx';
 import { InviteRequired, SignIn, Stopped } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
@@ -48,16 +49,23 @@ export function App() {
       <Route element={<Members />}>
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
-        <Route path="/account/coupons" element={<CouponsPage />} />
-        <Route path="/account/people" element={<PeoplePage />} />
-        <Route path="/account/publications" element={<PublicationsPage />} />
-        <Route path="/:slug" element={<PageListRoute />} />
-        <Route path="/:slug/-/new" element={<NewPageRoute />} />
-        <Route path="/:slug/-/chat/:chatId?" element={<ChatRoute />} />
-        <Route path="/:slug/-/settings" element={<SettingsRoute />} />
-        <Route path="/:slug/-/provisional" element={<ProvisionalRoute />} />
-        <Route path="/:slug/-/history/:pageId" element={<HistoryRoute />} />
-        <Route path="/:slug/:title" element={<PageRoute />} />
+        <Route path="/admin" element={<Admins />}>
+          <Route index element={<AdminPage />} />
+          <Route path="coupons" element={<CouponsPage />} />
+          <Route path="people" element={<PeoplePage />} />
+          <Route path="publications" element={<PublicationsPage />} />
+        </Route>
+        <Route path="/projects/:slug">
+          <Route index element={<PageListRoute />} />
+          <Route path="notes/:title" element={<PageRoute />} />
+          <Route path="new" element={<NewPageRoute />} />
+          <Route path="chat/:chatId?" element={<ChatRoute />} />
+          <Route path="settings" element={<SettingsRoute />} />
+          <Route path="provisional" element={<ProvisionalRoute />} />
+          <Route path="history/:pageId" element={<HistoryRoute />} />
+          {/* URLの後ろを削って「notes」で終わったときなど。ページの一覧は、プロジェクトの最初の画面にある。 */}
+          <Route path="*" element={<Navigate to=".." replace />} />
+        </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

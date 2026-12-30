@@ -117,7 +117,7 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await expectAccessible(page);
 
   // 最近の一覧は、人が書いたページだけ。仮のページは、1行の先にまとまっている。
-  await page.goto('/notes');
+  await page.goto('/projects/notes');
   await expect(page.locator('.grid > li')).toHaveText([/ニュース係/, /読書会/]);
   await page.getByRole('link', { name: 'エージェントが書いた仮のページが1つあります' }).click();
   await expectAccessible(page);
@@ -136,7 +136,7 @@ test('指示を書いて承認すると働き、書いたものは仮のペー�
   await page.keyboard.type(' 読んだ');
   await expect(notice).toContainText('通常のページになりました');
   expect((await lines(page).last().boundingBox())?.y).toBe(line?.y);
-  await page.goto('/notes');
+  await page.goto('/projects/notes');
   await expect(page.locator('.grid > li')).toContainText(['代役のまとめ 1']);
   await expect(page.getByText('仮のページが')).toHaveCount(0);
   expect(problems).toEqual([]);
@@ -251,7 +251,7 @@ test('つながりの提案は、足すと欄に入り、断ると消える', as
   await proposals(page).getByRole('button', { name: '追加しない 関連 代役のまとめ 2' }).click();
   await expect(proposals(page)).toHaveCount(0);
   // 自分がつないだので、つないだ先は仮ではなくなる。
-  await page.goto('/notes');
+  await page.goto('/projects/notes');
   await expect(page.locator('.grid > li')).toContainText(['代役のまとめ 1']);
   await expect(page.getByText('仮のページが1つ')).toBeVisible();
   expect(problems).toEqual([]);
@@ -276,7 +276,7 @@ test('まとめて取り消せる。1つずつ消すことも、止めること�
   await expect(agent(page)).toContainText('停止しています');
   await expect(agent(page).getByRole('button', { name: 'この指示で動かす' })).toBeVisible();
 
-  await page.goto('/notes/-/settings');
+  await page.goto('/projects/notes/settings');
   await expect(page.getByText('エージェントの分は、承認した人の分に入ります。')).toBeVisible();
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await openPage(page, 'ニュース係');

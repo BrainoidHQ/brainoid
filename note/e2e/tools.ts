@@ -102,7 +102,7 @@ export async function start(browser: Browser): Promise<Visitor> {
   await signIn(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/notes$/);
+  await expect(page).toHaveURL(/\/projects\/notes$/);
   // 使い方のページは、editing.e2e.tsで見る。ほかの試験は、空のところから始める。
   await query('delete from pages');
   await page.reload();
@@ -110,20 +110,20 @@ export async function start(browser: Browser): Promise<Visitor> {
 }
 
 export async function openPage(page: Page, title: string): Promise<void> {
-  await page.goto(`/notes/${encodeURIComponent(title)}`);
+  await page.goto(`/projects/notes/notes/${encodeURIComponent(title)}`);
   await ready(page);
 }
 
 /** 友達を招待して、同じプロジェクトに入ってもらう。 */
 export async function invite(browser: Browser, host: Page): Promise<Visitor> {
-  await host.goto('/notes/-/settings');
+  await host.goto('/projects/notes/settings');
   await host.getByRole('button', { name: '招待リンクを作る' }).click();
   const link = await host.getByLabel('このリンクを送ってください').inputValue();
   const guest = await openAs(browser);
   await guest.page.goto(link);
   await signIn(guest.page, 'bob@example.com');
   await guest.page.getByRole('button', { name: '参加する' }).click();
-  await expect(guest.page).toHaveURL(/\/notes$/);
+  await expect(guest.page).toHaveURL(/\/projects\/notes$/);
   return guest;
 }
 

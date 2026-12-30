@@ -40,42 +40,19 @@ export interface ErrorBody {
   error: { code: ErrorCode; message: string };
 }
 
-/** 画面や将来の機能のURLとぶつかるため、プロジェクトには使えない名前。 */
-const RESERVED_SLUGS = new Set([
-  'about',
-  'account',
-  'admin',
-  'api',
-  'assets',
-  'billing',
-  'coupon',
-  'help',
-  'invite',
-  'login',
-  'logout',
-  'new',
-  'privacy',
-  'search',
-  'settings',
-  'signup',
-  'static',
-  'sync',
-  'terms',
-]);
-
 export const projectNameSchema = z
   .string()
   .trim()
   .min(1, 'プロジェクト名を入力してください')
   .max(60, 'プロジェクト名は60文字までです');
 
+/** URLの `/projects/` の後ろに入る名前。ほかの画面のURLとはぶつからないので、使えない言葉はない。 */
 export const slugSchema = z
   .string()
   .regex(
     /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/,
     'URLの名前は、半角の英小文字、数字、ハイフンで3〜32文字にしてください',
-  )
-  .refine((slug) => !RESERVED_SLUGS.has(slug), 'この名前は使えません');
+  );
 
 export const createProjectSchema = z.strictObject({ name: projectNameSchema });
 export const updateProjectSchema = z

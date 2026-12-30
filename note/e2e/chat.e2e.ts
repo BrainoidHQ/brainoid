@@ -32,7 +32,7 @@ test('ページを開かずに聞き、読んだページへ移り、続きを�
   await page.keyboard.type('岩手の人');
   await expect.poll(() => stored('宮沢賢治')).toBe('岩手の人');
 
-  await page.goto('/notes');
+  await page.goto('/projects/notes');
   await page.getByRole('link', { name: 'AIに聞く' }).click();
   await expect(field(page)).toBeFocused();
   await expectAccessible(page);
@@ -40,7 +40,7 @@ test('ページを開かずに聞き、読んだページへ移り、続きを�
   await page.keyboard.press('Shift+Enter');
   await page.keyboard.type('どんな人？');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/notes\/-\/chat\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(/\/projects\/notes\/chat\/[0-9a-f-]{36}$/);
   await expect(page.locator('.question')).toHaveText('宮沢賢治は\nどんな人？');
   await expect(answers(page).getByRole('status')).toBeVisible();
   await expect(answers(page)).toContainText('以上です。');
@@ -66,7 +66,7 @@ test('ページを開かずに聞き、読んだページへ移り、続きを�
 
 test('途中で止める、うまくいかない、会話を移る、消す', async ({ browser }) => {
   const { page, problems } = await start(browser);
-  await page.goto('/notes/-/chat');
+  await page.goto('/projects/notes/chat');
   await field(page).fill('長く話して');
   await page.keyboard.press('Enter');
   await expect(answers(page)).toContainText('5行目');
@@ -88,7 +88,7 @@ test('途中で止める、うまくいかない、会話を移る、消す', as
 
   await page.getByRole('button', { name: 'この会話を消す' }).click();
   await page.getByRole('dialog').getByRole('button', { name: '消す', exact: true }).click();
-  await expect(page).toHaveURL(/\/notes\/-\/chat$/);
+  await expect(page).toHaveURL(/\/projects\/notes\/chat$/);
   await expect(others.getByRole('listitem')).toHaveText(['失敗して']);
   expect(await query('select question from chat_turns')).toEqual([{ question: '失敗して' }]);
   expect(problems).toEqual([]);
@@ -97,7 +97,7 @@ test('途中で止める、うまくいかない、会話を移る、消す', as
 test('会話は、ほかの参加者には見えない。AIを切ると、入口も消える', async ({ browser }) => {
   const host = await start(browser);
   const guest = await invite(browser, host.page);
-  await host.page.goto('/notes/-/chat');
+  await host.page.goto('/projects/notes/chat');
   await field(host.page).fill('ひみつの相談');
   await host.page.keyboard.press('Enter');
   await expect(answers(host.page)).toContainText('以上です。');
@@ -105,14 +105,14 @@ test('会話は、ほかの参加者には見えない。AIを切ると、入口
   await guest.page.goto(new URL(host.page.url()).pathname);
   await expect(guest.page.getByRole('alert')).toContainText('この会話は見つかりません');
   await expect(guest.page.getByText('ひみつの相談')).toHaveCount(0);
-  await guest.page.goto('/notes/-/chat');
+  await guest.page.goto('/projects/notes/chat');
   await expect(field(guest.page)).toBeVisible();
   await expect(guest.page.getByRole('listitem')).toHaveCount(0);
 
-  await host.page.goto('/notes/-/settings');
+  await host.page.goto('/projects/notes/settings');
   await host.page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await expect(host.page.getByRole('link', { name: 'AIに聞く' })).toHaveCount(0);
-  await host.page.goto('/notes/-/chat');
+  await host.page.goto('/projects/notes/chat');
   await expect(host.page.getByText('AIを使わない設定になっています')).toBeVisible();
   await expect(field(host.page)).toHaveCount(0);
   // 前の会話は、読むことも、消すこともできる。

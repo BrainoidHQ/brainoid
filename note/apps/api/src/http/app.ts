@@ -215,51 +215,47 @@ export function createApp({
     const { token } = await readJson(c, couponTokenSchema);
     return c.json(await applyCoupon(db, c.get('identity'), token));
   });
-  const coupons = new Hono<Env>()
+
+  // 運営する人だけの道。だれが呼んだかは、ここで1度だけ確かめる。この下に足した道も、必ず守られる。
+  const admin = new Hono<Env>()
     .use(authenticated, registered, administrating)
-    .get('/', async (c) => c.json(await listCoupons(db)))
-    .post('/', async (c) => {
+    .get('/coupons', async (c) => c.json(await listCoupons(db)))
+    .post('/coupons', async (c) => {
       const input = await readJson(c, createCouponSchema);
       return c.json(await createCoupon(db, c.get('user').id, input), 201);
     })
-    .delete('/:couponId', async (c) => {
+    .delete('/coupons/:couponId', async (c) => {
       await revokeCoupon(db, readId(c.req.param('couponId')));
       return c.body(null, 204);
-    });
-  api.route('/admin/coupons', coupons);
-
-  const publications = new Hono<Env>()
-    .use(authenticated, registered, administrating)
-    .get('/stops', async (c) => c.json(await listStops(db)))
-    .delete('/stops/:stopId', async (c) => {
+    })
+    .get('/publications/stops', async (c) => c.json(await listStops(db)))
+    .delete('/publications/stops/:stopId', async (c) => {
       await liftStop(db, readId(c.req.param('stopId')));
       return c.body(null, 204);
     })
-    .get('/:publicId', async (c) => c.json(await findPublication(db, c.req.param('publicId'))))
-    .post('/:publicId/stop', async (c) => {
+    .get('/publications/:publicId', async (c) =>
+      c.json(await findPublication(db, c.req.param('publicId'))),
+    )
+    .post('/publications/:publicId/stop', async (c) => {
       const { reason } = await readJson(c, stopPublicationSchema);
       return c.json(await stopPublication(db, c.get('user').id, c.req.param('publicId'), reason));
-    });
-  api.route('/admin/publications', publications);
-
-  const people = new Hono<Env>()
-    .use(authenticated, registered, administrating)
+    })
     // 探す言葉はメールアドレスなので、アクセスログに残るURLには載せず、本文で受け取る。
-    .post('/find', async (c) => {
+    .post('/people/find', async (c) => {
       const { view, query } = await readJson(c, findPeopleSchema);
       return c.json(await findPeople(db, env, view, query));
     })
-    .put('/:userId/stop', async (c) => {
+    .put('/people/:userId/stop', async (c) => {
       const { reason } = await readJson(c, stopPersonSchema);
       const target = readId(c.req.param('userId'));
       await stopPerson(db, env, c.get('user').id, target, reason);
       return c.body(null, 204);
     })
-    .delete('/:userId/stop', async (c) => {
+    .delete('/people/:userId/stop', async (c) => {
       await restorePerson(db, c.get('user').id, readId(c.req.param('userId')));
       return c.body(null, 204);
     });
-  api.route('/admin/people', people);
+  api.route('/admin', admin);
 
   // 一般公開したページ。ログインしていなくても読めるのは、これだけ。
   api.get('/public/pages/:publicId', visiting, async (c) => {
