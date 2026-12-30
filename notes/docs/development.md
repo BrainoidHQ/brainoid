@@ -5,7 +5,7 @@ This document covers changes that need extra care. To run the app and its tests,
 - [Upgrading Lexical and Yjs](#upgrading-lexical-and-yjs)
 - [Changing the document format](#changing-the-document-format)
 - [Changing the database schema](#changing-the-database-schema)
-- [Changing the command menu and the guide](#changing-the-command-menu-and-the-guide)
+- [Changing the command menu, the guide, and the ready-made classes](#changing-the-command-menu-the-guide-and-the-ready-made-classes)
 
 ## Upgrading Lexical and Yjs
 
@@ -53,8 +53,9 @@ History keeps earlier versions as Markdown with the values of types and properti
 
 Migrations run while the previous version of the API is still serving requests. To remove or rename a column, first release a version that no longer uses it, and change the column in the version after that.
 
-## Changing the command menu and the guide
+## Changing the command menu, the guide, and the ready-made classes
 
 - The menu that opens with `/` is in `apps/web/src/editor/command-menu.tsx`.
 - The guide note that every new project starts with is in `apps/api/src/projects/guide.ts`.
+- The classes that are ready to use, such as "Book", are in `packages/contract/src/preset-classes.ts`. A change applies only to classes that are added afterwards. The table in [Notes](notes.md#classes) lists them too.
 - The languages that code blocks can be colored in are registered in `apps/web/src/parts/highlighter.ts`. The names to choose from are in `code-tokens.ts` in the same directory.

@@ -41,6 +41,20 @@ The user interface is in Japanese. Where it helps, this document gives the label
 
 Set the kind of the note that names a type to Class to choose which properties its notes show and what each one holds, such as a person, a date, or an image. These properties also become the columns of the list.
 
+Some classes are ready to use. They appear under "Add a type" (`型を付ける`) with the properties they bring:
+
+| Class                   | Properties                                                        |
+| ----------------------- | ----------------------------------------------------------------- |
+| Book (`本`)             | Author (a person), Date read, Rating (a number), Cover (an image) |
+| Person (`人物`)         | Affiliation (an organization), Job title, Photo (an image)        |
+| Web article (`Web記事`) | URL, Author (a person), Date published                            |
+| Meeting (`会議`)        | Date held, Participants (people), Place                           |
+
+- A ready-made class becomes a note the first time someone chooses it. Until then, nothing is added to the project. The note is an ordinary class: change its properties, rename it, or delete it.
+- A class is no longer offered once the project has a note with its name, or uses the name as a type. Existing notes are never changed. To start from the same properties in a note of your own named "Book", set its kind to Class and choose the button that adds them.
+
+The rest applies to every class:
+
 - If a property such as "Cover" is set to hold an image, a URL in it is shown as an image. In a property without a setting, only URLs that are recognizable as images are shown that way.
 - The settings of a class help people write and never reject anything. A property can stay empty or hold something else. Classes do not inherit from each other.
 

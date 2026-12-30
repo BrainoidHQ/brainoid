@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PRESET_CLASSES } from './preset-classes.ts';
 import { isTimeZone } from './schedule.ts';
 
 /** APIと画面が共有する約束。ここを変えると両方の型検査に効く。 */
@@ -505,6 +506,10 @@ export interface NoteClass {
   properties: PropertyDefinition[];
 }
 
+export const findPresetClass = (title: string) =>
+  PRESET_CLASSES.find((preset) => noteKey(preset.title) === noteKey(title));
+export const addPresetClassSchema = z.strictObject({ title: noteTitleSchema });
+
 /** 開いても何もないリンクを見分ける。ノートがなくても、ほかのノートから指されていれば、一覧が出る。 */
 export const existingTitlesSchema = z.strictObject({
   titles: z.array(z.string().max(NOTE_TITLE_MAX * 2)).max(500),
@@ -949,6 +954,7 @@ export interface NoteVersionContent extends NoteVersion {
   facts: NoteFacts;
   markdown: string;
 }
+export * from './preset-classes.ts';
 export * from './schedule.ts';
 export * from './sync.ts';
 export * from './triggers.ts';

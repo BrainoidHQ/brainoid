@@ -9,7 +9,7 @@ You write short notes and connect them with links. Several people can write in o
 - **Linked notes.** Connect notes with `[[links]]`. Related notes and backlinks appear by themselves, and renaming a note updates every link to it.
 - **More than plain text.** Write tables, checklists, numbered lists, and code blocks with syntax highlighting, with Markdown symbols or from a menu.
 - **Writing together.** Edit the same note at the same time, online or offline. Every change is kept in the browser until the server has saved it, and you can restore a note from its history.
-- **Types and properties.** Give a note a type, such as "Book", and fill in properties, such as "Author". Each type gets its own list, shown as a grid of cover images or as rows.
+- **Types and properties.** Give a note a type, such as "Book", and fill in properties, such as "Author". Each type gets its own list, shown as a grid of cover images or as rows. Books, people, web articles, and meetings come with ready-made properties.
 - **AI in your notes.** Write `@AI` on a line to ask a question, have selected text rewritten, or chat about the whole project.
 - **Agents.** Write instructions in a note, and an agent carries them out on a schedule or when a note changes. An agent runs only after an owner approves its exact instructions.
 - **Public pages.** Publish single notes on the web, readable without signing in.

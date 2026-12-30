@@ -221,7 +221,14 @@ export function NoteBody(props: NoteBodyProps) {
       )}
       <div className="sheet">
         {props.children}
-        <Facts slug={props.slug} kind={props.kind} facts={facts} editor={editor} taken={taken}>
+        <Facts
+          slug={props.slug}
+          title={props.title}
+          kind={props.kind}
+          facts={facts}
+          editor={editor}
+          taken={taken}
+        >
           {props.kindPicker}
         </Facts>
         <div className="paper">

@@ -239,6 +239,10 @@ export const api = {
     ),
   findClass: (slug: string, title: string) =>
     request<NoteClass | null>('GET', `${project(slug)}/class?${new URLSearchParams({ title })}`),
+  /** 用意してあるクラスのうち、このプロジェクトにまだないものの名前。 */
+  listPresetClasses: (slug: string) => request<string[]>('GET', `${project(slug)}/preset-classes`),
+  addPresetClass: (slug: string, title: string) =>
+    request<NoteClass | null>('POST', `${project(slug)}/preset-classes`, { title }),
   suggestProperties: (slug: string, query: string) =>
     request<string[]>('GET', `${project(slug)}/properties?${new URLSearchParams({ q: query })}`),
   existingTitles: (slug: string, titles: string[], from: string | null) =>

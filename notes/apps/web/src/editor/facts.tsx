@@ -1,10 +1,13 @@
 import {
+  findPresetClass,
   NO_FACTS,
   type NoteClass,
   type NoteFacts,
   type NoteKind,
   noteKey,
   noteTitleSchema,
+  PRESET_CLASSES,
+  type PresetClass,
   type PropertyDefinition,
   parseSchedule,
   parseTrigger,
@@ -21,7 +24,7 @@ import {
   readImage,
   toName,
 } from '@brainoid/document';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import {
   type ReactNode,
@@ -35,6 +38,7 @@ import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { connectionsKey, notePath } from '../links.ts';
 import { ChoiceField, type FieldChoice } from '../parts/choice-field.tsx';
+import { Notice } from '../parts/notice.tsx';
 import { ValueText } from '../parts/value-text.tsx';
 
 /**
@@ -45,6 +49,7 @@ import { ValueText } from '../parts/value-text.tsx';
 
 interface FactsProps {
   slug: string;
+  title: string;
   kind: NoteKind;
   /** 編集画面ができるまではnull。 */
   facts: FactsStore | null;
@@ -55,10 +60,12 @@ interface FactsProps {
   children: ReactNode;
 }
 
-export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps) {
+export function Facts({ slug, title, kind, facts, editor, taken, children }: FactsProps) {
   const { type, properties } = useFacts(facts);
   const isEditable = useEditable(editor);
-  const typeClass = useClass(slug, type);
+  const addPreset = useAddPreset(slug);
+  // 用意してあるクラスを選んだときは、できあがるまで待つ。クラスのない型だと取り違えないように。
+  const typeClass = useClass(slug, addPreset.isPending ? null : type);
   const [opened, setOpened] = useState<string | null>(null);
   const area = useRef<HTMLDivElement>(null);
 
@@ -85,6 +92,8 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
       .filter(({ name }) => !defined.has(noteKey(name)))
       .map((property) => ({ definition: null, ...property })),
   ];
+  // 自分で「本」のようなノートをクラスにしたときも、用意してあるものから始められるようにする。
+  const preset = kind === 'class' && !rows.length ? findPresetClass(title) : undefined;
   return (
     <div className="facts" ref={area}>
       <div className="fact-heads">
@@ -95,8 +104,10 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
             slug={slug}
             type={type}
             isEditable={isEditable}
-            onChange={(title) => {
+            onChange={(title, isPreset) => {
               isTypeChosen.current = title !== null;
+              if (title !== null && isPreset) addPreset.mutate(title);
+              else addPreset.reset();
               facts.edit(() => facts.setType(title));
             }}
           />
@@ -107,12 +118,25 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
           この型のノートに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
         </p>
       )}
+      {preset && facts && isEditable && (
+        <button
+          type="button"
+          onClick={() =>
+            facts.edit(() => {
+              for (const { name, value } of preset.properties) facts.add(name, [value]);
+            })
+          }
+        >
+          {preset.properties.map(({ name }) => `「${name}」`).join('')}を入れる
+        </button>
+      )}
       {type !== null && typeClass === null && !rows.length && (
         <p className="fact-help">
           <Link to={notePath(slug, type)}>「{type}」のノート</Link>
           の種類を「クラス」にすると、ここに出すプロパティを決められます
         </p>
       )}
+      <Notice error={addPreset.error} />
       {facts && rows.length > 0 && (
         <dl>
           {rows.map(({ definition, name, values }) => (
@@ -174,15 +198,34 @@ function useEditable(editor: LexicalEditor | null): boolean {
   return useSyncExternalStore(subscribe, () => editor?.isEditable() ?? false);
 }
 
+const classKey = (slug: string, title: string) => [
+  ...connectionsKey(slug),
+  'class',
+  noteKey(title),
+];
+
 /** 型に選んだノートがクラスなら、その定義。クラスでなければnull、まだ分からなければundefined。 */
 function useClass(slug: string, type: string | null): NoteClass | null | undefined {
   const found = useQuery({
-    queryKey: [...connectionsKey(slug), 'class', noteKey(type ?? '')],
+    queryKey: classKey(slug, type ?? ''),
     queryFn: () => api.findClass(slug, type ?? ''),
     enabled: type !== null,
     staleTime: 0,
   });
   return type === null ? undefined : found.data;
+}
+
+/** 用意してあるクラスを、このプロジェクトのノートにする。できなくても、型は付いたままになる。 */
+function useAddPreset(slug: string) {
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (title: string) => api.addPresetClass(slug, title),
+    onSuccess: (added, title) => {
+      queries.setQueryData(classKey(slug, title), added);
+      void queries.invalidateQueries({ queryKey: connectionsKey(slug) });
+      void queries.invalidateQueries({ queryKey: ['projects', slug, 'titles'] });
+    },
+  });
 }
 
 // ---- 型 ----
@@ -191,12 +234,20 @@ interface TypeProps {
   slug: string;
   type: string | null;
   isEditable: boolean;
-  onChange(title: string | null): void;
+  /** isPresetは、用意してあるクラスで、まだノートになっていないかもしれないもの。 */
+  onChange(title: string | null, isPreset: boolean): void;
 }
 
 function Type({ slug, type, isEditable, onChange }: TypeProps) {
   const [draft, setDraft] = useState<string | null>(null);
-  const choices = useNoteChoices(slug, '型', draft, (title) => title);
+  const available = useQuery({
+    queryKey: [...connectionsKey(slug), 'preset-classes'],
+    queryFn: () => api.listPresetClasses(slug),
+    enabled: draft !== null,
+    staleTime: 0,
+  }).data;
+  const presets = PRESET_CLASSES.filter(({ title }) => available?.includes(title));
+  const choices = useNoteChoices(slug, '型', draft, (title) => title, presets);
   const close = () => setDraft(null);
 
   if (type !== null) {
@@ -204,7 +255,9 @@ function Type({ slug, type, isEditable, onChange }: TypeProps) {
       <span className="fact-type">
         <span className="fact-name">型</span>
         <Link to={notePath(slug, type)}>{type}</Link>
-        {isEditable && <Remove label={`型「${type}」を外す`} onRemove={() => onChange(null)} />}
+        {isEditable && (
+          <Remove label={`型「${type}」を外す`} onRemove={() => onChange(null, false)} />
+        )}
       </span>
     );
   }
@@ -226,7 +279,9 @@ function Type({ slug, type, isEditable, onChange }: TypeProps) {
       onDraft={setDraft}
       onChoose={(title) => {
         close();
-        onChange(title);
+        // まだ選べるか分からないうちに選ばれたら、サーバーに任せる。もうあるノートは変わらない。
+        const preset = findPresetClass(title);
+        onChange(title, preset !== undefined && (!available || presets.includes(preset)));
       }}
       onSkip={focusNext}
       onLeave={close}
@@ -235,12 +290,13 @@ function Type({ slug, type, isEditable, onChange }: TypeProps) {
   );
 }
 
-/** 書いている文字に合うノートと、まだない名前。draftがnullなら、探さない。 */
+/** 書いている文字に合うノートと、用意してあるクラスと、まだない名前。draftがnullなら、探さない。 */
 function useNoteChoices(
   slug: string,
   relation: string,
   draft: string | null,
   toValue: (title: string) => string,
+  presets: readonly PresetClass[] = [],
 ): FieldChoice[] {
   const typed = (draft ?? '').trim().replace(/^\[\[|\]\]$/g, '');
   const isAsked = draft !== null && !typed.includes('[[');
@@ -253,8 +309,23 @@ function useNoteChoices(
     staleTime: 10_000,
   });
   if (!isAsked) return [];
-  const names = sameFirst(titles.data ?? [], typed);
-  const choices: FieldChoice[] = names.map((name) => ({ name, value: toValue(name) }));
+  // どんな欄が付くかを添えて、今あるノートの後ろに並べる。狭い画面でも1行に収める。
+  const hints = new Map(
+    presets.map(({ title, properties: [first, second] }) => [
+      title,
+      `${first?.name}、${second?.name}など`,
+    ]),
+  );
+  // 「人物」のように、リンクだけが先に書かれている名前は、用意してあるほうを出す。
+  const others = (titles.data ?? []).filter((name) => {
+    const preset = findPresetClass(name);
+    return !preset || !presets.includes(preset);
+  });
+  const names = sameFirst([...others, ...hints.keys()], typed);
+  const choices: FieldChoice[] = names.map((name) => {
+    const hint = hints.get(name);
+    return { name, value: toValue(name), ...(hint ? { hint } : {}) };
+  });
   const title = noteTitleSchema.safeParse(typed).data;
   if (title && !names.some((name) => noteKey(name) === noteKey(title))) {
     choices.push({ name: title, value: toValue(title), hint: '新しいノート' });

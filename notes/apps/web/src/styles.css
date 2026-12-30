@@ -903,6 +903,10 @@ button.public-mark.danger {
   cursor: text;
 }
 
+.facts > button:has(+ button) {
+  margin-inline-end: 0.5rem;
+}
+
 /* 足す、消すボタンは、その行に触れたときだけ見せる。指で触る画面では、いつも見せる。 */
 @media (hover: hover) {
   .fact-type:not(:hover, :focus-within) > .quiet,

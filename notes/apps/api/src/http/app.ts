@@ -1,5 +1,6 @@
 import {
   acceptInviteSchema,
+  addPresetClassSchema,
   agreeSchema,
   applyCouponSchema,
   approveAgentSchema,
@@ -71,6 +72,7 @@ import {
   restoreNote,
   suggestTitles,
 } from '../notes/notes.ts';
+import { addPresetClass, listPresetClasses } from '../notes/preset-classes.ts';
 import { keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
 import { listPublicNotes, readPublicNote } from '../notes/public.ts';
 import { listPublished, publishNote, unpublishNote } from '../notes/publishing.ts';
@@ -468,6 +470,13 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     .get('/class', fresh, async (c) => {
       const project = c.get('project');
       return c.json(await findClass(db, project, c.req.query('title') ?? ''));
+    })
+    .get('/preset-classes', fresh, async (c) =>
+      c.json(await listPresetClasses(db, c.get('project'))),
+    )
+    .post('/preset-classes', limited.changing(1), writing, async (c) => {
+      const { title } = await readJson(c, addPresetClassSchema);
+      return c.json(await addPresetClass(db, c.get('project'), c.get('user').id, title));
     })
     .get('/properties', async (c) =>
       c.json(await suggestProperties(db, c.get('project'), (c.req.query('q') ?? '').slice(0, 200))),

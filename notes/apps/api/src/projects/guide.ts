@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@brainoid/contract';
+import { PRESET_CLASSES, type ProjectSummary } from '@brainoid/contract';
 import type { Database } from '../db/client.ts';
 import { log } from '../log.ts';
 import { importNotes } from '../notes/transfer.ts';
@@ -48,10 +48,11 @@ export const guideText = (hasAi: boolean): string => `\
 [[最初のメモ]] を押すと、そのノートを書き始められます。上の「＋」からも、新しいノートを書けます。
 
 ## 本や人物のノートに、項目を付ける
-タイトルの下の「型を付ける」で「本」のような型を選ぶと、同じ型のノートが「本」のノートに集まります。
-「著者」のような項目も足せます。本文に \`著者:: [[宮沢賢治]]\` と打ってEnterを押しても、上の欄に入ります。
-「本」のノートの種類を「クラス」に変えると、どの本のノートにも出す項目を決められます。
-「表紙」という項目に「画像」を選ぶと、ノートの一覧に、表紙が並びます。
+タイトルの下の「型を付ける」を押すと、${PRESET_CLASSES.map(({ title }) => `「${title}」`).join('')}から選べます。「本」を選ぶと、著者や読んだ日の欄が出ます。空のままでもかまいません。
+同じ型のノートは、「本」のような、型の名前のノートに集まります。「表紙」に画像のURLを入れると、一覧に表紙が並びます。
+どの本のノートにも出す項目は、「本」のノートを開いて、足したり消したりできます。
+好きな名前の型も作れます。その名前のノートの種類を「クラス」に変えると、同じように項目を決められます。
+本文に \`著者:: [[宮沢賢治]]\` と打ってEnterを押しても、上の欄に入ります。
 ${
   hasAi
     ? `
