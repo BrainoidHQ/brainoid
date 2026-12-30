@@ -12,11 +12,12 @@ import {
   withdrawnCosts,
 } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { keepWriting } from '../limits/writing.ts';
 import { endPayment } from '../plans/payments.ts';
 import { paymentOf } from '../plans/plans.ts';
 import type { Card } from '../plans/stripe.ts';
 import { retireUsernames } from './usernames.ts';
-import { requireFreshSignIn } from './users.ts';
+import { holdUser, requireFreshSignIn } from './users.ts';
 import type { Identity } from './verify.ts';
 
 /**
@@ -47,10 +48,11 @@ export async function withdraw(
   userId: string,
 ): Promise<void> {
   requireFreshSignIn(identity);
-  await db.transaction(async (tx) => {
+  const user = await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('statement_timeout', ${TIME_LIMIT}, true)`);
     // 確かめてから消すまでの間に、新しく作ったり、誰かが参加したり、所有者が抜けたりしないようにする。
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('update');
+    // 利用を止められた人は、退会できない。登録し直せば、また使えてしまう。
+    const leaving = await holdUser(tx, userId, 'update');
     const joined = await tx
       .select({ id: projects.id })
       .from(projects)
@@ -93,7 +95,9 @@ export async function withdraw(
     await endPayment(tx, card, userId);
     await tx.delete(users).where(eq(users.id, userId));
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
+    return leaving;
   });
+  await keepWriting(db, user);
 }
 
 /**

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   type AccountPlan,
   type Chat,
@@ -13,9 +14,10 @@ import {
   WITHDRAWN_NAME,
   type Withdrawal,
 } from '@brainoid/contract';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createStandIn } from '../src/ai/stand-in.ts';
 import { work } from '../src/ai/work.ts';
+import { keepWriting, recordWriting, writtenToday } from '../src/limits/writing.ts';
 import { appendUpdate } from '../src/notes/content.ts';
 import { purgeExpired } from '../src/purge.ts';
 import {
@@ -34,6 +36,13 @@ import {
   useApi,
 } from './setup.ts';
 import { Line, until } from './sync-tools.ts';
+
+/** 次に作る、仮の名前の文字。空なら、いつもどおりに作る。 */
+const letters = vi.hoisted((): string[] => []);
+vi.mock('../src/random.ts', async (load) => {
+  const { randomLetters } = await load<typeof import('../src/random.ts')>();
+  return { randomLetters: (length: number) => letters.shift() ?? randomLetters(length) };
+});
 
 useApi();
 
@@ -204,7 +213,66 @@ describe('退会', () => {
   });
 });
 
+describe('利用を止められる途中', () => {
+  it('先に止められていたら、退会できない。登録し直して、使い続けることはできない', async () => {
+    await enter(alice);
+    const client = await database.openClient();
+    try {
+      await client.query('begin');
+      await client.query("update users set disabled_at = now(), disabled_reason = '荒らし'");
+      const leaving = withdraw(alice);
+      await until(async () => {
+        const { rows } = await database.pool.query(
+          `select 1 from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        return rows.length > 0;
+      }, '退会が待ち始める');
+      await client.query('commit');
+      await expectError(leaving, 403, 'account_disabled');
+    } finally {
+      await client.end();
+    }
+    expect(await count('users')).toBe(1);
+    await expectError(call(alice, 'POST', '/session'), 403, 'account_disabled');
+  });
+});
+
 describe('退会したあと', () => {
+  it('仮の名前も、次に登録した人の仮の名前にはならない', async () => {
+    letters.push('abcdef');
+    await enter(alice);
+    await ok(withdraw(alice));
+    letters.push('abcdef', 'ghijkm');
+    const me = await ok(call<Me>(alice, 'POST', '/session'));
+    expect(me.username).toBe('user-ghijkm');
+  });
+
+  it('登録し直しても、今日書いた量は戻らない', async () => {
+    const before = await enter(alice);
+    await recordWriting(database.db, new Map([[before, 1_000]]));
+    await ok(withdraw(alice));
+    expect(await writtenToday(database.db, before)).toBe(0);
+    await purgeExpired(database.db);
+    // メールアドレスや名前が変わっても、2度は足さない。
+    for (const _ of [1, 2]) {
+      const id = await enter(alice);
+      expect(await writtenToday(database.db, id)).toBe(1_000);
+    }
+    expect(await count('daily_writing')).toBe(1);
+  });
+
+  it('退会と登録し直しがほとんど同時でも、今日書いた量は、足し合わせて残る', async () => {
+    const authUid = alice.uid;
+    for (const bytes of [1_000, 500]) {
+      const id = randomUUID();
+      await recordWriting(database.db, new Map([[id, bytes]]));
+      await keepWriting(database.db, { id, authUid });
+    }
+    const id = await enter(alice);
+    expect(await writtenToday(database.db, id)).toBe(1_500);
+  });
+
   it('使っていたユーザー名は、ほかの人も、戻ってきた本人も使えない', async () => {
     await enter(alice);
     const { slug } = await createBlankProject(alice, '読書会');

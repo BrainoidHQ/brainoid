@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, type SQL, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
 import { dailyWriting } from '../db/schema.ts';
 
@@ -25,6 +25,29 @@ export async function recordWriting(
       set: { bytes: sql`${dailyWriting.bytes} + excluded.bytes` },
     });
 }
+
+/** 退会した人の分を、登録し直すまで預けておく番号。ログインの番号のハッシュから作るので、だれのものかはわからない。 */
+const waitingFor = (authUid: string) =>
+  sql`left(encode(sha256(convert_to(${authUid}, 'UTF8')), 'hex'), 32)::uuid`;
+
+type Writer = { id: string; authUid: string };
+const handOver = (from: string | SQL, to: string | SQL) => sql`
+  with moved as (
+    delete from ${dailyWriting} where user_id = ${from} and day = ${today} returning day, bytes
+  )
+  insert into ${dailyWriting} (user_id, day, bytes) select ${to}, day, bytes from moved
+  on conflict (user_id, day) do update set bytes = ${dailyWriting.bytes} + excluded.bytes`;
+
+/**
+ * 退会した人が今日書いた量を残す。残さないと、退会と登録を繰り返すだけで、1日の上限がなくなってしまう。
+ * 書いた量を数えているほかの処理と待ち合わないように、退会が済んでから呼ぶ。
+ */
+export const keepWriting = (db: Queryable, { id, authUid }: Writer) =>
+  db.execute(handOver(id, waitingFor(authUid)));
+
+/** 今日のうちに登録し直した人に、退会する前に書いた量を戻す。 */
+export const takeWritingBack = (db: Queryable, { id, authUid }: Writer) =>
+  db.execute(handOver(waitingFor(authUid), id));
 
 export async function writtenToday(db: Queryable, userId: string): Promise<number> {
   const [row] = await db

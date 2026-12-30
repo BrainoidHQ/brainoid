@@ -4,6 +4,7 @@ import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
+import { takeWritingBack } from '../limits/writing.ts';
 import {
   mustAgree,
   recordAgreement,
@@ -40,10 +41,28 @@ export async function toMe(
 
 export async function findUser(db: Queryable, identity: Identity): Promise<User | undefined> {
   const [user] = await db.select().from(users).where(eq(users.authUid, identity.uid));
-  if (user?.disabledAt) {
-    const reason = user.disabledReason ? `。\n理由：${user.disabledReason}` : '';
-    throw new AppError('account_disabled', `このアカウントの利用は、運営者が止めています${reason}`);
-  }
+  if (user) refuseSuspended(user);
+  return user;
+}
+
+function refuseSuspended({ disabledAt, disabledReason }: User): void {
+  if (!disabledAt) return;
+  const reason = disabledReason ? `。\n理由：${disabledReason}` : '';
+  throw new AppError('account_disabled', `このアカウントの利用は、運営者が止めています${reason}`);
+}
+
+/**
+ * 利用者の行を押さえて、いまも使える人かを確かめ直す。呼ばれてから待っている間に、
+ * 利用を止められることも、ほかの端末で退会することもある。押さえている間は、どちらも起きない。
+ */
+export async function holdUser(
+  tx: Queryable,
+  userId: string,
+  strength: 'update' | 'no key update',
+): Promise<User> {
+  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for(strength);
+  if (!user) throw new AppError('stale_sign_in', 'もう一度ログインしてください');
+  refuseSuspended(user);
   return user;
 }
 
@@ -59,9 +78,14 @@ export function requireFreshSignIn({ signedInAt }: Identity): void {
  * 招待かクーポンを受けたか、許可リストにあることを確かめたあとに呼ぶこと。
  * 名前と写真は、最初だけログインの情報から写す。そのあとは本人が決める（updateProfile）ので、上書きしない。
  */
-export async function registerUser(db: Queryable, identity: Identity): Promise<User> {
-  const { uid: authUid, email, displayName, photoUrl } = identity;
-  const [user] = await db
+export const registerUser = (db: Queryable, identity: Identity): Promise<User> =>
+  db.transaction((tx) => register(tx, identity));
+
+async function register(
+  tx: Queryable,
+  { uid: authUid, email, displayName, photoUrl }: Identity,
+): Promise<User> {
+  const [user] = await tx
     .insert(users)
     .values({ authUid, email, displayName, photoUrl })
     // 2つのタブから同時に来ても、登録は1つにまとまる。
@@ -74,7 +98,8 @@ export async function registerUser(db: Queryable, identity: Identity): Promise<U
     })
     .returning();
   if (!user) throw new Error('利用者を登録できませんでした');
-  await ensureUsername(db, user.id);
+  await takeWritingBack(tx, user);
+  await ensureUsername(tx, user.id);
   return user;
 }
 

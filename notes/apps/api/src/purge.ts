@@ -67,7 +67,9 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
   const firstDay = sql`${today} - ${USAGE_DAYS - 1}::int`;
   await db.delete(dailyRefusals).where(lt(dailyRefusals.day, firstDay));
   const writer = db.select({ id: users.id }).from(users).where(eq(users.id, dailyWriting.userId));
-  await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), notExists(writer)));
+  // 退会した人の今日の分は、登録し直したときに数えるので、日付が変わるまで残す。
+  const isOver = and(lt(dailyWriting.day, today), notExists(writer));
+  await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), isOver));
   // カードで払っている人の分だけは、月が替わっても、次に払う日までは数えている。
   const counting = db
     .select({ id: users.id })

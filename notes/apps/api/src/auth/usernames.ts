@@ -32,12 +32,20 @@ export async function ensureUsername(db: Queryable, userId: string): Promise<str
   if (current) return current;
   for (;;) {
     const name = `user-${randomLetters(6)}`;
-    const [taken] = await db
-      .insert(usernames)
-      .values({ nameKey: noteKey(name), name, userId })
-      .onConflictDoNothing()
-      .returning();
-    if (taken) return name;
+    const nameKey = noteKey(name);
+    const isMine = await db.transaction(async (tx) => {
+      const [taken] = await tx
+        .insert(usernames)
+        .values({ nameKey, name, userId })
+        .onConflictDoNothing()
+        .returning();
+      if (!taken) return false;
+      // 退会した人の仮の名前と、たまたま同じになることもある。その名前は、本文に残っている。
+      if (!(await findRetired(tx, [nameKey])).length) return true;
+      await tx.delete(usernames).where(eq(usernames.nameKey, nameKey));
+      return false;
+    });
+    if (isMine) return name;
   }
 }
 

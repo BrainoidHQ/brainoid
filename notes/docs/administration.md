@@ -84,7 +84,7 @@ People delete their account with "Delete account" (`退会する`) on the accoun
 | Username                                                                                                                            | The name is deleted, and only a hash of it is kept. Nobody can take the name again, not even the same person. Otherwise, someone else could pose as the person behind an `@username` that remains in shared notes |
 | Sign-in record in the user list of Identity Platform                                                                                | Kept. The list is shared with other Brainoid products, and deleting the record would lock the person out of them                                                                                                  |
 | AI costs of the current month                                                                                                       | Only the amount and a hash of the sign-in ID are kept until the next month, so that signing up again does not reset the allowance. For others who used AI in the deleted projects, until their next renewal       |
-| Amount written per day                                                                                                              | Only an ID and the amount are kept until the next cleanup, within one day                                                                                                                                         |
+| Amount written per day                                                                                                              | Today's amount is kept under a hash of the sign-in ID until the next day, so that signing up again does not reset the daily limit. For earlier days, only an ID and the amount are kept until the next cleanup    |
 | Card payments                                                                                                                       | End right away, without a refund. The customer, including the card, is deleted from Stripe. Records of past payments stay there, and the invoices still contain the email address                                 |
 | Database backups                                                                                                                    | Replaced from the oldest, and gone after about 30 days                                                                                                                                                            |
 
@@ -122,7 +122,7 @@ A coupon is a link that gives the AI plan for free. People in `ADMIN_EMAILS` cre
 - **A link works for 30 days and for the number of people you set.** If the same person uses it twice, it counts once. The server stores only a hash, so you can see the link only right after you create it.
 - **Canceling a coupon stops further use.** People who have already used it keep their plan.
 
-Deleting an account and signing up again with the same sign-in account does not restore the AI allowance used this month, or the number of uses of a coupon. Paying by card again starts a new month's allowance.
+Deleting an account and signing up again with the same sign-in account does not restore the AI allowance used this month, the amount that can still be written today, or the number of uses of a coupon. Paying by card again starts a new month's allowance.
 
 ## Usage limits
 

@@ -367,9 +367,21 @@ describe('使った量の片付け', () => {
     await ok(call(carol, 'DELETE', '/account'));
     await purgeExpired(database.db);
     const left = async (query: string) => (await database.pool.query(query)).rows;
-    expect(await left('select user_id, bytes::int from daily_writing order by bytes')).toEqual([
-      { user_id: bobId, bytes: 1 },
-      { user_id: bobId, bytes: 30 },
+    const writing = () =>
+      left(`select user_id = '${bobId}' as is_bob, bytes::int from daily_writing
+        where user_id <> '${carolId}' order by bytes, is_bob`);
+    // 退会した人の今日の分だけは、登録し直したときに数えるので、だれのものかわからない形で、明日まで残す。
+    expect(await writing()).toEqual([
+      { is_bob: false, bytes: 1 },
+      { is_bob: true, bytes: 1 },
+      { is_bob: true, bytes: 30 },
+    ]);
+    expect(await left(`select 1 from daily_writing where user_id = '${carolId}'`)).toEqual([]);
+    await database.pool.query('update daily_writing set day = day - 1 where bytes = 1');
+    await purgeExpired(database.db);
+    expect(await writing()).toEqual([
+      { is_bob: true, bytes: 1 },
+      { is_bob: true, bytes: 30 },
     ]);
     expect(await left('select user_id, minutes from daily_refusals order by minutes')).toEqual([
       { user_id: bobId, minutes: 1 },
