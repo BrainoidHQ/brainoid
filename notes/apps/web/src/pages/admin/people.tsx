@@ -10,6 +10,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api.ts';
+import { getCardPlan } from '../../card-plan.ts';
 import { getContactEmail } from '../../contact.ts';
 import { ADMIN_PATH } from '../../links.ts';
 import { Avatar } from '../../parts/avatar.tsx';
@@ -206,6 +207,11 @@ function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
       <p>
         すぐに、読むことも書くこともできなくなり、AIの仕事も止まります。書いたものは消えず、いつでも元に戻せます。
       </p>
+      {getCardPlan() && (
+        <p>
+          カードで払っている人なら、次の引き落としも止まります。利用を元に戻しても、支払いは、本人が手続きするまで再開しません。
+        </p>
+      )}
       <p>
         一般公開しているノートは、そのまま読めます。止めるときは「公開ノート」の画面から、ノートごとに止めてください。
       </p>

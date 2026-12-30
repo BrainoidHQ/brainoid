@@ -147,17 +147,18 @@ export interface Reply<T> {
   body: T;
 }
 
-/** APIを1回呼ぶ。whoがnullならログインしていない人として呼ぶ。 */
+/** APIを1回呼ぶ。whoがnullならログインしていない人として呼ぶ。設定を変えたAPIは、startApiで用意して渡す。 */
 export async function call<T = { error: { code: string; message: string } }>(
   who: Person | null,
   method: string,
   path: string,
   body?: unknown,
+  api = app,
 ): Promise<Reply<T>> {
   const headers = new Headers();
   if (who) headers.set('Authorization', `Bearer ${await signToken(who)}`);
   if (body !== undefined) headers.set('Content-Type', 'application/json');
-  const response = await app.request(`/api${path}`, {
+  const response = await api.request(`/api${path}`, {
     method,
     headers,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

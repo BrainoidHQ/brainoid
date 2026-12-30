@@ -6,6 +6,7 @@ import {
   type NoteChange,
   type NoteFacts,
   type NoteProperty,
+  PAYMENT_STATES,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
   type RewriteRequest,
@@ -56,6 +57,7 @@ export const memberRole = pgEnum('member_role', ROLES);
 export const noteKind = pgEnum('note_kind', NOTE_KINDS);
 export const runStatus = pgEnum('run_status', REPLY_STATUSES);
 export const runProblem = pgEnum('run_problem', REPLY_PROBLEMS);
+export const paymentState = pgEnum('payment_state', PAYMENT_STATES);
 export const suggestionStatus = pgEnum('suggestion_status', ['open', 'accepted', 'declined']);
 
 export const users = pgTable('users', {
@@ -186,7 +188,10 @@ export const coupons = pgTable(
   (table) => [uniqueIndex('coupons_token_hash_idx').on(table.tokenHash)],
 );
 
-/** AIプランを使える期間。続きをもらうと、前の終わりから数えた行が増える。1つも残っていなければ無料プラン。 */
+/**
+ * AIプランを使える期間。クーポンで続きをもらうと、前の終わりから数えた行が増える。
+ * カードで払っている分は、1人に1行だけで、払うたびに終わりが延びる。1つも残っていなければ無料プラン。
+ */
 export const planGrants = pgTable(
   'plan_grants',
   {
@@ -195,6 +200,8 @@ export const planGrants = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     couponId: uuid().references(() => coupons.id, { onDelete: 'set null' }),
+    /** カードで払った分か（plans/payments.ts）。 */
+    isPaid: boolean().notNull().default(false),
     createdAt: createdAt(),
     /** 空なら期限なし。 */
     endsAt: time(),
@@ -203,8 +210,29 @@ export const planGrants = pgTable(
     index('plan_grants_user_id_idx').on(table.userId),
     // 同じクーポンは、1人1回だけ。
     uniqueIndex('plan_grants_once_idx').on(table.couponId, table.userId),
+    uniqueIndex('plan_grants_paid_idx').on(table.userId).where(sql`${table.isPaid}`),
   ],
 );
+
+/**
+ * カードでの支払い（plans/payments.ts）。1度でも申し込みの画面を開いた人の行がある。
+ * 正しいものはStripeにあり、ここにあるのは、最後に聞いたときの写し。カードの番号は、どこにも持たない。
+ */
+export const cardPayments = pgTable('card_payments', {
+  userId: uuid()
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  /** Stripeでの、この人の番号。 */
+  customerId: text().notNull().unique('card_payments_customer_id_unique'),
+  /** いまの契約か、最後の契約。1度も払っていなければ空。 */
+  subscriptionId: text(),
+  /** 空なら、いまは払っていない。stateとyenとatは、一緒に入る。 */
+  state: paymentState(),
+  yen: integer(),
+  at: time(),
+  /** Stripeに聞き始めた日時。前に聞いた答えが遅れて届いても、新しいものを上書きしない。 */
+  askedAt: time().notNull().defaultNow(),
+});
 
 /**
  * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、

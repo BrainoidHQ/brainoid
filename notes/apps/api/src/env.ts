@@ -121,7 +121,24 @@ const termsSchema = z
     })),
   );
 
-const serverSchema = askingSchema.extend({
+/** カードでの支払い（plans/stripe.ts）。空のままなら、支払いに関わるものは、何も出なくなる。 */
+const paymentSchema = z.object({
+  /** このサービスのURL。Stripeの画面から、ここに戻ってくる。 */
+  APP_URL: optional(z.url()),
+  STRIPE_SECRET_KEY: optional(z.string().regex(/^[rs]k_(test|live)_/)),
+  /** Stripeからの知らせが、本物かを確かめる鍵。 */
+  STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith('whsec_')),
+  /** 解約やカードの変更の画面の設定。infra/stripe.shが作る。 */
+  STRIPE_PORTAL: optional(z.string().startsWith('bpc_')),
+  /** AIプランの、1か月の料金（税込）。変えると、そのあとに申し込んだ人から変わる。 */
+  AI_PLAN_YEN: optional(z.coerce.number().int().min(50)),
+  /** 特定商取引法に基づく表記のURL。本物のカードで払ってもらうなら要る。 */
+  DISCLOSURE_URL: optional(z.url()),
+  /** 試験で使う、Stripeの代役。 */
+  STRIPE_API_URL: optional(z.url()),
+});
+
+const serverSchema = askingSchema.extend(paymentSchema.shape).extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(8080),
   LOG_LEVEL: z.string().default('info'),
@@ -193,7 +210,8 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 }
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
-  return withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(withCloudRun(source))));
+  const env = serverSchema.parse(withCloudRun(source));
+  return withWholePayment(withWholeQueue(withoutEmulatorInProduction(env)));
 }
 
 /**
@@ -212,6 +230,30 @@ function withWholeQueue<T extends AskingEnv>(env: T): T {
     throw new Error(
       'TASK_QUEUE、AGENT_TASK_QUEUE、TASK_ACCOUNT、WORKER_URL は、そろえて設定してください',
     );
+  }
+  return env;
+}
+
+/** 支払いの設定が半端だと、払ったのに使えない人や、解約できない人が出る。 */
+function withWholePayment(env: ServerEnv): ServerEnv {
+  const parts = [
+    env.STRIPE_SECRET_KEY,
+    env.STRIPE_WEBHOOK_SECRET,
+    env.STRIPE_PORTAL,
+    env.AI_PLAN_YEN,
+  ];
+  if (parts.some(Boolean) && !(parts.every(Boolean) && env.APP_URL)) {
+    throw new Error(
+      'STRIPE_SECRET_KEY、STRIPE_WEBHOOK_SECRET、STRIPE_PORTAL、AI_PLAN_YEN、APP_URL は、そろえて設定してください',
+    );
+  }
+  if (env.STRIPE_SECRET_KEY?.includes('_live_') && !env.DISCLOSURE_URL) {
+    throw new Error(
+      'カードで払ってもらうには、DISCLOSURE_URL に、特定商取引法に基づく表記のURLを入れてください',
+    );
+  }
+  if (env.STRIPE_API_URL && env.NODE_ENV === 'production') {
+    throw new Error('本番環境では STRIPE_API_URL を設定できません');
   }
   return env;
 }

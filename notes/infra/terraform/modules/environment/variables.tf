@@ -86,6 +86,33 @@ variable "terms" {
   }
 }
 
+variable "payments" {
+  description = <<-EOT
+    カードでAIプランを払えるようにする。先に infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、画面に何も出さない
+    yen：1か月の料金（円、税込み）。変えても、すでに払っている人の料金は変わらない
+    portal：解約やカードの変更に使う、Stripeの画面の設定。infra/stripe.sh が出す
+    disclosure_url：特定商取引法に基づく表記のURL。prodでは必ず要る
+  EOT
+  type = object({
+    yen            = number
+    portal         = string
+    disclosure_url = optional(string, "")
+  })
+  default = null
+  validation {
+    condition = var.payments == null || try(
+      var.payments.yen >= 50 && floor(var.payments.yen) == var.payments.yen && startswith(var.payments.portal, "bpc_"), false
+    )
+    error_message = "yenは50以上の整数、portalは infra/stripe.sh が出した bpc_ で始まる文字にしてください。"
+  }
+  validation {
+    condition = var.payments == null || try(
+      startswith(var.payments.disclosure_url, "https://") || (var.payments.disclosure_url == "" && var.environment != "prod"), false
+    )
+    error_message = "disclosure_urlは https:// で始まるURLにしてください。prodでは、省けません。"
+  }
+}
+
 variable "signup_mode" {
   description = "invite：招待された人だけ。open：だれでも"
   type        = string

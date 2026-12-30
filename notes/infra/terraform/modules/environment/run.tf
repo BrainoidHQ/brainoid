@@ -42,6 +42,17 @@ locals {
       changes    = terms.changes
     }])
   }
+  payment_env = var.payments == null ? {} : {
+    APP_URL        = local.app_url
+    AI_PLAN_YEN    = tostring(var.payments.yen)
+    STRIPE_PORTAL  = var.payments.portal
+    DISCLOSURE_URL = var.payments.disclosure_url
+  }
+  # 中身は infra/stripe.sh が預ける。Terraformは中身を知らないので、stateにも残らない。
+  payment_secrets = var.payments == null ? {} : {
+    STRIPE_SECRET_KEY     = "${local.name}-stripe-key"
+    STRIPE_WEBHOOK_SECRET = "${local.name}-stripe-webhook"
+  }
   anthropic_env = var.ai_anthropic == null ? {} : {
     ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id
     ANTHROPIC_FEDERATION_RULE_ID = var.ai_anthropic.federation_rule_id
@@ -98,7 +109,7 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, {
+        for_each = merge(local.database_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, local.payment_env, {
           DB_USER        = google_sql_user.api.name
           AUTH_API_KEY   = google_apikeys_key.web.key_string
           AUTH_DOMAIN    = local.auth_domain
@@ -111,6 +122,19 @@ resource "google_cloud_run_v2_service" "app" {
         content {
           name  = env.key
           value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = local.payment_secrets
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = env.value
+              version = "latest"
+            }
+          }
         }
       }
 

@@ -1,4 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
+import { PORTAL, WEBHOOK_SECRET } from '../apps/api/test/stripe-stand-in.ts';
 
 export const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_e2e';
@@ -7,6 +8,8 @@ const AUTH_PORT = 9199;
 const PORT = 8180;
 export const SYNC_PORT = 8181;
 export const WORKER_URL = 'http://127.0.0.1:8182';
+export const STRIPE_PORT = 8183;
+export const APP_URL = `http://127.0.0.1:${PORT}`;
 
 const shared = {
   DATABASE_URL,
@@ -18,7 +21,7 @@ const shared = {
 /** 認証の代役が覚えている人の一覧。 */
 export const AUTH_ACCOUNTS_URL = `http://127.0.0.1:${AUTH_PORT}/emulator/v1/projects/demo-brainoid/accounts`;
 /** 無料プランのままでも、試験の途中で使い切らないようにする。 */
-const LIMITS = { AI_FREE_MONTHLY_USD: '5' };
+const LIMITS = { AI_FREE_MONTHLY_USD: '5', AI_PLAN_MONTHLY_USD: '50' };
 /** 使い始める前に、同意してもらう規約。 */
 export const TERMS = {
   version: '2026-01-15',
@@ -39,7 +42,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: `http://127.0.0.1:${PORT}`,
+    baseURL: APP_URL,
     locale: 'ja-JP',
     timezoneId: 'Asia/Tokyo',
     trace: 'retain-on-failure',
@@ -56,7 +59,7 @@ export default defineConfig({
     {
       command: 'node apps/api/dist/jobs/migrate.js && node apps/api/dist/server.js',
       cwd: '..',
-      url: `http://127.0.0.1:${PORT}/api/ready`,
+      url: `${APP_URL}/api/ready`,
       timeout: 30_000,
       env: {
         ...shared,
@@ -72,6 +75,14 @@ export default defineConfig({
         ...LIMITS,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',
+        // Stripeは代役（payments.e2e.tsが動かす）。
+        APP_URL,
+        STRIPE_API_URL: `http://127.0.0.1:${STRIPE_PORT}`,
+        STRIPE_SECRET_KEY: 'rk_test_stand_in',
+        STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
+        STRIPE_PORTAL: PORTAL,
+        AI_PLAN_YEN: '980',
+        DISCLOSURE_URL: 'https://example.com/tokushoho',
         WEB_DIST: 'apps/web/dist',
       },
     },

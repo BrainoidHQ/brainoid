@@ -75,6 +75,7 @@ describe('退会', () => {
         { slug: deleted.slug, name: 'Old' },
       ],
       blocking: [],
+      isPaying: false,
     });
     expect((await withdraw(alice)).status).toBe(204);
     for (const table of ['users', 'projects', 'notes', 'note_updates', 'chats', 'agent_runs']) {
@@ -95,7 +96,7 @@ describe('退会', () => {
     expect(await count('projects')).toBe(2);
 
     // 参加しているだけの人は、いつでも退会できる。
-    expect(await preview(bob)).toEqual({ vanishing: [], blocking: [] });
+    expect(await preview(bob)).toMatchObject({ vanishing: [], blocking: [] });
     await promote(slug, bobId);
     expect((await withdraw(alice)).status).toBe(204);
     expect(await ok(call<ProjectSummary[]>(bob, 'GET', '/projects'))).toMatchObject([

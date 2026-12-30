@@ -37,6 +37,7 @@ export const ERROR_CODES = [
   'agent_changed',
   'invite_invalid',
   'coupon_invalid',
+  'payment_unavailable',
   'too_large',
   'too_many_requests',
   'internal',
@@ -145,6 +146,8 @@ export interface PublicConfig {
   terms: Terms | null;
   /** 次の版。効力が生じる日まで、変わることを知らせる。 */
   nextTerms: Terms | null;
+  /** カードでの申し込み。受け付けていなければ、支払いに関わるものは何も出さない。 */
+  cardPlan: CardPlan | null;
   version: string;
 }
 
@@ -167,6 +170,8 @@ export interface Withdrawal {
   vanishing: Pick<ProjectSummary, 'slug' | 'name'>[];
   /** ほかの人がいて、所有者は自分だけのプロジェクト。1つでもあれば、退会できない。 */
   blocking: Pick<ProjectSummary, 'slug' | 'name'>[];
+  /** カードで払っているか。退会すると、支払いもすぐに終わる。 */
+  isPaying: boolean;
 }
 
 export interface ProjectSummary {
@@ -222,13 +227,50 @@ export const PLAN_NAMES: Record<Plan, string> = { free: '無料プラン', ai: '
 
 export interface AccountPlan {
   plan: Plan;
-  /** AIプランが終わる日時。無料プランか、期限がなければnull。 */
+  /** AIプランが終わる日時。無料プランか、期限がないか、カードで払い続けていればnull。 */
   endsAt: string | null;
+  payment: CardPayment | null;
+  /** カードで払ったことがあるか。支払いが終わったあとも、領収書を見られるようにする。 */
+  hasReceipts: boolean;
   /** 今月使えるAIのうち、使った割合。0から1。自分が頼んだ分と、自分が承認したエージェントの分を数える。 */
   used: number;
   /** 使った分が0に戻る日時。 */
   resetsAt: string;
 }
+
+/** これから申し込む人に見せる、AIプランの中身。 */
+export interface CardPlan {
+  /** 1か月の料金。消費税を含む。 */
+  yen: number;
+  /** 毎月使えるAIの量が、無料プランの何倍か。無料プランで使えなければnull。 */
+  times: number | null;
+  /** 特定商取引法に基づく表記のURL。 */
+  disclosureUrl: string | null;
+  /** Stripeのテスト用の環境につないでいるか。本物のカードでは払えない。 */
+  isTest: boolean;
+}
+
+/** renewingは毎月払っている。cancelingは解約した。failingはカードで払えなかった。 */
+export const PAYMENT_STATES = ['renewing', 'canceling', 'failing'] as const;
+export type PaymentState = (typeof PAYMENT_STATES)[number];
+
+/** いまのカードでの支払い。払っていなければ、これごとない。 */
+export interface CardPayment {
+  state: PaymentState;
+  /** この人の1か月の料金。あとから料金を変えても、申し込んだときのまま変わらない。 */
+  yen: number;
+  /** renewingなら次に払う日時、cancelingなら使える期間が終わる日時、failingなら無料プランに戻る日時。 */
+  at: string;
+}
+
+/** Stripeが開く、支払いの画面のURL。 */
+export interface PaymentPage {
+  url: string;
+}
+export const openPaymentSchema = z.strictObject({
+  /** cancelは、解約の確認をすぐに開く。allは、カードの変更、領収書、解約の取り消し。 */
+  to: z.enum(['all', 'cancel']),
+});
 
 /** クーポンのリンクを、受け取ってから使い始められる日数。 */
 export const COUPON_VALID_DAYS = 30;

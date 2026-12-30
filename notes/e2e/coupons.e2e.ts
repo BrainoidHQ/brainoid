@@ -21,7 +21,7 @@ test('クーポンを作って友達に渡し、友達が自分のプロジェ�
   const { page: alice, problems: aliceProblems } = await openAs(browser);
   await alice.goto('/account');
   await register(alice, 'alice@example.com');
-  await expect(alice.getByText('無料プラン')).toBeVisible();
+  await expect(alice.getByText('無料プラン', { exact: true })).toBeVisible();
   await expect(alice.getByText('今月使えるAIの残りは100%です。')).toBeVisible();
   await alice.goto('/admin');
   await alice.getByRole('link', { name: 'クーポンを開く' }).click();

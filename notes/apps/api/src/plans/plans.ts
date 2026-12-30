@@ -1,7 +1,7 @@
-import type { Plan } from '@brainoid/contract';
+import type { CardPayment, Plan } from '@brainoid/contract';
 import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
-import { planGrants } from '../db/schema.ts';
+import { cardPayments, planGrants } from '../db/schema.ts';
 
 /** 人ごとのプラン。ノートの機能は変わらず、毎月使えるAIの量だけが違う。 */
 
@@ -24,4 +24,27 @@ export async function planOf(db: Queryable, userId: string): Promise<CurrentPlan
     .orderBy(desc(planGrants.endsAt))
     .limit(1);
   return longest ? { plan: 'ai', endsAt: longest.endsAt } : { plan: 'free', endsAt: null };
+}
+
+export async function findPayment(
+  db: Queryable,
+  userId: string,
+): Promise<typeof cardPayments.$inferSelect | undefined> {
+  const [row] = await db.select().from(cardPayments).where(eq(cardPayments.userId, userId));
+  return row;
+}
+
+/** いまのカードでの支払い。hasReceiptsは、1度でも払ったことがあるか。 */
+export async function paymentOf(
+  db: Queryable,
+  userId: string,
+): Promise<{ payment: CardPayment | null; hasReceipts: boolean }> {
+  const row = await findPayment(db, userId);
+  return {
+    payment:
+      row?.state && row.at
+        ? { state: row.state, yen: row.yen ?? 0, at: row.at.toISOString() }
+        : null,
+    hasReceipts: Boolean(row?.subscriptionId),
+  };
 }

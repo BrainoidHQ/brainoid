@@ -1,6 +1,6 @@
 # Administration
 
-This document is for the people who run a Brainoid Notes service. It covers the admin page, public pages, terms, account deletion, plans and coupons, and usage limits.
+This document is for the people who run a Brainoid Notes service. It covers the admin page, public pages, terms, account deletion, plans, coupons, card payments, and usage limits.
 
 The user interface is in Japanese. Where it helps, this document gives the label on the screen in parentheses.
 
@@ -82,6 +82,7 @@ People delete their account with "Delete account" (`退会する`) on the accoun
 | Sign-in record in the user list of Identity Platform                                                                                | Kept. The list is shared with other Brainoid products, and deleting the record would lock the person out of them                                                                                                  |
 | AI costs of the current month                                                                                                       | Only the amount and a hash of the sign-in ID are kept until the next month, so that signing up again does not reset the allowance                                                                                 |
 | Amount written per day                                                                                                              | Only an ID and the amount are kept until the next cleanup, within one day                                                                                                                                         |
+| Card payments                                                                                                                       | End right away, without a refund. The customer, including the email address and the card, is deleted from Stripe. Stripe keeps the records of past payments                                                       |
 | Database backups                                                                                                                    | Replaced from the oldest, and gone after about 30 days                                                                                                                                                            |
 
 Except when accepting an invitation or a coupon, a new account can be registered only within five minutes of signing in. Other devices of a person who deleted their account are still signed in, and this prevents them from registering the person again just by being opened.
@@ -91,10 +92,23 @@ Except when accepting an invitation or a coupon, a new account can be registered
 Each person is on one of two plans: the free plan or the AI plan. The features for notes are the same. Only the monthly AI allowance differs. Set the amounts with `ai_limits_usd` in Terraform.
 
 - **AI costs come from the allowance of the person who asked.** For `@AI`, rewriting, and chat, that is the person who asked. For agents, it is the person who approved the agent. `agent_runs.payer_id` records whose allowance was used. Creating more projects does not increase the allowance.
-- **When the allowance runs out, only AI stops.** People can keep writing, and nobody is charged automatically. The allowance is renewed on the 1st of each month, in Japan time.
+- **When the allowance runs out, only AI stops.** People can keep writing, and nobody is charged for more. The allowance is renewed on the 1st of each month, in Japan time.
 - **When the AI plan ends, the person returns to the free plan.** Everything they wrote and all their projects stay as they are. The current plan is the one in `plan_grants` that ends last, so no job is needed to switch plans (`apps/api/src/plans/plans.ts`).
 
 There is also a monthly limit for everyone on the free plan together (`free_total_month`). However many people sign up for free, the cost stops there, and the allowance of people on the AI plan is safe.
+
+### Card payments
+
+If you [set up Stripe](setup-google-cloud.md#accept-card-payments), people can pay for the AI plan by card from their account page. Until then, nothing about payment appears on the screen. Everything that talks to Stripe is in `apps/api/src/plans/payments.ts` and `apps/api/src/plans/stripe.ts`.
+
+- **Card numbers never reach Brainoid Notes.** People enter their card, change it, cancel, and download receipts on pages hosted by Stripe. Brainoid Notes sends Stripe their email address and an internal ID, or only the ID if the account has no email address, in which case Stripe asks for one. It stores only the IDs of the customer and the subscription, the price, and the next date.
+- **The first payment is on the day they sign up, and then once a month.** The AI allowance is still renewed on the 1st. Someone who signs up in the middle of a month and cancels a month later can therefore use up to two months' allowance for one payment.
+- **People can cancel at any time and keep the plan until the end of the month they paid for.** They can undo the cancellation until that day. Partial months are not refunded. If you decide to refund someone, do it in the Stripe Dashboard.
+- **If a payment fails, the plan continues for 7 days.** The account page shows what happened and how to change the card. If the payment does not succeed within 7 days, the person returns to the free plan.
+- **A new price applies only to people who sign up after the change.** Everyone else keeps paying the price they agreed to. To move them to the new price, tell them first, as your terms require, and then change their subscriptions in the Stripe Dashboard.
+- **People who pay by card cannot use coupons**, because they would pay for a period that is already free. They can use one after they cancel, and the free period starts when the paid one ends.
+- **Suspending a person stops further payments.** The month they paid for is not refunded. Lifting the suspension does not start the payments again.
+- **Stripe has the final say.** When Stripe reports a change, the server asks Stripe for the current state instead of trusting the order of reports. If a report is lost, the state is corrected when the person opens the account page.
 
 ### Coupons
 

@@ -14,7 +14,7 @@ import type { Identity } from '../auth/verify.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { coupons, planGrants, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { planOf } from './plans.ts';
+import { paymentOf, planOf } from './plans.ts';
 
 /**
  * AIプランを無料で使えるクーポン。運営する人だけが作れて、リンクを知っている人が、決めた人数まで使える。
@@ -142,6 +142,13 @@ export async function applyCoupon(
     if (!known) requireAgreement(policy, agreed);
     const user = await registerUser(tx, identity);
     await recordAgreement(tx, policy, user.id, agreed);
+    const { payment } = await paymentOf(tx, user.id);
+    if (payment && payment.state !== 'canceling') {
+      throw new AppError(
+        'bad_request',
+        'カードで払っている間は、クーポンを使えません。先に解約すると、払った期間のあとに、続けて使えます',
+      );
+    }
     const current = await planOf(tx, user.id);
     if (current.plan === 'ai' && current.endsAt === null) {
       throw new AppError(

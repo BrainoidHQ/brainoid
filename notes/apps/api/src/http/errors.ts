@@ -24,6 +24,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   too_large: 413,
   too_many_requests: 429,
   internal: 500,
+  payment_unavailable: 503,
 };
 
 /** 利用者にそのまま見せてよいエラー。messageは画面に表示される。 */

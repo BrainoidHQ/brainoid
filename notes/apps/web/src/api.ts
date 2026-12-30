@@ -28,6 +28,7 @@ import type {
   NoteSummary,
   NoteVersion,
   NoteVersionContent,
+  PaymentPage,
   PeopleView,
   PersonUsage,
   ProjectSummary,
@@ -118,6 +119,10 @@ export const api = {
   previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
   withdraw: () => request<void>('DELETE', '/account'),
   getAccountPlan: () => request<AccountPlan>('GET', '/account/plan'),
+  startPayment: () => request<PaymentPage>('POST', '/account/payment/start'),
+  openPayment: (to: 'all' | 'cancel') =>
+    request<PaymentPage>('POST', '/account/payment/open', { to }),
+  refreshPayment: () => request<AccountPlan>('POST', '/account/payment/refresh'),
 
   previewCoupon: (token: string) => request<CouponPreview>('POST', '/coupons/preview', { token }),
   applyCoupon: (token: string) =>

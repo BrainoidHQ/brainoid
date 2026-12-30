@@ -27,6 +27,11 @@ const dollarFormat = new Intl.NumberFormat('ja-JP', {
 /** 例：$3.20 */
 export const formatDollars = (dollars: number) => dollarFormat.format(dollars);
 
+const yenFormat = new Intl.NumberFormat('ja-JP');
+
+/** 例：1,280円 */
+export const formatYen = (yen: number) => `${yenFormat.format(yen)}円`;
+
 const megabyteFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
 
 /** 例：12.3MB。少しでもあれば、0とは書かない。 */

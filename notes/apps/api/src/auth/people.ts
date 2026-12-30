@@ -20,7 +20,9 @@ import {
 import { AppError } from '../http/errors.ts';
 import { today } from '../limits/writing.ts';
 import { log } from '../log.ts';
+import { stopRenewing } from '../plans/payments.ts';
 import { isGoing } from '../plans/plans.ts';
+import type { Card } from '../plans/stripe.ts';
 import { usernamesOf } from './usernames.ts';
 import { type Administration, isAdmin } from './users.ts';
 
@@ -153,10 +155,14 @@ function matches(db: Queryable, query: string): SQL | undefined {
 
 const noSuchPerson = () => new AppError('not_found', 'この人は見つかりません。退会したようです');
 
-/** 利用を止める。開いている画面も、頼んだAIの仕事も、その場で止まる。書いたものは、何も消さない。 */
+/**
+ * 利用を止める。開いている画面も、頼んだAIの仕事も、その場で止まる。書いたものは、何も消さない。
+ * カードの支払いも、次からは止める。Stripeとうまくやり取りできなくても、利用は先に止まる。
+ */
 export async function stopPerson(
   db: Database,
   policy: Administration,
+  card: Card | null,
   operatorId: string,
   userId: string,
   reason: string,
@@ -181,6 +187,7 @@ export async function stopPerson(
     return true;
   });
   if (isStopped) log.warn({ userId, operatorId }, '利用を止めました');
+  await stopRenewing(db, card, userId);
 }
 
 /** 元に戻す。承認したエージェントも、次の予定から、また働く。 */

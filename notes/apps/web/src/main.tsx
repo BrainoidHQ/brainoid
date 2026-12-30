@@ -6,6 +6,7 @@ import { prepareAi } from './ai.ts';
 import { ApiError, api, isBriefWait } from './api.ts';
 import { App } from './app.tsx';
 import { AuthProvider, connectAuth } from './auth.tsx';
+import { prepareCardPlan } from './card-plan.ts';
 import { prepareContact } from './contact.ts';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
@@ -46,11 +47,12 @@ const queries = new QueryClient({
 });
 
 try {
-  const { auth: config, syncUrl, ai, contactEmail, ...terms } = await api.config();
+  const { auth: config, syncUrl, ai, contactEmail, cardPlan, ...terms } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
   prepareAi(ai);
   prepareContact(contactEmail);
+  prepareCardPlan(cardPlan);
   prepareTerms(terms);
   root.render(
     <StrictMode>

@@ -12,6 +12,9 @@ import {
   withdrawnCosts,
 } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { endPayment } from '../plans/payments.ts';
+import { paymentOf } from '../plans/plans.ts';
+import type { Card } from '../plans/stripe.ts';
 import { retireUsernames } from './usernames.ts';
 import { requireFreshSignIn } from './users.ts';
 import type { Identity } from './verify.ts';
@@ -29,10 +32,20 @@ const TIME_LIMIT = '25s';
 export async function previewWithdrawal(db: Queryable, userId: string): Promise<Withdrawal> {
   const { vanishing, blocking } = await sortOwned(db, userId);
   const toShown = ({ slug, name }: Owned) => ({ slug, name });
-  return { vanishing: vanishing.map(toShown), blocking: blocking.map(toShown) };
+  const { payment } = await paymentOf(db, userId);
+  return {
+    vanishing: vanishing.map(toShown),
+    blocking: blocking.map(toShown),
+    isPaying: payment !== null,
+  };
 }
 
-export async function withdraw(db: Database, identity: Identity, userId: string): Promise<void> {
+export async function withdraw(
+  db: Database,
+  card: Card | null,
+  identity: Identity,
+  userId: string,
+): Promise<void> {
   requireFreshSignIn(identity);
   await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('statement_timeout', ${TIME_LIMIT}, true)`);
@@ -76,6 +89,8 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
     await keepCosts(tx, userId, isVanishing);
     await tx.delete(projects).where(isVanishing);
     await retireUsernames(tx, userId);
+    // 取り消せないので、ほかのことが済んでから頼む。止められなければ、退会そのものをやめる。
+    await endPayment(tx, card, userId);
     await tx.delete(users).where(eq(users.id, userId));
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
   });

@@ -16,7 +16,7 @@ import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { getNote } from '../notes/notes.ts';
-import { isGoing, planOf } from '../plans/plans.ts';
+import { isGoing, paymentOf, planOf } from '../plans/plans.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
 
@@ -159,6 +159,7 @@ export async function getAccountPlan(
   userId: string,
 ): Promise<AccountPlan> {
   const { plan, endsAt } = await planOf(db, userId);
+  const { payment, hasReceipts } = await paymentOf(db, userId);
   const { month, monthHeld } = await spendingOf(db, userId);
   const limit = monthlyLimit(env, plan);
   const { rows } = await db.execute<{ at: Date }>(
@@ -166,7 +167,9 @@ export async function getAccountPlan(
   );
   return {
     plan,
-    endsAt: endsAt?.toISOString() ?? null,
+    endsAt: payment?.state === 'renewing' ? null : (endsAt?.toISOString() ?? null),
+    payment,
+    hasReceipts,
     used: limit > 0 ? Math.min(1, (month - monthHeld) / limit) : 1,
     resetsAt: new Date(rows[0]?.at ?? 0).toISOString(),
   };

@@ -16,6 +16,7 @@ import {
   findPeopleSchema,
   importSchema,
   inviteTokenSchema,
+  openPaymentSchema,
   type ProjectSummary,
   type PublicConfig,
   requestRewriteSchema,
@@ -86,6 +87,14 @@ import {
   previewCoupon,
   revokeCoupon,
 } from '../plans/coupons.ts';
+import {
+  catchUp,
+  openPayment,
+  receiveEvent,
+  refreshPayment,
+  startPayment,
+} from '../plans/payments.ts';
+import { connectCard } from '../plans/stripe.ts';
 import { addGuide } from '../projects/guide.ts';
 import {
   acceptInvite,
@@ -137,6 +146,7 @@ export function createApp({
   const app = new Hono<Env>();
   const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
   const { visiting } = limited;
+  const card = connectCard(env);
 
   app.use(secureHeaders(securityHeaders(env)));
   app.onError((error, c) => respondWithError(c, error));
@@ -200,6 +210,8 @@ export function createApp({
       contactEmail: env.CONTACT_EMAIL ?? null,
       terms: current,
       nextTerms: next,
+      // AIがなければ、AIプランを売っても、何も使えない。
+      cardPlan: (enqueue && card?.plan) ?? null,
       version: env.APP_VERSION,
     } satisfies PublicConfig);
   });
@@ -256,7 +268,7 @@ export function createApp({
     .put('/people/:userId/stop', async (c) => {
       const { reason } = await readJson(c, stopPersonSchema);
       const target = readId(c.req.param('userId'));
-      await stopPerson(db, env, c.get('user').id, target, reason);
+      await stopPerson(db, env, card, c.get('user').id, target, reason);
       return c.body(null, 204);
     })
     .delete('/people/:userId/stop', async (c) => {
@@ -288,9 +300,40 @@ export function createApp({
     const user = await openSession(db, c.get('identity'), env, version, join);
     return c.json(await toMe(db, user, env));
   });
-  api.get('/account/plan', authenticated, registered, async (c) =>
-    c.json(await getAccountPlan(db, env, c.get('user').id)),
-  );
+  api.get('/account/plan', authenticated, registered, async (c) => {
+    if (card) await catchUp(db, card, c.get('user').id);
+    return c.json(await getAccountPlan(db, env, c.get('user').id));
+  });
+
+  const needCard = () => {
+    if (card) return card;
+    throw new AppError('payment_unavailable', 'いまは、カードでの支払いを受け付けていません');
+  };
+  const payment = new Hono<Env>()
+    .use(authenticated, registered, limited.changing(5))
+    .post('/start', async (c) => c.json(await startPayment(db, needCard(), c.get('user'))))
+    .post('/open', async (c) => {
+      const { to } = await readJson(c, openPaymentSchema);
+      return c.json(await openPayment(db, needCard(), c.get('user').id, to));
+    })
+    // Stripeの画面から戻ったとき。知らせより先に着いても、いまの様子を見せる。
+    .post('/refresh', async (c) => {
+      await refreshPayment(db, needCard(), c.get('user').id);
+      return c.json(await getAccountPlan(db, env, c.get('user').id));
+    });
+  api.route('/account/payment', payment);
+  // Stripeが呼ぶ。署名を確かめられない相手は、ログインしていない相手として数える。
+  api.post('/stripe/events', async (c) => {
+    const body = await c.req.text();
+    try {
+      await receiveEvent(db, needCard(), body, c.req.header('Stripe-Signature') ?? '');
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'bad_request') limited.countStranger(c);
+      throw error;
+    }
+    return c.body(null, 204);
+  });
+
   // 前の名前は、ほかの人が使えないように残り続ける。
   api.patch('/account', authenticated, registered, limited.changing(10), async (c) => {
     const { username } = await readJson(c, updateAccountSchema);
@@ -303,7 +346,7 @@ export function createApp({
     c.json(await previewWithdrawal(db, c.get('user').id)),
   );
   api.delete('/account', authenticated, registered, async (c) => {
-    await withdraw(db, c.get('identity'), c.get('user').id);
+    await withdraw(db, card, c.get('identity'), c.get('user').id);
     return c.body(null, 204);
   });
 
