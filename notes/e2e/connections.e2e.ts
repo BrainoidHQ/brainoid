@@ -47,9 +47,11 @@ test('本を書いた直後に、著者別の一覧に正しく出る', async ({
   await expect(page.getByLabel('タイトル')).toHaveValue('宮沢賢治');
   const group = related(page).locator('section').first();
   await expect(group.getByRole('heading')).toHaveText('著者');
-  await expect(group.getByRole('listitem')).toHaveCount(2);
+  // 最後に書いた分が届く前に読むと、次に読み直す5秒後に揃う。
+  const refreshed = { timeout: 10_000 };
+  await expect(group.getByRole('listitem')).toHaveCount(2, refreshed);
   await expect(group.getByRole('listitem').first()).toContainText('銀河鉄道の夜');
-  await expect(group.getByRole('listitem').first()).toContainText('別れの話');
+  await expect(group.getByRole('listitem').first()).toContainText('別れの話', refreshed);
   await expectAccessible(page);
 
   await writeNote(page, 'こころ', ['type:: [[本]]', '著者:: [[夏目漱石]]', '']);
