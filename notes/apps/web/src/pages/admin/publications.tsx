@@ -132,9 +132,17 @@ function Found({ publication, onStopped }: FoundProps) {
         <p>
           所有者：
           {owners.map(({ displayName, email }, index) => (
-            <Fragment key={email}>
+            // biome-ignore lint/suspicious/noArrayIndexKey: 見せるだけで、並びは変わらない。同じ名前の人もいる
+            <Fragment key={index}>
               {index > 0 && '、'}
-              {displayName}（<a href={`mailto:${email}`}>{email}</a>）
+              {displayName}
+              {email ? (
+                <>
+                  （<a href={`mailto:${email}`}>{email}</a>）
+                </>
+              ) : (
+                '（確かめられたメールアドレスなし）'
+              )}
             </Fragment>
           ))}
         </p>

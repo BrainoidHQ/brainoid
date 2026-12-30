@@ -45,7 +45,7 @@ pnpm db:migrate
 pnpm dev                  # http://localhost:5173
 ```
 
-Sign in with the email address you put in `.env`. Your machine does not connect to Google: the stand-in for sign-in accepts any address without checking it, so the server refuses to start with it when `NODE_ENV=production`.
+Sign in with the email address you put in `.env`, and leave the service (`サービス`) on Google. Your machine does not connect to Google, GitHub, or Facebook: the stand-in for sign-in accepts any address without checking it, so the server refuses to start with it when `NODE_ENV=production`. As in production, it treats addresses from GitHub and Facebook as unverified, so `ALLOWED_EMAILS` and `ADMIN_EMAILS` do not apply to them. `SIGN_IN_PROVIDERS` in `.env` chooses which services appear.
 
 ### AI on your machine
 

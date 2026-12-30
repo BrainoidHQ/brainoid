@@ -12,8 +12,11 @@ const shared = {
   DATABASE_URL,
   AUTH_PROJECT_ID: 'demo-brainoid',
   AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
+  SIGN_IN_PROVIDERS: 'google,github,facebook',
   LOG_LEVEL: 'warn',
 };
+/** 認証の代役が覚えている人の一覧。 */
+export const AUTH_ACCOUNTS_URL = `http://127.0.0.1:${AUTH_PORT}/emulator/v1/projects/demo-brainoid/accounts`;
 /** 無料プランのままでも、試験の途中で使い切らないようにする。 */
 const LIMITS = { AI_FREE_MONTHLY_USD: '5' };
 /** 使い始める前に、同意してもらう規約。 */

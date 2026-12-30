@@ -5,7 +5,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   bad_request: 400,
   unauthenticated: 401,
   stale_sign_in: 403,
-  email_unverified: 403,
+  provider_unavailable: 403,
   invite_required: 403,
   account_disabled: 403,
   terms_required: 403,

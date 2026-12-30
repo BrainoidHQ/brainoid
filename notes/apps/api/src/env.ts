@@ -1,4 +1,4 @@
-import { type Terms, termsVersionSchema } from '@brainoid/contract';
+import { SIGN_IN_PROVIDERS, type Terms, termsVersionSchema } from '@brainoid/contract';
 import { z } from 'zod';
 
 const list = z
@@ -74,6 +74,12 @@ export type AskingEnv = z.infer<typeof askingSchema>;
 
 const emails = list.transform((values) => values.map((value) => value.toLowerCase()));
 
+/** 画面に並ぶ順は、書いた順にかかわらず、いつも同じにする。 */
+const providers = list
+  .transform((values) => (values.length ? values : ['google']))
+  .pipe(z.array(z.enum(SIGN_IN_PROVIDERS)))
+  .transform((values) => SIGN_IN_PROVIDERS.filter((provider) => values.includes(provider)));
+
 const text = z.string().trim().min(1);
 
 /** 規約の版の一覧。JSONで書く。知らせた日付と中身が食い違わないように、おかしな一覧では起動しない。 */
@@ -124,6 +130,8 @@ const serverSchema = askingSchema.extend({
   AUTH_API_KEY: z.string().min(1),
   AUTH_DOMAIN: z.string().min(1),
   AUTH_EMULATOR_URL: z.url().optional(),
+  /** ログインに使えるサービス。Identity Platformで有効にしたものだけを書く。空なら、Googleだけ。 */
+  SIGN_IN_PROVIDERS: providers,
   /** 画面がつなぎに行く、同期サーバーのURL。 */
   SYNC_URL: z.url({ protocol: /^wss?$/ }),
   SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
@@ -147,6 +155,7 @@ const syncSchema = serverSchema.pick({
   APP_VERSION: true,
   AUTH_PROJECT_ID: true,
   AUTH_EMULATOR_URL: true,
+  SIGN_IN_PROVIDERS: true,
   CLIENT_IP_HEADER: true,
   LIMITS_SCALE: true,
 });

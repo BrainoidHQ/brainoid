@@ -26,6 +26,11 @@ locals {
     # 書かなければ、全体の4割。無料の登録がいくら増えても、AIプランの人の分は残る。
     AI_FREE_TOTAL_MONTHLY_USD = tostring(coalesce(var.ai_limits_usd.free_total_month, var.ai_limits_usd.total_month * 0.4))
   } : {}
+  # APIと同期サーバーの両方が、ログインを確かめる。片方だけに渡すと、ログインできても書けない。
+  auth_env = {
+    AUTH_PROJECT_ID   = var.project_id
+    SIGN_IN_PROVIDERS = join(",", var.sign_in_providers)
+  }
   # 相手のIPアドレスが入るヘッダー（domain.tf）。ロードバランサーがなければ、Cloud Runが書くものを見る。
   visitor_env = var.domain == null ? {} : { CLIENT_IP_HEADER = local.client_ip_header }
   terms_env = length(var.terms) == 0 ? {} : {
@@ -93,16 +98,15 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.ai_env, local.visitor_env, local.terms_env, {
-          DB_USER         = google_sql_user.api.name
-          AUTH_PROJECT_ID = var.project_id
-          AUTH_API_KEY    = google_apikeys_key.web.key_string
-          AUTH_DOMAIN     = local.auth_domain
-          SYNC_URL        = replace(local.sync_url, "https://", "wss://")
-          SIGNUP_MODE     = var.signup_mode
-          ALLOWED_EMAILS  = join(",", var.allowed_emails)
-          ADMIN_EMAILS    = join(",", var.admin_emails)
-          CONTACT_EMAIL   = var.contact_email
+        for_each = merge(local.database_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, {
+          DB_USER        = google_sql_user.api.name
+          AUTH_API_KEY   = google_apikeys_key.web.key_string
+          AUTH_DOMAIN    = local.auth_domain
+          SYNC_URL       = replace(local.sync_url, "https://", "wss://")
+          SIGNUP_MODE    = var.signup_mode
+          ALLOWED_EMAILS = join(",", var.allowed_emails)
+          ADMIN_EMAILS   = join(",", var.admin_emails)
+          CONTACT_EMAIL  = var.contact_email
         })
         content {
           name  = env.key
@@ -176,9 +180,8 @@ resource "google_cloud_run_v2_service" "sync" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.visitor_env, {
-          DB_USER         = google_sql_user.api.name
-          AUTH_PROJECT_ID = var.project_id
+        for_each = merge(local.database_env, local.auth_env, local.visitor_env, {
+          DB_USER = google_sql_user.api.name
         })
         content {
           name  = env.key

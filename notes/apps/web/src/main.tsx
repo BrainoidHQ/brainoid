@@ -56,7 +56,11 @@ try {
     <StrictMode>
       <Rescue frame={(notice) => <main className="page">{notice}</main>}>
         <QueryClientProvider client={queries}>
-          <AuthProvider auth={auth} isLocal={config.emulatorUrl !== null}>
+          <AuthProvider
+            auth={auth}
+            isLocal={config.emulatorUrl !== null}
+            providers={config.providers}
+          >
             <BrowserRouter>
               <App />
             </BrowserRouter>

@@ -26,6 +26,8 @@ export interface Person {
   uid: string;
   name: string;
   email: string;
+  /** ログインに使ったサービス。省くとGoogle。ほかのサービスのメールアドレスは、確かめられていない。 */
+  provider?: 'github.com' | 'facebook.com';
 }
 const person = (name: string): Person => ({
   uid: `uid-${name}`,
@@ -37,6 +39,13 @@ export const alice = person('alice');
 export const bob = person('bob');
 export const carol = person('carol');
 
+/** 同じメールアドレスの、別のアカウント。GitHubでログインする。 */
+export const viaGitHub = (who: Person): Person => ({
+  ...who,
+  uid: `${who.uid}-github`,
+  provider: 'github.com',
+});
+
 export function signToken(
   who: Person,
   overrides: Record<string, unknown> = {},
@@ -46,7 +55,8 @@ export function signToken(
   return new SignJWT({
     sub: who.uid,
     email: who.email,
-    email_verified: true,
+    email_verified: !who.provider,
+    firebase: { sign_in_provider: who.provider ?? 'google.com' },
     name: who.name,
     iss: `https://securetoken.google.com/${PROJECT_ID}`,
     aud: PROJECT_ID,
@@ -59,7 +69,11 @@ export function signToken(
     .sign(key);
 }
 
-export const verify = createVerifier({ projectId: PROJECT_ID, keys });
+export const verify = createVerifier({
+  projectId: PROJECT_ID,
+  keys,
+  providers: ['google', 'github'],
+});
 
 const plenty = { burst: 1e12, perSecond: 1e9 };
 /** 届かない上限。上限そのものは、limits.test.tsで確かめる。 */

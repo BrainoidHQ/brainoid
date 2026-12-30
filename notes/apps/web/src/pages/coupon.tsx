@@ -89,7 +89,7 @@ export function CouponPage() {
           </button>
           <AgreementNote action="クーポンを使う" />
           <p className="aside">
-            {account.email}で使います。
+            {account.name}で使います。
             <button type="button" className="quiet" onClick={signOut}>
               別のアカウントにする
             </button>

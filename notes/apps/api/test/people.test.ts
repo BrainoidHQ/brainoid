@@ -39,6 +39,7 @@ import {
   signToken,
   startApi,
   useApi,
+  viaGitHub,
 } from './setup.ts';
 import { Line, until } from './sync-tools.ts';
 
@@ -237,6 +238,19 @@ describe('利用を止める', () => {
     expect(await ok(call<ProjectSummary[]>(bob, 'GET', '/projects'))).toMatchObject([
       { slug: project.slug, role: 'owner' },
     ]);
+  });
+
+  it('運営する人と同じメールアドレスでも、確かめられていなければ、止められる', async () => {
+    const octo = viaGitHub(alice);
+    const octoId = await join(octo);
+    expect(await find('ai', 'alice')).toMatchObject([
+      { id: octoId, email: null, isAdmin: false },
+      { id: aliceId, email: alice.email, isAdmin: true },
+    ]);
+    // メールアドレスのない人は、メールアドレスで探しても出てこない。
+    expect((await find('ai', 'example.com')).map(({ id }) => id)).not.toContain(octoId);
+    expect((await stop(octoId)).status).toBe(204);
+    await expectError(call(octo, 'POST', '/session'), 403, 'account_disabled');
   });
 
   it('理由がなければ止めない。運営する人と、いない人も止めない', async () => {

@@ -138,7 +138,8 @@ function PersonLine({ person, isPending, onStop, onRestore }: PersonLineProps) {
           {displayName}
           <small>
             {username && `@${username}　`}
-            {email}　{PLAN_NAMES[person.plan]}
+            {email && `${email}　`}
+            {PLAN_NAMES[person.plan]}
           </small>
           <small>
             AIの費用 {formatDollars(person.aiDollars)}、書いた量{' '}

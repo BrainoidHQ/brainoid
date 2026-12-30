@@ -47,6 +47,18 @@ variable "contact_email" {
   }
 }
 
+variable "sign_in_providers" {
+  description = "ログインに使えるサービス。先に、Identity Platformの画面でつないでおく（docs/setup-google-cloud.md の「Add GitHub or Facebook sign-in」）"
+  type        = list(string)
+  default     = ["google"]
+  validation {
+    condition = length(var.sign_in_providers) > 0 && alltrue([
+      for provider in var.sign_in_providers : contains(["google", "github", "facebook"], provider)
+    ])
+    error_message = "google、github、facebookから、1つ以上を選んでください。"
+  }
+}
+
 variable "terms" {
   description = "使う人に同意してもらう、利用規約とプライバシーポリシーの版の一覧。古い順に書く。versionは、効力が生じる日。pointsは、同意の画面に出す要点。changesは、前の版から変わったこと。空なら、同意を求めない"
   type = list(object({

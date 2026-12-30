@@ -3,6 +3,10 @@ import { isTimeZone } from './schedule.ts';
 
 /** APIと画面が共有する約束。ここを変えると両方の型検査に効く。 */
 
+/** ログインに使えるサービス。画面にも、この順に並ぶ。 */
+export const SIGN_IN_PROVIDERS = ['google', 'github', 'facebook'] as const;
+export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
+
 export const ROLES = ['owner', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -17,7 +21,7 @@ export const ERROR_CODES = [
   'bad_request',
   'unauthenticated',
   'stale_sign_in',
-  'email_unverified',
+  'provider_unavailable',
   'invite_required',
   'account_disabled',
   'terms_required',
@@ -126,6 +130,8 @@ export interface PublicConfig {
     apiKey: string;
     authDomain: string;
     projectId: string;
+    /** ログインの画面に出すサービス。1つはある。 */
+    providers: SignInProvider[];
     /** 手元の開発でだけ入る。本番のAPIは、この値があると起動しない。 */
     emulatorUrl: string | null;
   };
@@ -144,7 +150,8 @@ export interface PublicConfig {
 
 export interface Me {
   id: string;
-  email: string;
+  /** 本人のものと確かめられたメールアドレス。なければnull。 */
+  email: string | null;
   displayName: string;
   photoUrl: string | null;
   username: string;
@@ -178,7 +185,7 @@ export interface ProjectSummary {
 export interface Member {
   userId: string;
   displayName: string;
-  /** 所有者と本人にだけ見せる。それ以外の人にはnull。 */
+  /** 所有者と本人にだけ見せる。それ以外の人には、いつもnull。確かめられたものがない人もnull。 */
   email: string | null;
   photoUrl: string | null;
   /** 新しい順。前に使っていた名前でも、書き終えた本文のアイコンやメンションが出るように残す。 */
@@ -296,7 +303,7 @@ export interface PersonUsage {
   id: string;
   displayName: string;
   username: string | null;
-  email: string;
+  email: string | null;
   photoUrl: string | null;
   plan: Plan;
   /** 運営する人の利用は止められない。 */
@@ -519,7 +526,7 @@ export interface Publication {
   /** いま公開しているノートのタイトル。公開していなければnull。 */
   title: string | null;
   /** 意見を聞く相手。公開しているか、止めている間だけ見せる。 */
-  owners: { displayName: string; email: string }[];
+  owners: { displayName: string; email: string | null }[];
   stop: PublicationStop | null;
 }
 

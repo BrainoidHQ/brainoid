@@ -58,6 +58,13 @@ run "without_domain" {
     error_message = "画面に、同期サーバーのURLが渡ること"
   }
   assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync] :
+      { for env in service.template[0].containers[0].env : env.name => env.value }["SIGN_IN_PROVIDERS"] == "google"
+    ])
+    error_message = "何も書かなければ、Googleだけでログインできること"
+  }
+  assert {
     condition     = !google_cloud_run_v2_service.sync.template[0].containers[0].resources[0].cpu_idle
     error_message = "同期サーバーは、返事をしたあとも動き続けること"
   }
@@ -143,6 +150,32 @@ run "contact_is_one_address" {
   }
 
   expect_failures = [var.contact_email]
+}
+
+run "sign_in_providers_are_known" {
+  command = plan
+
+  variables {
+    sign_in_providers = ["google", "example"]
+  }
+
+  expect_failures = [var.sign_in_providers]
+}
+
+run "sign_in_providers_are_passed" {
+  command = plan
+
+  variables {
+    sign_in_providers = ["google", "github"]
+  }
+
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync] :
+      { for env in service.template[0].containers[0].env : env.name => env.value }["SIGN_IN_PROVIDERS"] == "google,github"
+    ])
+    error_message = "ログインに使えるサービスが、APIと同期サーバーの両方に渡ること"
+  }
 }
 
 run "terms_need_a_date" {

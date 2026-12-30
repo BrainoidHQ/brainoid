@@ -82,7 +82,10 @@ function MemberLine({ project, member }: { project: ProjectSummary; member: Memb
         <Avatar name={member.displayName} photoUrl={member.photoUrl} />
         <span className="body">
           {member.displayName}
-          {member.email && <small>{member.email}</small>}
+          {/* 名前は、だれでも好きに付けられる。所有者には、確かめられた人かどうかがわかるようにする。 */}
+          {(member.email || project.role === 'owner') && (
+            <small>{member.email ?? '確かめられたメールアドレスなし'}</small>
+          )}
         </span>
         {member.role === 'owner' && <span className="meta">所有者</span>}
         {project.role === 'owner' && isOther && (

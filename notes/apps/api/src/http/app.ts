@@ -192,6 +192,7 @@ export function createApp({
         apiKey: env.AUTH_API_KEY,
         authDomain: env.AUTH_DOMAIN,
         projectId: env.AUTH_PROJECT_ID,
+        providers: env.SIGN_IN_PROVIDERS,
         emulatorUrl: env.AUTH_EMULATOR_URL ?? null,
       },
       syncUrl: env.SYNC_URL,

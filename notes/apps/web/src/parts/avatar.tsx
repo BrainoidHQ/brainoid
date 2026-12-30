@@ -1,4 +1,5 @@
 import { isAiName } from '@brainoid/contract';
+import { useState } from 'react';
 
 interface AvatarProps {
   name: string;
@@ -7,6 +8,8 @@ interface AvatarProps {
 
 /** 名前はいつも隣に文字で出すので、読み上げでは飛ばす。 */
 export function Avatar({ name, photoUrl }: AvatarProps) {
+  // Facebookなど、外からは読めない写真もある。読めなければ、名前の1文字目にする。
+  const [broken, setBroken] = useState<string | null>(null);
   if (isAiName(name)) {
     return (
       <span className="avatar ai" aria-hidden="true">
@@ -14,8 +17,14 @@ export function Avatar({ name, photoUrl }: AvatarProps) {
       </span>
     );
   }
-  return photoUrl ? (
-    <img className="avatar" src={photoUrl} alt="" referrerPolicy="no-referrer" />
+  return photoUrl && photoUrl !== broken ? (
+    <img
+      className="avatar"
+      src={photoUrl}
+      alt=""
+      referrerPolicy="no-referrer"
+      onError={() => setBroken(photoUrl)}
+    />
   ) : (
     <span className="avatar" aria-hidden="true">
       {[...name][0]?.toUpperCase()}

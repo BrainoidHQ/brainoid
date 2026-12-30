@@ -15,6 +15,7 @@ import {
   rawRequest,
   signToken,
   useApi,
+  viaGitHub,
 } from './setup.ts';
 
 useApi();
@@ -34,7 +35,7 @@ describe('ログイン', () => {
     expect(rows).toHaveLength(0);
   });
 
-  it('Google側で名前が変わったら取り込む', async () => {
+  it('ログインに使ったサービスで名前が変わったら取り込む', async () => {
     const before = await ok(call<Me>(alice, 'POST', '/session'));
     const after = await ok(call<Me>({ ...alice, name: 'アリス' }, 'POST', '/session'));
     expect(after).toEqual({ ...before, displayName: 'アリス' });
@@ -86,11 +87,29 @@ describe('トークンの検査', () => {
   });
 
   it('メールアドレスが未確認なら、許可リストにあっても入れない', async () => {
-    const token = await signToken(alice, { email_verified: false });
-    expect(await callWithToken(token)).toMatchObject({
-      status: 403,
-      body: { error: { code: 'email_unverified' } },
-    });
+    for (const email_verified of [false, undefined, 'true']) {
+      const token = await signToken(alice, { email_verified });
+      expect(await callWithToken(token)).toMatchObject({
+        status: 403,
+        body: { error: { code: 'invite_required' } },
+      });
+    }
+  });
+
+  it('設定にないサービスでログインした人は、受け付けない', async () => {
+    // 利用者の一覧を共用する、ほかの製品のログインの方法。
+    for (const firebase of [
+      { sign_in_provider: 'facebook.com' },
+      { sign_in_provider: 'password' },
+      { sign_in_provider: 'anonymous' },
+      {},
+      undefined,
+    ]) {
+      expect(await callWithToken(await signToken(alice, { firebase }))).toMatchObject({
+        status: 403,
+        body: { error: { code: 'provider_unavailable' } },
+      });
+    }
   });
 
   it('ログインしていなければ401', async () => {
@@ -119,7 +138,60 @@ describe('運営する人だけの道', () => {
     const token = await signToken(alice, { email_verified: false });
     expect(await callWithToken(token, '/admin/coupons', 'GET')).toMatchObject({
       status: 403,
-      body: { error: { code: 'email_unverified' } },
+      body: { error: { code: 'forbidden' } },
+    });
+  });
+});
+
+describe('Google以外でのログイン', () => {
+  const octo = viaGitHub(alice);
+
+  async function invite(): Promise<string> {
+    await ok(call(alice, 'POST', '/session'));
+    const { slug } = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name: 'Notes' }));
+    const { token } = await ok(call<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`));
+    return token;
+  }
+
+  it('招待があれば登録できる。確かめられていないメールアドレスは、どこにも残さない', async () => {
+    const token = await invite();
+    await expectError(call(octo, 'POST', '/session'), 403, 'invite_required');
+    await ok(call(octo, 'POST', '/invites/accept', { token }));
+    const me = await ok(call<Me>(octo, 'POST', '/session'));
+    expect(me).toMatchObject({ email: null, displayName: 'alice', isAdmin: false });
+    // 同じメールアドレスの人とは、別の人のまま。
+    expect(me.id).not.toBe((await ok(call<Me>(alice, 'POST', '/session'))).id);
+    const { rows } = await database.pool.query('select email from users order by email');
+    expect(rows).toEqual([{ email: alice.email }, { email: null }]);
+  });
+
+  it('運営する人と同じメールアドレスでも、運営する人にはならない', async () => {
+    await ok(call(octo, 'POST', '/invites/accept', { token: await invite() }));
+    await expectError(call(octo, 'GET', '/admin/coupons'), 403, 'forbidden');
+  });
+
+  it('あとからメールアドレスが確かめられたら、同じ人のまま取り込む', async () => {
+    await ok(call(octo, 'POST', '/invites/accept', { token: await invite() }));
+    const { id } = await ok(call<Me>(octo, 'POST', '/session'));
+    // Googleを足した人。GitHubでログインしても、確かめられたメールアドレスが付いてくる。
+    const verified = await signToken(octo, { email: bob.email, email_verified: true });
+    expect(await callWithToken(verified)).toMatchObject({
+      status: 200,
+      body: { id, email: bob.email },
+    });
+  });
+
+  it('名前もメールアドレスもなくても使える', async () => {
+    const token = await signToken(octo, { name: undefined, email: undefined });
+    const accepted = await rawRequest('/api/invites/accept', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: await invite() }),
+    });
+    expect(accepted.status).toBe(200);
+    expect(await callWithToken(token)).toMatchObject({
+      status: 200,
+      body: { email: null, displayName: '名前のない人' },
     });
   });
 });
@@ -140,6 +212,16 @@ describe('設定と入口', () => {
     expect(
       parseServerEnv({ ...emulator, NODE_ENV: 'development' }).AUTH_EMULATOR_URL,
     ).toBeDefined();
+  });
+
+  it('ログインに使えるサービスは、何も書かなければGoogleだけ。知らない名前では起動しない', () => {
+    const read = (value?: string) =>
+      parseServerEnv({ ...base, SIGN_IN_PROVIDERS: value }).SIGN_IN_PROVIDERS;
+    expect(read()).toEqual(['google']);
+    expect(read('')).toEqual(['google']);
+    expect(read(' github, google ')).toEqual(['google', 'github']);
+    expect(read('facebook')).toEqual(['facebook']);
+    expect(() => read('google,twitter')).toThrow();
   });
 
   it('規約の版は、古い順に、変わったことを添えて書く', () => {

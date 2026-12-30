@@ -18,9 +18,9 @@ export type User = typeof users.$inferSelect;
 
 export type Administration = Pick<ServerEnv, 'ADMIN_EMAILS'>;
 
-/** このサービスを運営する人か。メールアドレスは、ログインのたびに確かめたものを使う。 */
+/** このサービスを運営する人か。確かめられたメールアドレスだけで決める。 */
 export const isAdmin = ({ email }: Pick<Identity, 'email'>, { ADMIN_EMAILS }: Administration) =>
-  ADMIN_EMAILS.includes(email);
+  email !== null && ADMIN_EMAILS.includes(email);
 
 export async function toMe(
   db: Queryable,
@@ -77,7 +77,7 @@ export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'> &
   Administration &
   TermsPolicy;
 
-/** ログイン直後に呼ぶ。登録済みならGoogle側の名前や写真の変更を取り込む。 */
+/** ログイン直後に呼ぶ。登録済みなら、ログインに使ったサービスでの、名前や写真の変更を取り込む。 */
 export async function openSession(
   db: Queryable,
   identity: Identity,
@@ -88,8 +88,8 @@ export async function openSession(
   beforeJoin: () => void = () => {},
 ): Promise<User> {
   const user = await findUser(db, identity);
-  const isKnown =
-    user || policy.ALLOWED_EMAILS.includes(identity.email) || isAdmin(identity, policy);
+  const isAllowed = identity.email !== null && policy.ALLOWED_EMAILS.includes(identity.email);
+  const isKnown = user || isAllowed || isAdmin(identity, policy);
   if (!isKnown && policy.SIGNUP_MODE !== 'open') {
     throw new AppError(
       'invite_required',
@@ -104,10 +104,11 @@ export async function openSession(
   if (!user || agreed) requireAgreement(policy, agreed);
   if (!isKnown) beforeJoin();
   const changed =
-    user?.email !== identity.email ||
+    !user ||
+    user.email !== identity.email ||
     user.displayName !== identity.displayName ||
     user.photoUrl !== identity.photoUrl;
-  const current = user && !changed ? user : await registerUser(db, identity);
+  const current = !changed ? user : await registerUser(db, identity);
   await recordAgreement(db, policy, current.id, agreed);
   return current;
 }

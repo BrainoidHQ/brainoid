@@ -9,6 +9,7 @@ This guide deploys Brainoid Notes to Google Cloud. There are three environments,
 - [4. Connect GitHub](#4-connect-github)
 - [5. Add staging and prod](#5-add-staging-and-prod)
 - [6. Apply infrastructure changes with GitHub Actions](#6-apply-infrastructure-changes-with-github-actions)
+- [Add GitHub or Facebook sign-in](#add-github-or-facebook-sign-in)
 - [Receive alerts in Slack](#receive-alerts-in-slack)
 - [Invite your first users](#invite-your-first-users)
 - [Promote a version](#promote-a-version)
@@ -260,6 +261,39 @@ When a change to `infra/terraform` reaches `main`, the same process runs for `de
 
 While a run waits for approval, deployments to the same environment wait too. If you do not want the change, reject it. As long as the stored values or `infra/terraform` still differ, the next deployment asks for approval again.
 
+## Add GitHub or Facebook sign-in
+
+People can sign in with GitHub and Facebook in addition to Google. Each is optional. [Ways to sign in](administration.md#ways-to-sign-in) explains how accounts work.
+
+You register an app with each service and enter its ID and secret in the Google Cloud console. Google Cloud keeps the secret. **Copy it straight from one page to the other**, and never put it in `terraform.tfvars`, the repository, or a chat.
+
+Finish [step 2](#2-enable-google-sign-in) first, and then do this for each environment. The settings in the console are shared with other products, so skip a service that is already there.
+
+### GitHub
+
+1. On GitHub, open **Settings** > **Developer settings** > **OAuth apps** of the account or organization that will own the app, and select **New OAuth app** ([GitHub documentation](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)). An OAuth app has only one callback URL, so create one for each environment.
+2. Enter a name such as "Brainoid" and the URL of Notes. People see both when they sign in. Set **Authorization callback URL** to `https://<project-id>.firebaseapp.com/__/auth/handler`. Leave **Enable Device Flow** off.
+3. Create a client secret. In another tab, open **Identity Platform** > **Providers** in Google Cloud and add **GitHub**. Copy the client ID and the client secret into it, and save.
+
+### Facebook
+
+1. In [Meta for Developers](https://developers.facebook.com/apps/creation/), create an app with the use case for Facebook Login ([Meta documentation](https://developers.facebook.com/documentation/development/create-an-app)). Create one for each environment, so that trying something in `dev` never affects `prod`.
+2. Open the use case and add the permission `email` next to `public_profile`. Without it, sign-in fails.
+3. In the settings of Facebook Login, add `https://<project-id>.firebaseapp.com/__/auth/handler` to **Valid OAuth Redirect URIs**.
+4. In another tab, open **Identity Platform** > **Providers** in Google Cloud and add **Facebook**. Copy the app ID and the app secret from the basic settings of the app into it, and save.
+
+At this point, only people with a role on the app can sign in with Facebook. That is enough for `dev`. Before you offer it to everyone in `prod`, publish the app. Meta asks for an icon, a category, the URL of your privacy policy, and a page that explains how people delete their data. It can also require [verification of your business](https://developers.facebook.com/documentation/development/graph-api/overview/access-levels), so check the requirements in the dashboard early.
+
+### Show the buttons
+
+Once a service is connected, add it to `terraform.tfvars` and apply it. The buttons appear in this order: Google, GitHub, Facebook.
+
+```hcl
+sign_in_providers = ["google", "github"]
+```
+
+Before you remove a service from the list, tell the people who use it to add another one on the account page. Without another way to sign in, they cannot open their account until you put the service back.
+
 ## Receive alerts in Slack
 
 When a server stops responding or reports an error, an alert goes to the address in `alert_email`. If you set `alert_slack`, it also goes to Slack. You can use either one alone.
@@ -415,7 +449,7 @@ Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 
 ### Sign-in and sync
 
 **The sign-in window opens and closes at once with `ログインできませんでした` ("could not sign in").**
-Check that the domain of Notes is in **Authorized domains**, as in item 4 of step 2.
+Check that the domain of Notes is in **Authorized domains**, as in item 4 of step 2. If only GitHub or Facebook fails, check that it is enabled under **Providers** in Identity Platform, and that its callback URL is `https://<project-id>.firebaseapp.com/__/auth/handler`.
 
 **`オフラインです` ("offline") does not go away.**
 Open `<SYNC_URL>/health` and check that it responds, and look at the logs of `brainoid-notes-sync` in Cloud Run. What people wrote stays in their browsers and is sent once the problem is fixed.

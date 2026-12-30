@@ -46,6 +46,12 @@ variable "contact_email" {
   default     = ""
 }
 
+variable "sign_in_providers" {
+  description = "ログインに使えるサービス。書き方は terraform.tfvars.example"
+  type        = list(string)
+  default     = ["google"]
+}
+
 variable "terms" {
   description = "使う人に同意してもらう、利用規約とプライバシーポリシーの版の一覧。書き方は terraform.tfvars.example"
   type = list(object({
@@ -92,6 +98,7 @@ module "environment" {
   allowed_emails       = var.allowed_emails
   admin_emails         = var.admin_emails
   contact_email        = var.contact_email
+  sign_in_providers    = var.sign_in_providers
   terms                = var.terms
   domain               = var.domain
   alert_email          = var.alert_email

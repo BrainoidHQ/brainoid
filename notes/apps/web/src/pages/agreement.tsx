@@ -20,7 +20,7 @@ interface AgreementProps {
 }
 
 export function Agreement({ isMember, onAgreed }: AgreementProps) {
-  const { account, signOut } = useSession();
+  const { account, providers, signOut } = useSession();
   const terms = getTerms();
   const agree = useMutation({
     mutationFn: (version: string) => api.agree(version),
@@ -56,7 +56,10 @@ export function Agreement({ isMember, onAgreed }: AgreementProps) {
       )}
       {isMember && <Leaving />}
       <p className="aside">
-        {account?.email}でログインしています。
+        {account?.name}でログインしています。
+        {!isMember &&
+          providers.length > 1 &&
+          'もう使っている人は、ログアウトして、前と同じ方法でログインしてください。'}
         <button type="button" className="quiet" onClick={signOut}>
           ログアウト
         </button>

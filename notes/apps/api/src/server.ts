@@ -11,6 +11,7 @@ run(async () => {
   const verify = createVerifier({
     projectId: env.AUTH_PROJECT_ID,
     emulatorUrl: env.AUTH_EMULATOR_URL,
+    providers: env.SIGN_IN_PROVIDERS,
   });
 
   const server = serve(

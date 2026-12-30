@@ -1,11 +1,16 @@
-import { PLAN_NAMES, type ProjectSummary, WITHDRAWN_NAME } from '@brainoid/contract';
+import {
+  PLAN_NAMES,
+  type ProjectSummary,
+  type SignInProvider,
+  WITHDRAWN_NAME,
+} from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
-import { useSession } from '../auth.tsx';
+import { PROVIDER_NAMES, useSession } from '../auth.tsx';
 import { projectPath, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay } from '../parts/format.ts';
@@ -42,7 +47,7 @@ export function AccountPage() {
       <h1>アカウント</h1>
       <p>
         {me.displayName}
-        <small>{me.email}</small>
+        {me.email && <small>{me.email}</small>}
       </p>
       <section>
         <h2>ユーザー名</h2>
@@ -75,6 +80,7 @@ export function AccountPage() {
           <span role="status">{save.isSuccess && '保存しました'}</span>
         </form>
       </section>
+      <SignInMethods />
       {serverHasAi() && <Plan />}
       <DeletedProjects />
       <section className="leaving">
@@ -93,6 +99,70 @@ export function AccountPage() {
         </section>
       )}
     </>
+  );
+}
+
+/** ログインに使うサービスを、足したり外したりする。選べるのが1つだけなら、何も出さない。 */
+function SignInMethods() {
+  const { providers, methods, addMethod, removeMethod } = useSession();
+  const add = useMutation({ mutationFn: addMethod });
+  const remove = useMutation({ mutationFn: removeMethod });
+  const isPending = add.isPending || remove.isPending;
+  if (providers.length < 2) return null;
+
+  function change(action: typeof add, provider: SignInProvider) {
+    add.reset();
+    remove.reset();
+    action.mutate(provider);
+  }
+
+  return (
+    <section>
+      <h2>ログインの方法</h2>
+      <p>足しておくと、どの方法でログインしても、このアカウントに入れます。</p>
+      <ul className="lines">
+        {providers.map((provider) => {
+          const name = PROVIDER_NAMES[provider];
+          const method = methods.find((one) => one.provider === provider);
+          return (
+            <li key={provider}>
+              <div className="line">
+                <span className="body">
+                  {name}
+                  <small>{method ? method.account : 'まだ足していません'}</small>
+                </span>
+                {!method && (
+                  <button
+                    type="button"
+                    aria-label={`${name}を足す`}
+                    disabled={isPending}
+                    onClick={() => change(add, provider)}
+                  >
+                    足す
+                  </button>
+                )}
+                {method && methods.length > 1 && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    aria-label={`${name}を外す`}
+                    disabled={isPending}
+                    onClick={() => change(remove, provider)}
+                  >
+                    外す
+                  </button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <p role="status">
+        {add.isSuccess && `${PROVIDER_NAMES[add.variables]}でもログインできます`}
+        {remove.isSuccess && `${PROVIDER_NAMES[remove.variables]}では、ログインできなくなりました`}
+      </p>
+      <Notice error={add.error ?? remove.error} />
+    </section>
   );
 }
 

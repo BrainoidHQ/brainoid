@@ -7,6 +7,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Admin page](#admin-page)
 - [Public pages](#public-pages)
 - [Consent to terms](#consent-to-terms)
+- [Ways to sign in](#ways-to-sign-in)
 - [Deleting an account](#deleting-an-account)
 - [Plans and coupons](#plans-and-coupons)
 - [Usage limits](#usage-limits)
@@ -56,9 +57,18 @@ If `TERMS` contains a list of versions, people must accept your terms of service
 - **A version is named after the day it takes effect.** If you add a version with a future date, a notice at the top of the screen says what will change. On that day, in Japan time, the version changes by itself, and everyone is asked to accept again the next time they open the app.
 - **People who do not accept are not locked in.** They can still open the project settings and their account page to export their notes, hand over ownership, and delete their account.
 
+## Ways to sign in
+
+People sign in with Google. You can also offer GitHub and Facebook, as described in [Add GitHub or Facebook sign-in](setup-google-cloud.md#add-github-or-facebook-sign-in). `SIGN_IN_PROVIDERS` lists the services in use, and the server refuses all others (`apps/api/src/auth/verify.ts`).
+
+- **Only verified email addresses count.** Google confirms that an address belongs to the person. Identity Platform treats addresses from GitHub and Facebook as unverified, so Notes does not store them. They never match `ALLOWED_EMAILS` or `ADMIN_EMAILS`, and the screens for owners and administrators say that there is no verified address (`確かめられたメールアドレスなし`).
+- **Accounts are never merged silently.** If the address of a GitHub or Facebook account already belongs to someone who signed in another way, the person is asked to sign in that way first. After that, both ways open the same account.
+- **People choose their own ways to sign in.** On the account page, under "Ways to sign in" (`ログインの方法`), they can add a service or remove one. The last one cannot be removed. This also turns a GitHub or Facebook account into one with a verified address, by adding Google.
+- **Two registered accounts cannot be combined.** A person who signed up twice has to choose one, share its projects with an invitation, and delete the other.
+
 ## Deleting an account
 
-People delete their account with "Delete account" (`退会する`) on the account page, after signing in to Google again. It takes effect immediately, without a waiting period, and cannot be undone (`apps/api/src/auth/withdrawal.ts`).
+People delete their account with "Delete account" (`退会する`) on the account page, after signing in again with the same service. It takes effect immediately, without a waiting period, and cannot be undone (`apps/api/src/auth/withdrawal.ts`).
 
 | What                                                                                                                                | What happens                                                                                                                                                                                                      |
 | ----------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -95,7 +105,7 @@ A coupon is a link that gives the AI plan for free. People in `ADMIN_EMAILS` cre
 - **A link works for 30 days and for the number of people you set.** If the same person uses it twice, it counts once. The server stores only a hash, so you can see the link only right after you create it.
 - **Canceling a coupon stops further use.** People who have already used it keep their plan.
 
-Deleting an account and signing up again with the same Google account does not restore the AI allowance used this month, or the number of uses of a coupon.
+Deleting an account and signing up again with the same sign-in account does not restore the AI allowance used this month, or the number of uses of a coupon.
 
 ## Usage limits
 
@@ -125,11 +135,11 @@ The app alone cannot stop a flood of requests from many networks. [Open sign-up 
 
 If someone causes trouble by using too much even within the limits, people in `ADMIN_EMAILS` can suspend them from "People" (`利用者を開く`) on the admin page. The page lists AI costs, the amount written, and the time spent at the limits over the last 30 days, highest first (`apps/api/src/auth/people.ts`).
 
-- **A suspended person can do nothing from that moment.** Open pages are disconnected, AI jobs stop, and agents they approved pause. They cannot delete their account either. They cannot sign up again with the same Google account, but this does not prevent them from using a different one.
+- **A suspended person can do nothing from that moment.** Open pages are disconnected, AI jobs stop, and agents they approved pause. They cannot delete their account either. They cannot sign up again with any service they used for this account, but this does not prevent them from using a different account.
 - **Nothing is deleted, and you can lift the suspension at any time.** What they wrote and their projects are unchanged, and their agents work again from the next scheduled time. Text that was not sent because of the suspension is sent when they open the app in the same browser, for up to 30 days.
 - **A reason is required.** The person sees it when they open the app, together with the `CONTACT_EMAIL` address. If no address is set, the page warns you before you suspend them.
 - **Their public notes stay readable.** Stop those one by one, as described in [Stopping a public page](#stopping-a-public-page).
-- **Administrators see only the name, email address, plan, and amounts used.** What the person wrote and which projects they are in are not shown. Search terms can be email addresses, so they are kept out of the URL and therefore out of access logs.
+- **Administrators see only the name, verified email address, plan, and amounts used.** What the person wrote and which projects they are in are not shown. Search terms can be email addresses, so they are kept out of the URL and therefore out of access logs.
 - **An administrator cannot be suspended.** Remove them from `ADMIN_EMAILS` first. Who suspended whom, who lifted it, and when are logged by ID only.
 
 If a suspended person asks for what they wrote, lift the suspension, let them export it from the project settings, and suspend them again. Do the same if they ask to delete their account.

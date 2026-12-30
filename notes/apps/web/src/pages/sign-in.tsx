@@ -1,6 +1,7 @@
+import { SIGN_IN_PROVIDERS } from '@brainoid/contract';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { useLocation } from 'react-router';
-import { describeSignInError, useSession } from '../auth.tsx';
+import { describeSignInError, PROVIDER_NAMES, useSession } from '../auth.tsx';
 import { getContactEmail } from '../contact.ts';
 import { ContactLink } from '../parts/contact-link.tsx';
 import { Logo } from '../parts/logo.tsx';
@@ -35,15 +36,15 @@ export function SignIn() {
 
 /** ログインの入口。招待を受ける画面でも同じものを使う。 */
 export function SignInButton() {
-  const { isLocal, signInWithGoogle, signInLocally } = useSession();
+  const { isLocal, providers, signIn, signInLocally } = useSession();
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  async function attempt(signIn: () => Promise<void>) {
+  async function attempt(enter: () => Promise<void>) {
     setPending(true);
     setMessage(null);
     try {
-      await signIn();
+      await enter();
     } catch (error) {
       setMessage(describeSignInError(error));
     } finally {
@@ -53,19 +54,25 @@ export function SignInButton() {
 
   function submitLocal(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const email = String(new FormData(event.currentTarget).get('email'));
-    void attempt(() => signInLocally(email));
+    const form = new FormData(event.currentTarget);
+    const provider = SIGN_IN_PROVIDERS.find((one) => one === form.get('provider')) ?? 'google';
+    void attempt(() => signInLocally(provider, String(form.get('email'))));
   }
 
   let entrance: ReactNode = (
-    <button
-      type="button"
-      className="primary"
-      disabled={pending}
-      onClick={() => attempt(signInWithGoogle)}
-    >
-      Googleでログイン
-    </button>
+    <div className="entrances">
+      {providers.map((provider, index) => (
+        <button
+          key={provider}
+          type="button"
+          className={index === 0 ? 'primary' : undefined}
+          disabled={pending}
+          onClick={() => attempt(() => signIn(provider))}
+        >
+          {PROVIDER_NAMES[provider]}でログイン
+        </button>
+      ))}
+    </div>
   );
   if (isLocal) {
     entrance = (
@@ -74,6 +81,18 @@ export function SignInButton() {
           開発用のメールアドレス
           <input name="email" type="email" defaultValue="you@example.com" required />
         </label>
+        {providers.length > 1 && (
+          <label>
+            サービス
+            <select name="provider">
+              {providers.map((provider) => (
+                <option key={provider} value={provider}>
+                  {PROVIDER_NAMES[provider]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="submit" className="primary" disabled={pending}>
           ログイン
         </button>
@@ -94,14 +113,15 @@ export function SignInButton() {
 }
 
 export function InviteRequired() {
-  const { account, signOut } = useSession();
+  const { account, providers, signOut } = useSession();
   return (
     <main className="door">
       <h1>招待が必要です</h1>
       <p>
-        {account?.email}
+        {account?.name}
         は、まだ招待されていません。いまは招待された人だけが使えます。使っている人から招待かクーポンのリンクを送ってもらい、開いてください。
       </p>
+      {providers.length > 1 && <p>もう使っている人は、前と同じ方法でログインし直してください。</p>}
       <button type="button" onClick={signOut}>
         別のアカウントでログイン
       </button>

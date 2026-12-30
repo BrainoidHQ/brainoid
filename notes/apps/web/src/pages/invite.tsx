@@ -63,7 +63,7 @@ export function InvitePage() {
           </button>
           <AgreementNote action="参加する" />
           <p className="aside">
-            {account.email}で参加します。
+            {account.name}で参加します。
             <button type="button" className="quiet" onClick={signOut}>
               別のアカウントにする
             </button>

@@ -264,7 +264,7 @@ test('退会すると、自分だけのプロジェクトごと消え、ログ�
   await alice.getByRole('dialog').getByRole('button', { name: 'やめる' }).click();
   await alice.getByRole('button', { name: '退会する' }).click();
   await alice.getByRole('dialog').getByRole('button', { name: 'ログインし直して退会' }).click();
-  await expect(alice.getByRole('status')).toContainText('退会しました');
+  await expect(alice.getByRole('status').filter({ hasText: '退会しました' })).toBeVisible();
   await expect(alice).toHaveURL('/');
   await expectAccessible(alice);
   expect(await query('select 1 from users where email = $1', ['alice@example.com'])).toEqual([]);

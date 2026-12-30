@@ -62,7 +62,8 @@ export const users = pgTable('users', {
   id: id(),
   /** Identity Platformが発行する、変わらない利用者番号。 */
   authUid: text().notNull().unique('users_auth_uid_unique'),
-  email: text().notNull(),
+  /** 本人のものと確かめられたものだけ。GitHubなどで登録した人は、空のことがある。 */
+  email: text(),
   displayName: text().notNull(),
   photoUrl: text(),
   createdAt: createdAt(),

@@ -10,6 +10,8 @@ alert_email          = "you@example.com"
 # alert_slack = "Brainoid Notes"
 # 公開ノートの問題を、外の人が知らせる窓口。だれにでも見える
 # contact_email = "support@example.com"
+# ログインに使えるサービス。書かなければ、Googleだけ。先に、画面でつなぐ。docs/setup-google-cloud.md の「Add GitHub or Facebook sign-in」
+# sign_in_providers = ["google", "github", "facebook"]
 # 使う人に同意してもらう文書。versionは、効力が生じる日。pointsは、同意の画面に出す要点
 # 変えるときは、消さずに下に足す。docs/setup-google-cloud.md の「Ask users to accept your terms」
 # terms = [
