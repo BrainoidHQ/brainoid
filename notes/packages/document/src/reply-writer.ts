@@ -1,4 +1,4 @@
-import { AI_NAME, DOCUMENT_FORMAT, isAiName } from '@brainoid/contract';
+import { AI_NAME, DOCUMENT_FORMAT } from '@brainoid/contract';
 import { createYBinding } from '@lexical/y';
 import { createYDoc } from '@lexical/y/server';
 import * as Y from '@y/y';
@@ -238,7 +238,7 @@ export class ReplyWriter {
   }
 
   /**
-   * 書き足した文字が、前後の文字とつながって画像、AIのアイコン、AIへのメンション、書かせないリンクになるなら、
+   * 書き足した文字が、前後の文字とつながって画像、アイコン、AIへのメンション、書かせないリンクになるなら、
    * 間に空白を入れて崩す。`!**[図](…)**` のように、書式で分けて書かれても通さない。入れた文字の数を返す。
    */
   private $breakFigures(line: ElementNode, from: number, to: number): number {
@@ -249,9 +249,7 @@ export class ReplyWriter {
         return [start + text.slice(start).search(/https?:/) + 1];
       }
       const isFigure =
-        target.kind === 'image' ||
-        (target.kind === 'icon' && isAiName(target.name)) ||
-        addresseeOf(target) !== null;
+        target.kind === 'image' || target.kind === 'icon' || addresseeOf(target) !== null;
       return isFigure ? [start + 1] : [];
     });
     for (const at of places.reverse()) $insertAt(line, at, [$createTextNode(' ')]);

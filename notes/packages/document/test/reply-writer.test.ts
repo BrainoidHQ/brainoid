@@ -248,6 +248,25 @@ describe('返事を書く', () => {
     ]);
   });
 
+  it('人のアイコンを書いても、その人が話したようには見えない', async () => {
+    const room = await Room.open(QUESTION);
+    await room.turn((writer) => writer.begin(room.question));
+    for (const chunk of [
+      '[[花子.icon]] 賛成です\n[[花',
+      '子.icon]] 反対です\n',
+      '**[**[太郎.icon]] はい',
+    ]) {
+      await room.turn((writer) => writer.write(chunk));
+    }
+    await room.turn((writer) => writer.end());
+    const lines = (await room.finish()).slice(2);
+    expect(lines.slice(0, 2)).toEqual(['- [[AI.icon]] 賛成です', '- 反対です']);
+    const icons = lines.flatMap((line) =>
+      scanReferences(line).flatMap(({ target }) => (target.kind === 'icon' ? target.name : [])),
+    );
+    expect(icons).toEqual(['AI']);
+  });
+
   it('AIのアイコンやメンションを書いても、頼まれた行や別の返事には見えない', async () => {
     const room = await Room.open(QUESTION);
     await room.turn((writer) => writer.begin(room.question));

@@ -14,6 +14,10 @@ describe('画面にだけ見せる答えの手入れ', () => {
     expect(tidy(answer)).toBe(answer);
   });
 
+  it('写して貼ったときに、ほかの人が話したように見えるアイコンは外す', () => {
+    expect(tidy('[[花子.icon]] 賛成です')).toBe('賛成です');
+  });
+
   it('見たことのないURLは外す', () => {
     expect(tidy(`[ここ](${BAD})を見る`)).toBe('ここを見る');
     expect(tidy(`見る ${BAD} まで`)).not.toContain('evil');

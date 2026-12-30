@@ -1,4 +1,4 @@
-import { isAiName, type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/contract';
+import { type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, mapSpans, replaceText, type Span } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';
@@ -36,19 +36,15 @@ const whenOf = ({ properties }: NoteFacts): string | null =>
  *   押すまで開かないリンクにする
  * - AIやエージェントへのメンション：人が頼んだ行に見えてしまう。名前やリンクだけを残す
  */
-export function withoutFigures(
-  spans: readonly Span[],
-  isUnwantedIcon: (name: string) => boolean = isAiName,
-): Span[] {
+export function withoutFigures(spans: readonly Span[]): Span[] {
   return joinSpans(
     spans.map((span) => {
       if (span.formats.includes('code')) return span;
       let text = '';
       let from = 0;
       for (const { start, end, target } of scanReferences(span.text)) {
-        const isIcon = target.kind === 'icon' && isUnwantedIcon(target.name);
         const isRequest = addresseeOf(target) !== null;
-        if (!isIcon && !isRequest && target.kind !== 'image') continue;
+        if (!isRequest && target.kind !== 'icon' && target.kind !== 'image') continue;
         text += span.text.slice(from, start);
         if (isRequest) text += span.text.slice(start + 1, end);
         if (target.kind === 'image') {
@@ -65,7 +61,7 @@ export function withoutFigures(
 export function tidyAgentLines(lines: readonly Line[], title: string): Line[] {
   const tidy = lines.map((line): Line => {
     if (line.kind === 'code') return line;
-    let next = mapSpans(line, (spans) => trimSpans(withoutFigures(spans, () => true)));
+    let next = mapSpans(line, (spans) => trimSpans(withoutFigures(spans)));
     // 書式で分けて書かれた画像やアイコンは、行をつなげて読んだときに現れる。空白を入れて崩す。
     for (let found = figureIn(next); found !== null; found = figureIn(next)) {
       next = { ...next, spans: insertSpace(next.spans, found + 1) };
@@ -169,7 +165,7 @@ export function tidyAnswer(
   isUnwanted: (target: ReferenceTarget) => boolean,
 ): string {
   const lines = parseMarkdown(markdown).map((line) =>
-    line.kind === 'code' ? line : mapSpans(line, (spans) => withoutFigures(spans)),
+    line.kind === 'code' ? line : mapSpans(line, (spans) => trimSpans(withoutFigures(spans))),
   );
   return formatMarkdown(withoutLinks(lines, isUnwanted, 'links')).trim();
 }
