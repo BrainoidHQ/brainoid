@@ -61,6 +61,9 @@ describe('プロジェクト', () => {
       purgeAt: null,
     });
     expect(await list(alice)).toEqual([project]);
+    // 所有者は替われるので、作った人は別に残しておく。
+    const { rows } = await database.pool.query('select created_by from projects');
+    expect(rows).toEqual([{ created_by: await idOf(alice) }]);
   });
 
   it('日本語の名前や、使えない名前でも、URLの名前が決まる', async () => {

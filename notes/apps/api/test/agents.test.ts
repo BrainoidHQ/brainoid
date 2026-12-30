@@ -411,10 +411,8 @@ describe('書いたもの', () => {
     expect(await read(written)).toBe('[[Lexical]]の新しい版\nhttps://example.com/lexical');
     expect(await list()).toEqual(['ニュース係']);
     expect(await provisional()).toEqual(['Lexical 1.0']);
-    const origin = await ok(
-      call<NoteOrigin | null>(bob, 'GET', `${root}/notes/${written.id}/origin`),
-    );
-    expect(origin?.agent).toBe('ニュース係');
+    const origin = await ok(call<NoteOrigin>(bob, 'GET', `${root}/notes/${written.id}/origin`));
+    expect(origin).toMatchObject({ by: 'agent', name: 'ニュース係' });
 
     // 検索と関連ノートでは、人が書いたノートの後ろに、仮とわかる形で出る。
     await write('古いメモ', '[[Lexical]]の版の話');
@@ -506,6 +504,10 @@ describe('書いたもの', () => {
     expect((await list()).toSorted()).toEqual(
       ['ニュース係', '人のメモ', 'つなぐ', '編集する', '残す', '改名した'].toSorted(),
     );
+    // 通常のノートになっても、だれが作ったかは残る。
+    expect(
+      await ok(call<NoteOrigin>(alice, 'GET', `${root}/notes/${kept.id}/origin`)),
+    ).toMatchObject({ by: 'agent', name: 'ニュース係' });
   });
 
   it('AIが書いたリンクや、もとからあったリンクでは、通常にならない', async () => {
@@ -626,7 +628,7 @@ describe('許可の外に書かない', () => {
 
     const snapshot = async () => {
       const { rows } = await database.pool.query(`
-        select p.id, p.title, p.last_seq, p.deleted_at, p.provisional_run_id,
+        select p.id, p.title, p.last_seq, p.deleted_at, p.is_provisional,
           (select count(*) from note_updates u where u.note_id = p.id) as updates
         from notes p where p.created_at < (select min(created_at) from agent_runs)
           or not exists (select 1 from agent_runs)
@@ -937,7 +939,7 @@ describe('メンションで頼む', () => {
     expect(await provisional()).toEqual(['今週のまとめ']);
     const made = await find('今週のまとめ');
     const origin = await ok(call<NoteOrigin>(alice, 'GET', `${root}/notes/${made?.id}/origin`));
-    expect(origin.agent).toBe('ニュース係');
+    expect(origin).toMatchObject({ by: 'agent', name: 'ニュース係' });
     const { runs } = await agentOf(agent);
     expect(runs).toMatchObject([
       { status: 'done', askedIn: { title: '相談' }, notes: [{ title: '今週のまとめ' }] },

@@ -263,7 +263,7 @@ export const api = {
   listProvisional: (slug: string) =>
     request<NoteSummary[]>('GET', `${project(slug)}/provisional-notes`),
   getOrigin: (slug: string, noteId: string) =>
-    request<NoteOrigin | null>('GET', `${note(slug, noteId)}/origin`),
+    request<NoteOrigin>('GET', `${note(slug, noteId)}/origin`),
   keepNote: (slug: string, noteId: string) =>
     request<NoteSummary>('POST', `${note(slug, noteId)}/keep`),
   listSuggestions: (slug: string, noteId: string) =>

@@ -498,6 +498,7 @@ test('履歴から戻し、削除して、元に戻す', async ({ browser }) => 
   const menu = page.getByLabel('ノートの操作');
   await menu.click();
   await page.getByRole('button', { name: '履歴' }).click();
+  await expect(page.getByText(/^\d+年\d+月\d+日に、aliceが作りました$/)).toBeVisible();
   await expect(page.locator('pre')).toHaveText('書き直した内容');
   await page.getByRole('button', { name: /alice/ }).nth(1).click();
   await expect(page.locator('pre')).toHaveText('最初の内容');

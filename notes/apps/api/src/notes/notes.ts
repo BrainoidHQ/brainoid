@@ -39,7 +39,7 @@ export const summaryColumns = {
   kind: notes.kind,
   excerpt: notes.excerpt,
   updatedAt: notes.updatedAt,
-  isProvisional: sql<boolean>`${notes.provisionalRunId} is not null`,
+  isProvisional: notes.isProvisional,
   publicId: sql<
     string | null
   >`case when ${notes.publishedAt} is not null then ${notes.publicId} end`,
@@ -77,7 +77,7 @@ export async function listNotes(
     .where(
       and(
         inProject(project),
-        isNull(notes.provisionalRunId),
+        eq(notes.isProvisional, false),
         after
           ? sql`(${notes.updatedAt}, ${notes.id}) < (${after.time}::timestamptz, ${after.id}::uuid)`
           : undefined,
@@ -107,7 +107,7 @@ export async function listTitles(
   project: ProjectSummary,
   limit: number,
 ): Promise<{ titles: string[]; total: number }> {
-  const isListed = and(inProject(project), isNull(notes.provisionalRunId));
+  const isListed = and(inProject(project), eq(notes.isProvisional, false));
   const rows = await db
     .select({ title: notes.title })
     .from(notes)
@@ -118,7 +118,7 @@ export async function listTitles(
 }
 
 const countProvisional = (db: Queryable, project: ProjectSummary) =>
-  db.$count(notes, and(inProject(project), isNotNull(notes.provisionalRunId)));
+  db.$count(notes, and(inProject(project), eq(notes.isProvisional, true)));
 
 const cursorSchema = z
   .string()
@@ -154,7 +154,7 @@ export async function suggestTitles(
   const { rows } = await db.execute<{ title: string }>(sql`
     with candidate as (
       select id, title, title_key as key, kind::text, updated_at,
-        provisional_run_id is not null as is_provisional
+        is_provisional
       from notes
       where project_id = ${project.id} and deleted_at is null and title_key like ${pattern}
       union all
@@ -269,6 +269,7 @@ export async function existingTitles(
 export async function createNote(
   db: Queryable,
   project: ProjectSummary,
+  userId: string,
   title: string,
   kind: NoteKind = 'note',
 ): Promise<NoteSummary> {
@@ -276,7 +277,7 @@ export async function createNote(
   if (existing) return existing;
   const [created] = await db
     .insert(notes)
-    .values({ projectId: project.id, title, titleKey: noteKey(title), kind })
+    .values({ projectId: project.id, title, titleKey: noteKey(title), kind, createdBy: userId })
     .onConflictDoNothing()
     .returning(summaryColumns);
   if (created) {
@@ -306,7 +307,7 @@ export async function renameNote(
     const [after] = await tx
       .update(notes)
       // 名前を付け直したら、使うと決めたということ。
-      .set({ title, titleKey: key, provisionalRunId: null })
+      .set({ title, titleKey: key, isProvisional: false })
       .where(eq(notes.id, noteId))
       .returning(summaryColumns)
       .catch((error: unknown) => {

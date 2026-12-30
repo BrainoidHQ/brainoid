@@ -1,6 +1,5 @@
 import {
   isActiveReply,
-  type NoteOrigin,
   type NoteSummary,
   noteKey,
   type ProjectSummary,
@@ -8,7 +7,7 @@ import {
 } from '@brainoid/contract';
 import { type Line, takeFacts, withoutTaken } from '@brainoid/document';
 import { createDocument } from '@brainoid/document/server';
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { active } from '../ai/runs.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
@@ -44,7 +43,8 @@ export async function createProvisionalNote(
         title,
         titleKey: noteKey(title),
         lastSeq: 1,
-        provisionalRunId: runId,
+        isProvisional: true,
+        createdRunId: runId,
       })
       .onConflictDoNothing()
       .returning({ id: notes.id });
@@ -70,7 +70,7 @@ export async function listProvisional(
   const rows = await db
     .select(summaryColumns)
     .from(notes)
-    .where(and(inProject(project), isNotNull(notes.provisionalRunId)))
+    .where(and(inProject(project), eq(notes.isProvisional, true)))
     .orderBy(desc(notes.updatedAt), desc(notes.id))
     .limit(LISTED);
   return rows.map(toSummary);
@@ -84,24 +84,6 @@ export async function keepNote(
   await getNote(db, project, noteId);
   await keepNotes(db, eq(notes.id, noteId));
   return getNote(db, project, noteId);
-}
-
-/** 仮のノートを、どのエージェントが書いたか。 */
-export async function getOrigin(
-  db: Queryable,
-  project: ProjectSummary,
-  noteId: string,
-): Promise<NoteOrigin | null> {
-  const { rows } = await db.execute<{ agent: string | null; created_at: Date }>(sql`
-    select agent.title as agent, p.created_at
-    from notes p
-    left join agent_runs r on r.id = p.provisional_run_id
-    left join notes agent on agent.id = r.agent_id and agent.deleted_at is null
-    where p.id = ${noteId} and p.project_id = ${project.id} and p.deleted_at is null
-      and p.provisional_run_id is not null
-  `);
-  const [row] = rows;
-  return row ? { agent: row.agent, createdAt: new Date(row.created_at).toISOString() } : null;
 }
 
 /** その回に作ったノートと提案と、入れた値を、まとめて取り消す。人が使い始めたノートと、直した値は残す。 */
@@ -122,12 +104,12 @@ export async function undoRun(
   for (const noteId of run.writes) await indexNote(db, noteId);
   const written = run.writes.length
     ? await db
-        .select({ id: notes.id, title: notes.title, provisionalRunId: notes.provisionalRunId })
+        .select({ id: notes.id, title: notes.title, isProvisional: notes.isProvisional })
         .from(notes)
         .where(and(inArray(notes.id, run.writes), isNull(notes.deletedAt)))
     : [];
-  const kept = written.filter((note) => note.provisionalRunId === null);
-  const gone = written.filter((note) => note.provisionalRunId !== null);
+  const kept = written.filter((note) => !note.isProvisional);
+  const gone = written.filter((note) => note.isProvisional);
   for (const { id } of gone) await deleteNote(db, project, id);
   if (run.noteId && run.fills.length) {
     const [filled] = await db

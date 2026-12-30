@@ -29,7 +29,7 @@ export async function changeKind(
     await tx
       .update(notes)
       // 「著者:: 」の行の意味が変わるので、本文の写しを作り直す。種類を決めたら、使うと決めたということ。
-      .set({ kind, indexedSeq: 0, provisionalRunId: null })
+      .set({ kind, indexedSeq: 0, isProvisional: false })
       .where(eq(notes.id, noteId));
     if (before.kind === 'agent') await haltAgent(tx, noteId);
     await publish(tx, { type: 'note', noteId });

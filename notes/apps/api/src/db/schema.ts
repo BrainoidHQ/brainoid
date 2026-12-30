@@ -71,6 +71,8 @@ export const projects = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     aiEnabled: boolean().notNull().default(true),
+    /** 作った人。所有者は、あとから替われる。退会していれば空。 */
+    createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     /** 入っていれば削除済み。猶予が過ぎるとpurgeジョブが行ごと消す。 */
     deletedAt: time(),
@@ -238,11 +240,14 @@ export const notes = pgTable(
     lastSeq: sequence().notNull().default(0),
     /** この番号までを、excerpt、image、links、note_snapshotsに反映した。 */
     indexedSeq: sequence().notNull().default(0),
-    /**
-     * 入っていれば「仮」のノート。作ったときの agent_runs の番号。
-     * 人が編集するか、ほかのノートからリンクすると、空になって通常のノートになる。
-     */
-    provisionalRunId: uuid(),
+    /** 「仮」のノートか。エージェントが作ったノートは、人が編集するか、リンクするまでは「仮」になる。 */
+    isProvisional: boolean().notNull().default(false),
+    /** 作った人か、取り込んだ人。エージェントが作ったか、その人が退会していれば空。 */
+    createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** エージェントが作ったのなら、そのときの agent_runs の番号。通常のノートになっても残す。 */
+    createdRunId: uuid(),
+    /** ほかの道具か、書き出したファイルから取り込んだ。createdAt は、もとの道具で作られた日時のことがある。 */
+    isImported: boolean().notNull().default(false),
     /** 一般公開のURLに入る番号。やめても残すので、もう一度公開すると、同じURLで読める。 */
     publicId: text().unique('notes_public_id_unique'),
     /** 入っていれば、ログインしていない人も読める。 */
@@ -262,7 +267,7 @@ export const notes = pgTable(
       .where(sql`${table.deletedAt} is null`),
     index('notes_provisional_idx')
       .on(table.projectId, table.updatedAt.desc())
-      .where(sql`${table.provisionalRunId} is not null and ${table.deletedAt} is null`),
+      .where(sql`${table.isProvisional} and ${table.deletedAt} is null`),
     index('notes_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
     index('notes_unindexed_idx')
       .on(table.updatedAt)

@@ -41,10 +41,10 @@ type NoteRow = {
 };
 /** どの一覧でも、エージェントが書いた仮のノートは後ろに置く。 */
 const COLUMNS = sql`p.id, p.title, p.kind, p.excerpt, p.updated_at,
-  p.provisional_run_id is not null as is_provisional,
+  p.is_provisional,
   case when p.published_at is not null then p.public_id end as public_id,
   p.publication_stop_id is not null as is_publication_stopped`;
-const NEWEST = sql`p.provisional_run_id is not null, p.updated_at desc, p.id`;
+const NEWEST = sql`p.is_provisional, p.updated_at desc, p.id`;
 const toNote = (row: NoteRow): NoteSummary => ({
   id: row.id,
   title: row.title,

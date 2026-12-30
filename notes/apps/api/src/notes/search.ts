@@ -39,13 +39,13 @@ export async function searchNotes(
   );
   const { rows } = await db.execute<Row>(sql`
     select p.id, p.title, p.kind, s.body, p.updated_at,
-      p.provisional_run_id is not null as is_provisional
+      p.is_provisional
     from note_search s
     join notes p on p.id = s.note_id
     where s.grams @> array[${sql.join(grams, sql`, `)}]::int[] and ${contained}
       and p.project_id = ${project.id} and p.deleted_at is null
     order by
-      p.provisional_run_id is not null, p.title_key = ${whole} desc, starts_with(p.title_key, ${whole}) desc, (${inTitle}) desc,
+      p.is_provisional, p.title_key = ${whole} desc, starts_with(p.title_key, ${whole}) desc, (${inTitle}) desc,
       p.updated_at desc, p.id
     limit ${RESULTS + 1} offset ${skip}
   `);

@@ -47,7 +47,7 @@ import type { ServerEnv } from '../env.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { log } from '../log.ts';
 import { findClass, suggestProperties } from '../notes/classes.ts';
-import { getVersion, listVersions, restoreVersion } from '../notes/history.ts';
+import { getOrigin, getVersion, listVersions, restoreVersion } from '../notes/history.ts';
 import { indexOwnEdits } from '../notes/indexing.ts';
 import { changeKind } from '../notes/kinds.ts';
 import {
@@ -63,7 +63,7 @@ import {
   restoreNote,
   suggestTitles,
 } from '../notes/notes.ts';
-import { getOrigin, keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
+import { keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
 import { listPublished, publishNote, readPublicNote, unpublishNote } from '../notes/publishing.ts';
 import { collectNotes, findRelated } from '../notes/related.ts';
 import { searchNotes } from '../notes/search.ts';
@@ -393,7 +393,7 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     })
     .post('/notes', limited.changing(1), writing, async (c) => {
       const { title, kind } = await readJson(c, createNoteSchema);
-      return c.json(await createNote(db, c.get('project'), title, kind), 201);
+      return c.json(await createNote(db, c.get('project'), c.get('user').id, title, kind), 201);
     })
     .get('/note-by-title', async (c) =>
       c.json(await findNoteByTitle(db, c.get('project'), c.req.query('title') ?? '')),

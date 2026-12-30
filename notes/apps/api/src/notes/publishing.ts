@@ -49,7 +49,7 @@ export async function publishNote(
       publicId: sql`coalesce(${notes.publicId}, ${newPublicId()})`,
       publishedAt: sql`coalesce(${notes.publishedAt}, now())`,
       // 公開するなら、使うと決めたということ。
-      provisionalRunId: null,
+      isProvisional: false,
     },
   );
   if (!published) throw stopped();

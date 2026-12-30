@@ -698,12 +698,12 @@ export interface AgentCheck extends AgentPermission {
   impossible: ImpossiblePart[] | null;
 }
 
-/** 仮のノートが、どこから来たか。 */
-export interface NoteOrigin {
-  /** 書いたエージェントのノート。もうなければnull。 */
-  agent: string | null;
-  createdAt: string;
-}
+/** ノートが、どこから来たか。 */
+export type NoteOrigin = { createdAt: string } & (
+  | { by: 'person' | 'import'; name: string }
+  /** nameは、作ったエージェントのノート。もうなければnull。 */
+  | { by: 'agent'; name: string | null }
+);
 
 export interface UndoneRun {
   deleted: number;

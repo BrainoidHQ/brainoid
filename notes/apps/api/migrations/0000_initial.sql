@@ -180,7 +180,10 @@ CREATE TABLE "notes" (
 	"image" text,
 	"last_seq" bigint DEFAULT 0 NOT NULL,
 	"indexed_seq" bigint DEFAULT 0 NOT NULL,
-	"provisional_run_id" uuid,
+	"is_provisional" boolean DEFAULT false NOT NULL,
+	"created_by" uuid,
+	"created_run_id" uuid,
+	"is_imported" boolean DEFAULT false NOT NULL,
 	"public_id" text,
 	"published_at" timestamp with time zone,
 	"publication_stop_id" uuid,
@@ -229,6 +232,7 @@ CREATE TABLE "projects" (
 	"slug" text NOT NULL,
 	"name" text NOT NULL,
 	"ai_enabled" boolean DEFAULT true NOT NULL,
+	"created_by" uuid,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"deleted_at" timestamp with time zone
 );
@@ -309,6 +313,7 @@ ALTER TABLE "note_snapshots" ADD CONSTRAINT "note_snapshots_note_id_notes_id_fk"
 ALTER TABLE "note_updates" ADD CONSTRAINT "note_updates_note_id_notes_id_fk" FOREIGN KEY ("note_id") REFERENCES "public"."notes"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "note_updates" ADD CONSTRAINT "note_updates_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "notes" ADD CONSTRAINT "notes_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "notes" ADD CONSTRAINT "notes_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "notes" ADD CONSTRAINT "notes_publication_stop_id_publication_stops_id_fk" FOREIGN KEY ("publication_stop_id") REFERENCES "public"."publication_stops"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "plan_grants" ADD CONSTRAINT "plan_grants_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "plan_grants" ADD CONSTRAINT "plan_grants_coupon_id_coupons_id_fk" FOREIGN KEY ("coupon_id") REFERENCES "public"."coupons"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
@@ -317,6 +322,7 @@ ALTER TABLE "project_invites" ADD CONSTRAINT "project_invites_created_by_users_i
 ALTER TABLE "project_members" ADD CONSTRAINT "project_members_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_members" ADD CONSTRAINT "project_members_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_slugs" ADD CONSTRAINT "project_slugs_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "projects" ADD CONSTRAINT "projects_created_by_users_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "publication_stops" ADD CONSTRAINT "publication_stops_stopped_by_users_id_fk" FOREIGN KEY ("stopped_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "rewrites" ADD CONSTRAINT "rewrites_run_id_agent_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."agent_runs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "usernames" ADD CONSTRAINT "usernames_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -344,7 +350,7 @@ CREATE UNIQUE INDEX "note_snapshots_note_id_seq_idx" ON "note_snapshots" USING b
 CREATE INDEX "note_updates_created_at_idx" ON "note_updates" USING btree ("created_at");--> statement-breakpoint
 CREATE UNIQUE INDEX "notes_title_key_idx" ON "notes" USING btree ("project_id","title_key") WHERE "notes"."deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "notes_recent_idx" ON "notes" USING btree ("project_id","updated_at" DESC NULLS LAST,"id" DESC NULLS LAST) WHERE "notes"."deleted_at" is null;--> statement-breakpoint
-CREATE INDEX "notes_provisional_idx" ON "notes" USING btree ("project_id","updated_at" DESC NULLS LAST) WHERE "notes"."provisional_run_id" is not null and "notes"."deleted_at" is null;--> statement-breakpoint
+CREATE INDEX "notes_provisional_idx" ON "notes" USING btree ("project_id","updated_at" DESC NULLS LAST) WHERE "notes"."is_provisional" and "notes"."deleted_at" is null;--> statement-breakpoint
 CREATE INDEX "notes_deleted_at_idx" ON "notes" USING btree ("deleted_at") WHERE "notes"."deleted_at" is not null;--> statement-breakpoint
 CREATE INDEX "notes_unindexed_idx" ON "notes" USING btree ("updated_at") WHERE "notes"."last_seq" > "notes"."indexed_seq";--> statement-breakpoint
 CREATE INDEX "plan_grants_user_id_idx" ON "plan_grants" USING btree ("user_id");--> statement-breakpoint

@@ -1,14 +1,16 @@
-import type {
-  CreatedInvite,
-  DeletedNote,
-  ImportResult,
-  Me,
-  Member,
-  NoteList,
-  NoteSummary,
-  NoteVersion,
-  NoteVersionContent,
-  SearchPage,
+import {
+  type CreatedInvite,
+  type DeletedNote,
+  type ImportResult,
+  type Me,
+  type Member,
+  type NoteList,
+  type NoteOrigin,
+  type NoteSummary,
+  type NoteVersion,
+  type NoteVersionContent,
+  type SearchPage,
+  WITHDRAWN_NAME,
 } from '@brainoid/contract';
 import { type FactsStore, lineText, parseMarkdown, readNoteFile } from '@brainoid/document';
 import { $setLines } from '@brainoid/document/server';
@@ -301,6 +303,30 @@ describe('本文の反映', () => {
     const note = await create('まとめ');
     for (const text of ['a', 'b', 'c']) await write(note, text);
     expect(await versions(note)).toHaveLength(1);
+  });
+});
+
+describe('作った人', () => {
+  const origin = async (title: string, who = alice) => {
+    const note = await find(title);
+    return ok(call<NoteOrigin>(who, 'GET', `${root}/notes/${note?.id}/origin`));
+  };
+
+  it('手で作ったノートも、取り込んだノートも、だれが、いつ作ったかがわかる', async () => {
+    const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
+    await ok(call(bob, 'POST', '/invites/accept', { token }));
+    await ok(call(bob, 'POST', `${root}/notes`, { title: '会議' }));
+    // 同じタイトルで作ろうとしても、先に作った人のまま。
+    await ok(call(alice, 'POST', `${root}/notes`, { title: '会議' }));
+    expect(await origin('会議')).toMatchObject({ by: 'person', name: 'bob' });
+
+    const createdAt = '2020-01-02T03:04:05.000Z';
+    const notes = [{ title: '昔のメモ', markdown: 'あ', createdAt }];
+    await ok(call(alice, 'POST', `${root}/import`, { notes }));
+    expect(await origin('昔のメモ', bob)).toEqual({ by: 'import', name: 'alice', createdAt });
+
+    await ok(call(bob, 'DELETE', '/account'));
+    expect(await origin('会議')).toMatchObject({ by: 'person', name: WITHDRAWN_NAME });
   });
 });
 

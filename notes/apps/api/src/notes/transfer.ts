@@ -52,6 +52,8 @@ export async function importNotes(
           titleKey: noteKey(note.title),
           kind,
           lastSeq: 1,
+          createdBy: userId,
+          isImported: true,
           createdAt: note.createdAt ? new Date(note.createdAt) : updatedAt,
           updatedAt,
         })

@@ -97,7 +97,7 @@ function ProvisionalNotice({ slug, note, onKept }: ProvisionalProps) {
       </p>
     );
   }
-  const agent = origin.data?.agent;
+  const agent = origin.data?.name;
   return (
     <>
       <div ref={box} className="notice calm">

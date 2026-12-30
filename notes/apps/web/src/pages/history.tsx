@@ -1,10 +1,10 @@
-import type { ProjectSummary } from '@brainoid/contract';
+import type { NoteOrigin, ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.ts';
 import { notePath, projectPath } from '../links.ts';
-import { formatTime } from '../parts/format.ts';
+import { formatDay, formatTime } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { FactList } from '../parts/value-text.tsx';
 import { InProject } from './in-project.tsx';
@@ -28,6 +28,10 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
     queryFn: () => api.listVersions(slug, noteId),
     staleTime: 0,
   });
+  const origin = useQuery({
+    queryKey: ['projects', slug, 'origin', noteId],
+    queryFn: () => api.getOrigin(slug, noteId),
+  });
   const versionId = chosen ?? versions.data?.[0]?.id;
   const version = useQuery({
     queryKey: [...queryKey, versionId],
@@ -50,6 +54,7 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
       <h1>
         <Link to={notePath(slug, note.data.title)}>{note.data.title}</Link>の履歴
       </h1>
+      {origin.data && <p className="aside">{describeOrigin(origin.data)}</p>}
       <Notice error={versions.error ?? version.error ?? restore.error} />
       {versions.data?.length === 0 && <p>まだ何も書かれていません。</p>}
       <div className="history">
@@ -81,4 +86,13 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
       </div>
     </>
   );
+}
+
+function describeOrigin({ createdAt, ...origin }: NoteOrigin): string {
+  const day = formatDay(createdAt);
+  if (origin.by === 'import') return `${origin.name}が取り込みました（作成日：${day}）`;
+  if (origin.by === 'person') return `${day}に、${origin.name}が作りました`;
+  return origin.name
+    ? `${day}に、エージェントの「${origin.name}」が作りました`
+    : `${day}に、エージェントが作りました`;
 }

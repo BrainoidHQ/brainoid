@@ -1,5 +1,6 @@
 import {
   AI_NAME,
+  type NoteOrigin,
   type NoteVersion,
   type NoteVersionContent,
   type ProjectSummary,
@@ -7,13 +8,14 @@ import {
 } from '@brainoid/contract';
 import { parseMarkdown } from '@brainoid/document';
 import { $setLines, readFacts } from '@brainoid/document/server';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Queryable } from '../db/client.ts';
-import { noteSnapshots, users } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
+import { agentRuns, noteSnapshots, notes, users } from '../db/schema.ts';
+import { AppError, noteNotFound } from '../http/errors.ts';
 import { editNote } from './edit.ts';
 import { closeVersion, indexNote } from './indexing.ts';
-import { getNote } from './notes.ts';
+import { getNote, inProject } from './notes.ts';
 
 const VERSIONS = 200;
 
@@ -76,6 +78,36 @@ export async function restoreVersion(
     () => $setLines(parseMarkdown(markdown)),
     (store) => store.replace(facts),
   );
+}
+
+/** だれが、いつ、このノートを作ったか。 */
+export async function getOrigin(
+  db: Queryable,
+  project: ProjectSummary,
+  noteId: string,
+): Promise<NoteOrigin> {
+  const agent = alias(notes, 'agent');
+  const [row] = await db
+    .select({
+      createdAt: notes.createdAt,
+      runId: notes.createdRunId,
+      isImported: notes.isImported,
+      agent: agent.title,
+      person: users.displayName,
+    })
+    .from(notes)
+    .leftJoin(users, eq(users.id, notes.createdBy))
+    .leftJoin(agentRuns, eq(agentRuns.id, notes.createdRunId))
+    .leftJoin(agent, and(eq(agent.id, agentRuns.agentId), isNull(agent.deletedAt)))
+    .where(and(inProject(project), eq(notes.id, noteId)));
+  if (!row) throw noteNotFound();
+  const createdAt = row.createdAt.toISOString();
+  if (row.runId) return { by: 'agent', name: row.agent, createdAt };
+  return {
+    by: row.isImported ? 'import' : 'person',
+    name: row.person ?? WITHDRAWN_NAME,
+    createdAt,
+  };
 }
 
 async function withNames(db: Queryable, rows: Row[]): Promise<NoteVersion[]> {

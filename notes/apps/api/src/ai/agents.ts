@@ -161,7 +161,7 @@ async function listRuns(db: Database, noteId: string): Promise<AgentRun[]> {
         .select({
           id: notes.id,
           title: notes.title,
-          isProvisional: sql<boolean>`${notes.provisionalRunId} is not null`,
+          isProvisional: notes.isProvisional,
         })
         .from(notes)
         .where(and(inArray(notes.id, written), isNull(notes.deletedAt)))

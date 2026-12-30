@@ -94,7 +94,10 @@ export async function createProject(
   for (const slug of [preferred, ...fallbacks]) {
     try {
       return await db.transaction(async (tx) => {
-        const [project] = await tx.insert(projects).values({ name, slug }).returning();
+        const [project] = await tx
+          .insert(projects)
+          .values({ name, slug, createdBy: userId })
+          .returning();
         if (!project) throw new Error('プロジェクトを作れませんでした');
         await tx.insert(projectSlugs).values({ slug, projectId: project.id });
         await tx.insert(projectMembers).values({ projectId: project.id, userId, role: 'owner' });
