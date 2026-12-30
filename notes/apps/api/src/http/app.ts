@@ -185,8 +185,9 @@ export function createApp({
     await db.execute(sql`select 1`);
     return c.json({ ok: true, version: env.APP_VERSION });
   });
-  api.get('/config', visiting, (c) =>
-    c.json({
+  api.get('/config', visiting, (c) => {
+    const { current, next } = termsOf(env);
+    return c.json({
       auth: {
         apiKey: env.AUTH_API_KEY,
         authDomain: env.AUTH_DOMAIN,
@@ -196,10 +197,11 @@ export function createApp({
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
       contactEmail: env.CONTACT_EMAIL ?? null,
-      terms: termsOf(env),
+      terms: current,
+      nextTerms: next,
       version: env.APP_VERSION,
-    } satisfies PublicConfig),
-  );
+    } satisfies PublicConfig);
+  });
 
   // 招待のトークンはURLに載せない。URLはアクセスログに残るため、本文で受け取る。
   api.post('/invites/preview', visiting, async (c) => {

@@ -1,4 +1,4 @@
-import { termsVersionSchema } from '@brainoid/contract';
+import { type Terms, termsVersionSchema } from '@brainoid/contract';
 import { z } from 'zod';
 
 const list = z
@@ -74,6 +74,47 @@ export type AskingEnv = z.infer<typeof askingSchema>;
 
 const emails = list.transform((values) => values.map((value) => value.toLowerCase()));
 
+const text = z.string().trim().min(1);
+
+/** 規約の版の一覧。JSONで書く。知らせた日付と中身が食い違わないように、おかしな一覧では起動しない。 */
+const termsSchema = z
+  .string()
+  .default('')
+  .transform((value, context): unknown => {
+    try {
+      return JSON.parse(value || '[]');
+    } catch {
+      context.addIssue({ code: 'custom', message: 'TERMS は、JSONで書いてください' });
+      return z.NEVER;
+    }
+  })
+  .pipe(
+    z.array(
+      z.strictObject({
+        version: termsVersionSchema,
+        url: z.url(),
+        privacyUrl: z.url(),
+        points: z.array(text).nullish(),
+        changes: text.nullish(),
+      }),
+    ),
+  )
+  .refine(
+    (all) => all.every(({ version }, n) => n === 0 || version > (all[n - 1]?.version ?? '')),
+    'TERMS は、version の古い順に並べてください',
+  )
+  .refine(
+    (all) => all.every(({ changes }, n) => n === 0 || changes),
+    'TERMS の2つ目からは、前の版から変わったことを changes に書いてください',
+  )
+  .transform((all): Terms[] =>
+    all.map((terms) => ({
+      ...terms,
+      points: terms.points ?? [],
+      changes: terms.changes ?? null,
+    })),
+  );
+
 const serverSchema = askingSchema.extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(8080),
@@ -92,11 +133,8 @@ const serverSchema = askingSchema.extend({
   ADMIN_EMAILS: emails,
   /** 公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
   CONTACT_EMAIL: optional(z.email()),
-  /** 使う人に同意してもらう文書。3つとも空なら、同意を求めない。版を変えると、全員に同意し直してもらう。 */
-  TERMS_URL: optional(z.url()),
-  PRIVACY_URL: optional(z.url()),
-  /** 効力が生じる日。例：2027-01-15 */
-  TERMS_VERSION: optional(termsVersionSchema),
+  /** 使う人に同意してもらう文書の、版の一覧（auth/terms.ts）。空なら、同意を求めない。 */
+  TERMS: termsSchema,
   WEB_DIST: z.string().optional(),
   CLIENT_IP_HEADER,
   LIMITS_SCALE,
@@ -146,12 +184,7 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 }
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
-  const env = withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(withCloudRun(source))));
-  const terms = [env.TERMS_URL, env.PRIVACY_URL, env.TERMS_VERSION];
-  if (terms.some(Boolean) && !terms.every(Boolean)) {
-    throw new Error('TERMS_URL、PRIVACY_URL、TERMS_VERSION は、そろえて設定してください');
-  }
-  return env;
+  return withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(withCloudRun(source))));
 }
 
 /**

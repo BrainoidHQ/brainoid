@@ -1,7 +1,7 @@
 import type { Me } from '@brainoid/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router';
+import { Link, Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router';
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
 import { AccountPage } from './pages/account.tsx';
@@ -9,7 +9,7 @@ import { AdminPage, Admins } from './pages/admin/admin.tsx';
 import { CouponsPage } from './pages/admin/coupons.tsx';
 import { PeoplePage } from './pages/admin/people.tsx';
 import { PublicationsPage } from './pages/admin/publications.tsx';
-import { Agreement } from './pages/agreement.tsx';
+import { Agreement, isLeaving } from './pages/agreement.tsx';
 import { CouponPage } from './pages/coupon.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
@@ -21,6 +21,7 @@ import { InviteRequired, SignIn, Stopped } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
+import { TermsNotice } from './parts/terms-notice.tsx';
 
 // 編集画面は大きいので、一覧を先に出してから読み込む。
 const loadNote = () => import('./pages/note.tsx');
@@ -109,8 +110,9 @@ function Members() {
   if (session.error instanceof ApiError && session.error.code === 'account_disabled') {
     return <Stopped message={session.error.message} />;
   }
+  const join = (me: Me) => queries.setQueryData(['session', account.uid], me);
   if (session.error instanceof ApiError && session.error.code === 'terms_required') {
-    return <Agreement onAgreed={(me) => queries.setQueryData(['session', account.uid], me)} />;
+    return <Agreement isMember={false} onAgreed={join} />;
   }
   if (session.error && !session.data) {
     return (
@@ -123,11 +125,21 @@ function Members() {
     );
   }
   if (!session.data) return null;
+  const { mustAgree } = session.data;
+  if (mustAgree && !isLeaving(pathname)) return <Agreement isMember onAgreed={join} />;
 
   return (
     <>
       <TopBar me={session.data} />
       <main className="page">
+        {mustAgree && (
+          <p className="notice calm">
+            新しい利用規約に、まだ同意していません。
+            <Link to="/">同意の画面へ</Link>
+          </p>
+        )}
+        {/* アカウントの画面には、閉じたあとも同じことが書いてある。 */}
+        {!mustAgree && pathname !== '/account' && <TermsNotice />}
         <Rescue place={pathname}>
           <Suspense>
             <Outlet context={session.data} />

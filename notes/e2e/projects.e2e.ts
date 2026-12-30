@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { TERMS } from './playwright.config.ts';
 import {
   expectAccessible,
   invite,
@@ -48,6 +49,7 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
   await expect(
     bob.getByText('利用規約とプライバシーポリシーに同意したことになります'),
   ).toBeVisible();
+  await expect(bob.getByText('18歳以上の人だけが使えます')).toBeVisible();
   await expectAccessible(bob);
   await bob.getByRole('button', { name: '参加する' }).click();
   await bob.getByRole('link', { name: '設定' }).click();
@@ -134,14 +136,19 @@ test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => 
   expect(problems).toEqual([]);
 });
 
-test('規約に同意するまでは登録されず、版が変わると、もう一度尋ねる', async ({ browser }) => {
+test('規約に同意するまでは登録されず、版が変わると、もう一度尋ねる。同意しなくても、書き出しと退会はできる', async ({
+  browser,
+}) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
   await expect(page.getByRole('link', { name: 'プライバシーポリシー' })).toBeVisible();
   await signIn(page, 'alice@example.com');
   const heading = page.getByRole('heading', { name: '利用規約への同意' });
   await expect(heading).toBeVisible();
-  await expect(page.getByText('2027年1月15日の版です')).toBeVisible();
+  await expect(page.getByText('2026年1月15日の版です')).toBeVisible();
+  await expect(page.getByText('18歳以上の人だけが使えます')).toBeVisible();
+  // 初めての人には、前の版との違いを見せない。
+  await expect(page.getByText('変わったこと')).toHaveCount(0);
   await expect(page.getByRole('link', { name: '利用規約' })).toHaveAttribute(
     'href',
     'https://example.com/terms',
@@ -150,17 +157,68 @@ test('規約に同意するまでは登録されず、版が変わると、も�
   expect(await query('select 1 from users')).toEqual([]);
   await page.getByRole('button', { name: '同意して使う' }).click();
   await expect(page.getByLabel('新しいプロジェクトの名前')).toBeVisible();
-  await page.reload();
-  await expect(page.getByLabel('新しいプロジェクトの名前')).toBeVisible();
+  await page.getByLabel('新しいプロジェクトの名前').fill('Trip');
+  await page.getByRole('button', { name: '作る' }).click();
+  await expect(page.getByRole('heading', { name: 'Trip' })).toBeVisible();
 
-  await query("update agreements set version = '2026-01-15'");
-  await page.goto('/account');
-  await expect(heading).toBeVisible();
-  await page.getByRole('button', { name: '同意して使う' }).click();
-  await expect(page.getByRole('heading', { name: 'アカウント' })).toBeVisible();
-  await expect(page.getByRole('link', { name: '利用規約' })).toBeVisible();
+  await query("update agreements set version = '2025-01-15'");
+  await page.reload();
+  const again = page.getByRole('heading', { name: '新しい利用規約への同意' });
+  await expect(again).toBeVisible();
+  await expect(page.getByText('変わったこと：料金の決まりを足しました')).toBeVisible();
   await expectAccessible(page);
+
+  // 同意しない人も、書き出しと退会の画面には進める。ノートの画面には進めない。
+  await page.getByRole('link', { name: '「Trip」の設定' }).click();
+  await expect(page.getByText('まだ同意していません')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'すべてのノートをMarkdownで書き出す' }).click();
+  expect((await download).suggestedFilename()).toContain('.zip');
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'アカウント' }).click();
+  await page.getByRole('button', { name: '退会する' }).click();
+  await expect(page.getByRole('dialog', { name: '退会しますか？' })).toBeVisible();
+  await page.getByRole('button', { name: 'やめる' }).click();
+  await page.goto('/projects/trip');
+  await expect(again).toBeVisible();
+
+  await page.getByRole('button', { name: '同意して使う' }).click();
+  await expect(page.getByRole('heading', { name: 'Trip' })).toBeVisible();
+  await expect(page.getByText('まだ同意していません')).toHaveCount(0);
   expect(await query('select 1 from agreements')).toHaveLength(2);
+  expect(problems).toEqual([]);
+});
+
+test('規約が変わる前に、どの画面でも知らせる。閉じても、アカウントの画面には残る', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  const nextTerms = {
+    ...TERMS,
+    version: '2999-06-01',
+    url: 'https://example.com/next',
+    changes: '退会の決まりを足します',
+  };
+  await page.route('**/api/config', async (route) => {
+    const response = await route.fetch();
+    await route.fulfill({ response, json: { ...(await response.json()), nextTerms } });
+  });
+  await page.reload();
+  const notice = page.getByRole('complementary', { name: '規約の変更' });
+  await expect(notice).toContainText('2999年6月1日から');
+  await expect(notice).toContainText('変わること：退会の決まりを足します');
+  await expect(notice.getByRole('link', { name: '利用規約' })).toHaveAttribute(
+    'href',
+    'https://example.com/next',
+  );
+  await expectAccessible(page);
+  await notice.getByRole('button', { name: '閉じる' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.reload();
+  await page.getByRole('link', { name: 'アカウント' }).click();
+  await expect(page.getByText('変わること：退会の決まりを足します')).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expectAccessible(page);
   expect(problems).toEqual([]);
 });
 

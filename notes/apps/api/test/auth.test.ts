@@ -142,17 +142,28 @@ describe('設定と入口', () => {
     ).toBeDefined();
   });
 
-  it('規約の設定は、3つそろえるか、3つとも空にする', () => {
+  it('規約の版は、古い順に、変わったことを添えて書く', () => {
+    const read = (value: unknown) =>
+      parseServerEnv({ ...base, TERMS: typeof value === 'string' ? value : JSON.stringify(value) })
+        .TERMS;
     const terms = {
-      TERMS_URL: 'https://example.com/terms',
-      PRIVACY_URL: 'https://example.com/privacy',
-      TERMS_VERSION: '2027-01-15',
+      version: '2027-01-15',
+      url: 'https://example.com/terms',
+      privacyUrl: 'https://example.com/privacy',
     };
-    expect(parseServerEnv({ ...base, ...terms })).toMatchObject(terms);
-    const empty = { TERMS_URL: '', PRIVACY_URL: '', TERMS_VERSION: '' };
-    expect(parseServerEnv({ ...base, ...empty }).TERMS_VERSION).toBeUndefined();
-    expect(() => parseServerEnv({ ...base, ...terms, PRIVACY_URL: '' })).toThrow('PRIVACY_URL');
-    expect(() => parseServerEnv({ ...base, ...terms, TERMS_VERSION: '第2版' })).toThrow();
+    const next = { ...terms, version: '2027-06-01', changes: '料金を変えます' };
+    expect(parseServerEnv(base).TERMS).toEqual([]);
+    expect(read('')).toEqual([]);
+    expect(read([{ ...terms, points: ['18歳以上の人だけが使えます'] }, next])).toEqual([
+      { ...terms, points: ['18歳以上の人だけが使えます'], changes: null },
+      { ...next, points: [] },
+    ]);
+    expect(() => read('2027-01-15')).toThrow('JSON');
+    expect(() => read([next, terms])).toThrow('古い順');
+    expect(() => read([terms, terms])).toThrow('古い順');
+    expect(() => read([terms, { ...next, changes: null }])).toThrow('changes');
+    expect(() => read([{ ...terms, version: '第2版' }])).toThrow();
+    expect(() => read([{ ...terms, privacyUrl: '' }])).toThrow();
   });
 
   it('大きすぎる本文、壊れたJSON、ないAPIを、決まった形のエラーで返す', async () => {

@@ -48,19 +48,29 @@ variable "contact_email" {
 }
 
 variable "terms" {
-  description = "使う人に同意してもらう、利用規約とプライバシーポリシー。versionは、効力が生じる日。変えると、全員に同意し直してもらう。nullなら、同意を求めない"
-  type = object({
+  description = "使う人に同意してもらう、利用規約とプライバシーポリシーの版の一覧。古い順に書く。versionは、効力が生じる日。pointsは、同意の画面に出す要点。changesは、前の版から変わったこと。空なら、同意を求めない"
+  type = list(object({
+    version     = string
     url         = string
     privacy_url = string
-    version     = string
-  })
-  default = null
+    points      = optional(list(string), [])
+    changes     = optional(string)
+  }))
+  default = []
   validation {
-    condition = var.terms == null ? true : (
-      startswith(var.terms.url, "https://") && startswith(var.terms.privacy_url, "https://") &&
-      can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", var.terms.version))
-    )
+    condition = alltrue([for terms in var.terms :
+      startswith(terms.url, "https://") && startswith(terms.privacy_url, "https://") &&
+      can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", terms.version))
+    ])
     error_message = "urlとprivacy_urlは https:// で始まるURL、versionは 2027-01-15 のような日付にしてください。"
+  }
+  validation {
+    condition     = join(" ", var.terms[*].version) == join(" ", sort(distinct(var.terms[*].version)))
+    error_message = "termsは、versionの古い順に並べてください。同じ日付は使えません。"
+  }
+  validation {
+    condition     = alltrue([for n, terms in var.terms : n == 0 || try(length(trimspace(terms.changes)) > 0, false)])
+    error_message = "termsの2つ目からは、前の版から変わったことを、changesに書いてください。"
   }
 }
 

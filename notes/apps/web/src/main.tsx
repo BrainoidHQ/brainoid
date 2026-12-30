@@ -46,7 +46,7 @@ const queries = new QueryClient({
 });
 
 try {
-  const { auth: config, syncUrl, ai, contactEmail, terms } = await api.config();
+  const { auth: config, syncUrl, ai, contactEmail, ...terms } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
   prepareAi(ai);

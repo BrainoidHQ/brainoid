@@ -11,8 +11,9 @@ import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { TermsLinks } from '../parts/terms-links.tsx';
+import { NextTerms } from '../parts/terms-notice.tsx';
 import { forgetUnsent } from '../sync/unsent.ts';
-import { getTerms } from '../terms.ts';
+import { getNextTerms, getTerms } from '../terms.ts';
 import { WITHDRAWN } from './sign-in.tsx';
 
 export function AccountPage() {
@@ -28,6 +29,7 @@ export function AccountPage() {
   });
 
   const terms = getTerms();
+  const nextTerms = getNextTerms();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -82,11 +84,13 @@ export function AccountPage() {
         <Withdrawal />
       </section>
       {terms && (
-        <p>
-          <small>
-            <TermsLinks terms={terms} />
-          </small>
-        </p>
+        <section>
+          <h2>規約</h2>
+          <p>
+            <TermsLinks terms={terms} />（{formatDay(terms.version)}の版）
+          </p>
+          {nextTerms && <NextTerms terms={nextTerms} />}
+        </section>
       )}
     </>
   );

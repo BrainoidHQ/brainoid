@@ -4,7 +4,13 @@ import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
-import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts';
+import {
+  mustAgree,
+  recordAgreement,
+  requireAgreement,
+  type TermsPolicy,
+  termsOf,
+} from './terms.ts';
 import { ensureUsername } from './usernames.ts';
 import type { Identity } from './verify.ts';
 
@@ -16,7 +22,11 @@ export type Administration = Pick<ServerEnv, 'ADMIN_EMAILS'>;
 export const isAdmin = ({ email }: Pick<Identity, 'email'>, { ADMIN_EMAILS }: Administration) =>
   ADMIN_EMAILS.includes(email);
 
-export async function toMe(db: Queryable, user: User, policy: Administration): Promise<Me> {
+export async function toMe(
+  db: Queryable,
+  user: User,
+  policy: Administration & TermsPolicy,
+): Promise<Me> {
   return {
     id: user.id,
     email: user.email,
@@ -24,6 +34,7 @@ export async function toMe(db: Queryable, user: User, policy: Administration): P
     photoUrl: user.photoUrl,
     username: await ensureUsername(db, user.id),
     isAdmin: isAdmin(user, policy),
+    mustAgree: await mustAgree(db, policy, user.id),
   };
 }
 
@@ -87,9 +98,10 @@ export async function openSession(
   }
   // 退会した人のほかの端末は、まだログインしたまま。開いただけで、また登録してしまわないようにする。
   // 規約に同意したばかりなら、開いただけではない。読んでいる間に時間がたっても、そのまま登録する。
-  const hasJustAgreed = agreed !== undefined && agreed === policy.TERMS_VERSION;
+  const hasJustAgreed = agreed !== undefined && agreed === termsOf(policy).current?.version;
   if (!user && !hasJustAgreed) requireFreshSignIn(identity);
-  await requireAgreement(db, policy, user?.id, agreed);
+  // もう使っている人には、開いてから尋ねる（Me.mustAgree）。同意しなくても、書き出しと退会はできるように。
+  if (!user || agreed) requireAgreement(policy, agreed);
   if (!isKnown) beforeJoin();
   const changed =
     user?.email !== identity.email ||

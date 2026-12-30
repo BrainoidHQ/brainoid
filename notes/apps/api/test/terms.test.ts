@@ -1,11 +1,6 @@
-import type {
-  CreatedCoupon,
-  CreatedInvite,
-  Me,
-  ProjectSummary,
-  PublicConfig,
-} from '@brainoid/contract';
+import type { CreatedCoupon, CreatedInvite, Me, ProjectSummary, Terms } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { termsOf } from '../src/auth/terms.ts';
 import type { createApp } from '../src/http/app.ts';
 import {
   alice,
@@ -23,17 +18,17 @@ import {
 
 useApi();
 
-const FIRST = '2027-01-15';
-const SECOND = '2027-06-01';
-const start = (version: string) =>
-  startApi(
-    {},
-    {
-      TERMS_URL: 'https://example.com/terms',
-      PRIVACY_URL: 'https://example.com/privacy',
-      TERMS_VERSION: version,
-    },
-  );
+const FIRST = '2026-01-15';
+const SECOND = '2026-06-01';
+const LATER = '2999-01-01';
+const termsAt = (version: string): Terms => ({
+  version,
+  url: `https://example.com/terms/${version}`,
+  privacyUrl: `https://example.com/privacy/${version}`,
+  points: ['18歳以上の人だけが使えます'],
+  changes: `${version}に変わること`,
+});
+const start = (...versions: string[]) => startApi({}, { TERMS: versions.map(termsAt) });
 
 let app: ReturnType<typeof createApp>;
 beforeEach(() => {
@@ -85,13 +80,15 @@ describe('規約への同意', () => {
     expect(await people()).toBe(0);
   });
 
-  it('版が変わると、もう一度尋ねる。前の記録も残る', async () => {
-    await ok(agree(alice, FIRST));
-    app = start(SECOND);
-    await expectError(open(alice), 403, 'terms_required');
+  it('版が変わると、もう一度尋ねる。同意しなくても、書き出しと退会はできる。前の記録も残る', async () => {
+    expect(await ok(agree(alice, FIRST))).toMatchObject({ mustAgree: false });
+    app = start(FIRST, SECOND);
+    expect(await ok(open(alice))).toMatchObject({ email: alice.email, mustAgree: true });
+    expect(await agreed()).toEqual([[alice.email, FIRST]]);
+    await ok(callPlain(alice, 'GET', '/account/withdrawal'));
     await expectError(agree(alice, FIRST), 403, 'terms_required');
-    await ok(agree(alice, SECOND));
-    await ok(open(alice));
+    expect(await ok(agree(alice, SECOND))).toMatchObject({ mustAgree: false });
+    expect(await ok(open(alice))).toMatchObject({ mustAgree: false });
     expect(await agreed()).toEqual([
       [alice.email, FIRST],
       [alice.email, SECOND],
@@ -136,17 +133,36 @@ describe('規約への同意', () => {
 
   it('文書の場所は、ログインする前にもわかる。決めていないサーバーでは、何も尋ねない', async () => {
     const response = await app.request('/api/config');
-    expect(((await response.json()) as PublicConfig).terms).toEqual({
-      url: 'https://example.com/terms',
-      privacyUrl: 'https://example.com/privacy',
-      version: FIRST,
-    });
+    expect(await response.json()).toMatchObject({ terms: termsAt(FIRST), nextTerms: null });
 
     app = startApi({});
-    expect(await (await app.request('/api/config')).json()).toMatchObject({ terms: null });
+    expect(await (await app.request('/api/config')).json()).toMatchObject({
+      terms: null,
+      nextTerms: null,
+    });
     await expectError(agree(alice, FIRST, 3_600), 403, 'stale_sign_in');
     await ok(open(alice));
     await ok(agree(alice, FIRST));
     expect(await agreed()).toEqual([]);
+  });
+
+  it('次の版は、前もって知らせ、効力が生じる日になると、いまの版になる', async () => {
+    app = start(FIRST, LATER);
+    const config = await (await app.request('/api/config')).json();
+    expect(config).toMatchObject({ terms: termsAt(FIRST), nextTerms: termsAt(LATER) });
+    // 知らせているだけで、まだ同意は求めない。
+    expect(await ok(agree(alice, FIRST))).toMatchObject({ mustAgree: false });
+    await expectError(agree(alice, LATER), 403, 'terms_required');
+
+    const versionsAt = (now: string, ...versions: string[]) => {
+      const { current, next } = termsOf({ TERMS: versions.map(termsAt) }, new Date(now));
+      return [current?.version, next?.version];
+    };
+    // 日付は、日本の時刻で変わる。
+    expect(versionsAt('2026-05-31T14:59:59Z', FIRST, SECOND, LATER)).toEqual([FIRST, SECOND]);
+    expect(versionsAt('2026-05-31T15:00:00Z', FIRST, SECOND, LATER)).toEqual([SECOND, LATER]);
+    expect(versionsAt('2999-01-01T00:00:00Z', FIRST, SECOND, LATER)).toEqual([LATER, undefined]);
+    // 最初の版は、始まる日より前に登録する人にも尋ねる。
+    expect(versionsAt('2025-12-31T00:00:00Z', FIRST, SECOND)).toEqual([FIRST, SECOND]);
   });
 });

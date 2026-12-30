@@ -28,10 +28,14 @@ locals {
   } : {}
   # 相手のIPアドレスが入るヘッダー（domain.tf）。ロードバランサーがなければ、Cloud Runが書くものを見る。
   visitor_env = var.domain == null ? {} : { CLIENT_IP_HEADER = local.client_ip_header }
-  terms_env = var.terms == null ? {} : {
-    TERMS_URL     = var.terms.url
-    PRIVACY_URL   = var.terms.privacy_url
-    TERMS_VERSION = var.terms.version
+  terms_env = length(var.terms) == 0 ? {} : {
+    TERMS = jsonencode([for terms in var.terms : {
+      version    = terms.version
+      url        = terms.url
+      privacyUrl = terms.privacy_url
+      points     = terms.points
+      changes    = terms.changes
+    }])
   }
   anthropic_env = var.ai_anthropic == null ? {} : {
     ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id

@@ -112,7 +112,7 @@ export async function acceptInvite(
   return db.transaction(async (tx) => {
     const { invite, project } = await findUsable(tx, token);
     const known = await findUser(tx, identity); // 停止中のアカウントなら、ここで止まる
-    if (!known) await requireAgreement(tx, policy, undefined, agreed);
+    if (!known) requireAgreement(policy, agreed);
     const user = await registerUser(tx, identity);
     await recordAgreement(tx, policy, user.id, agreed);
     const joined = await tx

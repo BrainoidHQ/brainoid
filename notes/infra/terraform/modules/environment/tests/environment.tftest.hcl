@@ -149,11 +149,54 @@ run "terms_need_a_date" {
   command = plan
 
   variables {
-    terms = {
+    terms = [{
+      version     = "第2版"
       url         = "https://example.com/terms"
       privacy_url = "https://example.com/privacy"
-      version     = "第2版"
-    }
+    }]
+  }
+
+  expect_failures = [var.terms]
+}
+
+run "new_terms_say_what_changes" {
+  command = plan
+
+  variables {
+    terms = [
+      {
+        version     = "2027-01-15"
+        url         = "https://example.com/terms"
+        privacy_url = "https://example.com/privacy"
+      },
+      {
+        version     = "2027-06-01"
+        url         = "https://example.com/terms-2"
+        privacy_url = "https://example.com/privacy"
+      },
+    ]
+  }
+
+  expect_failures = [var.terms]
+}
+
+run "terms_are_in_order" {
+  command = plan
+
+  variables {
+    terms = [
+      {
+        version     = "2027-06-01"
+        url         = "https://example.com/terms-2"
+        privacy_url = "https://example.com/privacy"
+      },
+      {
+        version     = "2027-01-15"
+        url         = "https://example.com/terms"
+        privacy_url = "https://example.com/privacy"
+        changes     = "料金を変えます"
+      },
+    ]
   }
 
   expect_failures = [var.terms]
@@ -163,22 +206,42 @@ run "terms_are_passed" {
   command = plan
 
   variables {
-    terms = {
-      url         = "https://example.com/terms"
-      privacy_url = "https://example.com/privacy"
-      version     = "2027-01-15"
-    }
+    terms = [
+      {
+        version     = "2027-01-15"
+        url         = "https://example.com/terms"
+        privacy_url = "https://example.com/privacy"
+        points      = ["18歳以上の人だけが使えます"]
+      },
+      {
+        version     = "2027-06-01"
+        url         = "https://example.com/terms-2"
+        privacy_url = "https://example.com/privacy"
+        changes     = "料金を変えます"
+      },
+    ]
   }
 
   assert {
-    condition = {
-      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
-      if contains(["TERMS_URL", "PRIVACY_URL", "TERMS_VERSION"], env.name)
-      } == {
-      TERMS_URL     = "https://example.com/terms"
-      PRIVACY_URL   = "https://example.com/privacy"
-      TERMS_VERSION = "2027-01-15"
-    }
+    condition = jsondecode(one([
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.value
+      if env.name == "TERMS"
+      ])) == [
+      {
+        version    = "2027-01-15"
+        url        = "https://example.com/terms"
+        privacyUrl = "https://example.com/privacy"
+        points     = ["18歳以上の人だけが使えます"]
+        changes    = null
+      },
+      {
+        version    = "2027-06-01"
+        url        = "https://example.com/terms-2"
+        privacyUrl = "https://example.com/privacy"
+        points     = []
+        changes    = "料金を変えます"
+      },
+    ]
     error_message = "同意してもらう文書が、APIに渡ること"
   }
 }

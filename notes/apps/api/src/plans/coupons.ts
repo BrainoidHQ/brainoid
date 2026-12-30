@@ -139,7 +139,7 @@ export async function applyCoupon(
     }
     if (!isUsable(coupon)) throw unusable();
     // 利用者の行も押さえるので、同じ人が2枚を同時に使っても、2枚分の期間になる。
-    if (!known) await requireAgreement(tx, policy, undefined, agreed);
+    if (!known) requireAgreement(policy, agreed);
     const user = await registerUser(tx, identity);
     await recordAgreement(tx, policy, user.id, agreed);
     const current = await planOf(tx, user.id);

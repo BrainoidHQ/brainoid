@@ -47,13 +47,15 @@ variable "contact_email" {
 }
 
 variable "terms" {
-  description = "使う人に同意してもらう、利用規約とプライバシーポリシー。versionは、効力が生じる日"
-  type = object({
+  description = "使う人に同意してもらう、利用規約とプライバシーポリシーの版の一覧。書き方は terraform.tfvars.example"
+  type = list(object({
+    version     = string
     url         = string
     privacy_url = string
-    version     = string
-  })
-  default = null
+    points      = optional(list(string), [])
+    changes     = optional(string)
+  }))
+  default = []
 }
 
 variable "domain" {

@@ -113,7 +113,12 @@ export interface Terms {
   url: string;
   /** プライバシーポリシーのURL。 */
   privacyUrl: string;
+  /** 効力が生じる日。 */
   version: string;
+  /** 同意するときに、文書を開かなくても読めるように示す要点。 */
+  points: string[];
+  /** 前の版から変わったこと。最初の版ならnull。 */
+  changes: string | null;
 }
 
 export interface PublicConfig {
@@ -130,8 +135,10 @@ export interface PublicConfig {
   ai: boolean;
   /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
   contactEmail: string | null;
-  /** 決めていなければ、同意を求めない。 */
+  /** いまの版。決めていなければ、同意を求めない。 */
   terms: Terms | null;
+  /** 次の版。効力が生じる日まで、変わることを知らせる。 */
+  nextTerms: Terms | null;
   version: string;
 }
 
@@ -143,6 +150,8 @@ export interface Me {
   username: string;
   /** このサービスを運営する人か。クーポンを作れて、人の利用と、ノートの一般公開を止められる。 */
   isAdmin: boolean;
+  /** 規約が新しくなってから、まだ同意していない。退会と、そのための設定のほかは、同意してから使ってもらう。 */
+  mustAgree: boolean;
 }
 
 /** 退会すると、どうなるか。 */

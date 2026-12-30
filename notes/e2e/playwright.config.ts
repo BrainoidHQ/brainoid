@@ -16,6 +16,14 @@ const shared = {
 };
 /** 無料プランのままでも、試験の途中で使い切らないようにする。 */
 const LIMITS = { AI_FREE_MONTHLY_USD: '5' };
+/** 使い始める前に、同意してもらう規約。 */
+export const TERMS = {
+  version: '2026-01-15',
+  url: 'https://example.com/terms',
+  privacyUrl: 'https://example.com/privacy',
+  points: ['18歳以上の人だけが使えます'],
+  changes: '料金の決まりを足しました',
+};
 /** 試験の中で同期サーバーを止めて、起こし直せるようにする。 */
 export const SYNC_ENV = { ...shared, PORT: String(SYNC_PORT) };
 
@@ -57,9 +65,7 @@ export default defineConfig({
         ALLOWED_EMAILS: 'alice@example.com',
         ADMIN_EMAILS: 'alice@example.com',
         CONTACT_EMAIL: 'support@example.com',
-        TERMS_URL: 'https://example.com/terms',
-        PRIVACY_URL: 'https://example.com/privacy',
-        TERMS_VERSION: '2027-01-15',
+        TERMS: JSON.stringify([TERMS]),
         ...LIMITS,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',
