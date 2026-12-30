@@ -1,4 +1,4 @@
-import type { SignInProvider } from '@brainoid/contract';
+import { NAMELESS, type SignInProvider } from '@brainoid/contract';
 import {
   createRemoteJWKSet,
   decodeJwt,
@@ -106,9 +106,7 @@ function toIdentity(claims: JWTPayload, allowed: ReadonlySet<unknown>): Identity
     uid: claims.sub,
     email,
     displayName:
-      (typeof name === 'string' && name.trim()) ||
-      email?.slice(0, email.indexOf('@')) ||
-      '名前のない人',
+      (typeof name === 'string' && name.trim()) || email?.slice(0, email.indexOf('@')) || NAMELESS,
     photoUrl: typeof picture === 'string' && picture.startsWith('https://') ? picture : null,
     signedInAt: new Date(typeof signedInAt === 'number' ? signedInAt * 1000 : 0),
   };

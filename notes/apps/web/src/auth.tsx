@@ -1,4 +1,9 @@
-import { type PublicConfig, SIGN_IN_PROVIDERS, type SignInProvider } from '@brainoid/contract';
+import {
+  NAMELESS,
+  type PublicConfig,
+  SIGN_IN_PROVIDERS,
+  type SignInProvider,
+} from '@brainoid/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { FirebaseError, initializeApp } from 'firebase/app';
 import {
@@ -56,7 +61,7 @@ interface SignInMethod {
 /** ログインの状態。Brainoid Notesに登録済みかどうかは、別にサーバーへ聞く。 */
 interface Session {
   /** 確かめている間はundefined、ログインしていなければnull。nameは、どのアカウントかを本人に見せる文字。 */
-  account: { uid: string; name: string } | null | undefined;
+  account: { uid: string; name: string; photoUrl: string | null } | null | undefined;
   /** 手元の開発では、小窓の代わりにメールアドレスだけで入る。 */
   isLocal: boolean;
   /** 選べるサービス。 */
@@ -155,7 +160,11 @@ export function AuthProvider({ auth, isLocal, providers, children }: AuthProvide
     }
 
     return {
-      account: login && { uid: login.user.uid, name: describeAccount(login) },
+      account: login && {
+        uid: login.user.uid,
+        name: describeAccount(login),
+        photoUrl: login.user.photoURL,
+      },
       isLocal,
       providers,
       methods,
@@ -216,7 +225,7 @@ function toLogin(user: User): Login {
 }
 
 function describeAccount({ user, methods }: Login): string {
-  const name = user.email ?? user.displayName ?? '名前のない人';
+  const name = user.email ?? user.displayName ?? NAMELESS;
   const [only, ...others] = methods;
   return only && only.provider !== 'google' && !others.length
     ? `${name}（${PROVIDER_NAMES[only.provider]}）`

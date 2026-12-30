@@ -81,7 +81,15 @@ test('GitHubでログインした人も、招待を受けて使い始め、退�
   await expect(line).toContainText('確かめられたメールアドレスなし');
   await expectAccessible(alice);
 
+  // 名前は、ログインに使ったサービスのものから変えられる。
   await hana.getByRole('link', { name: 'アカウント' }).click();
+  await hana.getByLabel('名前', { exact: true }).fill('はな');
+  await hana.getByRole('button', { name: '名前と写真を保存' }).click();
+  await expect(hana.getByText('名前と写真を保存しました')).toBeVisible();
+  await expectAccessible(hana);
+  await alice.reload();
+  await expect(alice.getByRole('listitem').filter({ hasText: 'はな' })).toBeVisible();
+
   await hana.getByRole('button', { name: '退会する' }).click();
   await hana.getByRole('dialog').getByRole('button', { name: 'ログインし直して退会' }).click();
   await expect(hana.getByRole('status').filter({ hasText: '退会しました' })).toBeVisible();

@@ -36,10 +36,49 @@ describe('ログイン', () => {
     expect(rows).toHaveLength(0);
   });
 
-  it('ログインに使ったサービスで名前が変わったら取り込む', async () => {
-    const before = await ok(call<Me>(alice, 'POST', '/session'));
-    const after = await ok(call<Me>({ ...alice, name: 'アリス' }, 'POST', '/session'));
-    expect(after).toEqual({ ...before, displayName: 'アリス' });
+  it('名前と写真は、最初にログインしたときのものを使い、そのあとは本人が直せる', async () => {
+    const picture = 'https://example.com/alice.png';
+    const open = async (claims: Record<string, unknown>) =>
+      (await callWithToken(await signToken(alice, claims))).body;
+    const save = async (displayName: string, usesPhoto: boolean) => {
+      const response = await rawRequest('/api/account/profile', {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${await signToken(alice, { picture })}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ displayName, usesPhoto }),
+      });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    expect(await open({ picture })).toMatchObject({ displayName: 'alice', photoUrl: picture });
+    expect(await save('  アリス ', false)).toMatchObject({ displayName: 'アリス', photoUrl: null });
+    // ログインし直しても、招待を受け直しても、本人が決めたものは変わらない。
+    expect(await open({ picture, name: 'Alice L.' })).toMatchObject({
+      displayName: 'アリス',
+      photoUrl: null,
+    });
+    const { slug } = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name: 'Notes' }));
+    const { token } = await ok(call<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`, {}));
+    await ok(call(alice, 'POST', '/invites/accept', { token }));
+    expect(await open({ picture })).toMatchObject({ displayName: 'アリス', photoUrl: null });
+    expect(await save('アリス', true)).toMatchObject({ displayName: 'アリス', photoUrl: picture });
+  });
+
+  it.each([
+    ['空白だけ', '  '],
+    ['長すぎる', 'あ'.repeat(51)],
+    ['記号だけ', '...'],
+    ['並びを逆にする文字', 'alice\u202E'],
+    ['改行', 'a\nb'],
+    ['AIの名前', 'ＡＩ'],
+    ['退会した人の名前', '退会した人'],
+    ['仮の名前', '名前のない人'],
+  ])('使えない名前は断る（%s）', async (_, displayName) => {
+    await ok(call(alice, 'POST', '/session'));
+    const body = { displayName, usesPhoto: true };
+    await expectError(call(alice, 'PUT', '/account/profile', body), 400, 'bad_request');
   });
 
   it('同時に何度来ても、登録は1人分だけ', async () => {
@@ -193,6 +232,10 @@ describe('Google以外でのログイン', () => {
     expect(await callWithToken(token)).toMatchObject({
       status: 200,
       body: { email: null, displayName: '名前のない人' },
+    });
+    // GitHubのユーザー名は、登録の直後にわかることがある。
+    expect((await callWithToken(await signToken(octo))).body).toMatchObject({
+      displayName: octo.name,
     });
   });
 });

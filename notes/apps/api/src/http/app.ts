@@ -25,6 +25,7 @@ import {
   updateAccountSchema,
   updateMemberSchema,
   updateNoteSchema,
+  updateProfileSchema,
   updateProjectSchema,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
@@ -44,7 +45,7 @@ import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { findPeople, restorePerson, stopPerson } from '../auth/people.ts';
 import { termsOf } from '../auth/terms.ts';
 import { changeUsername } from '../auth/usernames.ts';
-import { findUser, isAdmin, openSession, toMe, type User } from '../auth/users.ts';
+import { findUser, isAdmin, openSession, toMe, type User, updateProfile } from '../auth/users.ts';
 import type { Identity, VerifyToken } from '../auth/verify.ts';
 import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
@@ -342,6 +343,11 @@ export function createApp({
       isAdmin: isAdmin(c.get('identity'), env),
     });
     return c.json(await toMe(db, c.get('user'), env));
+  });
+  api.put('/account/profile', authenticated, registered, limited.changing(10), async (c) => {
+    const profile = await readJson(c, updateProfileSchema);
+    const user = await updateProfile(db, c.get('identity'), c.get('user').id, profile);
+    return c.json(await toMe(db, user, env));
   });
   api.get('/account/withdrawal', authenticated, registered, async (c) =>
     c.json(await previewWithdrawal(db, c.get('user').id)),

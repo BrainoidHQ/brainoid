@@ -50,6 +50,7 @@ export function AccountPage() {
         {me.displayName}
         {me.email && <small>{me.email}</small>}
       </p>
+      <Profile />
       <section>
         <h2>ユーザー名</h2>
         <p>
@@ -100,6 +101,60 @@ export function AccountPage() {
         </section>
       )}
     </>
+  );
+}
+
+/** 名前と写真。最初は、ログインに使ったサービスのものが入っている。 */
+function Profile() {
+  const me = useMe();
+  const { account } = useSession();
+  const queries = useQueryClient();
+  const save = useMutation({
+    mutationFn: api.updateProfile,
+    onSuccess: async (updated) => {
+      queries.setQueriesData({ queryKey: ['session'] }, updated);
+      await queries.invalidateQueries({ queryKey: ['projects'] });
+    },
+  });
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    save.mutate({
+      displayName: String(form.get('displayName')),
+      usesPhoto: form.get('usesPhoto') !== null,
+    });
+  }
+
+  return (
+    <section>
+      <h2>名前と写真</h2>
+      <p>同じプロジェクトの参加者に見えます。前に書いたノートの履歴の名前も、一緒に変わります。</p>
+      <form className="fields" onSubmit={submit}>
+        <label>
+          名前
+          <input
+            name="displayName"
+            defaultValue={me.displayName}
+            maxLength={50}
+            required
+            autoComplete="name"
+          />
+        </label>
+        {account?.photoUrl && (
+          <label className="check">
+            <input name="usesPhoto" type="checkbox" defaultChecked={me.photoUrl !== null} />
+            <img className="avatar" src={account.photoUrl} alt="" referrerPolicy="no-referrer" />
+            この写真を使う
+          </label>
+        )}
+        <Notice error={save.error} />
+        <button type="submit" disabled={save.isPending}>
+          名前と写真を保存
+        </button>
+        <span role="status">{save.isSuccess && '名前と写真を保存しました'}</span>
+      </form>
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
-import type { Me } from '@brainoid/contract';
-import { eq } from 'drizzle-orm';
+import { type Me, NAMELESS, type ProfileUpdate } from '@brainoid/contract';
+import { eq, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
@@ -55,21 +55,42 @@ export function requireFreshSignIn({ signedInAt }: Identity): void {
   throw new AppError('stale_sign_in', 'もう一度ログインしてください');
 }
 
-/** 招待かクーポンを受けたか、許可リストにあることを確かめたあとに呼ぶこと。 */
+/**
+ * 招待かクーポンを受けたか、許可リストにあることを確かめたあとに呼ぶこと。
+ * 名前と写真は、最初だけログインの情報から写す。そのあとは本人が決める（updateProfile）ので、上書きしない。
+ */
 export async function registerUser(db: Queryable, identity: Identity): Promise<User> {
-  const profile = {
-    email: identity.email,
-    displayName: identity.displayName,
-    photoUrl: identity.photoUrl,
-  };
+  const { uid: authUid, email, displayName, photoUrl } = identity;
   const [user] = await db
     .insert(users)
-    .values({ authUid: identity.uid, ...profile })
+    .values({ authUid, email, displayName, photoUrl })
     // 2つのタブから同時に来ても、登録は1つにまとまる。
-    .onConflictDoUpdate({ target: users.authUid, set: profile })
+    .onConflictDoUpdate({
+      target: users.authUid,
+      set: {
+        email,
+        displayName: sql`case when ${users.displayName} = ${NAMELESS} then excluded.display_name else ${users.displayName} end`,
+      },
+    })
     .returning();
   if (!user) throw new Error('利用者を登録できませんでした');
   await ensureUsername(db, user.id);
+  return user;
+}
+
+export async function updateProfile(
+  db: Queryable,
+  identity: Identity,
+  userId: string,
+  { displayName, usesPhoto }: ProfileUpdate,
+): Promise<User> {
+  const [user] = await db
+    .update(users)
+    .set({ displayName, photoUrl: usesPhoto ? identity.photoUrl : null })
+    .where(eq(users.id, userId))
+    .returning();
+  // 同時に、ほかの端末で退会した。
+  if (!user) throw new AppError('stale_sign_in', 'もう一度ログインしてください');
   return user;
 }
 
@@ -77,7 +98,7 @@ export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'> &
   Administration &
   TermsPolicy;
 
-/** ログイン直後に呼ぶ。登録済みなら、ログインに使ったサービスでの、名前や写真の変更を取り込む。 */
+/** ログイン直後に呼ぶ。登録済みなら、確かめられたメールアドレスの変更を取り込む。 */
 export async function openSession(
   db: Queryable,
   identity: Identity,
@@ -103,11 +124,9 @@ export async function openSession(
   // もう使っている人には、開いてから尋ねる（Me.mustAgree）。同意しなくても、書き出しと退会はできるように。
   if (!user || agreed) requireAgreement(policy, agreed);
   if (!isKnown) beforeJoin();
-  const changed =
-    !user ||
-    user.email !== identity.email ||
-    user.displayName !== identity.displayName ||
-    user.photoUrl !== identity.photoUrl;
+  // GitHubの名前は、登録の直後にわかることがある（画面のauth.tsx）。
+  const isNamed = user?.displayName === NAMELESS && identity.displayName !== NAMELESS;
+  const changed = !user || user.email !== identity.email || isNamed;
   const current = !changed ? user : await registerUser(db, identity);
   await recordAgreement(db, policy, current.id, agreed);
   return current;

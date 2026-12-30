@@ -64,6 +64,7 @@ People sign in with Google. You can also offer GitHub, as described in [Add GitH
 - **Only verified email addresses count.** Google confirms that an address belongs to the person. Identity Platform treats addresses from GitHub as unverified, so Notes does not store them. They never match `ALLOWED_EMAILS` or `ADMIN_EMAILS`, and the screens for owners and administrators say that there is no verified address (`確かめられたメールアドレスなし`).
 - **Accounts are never merged silently.** If the address of a GitHub account already belongs to someone who signed in with Google, the person is asked to sign in with Google first. After that, both ways open the same account.
 - **People choose their own ways to sign in.** On the account page, under "Ways to sign in" (`ログインの方法`), they can add a service or remove one. The last one cannot be removed. Adding Google also gives an account that started with GitHub a verified address.
+- **The name and photo start with those of the service, and people can change them.** They are copied once, when the person registers. After that, the person edits the name and decides whether to show the photo under "Name and photo" (`名前と写真`) on the account page. Changes made at the service are not copied.
 - **Two registered accounts cannot be combined.** A person who signed up twice has to choose one, share its projects with an invitation, and delete the other.
 
 ## Deleting an account

@@ -112,6 +112,25 @@ export const usernameSchema = z
   .refine((name) => !isAiName(name), 'この名前は、AIへのメンションに使っています');
 export const updateAccountSchema = z.strictObject({ username: usernameSchema });
 
+/** 参加者の一覧や履歴に出る名前。ほかの人と重なってもよい。 */
+export const updateProfileSchema = z.strictObject({
+  displayName: z
+    .string()
+    .trim()
+    .min(1, '名前を入力してください')
+    .max(50, '名前は50文字までです')
+    // 並びを逆にする文字があると、隣の文字まで読めなくなる。
+    .regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u, '名前に、使えない文字が入っています')
+    .regex(/[\p{L}\p{N}\p{S}]/u, '名前には、文字か数字を入れてください')
+    .refine(
+      (name) => ![AI_NAME, WITHDRAWN_NAME, NAMELESS].map(noteKey).includes(noteKey(name)),
+      'この名前は、履歴などで別の意味に使っています',
+    ),
+  /** falseにすると、名前の1文字目を出す。 */
+  usesPhoto: z.boolean(),
+});
+export type ProfileUpdate = z.infer<typeof updateProfileSchema>;
+
 /** 使う人が同意する文書。 */
 export interface Terms {
   /** 利用規約のURL。 */
@@ -374,6 +393,8 @@ export const stopPersonSchema = z.strictObject({ reason: stopReasonSchema });
 
 /** 退会した人の、履歴での名前。 */
 export const WITHDRAWN_NAME = '退会した人';
+/** ログインに使ったサービスから、名前がわからなかった人の、仮の名前。 */
+export const NAMELESS = '名前のない人';
 
 export const NOTE_TITLE_MAX = 200;
 

@@ -1380,6 +1380,10 @@ section > p code {
   font-size: 0.9375rem;
 }
 
+.check:has(.avatar) {
+  align-items: center;
+}
+
 label.check input:not(.body) {
   display: inline-block;
   flex: none;
