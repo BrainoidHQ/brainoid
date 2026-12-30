@@ -1,16 +1,21 @@
 import type { Member, Role } from '@brainoid/contract';
 import { and, asc, count, eq } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { usernamesOf } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { projectMembers, projects, users } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
-import { getProject, requireOwner } from './projects.ts';
+import { projectMembers, users } from '../db/schema.ts';
+import { AppError, projectNotFound } from '../http/errors.ts';
+import { revokeInvitesBy } from './invites.ts';
+import { getProject, lockProject, requireOwner } from './projects.ts';
 
 export async function listMembers(db: Queryable, userId: string, slug: string): Promise<Member[]> {
   const project = await getProject(db, userId, slug);
+  const viewer = alias(projectMembers, 'viewer');
   const rows = await db
     .select({
+      // メールアドレスを見せるかは、一覧と同時に読んだ権限で決める。先に読むと、その間に外された人にも見せてしまう。
+      viewerRole: viewer.role,
       userId: users.id,
       displayName: users.displayName,
       email: users.email,
@@ -20,16 +25,21 @@ export async function listMembers(db: Queryable, userId: string, slug: string): 
     })
     .from(projectMembers)
     .innerJoin(users, eq(users.id, projectMembers.userId))
+    .innerJoin(
+      viewer,
+      and(eq(viewer.projectId, projectMembers.projectId), eq(viewer.userId, userId)),
+    )
     .where(eq(projectMembers.projectId, project.id))
     .orderBy(asc(projectMembers.joinedAt), asc(users.id));
+  if (!rows.length) throw projectNotFound();
   const icons = await usernamesOf(
     db,
     rows.map((row) => row.userId),
   );
-  return rows.map((row) => ({
+  return rows.map(({ viewerRole, ...row }) => ({
     ...row,
     usernames: icons.get(row.userId) ?? [],
-    email: project.role === 'owner' || row.userId === userId ? row.email : null,
+    email: viewerRole === 'owner' || row.userId === userId ? row.email : null,
     joinedAt: row.joinedAt.toISOString(),
   }));
 }
@@ -44,6 +54,7 @@ export async function changeRole(
   await changeMembership(db, userId, slug, targetId, async (tx, where, project) => {
     requireOwner(project);
     await tx.update(projectMembers).set({ role }).where(where);
+    if (role !== 'owner') await revokeInvitesBy(tx, project, targetId);
   });
 }
 
@@ -57,6 +68,7 @@ export async function removeMember(
   await changeMembership(db, userId, slug, targetId, async (tx, where, project) => {
     if (targetId !== userId) requireOwner(project);
     await tx.delete(projectMembers).where(where);
+    await revokeInvitesBy(tx, project, targetId);
   });
 }
 
@@ -78,10 +90,8 @@ async function changeMembership(
   change: Change,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const { id } = await getProject(tx, userId, slug);
-    await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).for('update');
-    // 待っている間に自分が外されたかもしれないので、鍵を取ってから権限を見直す。
-    const project = await getProject(tx, userId, slug);
+    const project = await lockProject(tx, userId, slug);
+    const { id } = project;
 
     const where = and(eq(projectMembers.projectId, id), eq(projectMembers.userId, targetId));
     const [target] = await tx.select().from(projectMembers).where(where);

@@ -26,6 +26,8 @@ Write `@AI` on a line and press Enter, and the reply appears one level below tha
 - **AI uses only URLs that already exist.** A reply can contain, and AI can open, only URLs from search results and links in the notes it read. Other URLs are removed. If AI could build its own URLs, it could send the contents of notes outside by putting them in a URL. AI cannot follow links inside articles either. These rules are in `apps/api/src/ai/web.ts`. A reply that used a web search always lists the pages it used as sources, even if AI forgets to.
 - **Costs are reserved in advance.** Replies and agents have limits for each run, for each person per month, for everyone on the free plan per month, and for the whole service per month. Agents also have a daily limit. When the job ends, the reservation is corrected to the actual cost. [Plans and coupons](administration.md#plans-and-coupons) explains whose allowance is used.
 
+- **AI stops when the person who asked leaves the project.** It also stops when an owner turns AI off or the project is deleted. What it has already written stays.
+
 What AI read and what it cost are recorded in `agent_runs`. The text of a reply exists only in the note and is never logged.
 
 ## Rewriting selected text
@@ -105,7 +107,7 @@ Each line of the reply is checked against the rules below and written once it pa
 
 These rules are enforced by code in `apps/api/src/ai/agent-tools.ts`, not by instructions to AI.
 
-- **An agent runs only with the exact text that was approved.** If a member changes the instructions, the agent pauses until an owner has seen the difference and approved it. It also pauses when the person who approved it is no longer an owner.
+- **An agent runs only with the exact text that was approved.** If a member changes the instructions, the agent pauses until an owner has seen the difference and approved it. It also pauses when the person who approved it is no longer an owner. A run that has already started stops, too.
 - **An agent can do four things:** read the same project and the web, create new draft notes (up to 10 in each run), suggest links, and, if allowed, fill in empty properties. It cannot change or delete existing notes in any other way.
 - **Values written by people are never changed.** An agent fills in properties only on the one note that triggered it, and only those that are still empty at the moment of writing. The property must be defined by the class of the note's type or already be on the note, so no new properties are created. On a public note, this happens only when someone asks by mention. Undoing removes only the values the agent filled in and keeps values that people corrected.
 - **An agent writes only URLs it has read.** URLs other than those from search results, and links in the instructions or in the notes it read, are refused. The part after `#` must match too. URLs written as plain text in code or note names are also checked, and URLs inside code in a note do not count as read. In a reply to a mention, such URLs are removed instead. This prevents invented sources and data being sent out inside a URL.

@@ -4,6 +4,7 @@ import { agentRuns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { loadDocument } from '../notes/content.ts';
 import { getNote } from '../notes/notes.ts';
+import { withAccess } from '../projects/access.ts';
 import { findReadyAgent } from './agents.ts';
 import {
   type AskingDependencies,
@@ -43,7 +44,7 @@ export async function askForReply(
   }
   const agent = asked.agent === null ? null : await findReadyAgent(db, project, asked.agent);
 
-  const { run, isNew } = await db.transaction(async (tx) => {
+  const { run, isNew } = await withAccess(db, project, userId, async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     const current = await listActive(tx, project.id);

@@ -2,6 +2,7 @@ import { once } from 'node:events';
 import {
   CLOSE,
   DOCUMENT_FORMAT,
+  type Me,
   type NoteSummary,
   type NoteVersion,
   type NoteVersionContent,
@@ -37,11 +38,12 @@ const query = async <T>(sql: string, values: unknown[] = []) =>
 let project: ProjectSummary;
 let root: string;
 let note: NoteSummary;
+let me: Me;
 let line: Line;
 let writers: Writer[] = [];
 
 beforeEach(async () => {
-  await ok(call(alice, 'POST', '/session'));
+  me = await ok(call<Me>(alice, 'POST', '/session'));
   project = await createBlankProject(alice, 'Notes');
   root = `/projects/${project.slug}`;
   note = await ok(call<NoteSummary>(alice, 'POST', `${root}/notes`, { title: 'ノート' }));
@@ -112,7 +114,7 @@ describe('前の形式で保存したノート', () => {
 
   it('書き出すときや、一覧に反映するときにも移る', async () => {
     await makeOld();
-    const file = await exportNote(database.db, project, note.id);
+    const file = await exportNote(database.db, project, me.id, note.id);
     expect(file).toContain('著者: "[[宮沢賢治]]"');
     const found = await ok(call<SearchPage>(alice, 'GET', `${root}/search?q=引用した行`));
     expect(found.results).toHaveLength(1);

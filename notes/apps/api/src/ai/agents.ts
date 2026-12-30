@@ -21,6 +21,7 @@ import { forgetArrivals, triggerOf } from '../notes/arrivals.ts';
 import { loadDocument } from '../notes/content.ts';
 import { indexNote } from '../notes/indexing.ts';
 import { findNoteByTitle, getNote, inProject } from '../notes/notes.ts';
+import { withAccess } from '../projects/access.ts';
 import { requireOwner } from '../projects/projects.ts';
 import { countWaiting } from './arrivals.ts';
 import {
@@ -251,7 +252,8 @@ export async function approveAgent(
     isStopped: false,
     nextRunAt: planNext(note.when, input.timeZone, new Date()),
   };
-  await deps.db.transaction(async (tx) => {
+  await withAccess(deps.db, project, userId, async (tx, current) => {
+    requireOwner(current);
     const before = await findAgent(tx, noteId);
     // 待つことが変わったら、前の決まりで並んだノートでは働かせない。
     if (before && !isDeepStrictEqual(triggerOf(before), trigger)) await forgetArrivals(tx, noteId);
@@ -280,11 +282,14 @@ export function planNext(when: string | null, timeZone: string, after: Date): Da
 export async function stopAgent(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<void> {
-  requireOwner(project);
-  await getNote(db, project, noteId);
-  await haltAgent(db, noteId);
+  await withAccess(db, project, userId, async (tx, current) => {
+    requireOwner(current);
+    await getNote(tx, project, noteId);
+    await haltAgent(tx, noteId);
+  });
 }
 
 /** もう一度承認されるまで、動かさない。 */
@@ -317,7 +322,8 @@ export async function runAgentNow(
     throw new AppError('agent_changed', 'いまの指示は、まだ承認されていません');
   }
   const { approvedBy } = agent;
-  const run = await deps.db.transaction(async (tx) => {
+  const run = await withAccess(deps.db, project, userId, async (tx, current) => {
+    requireOwner(current);
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     await requireAgentBudget(tx, deps.env, approvedBy, userId);

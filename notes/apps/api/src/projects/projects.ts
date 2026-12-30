@@ -7,7 +7,7 @@ import {
 import { and, asc, count, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
-import { notes, projectMembers, projectSlugs, projects } from '../db/schema.ts';
+import { notes, projectMembers, projectSlugs, projects, users } from '../db/schema.ts';
 import { AppError, projectNotFound } from '../http/errors.ts';
 import { randomLetters } from '../random.ts';
 
@@ -74,9 +74,26 @@ export async function getProject(
       projectMembers,
       and(eq(projectMembers.projectId, projects.id), eq(projectMembers.userId, userId)),
     )
+    .innerJoin(users, and(eq(users.id, projectMembers.userId), isNull(users.disabledAt)))
     .where(eq(projectSlugs.slug, slug));
   if (!row || (row.deletedAt && !(includeDeleted && row.role === 'owner'))) throw projectNotFound();
   return toSummary(row);
+}
+
+/**
+ * プロジェクトそのものか、参加している人を変える前に呼ぶ。変えるのは、1つずつ順になる。
+ * 待っている間に自分が外されたかもしれないので、鍵を取ってから権限を見直す。
+ * ノートを書き換えている人（access.ts）も、鍵を取っている間は待つ。
+ */
+export async function lockProject(
+  tx: Queryable,
+  userId: string,
+  slug: string,
+  options: FindOptions = {},
+): Promise<ProjectSummary> {
+  const { id } = await getProject(tx, userId, slug, options);
+  await tx.select({ id: projects.id }).from(projects).where(eq(projects.id, id)).for('update');
+  return getProject(tx, userId, slug, options);
 }
 
 export function requireOwner(project: ProjectSummary): void {
@@ -136,10 +153,10 @@ export async function updateProject(
   slug: string,
   changes: { name?: string | undefined; slug?: string | undefined; ai?: boolean | undefined },
 ): Promise<ProjectSummary> {
-  const project = await getProject(db, userId, slug);
-  requireOwner(project);
-  const { name = project.name, slug: nextSlug = project.slug, ai = project.ai } = changes;
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
+    const project = await lockProject(tx, userId, slug);
+    requireOwner(project);
+    const { name = project.name, slug: nextSlug = project.slug, ai = project.ai } = changes;
     await tx
       .update(projects)
       .set({ name, slug: nextSlug, aiEnabled: ai })
@@ -148,8 +165,8 @@ export async function updateProject(
       await holdSlug(tx, project.id, nextSlug);
       await openSlug(tx, project);
     }
+    return { ...project, name, slug: nextSlug, ai };
   });
-  return { ...project, name, slug: nextSlug, ai };
 }
 
 /** URLの名前を、このプロジェクトのものにする。前に使っていた名前なら、そのまま使える。 */
@@ -187,10 +204,12 @@ async function openSlug(tx: Queryable, { id, slug }: ProjectSummary): Promise<vo
 }
 
 export async function deleteProject(db: Queryable, userId: string, slug: string): Promise<void> {
-  const project = await getProject(db, userId, slug);
-  requireOwner(project);
-  await db.update(projects).set({ deletedAt: new Date() }).where(eq(projects.id, project.id));
-  await publish(db, { type: 'access', projectId: project.id });
+  await db.transaction(async (tx) => {
+    const project = await lockProject(tx, userId, slug);
+    requireOwner(project);
+    await tx.update(projects).set({ deletedAt: new Date() }).where(eq(projects.id, project.id));
+    await publish(tx, { type: 'access', projectId: project.id });
+  });
 }
 
 export async function restoreProject(
@@ -198,7 +217,10 @@ export async function restoreProject(
   userId: string,
   slug: string,
 ): Promise<ProjectSummary> {
-  const project = await getProject(db, userId, slug, { includeDeleted: true });
-  await db.update(projects).set({ deletedAt: null }).where(eq(projects.id, project.id));
-  return { ...project, purgeAt: null };
+  return db.transaction(async (tx) => {
+    const project = await lockProject(tx, userId, slug, { includeDeleted: true });
+    requireOwner(project);
+    await tx.update(projects).set({ deletedAt: null }).where(eq(projects.id, project.id));
+    return { ...project, purgeAt: null };
+  });
 }

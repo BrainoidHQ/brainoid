@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Brainoid Notes saves, syncs, and searches text.
+This document explains how Brainoid Notes saves, syncs, and searches text, and how it checks who may change it.
 
 ## How text is saved
 
@@ -14,6 +14,16 @@ Wherever this stops, the text survives in step 1 or step 2. The results of step 
 ## Sync servers
 
 You can run any number of sync servers side by side. They talk to each other through `LISTEN` and `NOTIFY` in PostgreSQL. Only `apps/api/src/bus.ts` knows about this.
+
+## Who may change what
+
+Checking access once, when a request arrives, is not enough. The request may wait for another one, and the person may be removed in the meantime. So every change checks access again in the transaction that makes it, and holds it until the change is saved (`apps/api/src/projects/access.ts`):
+
+- **Changes made by a person** go through `withAccess`. Actions for owners check the role that it returns.
+- **Changes made by AI** go through `holdRun`. The person who asked must still be a member, and for an agent, the person who approved it must still be an owner.
+- **Changes to a project or its members** go through `lockProject`, which waits for the changes above to finish.
+
+Always lock in the same order: the person, the project, the membership, and then notes. Reads that take long check access again before they answer.
 
 ## Search
 

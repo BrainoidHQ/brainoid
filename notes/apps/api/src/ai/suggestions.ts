@@ -13,6 +13,7 @@ import { linkSuggestions } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { TYPE_NAME } from '../notes/indexing.ts';
 import { findNoteByTitle, getNote, TYPES } from '../notes/notes.ts';
+import { holdRun, withAccess } from '../projects/access.ts';
 
 /** エージェントが見つけた、つながりの提案。人が足すまでは、どの一覧にも影響しない。 */
 
@@ -46,20 +47,24 @@ export async function suggestLink(
   `);
   if (rows[0]?.is_linked) return refuse('そのつながりは、もう書かれています。');
   if (isType && rows[0]?.is_typed) return refuse('このノートには、もう型があります。');
-  const [created] = await db
-    .insert(linkSuggestions)
-    .values({
-      noteId: note.id,
-      runId,
-      relationKey: noteKey(relation),
-      relationName: relation,
-      targetKey,
-      targetTitle: target.data,
-    })
-    .onConflictDoNothing()
-    .returning({ id: linkSuggestions.id });
-  if (!created) return refuse('そのつながりは、前に提案しています。');
-  await publish(db, { type: 'replies', noteId: note.id });
+  const isNew = await db.transaction(async (tx) => {
+    await holdRun(tx, runId);
+    const [created] = await tx
+      .insert(linkSuggestions)
+      .values({
+        noteId: note.id,
+        runId,
+        relationKey: noteKey(relation),
+        relationName: relation,
+        targetKey,
+        targetTitle: target.data,
+      })
+      .onConflictDoNothing()
+      .returning({ id: linkSuggestions.id });
+    if (created) await publish(tx, { type: 'replies', noteId: note.id });
+    return created !== undefined;
+  });
+  if (!isNew) return refuse('そのつながりは、前に提案しています。');
   return {
     text: `「${note.title}」に提案しました。人が確かめてから、足されます。`,
     isNew: true,
@@ -105,20 +110,22 @@ export async function decideSuggestion(
   suggestionId: string,
   accept: boolean,
 ): Promise<void> {
-  await getNote(db, project, noteId);
-  const [decided] = await db
-    .update(linkSuggestions)
-    .set({ status: accept ? 'accepted' : 'declined', decidedBy: userId })
-    .where(
-      and(
-        eq(linkSuggestions.id, suggestionId),
-        eq(linkSuggestions.noteId, noteId),
-        // 2人が同時に「足す」を押しても、足すのは1人だけにする。
-        eq(linkSuggestions.status, 'open'),
-      ),
-    )
-    .returning({ id: linkSuggestions.id });
-  if (!decided)
-    throw new AppError('not_found', 'この提案は、ほかの人がもう決めたか、取り消されています');
-  await publish(db, { type: 'replies', noteId });
+  await withAccess(db, project, userId, async (tx) => {
+    await getNote(tx, project, noteId);
+    const [decided] = await tx
+      .update(linkSuggestions)
+      .set({ status: accept ? 'accepted' : 'declined', decidedBy: userId })
+      .where(
+        and(
+          eq(linkSuggestions.id, suggestionId),
+          eq(linkSuggestions.noteId, noteId),
+          // 2人が同時に「足す」を押しても、足すのは1人だけにする。
+          eq(linkSuggestions.status, 'open'),
+        ),
+      )
+      .returning({ id: linkSuggestions.id });
+    if (!decided)
+      throw new AppError('not_found', 'この提案は、ほかの人がもう決めたか、取り消されています');
+    await publish(tx, { type: 'replies', noteId });
+  });
 }

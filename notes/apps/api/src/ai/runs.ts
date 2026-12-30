@@ -18,6 +18,7 @@ import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { getNote } from '../notes/notes.ts';
 import { isGoing, isUsingPaid, paidStateOf, paymentOf, planOf } from '../plans/plans.ts';
+import { isStanding, withAccess } from '../projects/access.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
 
@@ -380,21 +381,26 @@ export async function listReplies(
 export async function stopReply(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
   runId: string,
 ): Promise<void> {
-  const [run] = await db
-    .update(agentRuns)
-    .set({ stopRequested: true })
-    .where(
-      and(
-        eq(agentRuns.id, runId),
-        eq(agentRuns.projectId, project.id),
-        eq(agentRuns.noteId, noteId),
-      ),
-    )
-    .returning();
-  if (!run) throw new AppError('not_found', 'この返事は見つかりません');
+  await withAccess(db, project, userId, async (tx) => {
+    const [run] = await tx
+      .update(agentRuns)
+      .set({ stopRequested: true })
+      .where(
+        and(
+          eq(agentRuns.id, runId),
+          eq(agentRuns.projectId, project.id),
+          eq(agentRuns.noteId, noteId),
+          // 頼んだ人にだけ見せるものは、ほかの人には止めさせない。
+          isNull(agentRuns.purpose),
+        ),
+      )
+      .returning();
+    if (!run) throw new AppError('not_found', 'この返事は見つかりません');
+  });
 }
 
 /** 受け持ったサーバーが消えたままの仕事を、終わったことにする。費用は、上限の分を使ったとみなす。 */
@@ -429,11 +435,14 @@ export async function claimRun(db: Database, runId: string): Promise<Run | 'take
   });
 }
 
-/** まだ書いていると知らせ、やめるように頼まれていないかを見る。 */
+/** まだ書いていると知らせ、やめるように頼まれていないかを見る。頼んだ人や承認した人が外れていれば、やめる。 */
 export async function renewRun(db: Database, runId: string): Promise<{ stopRequested: boolean }> {
   const [run] = await db
     .update(agentRuns)
-    .set({ leaseUntil: LEASE })
+    .set({
+      leaseUntil: LEASE,
+      stopRequested: sql`${agentRuns.stopRequested} or not ${isStanding(runId)}`,
+    })
     .where(and(eq(agentRuns.id, runId), active))
     .returning({ stopRequested: agentRuns.stopRequested });
   return run ?? { stopRequested: true };

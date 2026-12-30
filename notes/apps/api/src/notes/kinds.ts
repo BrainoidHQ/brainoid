@@ -5,6 +5,7 @@ import { publish } from '../bus.ts';
 import type { Database } from '../db/client.ts';
 import { notes } from '../db/schema.ts';
 import { noteNotFound } from '../http/errors.ts';
+import { withAccess } from '../projects/access.ts';
 import { announceNote, indexNote } from './indexing.ts';
 import { getNote, inProject } from './notes.ts';
 
@@ -15,10 +16,11 @@ import { getNote, inProject } from './notes.ts';
 export async function changeKind(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
   kind: NoteKind,
 ): Promise<NoteSummary> {
-  const isChanged = await db.transaction(async (tx) => {
+  const isChanged = await withAccess(db, project, userId, async (tx) => {
     const [before] = await tx
       .select()
       .from(notes)

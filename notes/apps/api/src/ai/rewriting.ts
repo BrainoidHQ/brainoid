@@ -6,6 +6,7 @@ import type { Database } from '../db/client.ts';
 import { agentRuns, rewrites } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { getNote } from '../notes/notes.ts';
+import { withAccess } from '../projects/access.ts';
 import { requireAi } from './agents.ts';
 import { readText } from './context.ts';
 import type { Model } from './model.ts';
@@ -54,7 +55,7 @@ export async function requestRewrite(
   const { db, env } = deps;
   const enqueue = requireAi(deps, project);
   await getNote(db, project, noteId);
-  const run = await db.transaction(async (tx) => {
+  const run = await withAccess(db, project, userId, async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     requireRoom(await listActive(tx, project.id));

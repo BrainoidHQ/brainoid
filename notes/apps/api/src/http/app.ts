@@ -442,12 +442,17 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
   // 改名すると、このノートへのリンクを、ほかのノートの中でも書き換える。
   const renames = limited.changing(5);
   const large = limitBody(MAX_IMPORT_BYTES);
+  // 読むのに時間がかかるものに付ける。その間に外された人には、読めたものを渡さない。
+  const rechecking = createMiddleware<NoteEnv>(async (c, next) => {
+    await next();
+    if (!c.error) await getProject(db, c.get('user').id, c.get('project').slug);
+  });
   // 自分の書いたものが、必ず入っているようにする。働かせすぎの人の分は、同期サーバーの反映を待ってもらう。
   const fresh = createMiddleware<NoteEnv>(async (c, next) => {
     if (!limited.isTired(c.get('identity').uid)) {
       await indexOwnEdits(db, c.get('project').id, c.get('user').id);
     }
-    await next();
+    await rechecking(c, next);
   });
   const routes = new Hono<NoteEnv>();
   routes.use(async (c, next) => {
@@ -516,7 +521,8 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       return c.json(await importNotes(db, c.get('project'), c.get('user').id, notes));
     })
     .get('/export', limited.changing(30), (c) => {
-      const zip = exportProject(db, c.get('project'), limited.startExport(c.get('identity').uid));
+      const leave = limited.startExport(c.get('identity').uid);
+      const zip = exportProject(db, c.get('project'), c.get('user').id, leave);
       return c.body(zip, 200, { 'Content-Type': 'application/zip' });
     })
     .get('/notes/:noteId', async (c) =>
@@ -525,30 +531,39 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     .patch('/notes/:noteId', renames, async (c) => {
       const { title, kind } = await readJson(c, updateNoteSchema);
       const project = c.get('project');
+      const userId = c.get('user').id;
       const noteId = readId(c.req.param('noteId'));
-      if (title !== undefined) await renameNote(db, project, noteId, title);
-      if (kind !== undefined) await changeKind(db, project, noteId, kind);
+      if (title !== undefined) await renameNote(db, project, userId, noteId, title);
+      if (kind !== undefined) await changeKind(db, project, userId, noteId, kind);
       return c.json(await getNote(db, project, noteId));
     })
     .delete('/notes/:noteId', async (c) => {
-      await deleteNote(db, c.get('project'), readId(c.req.param('noteId')));
+      await deleteNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId')));
       return c.body(null, 204);
     })
     .post('/notes/:noteId/restore', async (c) =>
-      c.json(await restoreNote(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.json(
+        await restoreNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId'))),
+      ),
     )
     .get('/published-notes', async (c) => c.json(await listPublished(db, c.get('project'))))
     .get('/notes/:noteId/publication-stop', async (c) =>
       c.json(await getStop(db, c.get('project'), readId(c.req.param('noteId')))),
     )
     .put('/notes/:noteId/publication', limited.changing(1), async (c) =>
-      c.json(await publishNote(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.json(
+        await publishNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId'))),
+      ),
     )
     .delete('/notes/:noteId/publication', async (c) =>
-      c.json(await unpublishNote(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.json(
+        await unpublishNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId'))),
+      ),
     )
     .get('/notes/:noteId/markdown', limited.reading, async (c) =>
-      c.text(await exportNote(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.text(
+        await exportNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId'))),
+      ),
     )
     .get('/chats', async (c) => c.json(await listChats(db, c.get('project'), c.get('user').id)))
     .post('/chats', asksAi, async (c) => {
@@ -587,7 +602,13 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     })
     .post('/notes/:noteId/replies/:replyId/stop', async (c) => {
       const noteId = readId(c.req.param('noteId'));
-      await stopReply(db, c.get('project'), noteId, readId(c.req.param('replyId')));
+      await stopReply(
+        db,
+        c.get('project'),
+        c.get('user').id,
+        noteId,
+        readId(c.req.param('replyId')),
+      );
       return c.body(null, 204);
     })
     .post('/notes/:noteId/rewrites', asksAi, async (c) => {
@@ -627,7 +648,7 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       return c.body(null, 204);
     })
     .post('/notes/:noteId/agent/stop', async (c) => {
-      await stopAgent(db, c.get('project'), readId(c.req.param('noteId')));
+      await stopAgent(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId')));
       return c.body(null, 204);
     })
     .post('/notes/:noteId/agent/run', asksAi, async (c) => {
@@ -636,14 +657,14 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       return c.body(null, 204);
     })
     .post('/runs/:runId/undo', async (c) =>
-      c.json(await undoRun(db, c.get('project'), readId(c.req.param('runId')))),
+      c.json(await undoRun(db, c.get('project'), c.get('user').id, readId(c.req.param('runId')))),
     )
     .get('/provisional-notes', async (c) => c.json(await listProvisional(db, c.get('project'))))
     .get('/notes/:noteId/origin', async (c) =>
       c.json(await getOrigin(db, c.get('project'), readId(c.req.param('noteId')))),
     )
     .post('/notes/:noteId/keep', async (c) =>
-      c.json(await keepNote(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.json(await keepNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId')))),
     )
     .get('/notes/:noteId/suggestions', async (c) =>
       c.json(await listSuggestions(db, c.get('project'), readId(c.req.param('noteId')))),
@@ -655,10 +676,10 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       await decideSuggestion(db, c.get('project'), c.get('user').id, noteId, suggestionId, accept);
       return c.body(null, 204);
     })
-    .get('/notes/:noteId/versions', limited.reading, async (c) =>
+    .get('/notes/:noteId/versions', limited.reading, rechecking, async (c) =>
       c.json(await listVersions(db, c.get('project'), readId(c.req.param('noteId')))),
     )
-    .get('/notes/:noteId/versions/:versionId', limited.reading, async (c) => {
+    .get('/notes/:noteId/versions/:versionId', limited.reading, rechecking, async (c) => {
       const noteId = readId(c.req.param('noteId'));
       const versionId = readId(c.req.param('versionId'));
       return c.json(await getVersion(db, c.get('project'), noteId, versionId));

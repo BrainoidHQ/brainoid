@@ -12,6 +12,7 @@ import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { indexNote } from '../notes/indexing.ts';
 import { getNote } from '../notes/notes.ts';
+import { withAccess } from '../projects/access.ts';
 import { requireOwner } from '../projects/projects.ts';
 import { describeAgent } from './agent-tools.ts';
 import { readAgentNote, requireAi } from './agents.ts';
@@ -138,7 +139,8 @@ export async function requestCheck(
     );
   }
   const question = markOf(text, permission);
-  const { run, isNew } = await deps.db.transaction(async (tx) => {
+  const { run, isNew } = await withAccess(deps.db, project, userId, async (tx, current) => {
+    requireOwner(current);
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     const same = await findRun(tx, noteId, [question]);

@@ -5,6 +5,7 @@ import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { notes } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { withAccess } from '../projects/access.ts';
 import { requireOwner } from '../projects/projects.ts';
 import { indexNote } from './indexing.ts';
 import { getNote, inProject, summaryColumns, toSummary } from './notes.ts';
@@ -22,6 +23,7 @@ const LISTED = 500;
 export async function publishNote(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<NoteSummary> {
   requireOwner(project);
@@ -31,6 +33,8 @@ export async function publishNote(
   await indexNote(db, noteId);
   const published = await change(
     db,
+    project,
+    userId,
     // 確かめたあとに止められていたら、公開しない。
     and(inProject(project), eq(notes.id, noteId), isNull(notes.publicationStopId)),
     {
@@ -49,20 +53,26 @@ const stopped = () =>
 export async function unpublishNote(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<NoteSummary> {
   requireOwner(project);
-  await change(db, and(inProject(project), eq(notes.id, noteId)), { publishedAt: null });
+  await change(db, project, userId, and(inProject(project), eq(notes.id, noteId)), {
+    publishedAt: null,
+  });
   return getNote(db, project, noteId);
 }
 
 /** 公開の設定を変え、いま開いている人の画面にもすぐに出す。当てはまるノートがなければfalse。 */
 async function change(
   db: Database,
+  project: ProjectSummary,
+  userId: string,
   where: SQL | undefined,
   values: PgUpdateSetSource<typeof notes>,
 ): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  return withAccess(db, project, userId, async (tx, current) => {
+    requireOwner(current);
     const [note] = await tx.update(notes).set(values).where(where).returning({ id: notes.id });
     if (note) await publish(tx, { type: 'note', noteId: note.id });
     return Boolean(note);

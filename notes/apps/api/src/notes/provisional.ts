@@ -13,6 +13,7 @@ import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, linkSuggestions, notes, noteUpdates } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { holdRun, withAccess } from '../projects/access.ts';
 import { clearFills } from './filling.ts';
 import { indexNote } from './indexing.ts';
 import { keepNotes } from './keeping.ts';
@@ -36,6 +37,7 @@ export async function createProvisionalNote(
   const found = takeFacts(lines);
   const update = createDocument(withoutTaken(lines, found), found.facts);
   const noteId = await db.transaction(async (tx) => {
+    await holdRun(tx, runId);
     const [created] = await tx
       .insert(notes)
       .values({
@@ -79,17 +81,21 @@ export async function listProvisional(
 export async function keepNote(
   db: Queryable,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<NoteSummary> {
-  await getNote(db, project, noteId);
-  await keepNotes(db, eq(notes.id, noteId));
-  return getNote(db, project, noteId);
+  return withAccess(db, project, userId, async (tx) => {
+    await getNote(tx, project, noteId);
+    await keepNotes(tx, eq(notes.id, noteId));
+    return getNote(tx, project, noteId);
+  });
 }
 
 /** その回に作ったノートと提案と、入れた値を、まとめて取り消す。人が使い始めたノートと、直した値は残す。 */
 export async function undoRun(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   runId: string,
 ): Promise<UndoneRun> {
   const [run] = await db
@@ -102,30 +108,47 @@ export async function undoRun(
   }
   // 書いた直後で、まだ反映されていない編集やリンクも、見落とさないようにする。
   for (const noteId of run.writes) await indexNote(db, noteId);
+  const { undone, cleared } = await withAccess(db, project, userId, (tx) =>
+    undo(tx, project, userId, run),
+  );
+  if (cleared) await indexNote(db, cleared);
+  return undone;
+}
+
+/** 途中で外された人が、一部だけを取り消すことのないように、まとめて行う。 */
+async function undo(
+  tx: Queryable,
+  project: ProjectSummary,
+  userId: string,
+  run: typeof agentRuns.$inferSelect,
+): Promise<{ undone: UndoneRun; cleared: string | null }> {
   const written = run.writes.length
-    ? await db
+    ? await tx
         .select({ id: notes.id, title: notes.title, isProvisional: notes.isProvisional })
         .from(notes)
         .where(and(inArray(notes.id, run.writes), isNull(notes.deletedAt)))
+        .orderBy(notes.id)
+        .for('update')
     : [];
   const kept = written.filter((note) => !note.isProvisional);
   const gone = written.filter((note) => note.isProvisional);
-  for (const { id } of gone) await deleteNote(db, project, id);
+  for (const { id } of gone) await deleteNote(tx, project, userId, id);
+  let cleared: string | null = null;
   if (run.noteId && run.fills.length) {
-    const [filled] = await db
+    const [filled] = await tx
       .select({ id: notes.id })
       .from(notes)
       .where(and(eq(notes.id, run.noteId), isNull(notes.deletedAt)));
-    if (filled) await clearFills(db, filled.id, run.fills);
+    if (filled && (await clearFills(tx, filled.id, run.fills))) cleared = filled.id;
   }
-  const withdrawn = await db
+  const withdrawn = await tx
     .update(linkSuggestions)
     .set({ status: 'declined' })
-    .where(and(eq(linkSuggestions.runId, runId), eq(linkSuggestions.status, 'open')))
+    .where(and(eq(linkSuggestions.runId, run.id), eq(linkSuggestions.status, 'open')))
     .returning({ noteId: linkSuggestions.noteId });
-  await db.update(agentRuns).set({ undoneAt: new Date() }).where(eq(agentRuns.id, runId));
+  await tx.update(agentRuns).set({ undoneAt: new Date() }).where(eq(agentRuns.id, run.id));
   for (const noteId of new Set([run.agentId, ...withdrawn.map((one) => one.noteId)])) {
-    await publish(db, { type: 'replies', noteId });
+    if (noteId) await publish(tx, { type: 'replies', noteId });
   }
-  return { deleted: gone.length, kept: kept.map((note) => note.title) };
+  return { undone: { deleted: gone.length, kept: kept.map((note) => note.title) }, cleared };
 }

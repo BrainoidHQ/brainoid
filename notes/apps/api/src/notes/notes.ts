@@ -18,6 +18,7 @@ import { noteAliases, noteSearch, notes } from '../db/schema.ts';
 import { AppError, noteNotFound } from '../http/errors.ts';
 import { addWork } from '../limits/work.ts';
 import { log } from '../log.ts';
+import { withAccess } from '../projects/access.ts';
 import { findCovers } from './covers.ts';
 import { editNote } from './edit.ts';
 import { announceNote, saveSearch } from './indexing.ts';
@@ -271,31 +272,34 @@ export async function createNote(
   title: string,
   kind: NoteKind = 'note',
 ): Promise<NoteSummary> {
-  const existing = await findByCurrentTitle(db, project, title);
-  if (existing) return existing;
-  const [created] = await db
-    .insert(notes)
-    .values({ projectId: project.id, title, titleKey: noteKey(title), kind, createdBy: userId })
-    .onConflictDoNothing()
-    .returning(summaryColumns);
-  if (created) {
-    await saveSearch(db, { ...created, projectId: project.id }, 0, '');
-    return toSummary(created);
-  }
-  const winner = await findByCurrentTitle(db, project, title);
-  if (!winner) throw new Error('ノートを作れませんでした');
-  return winner;
+  return withAccess(db, project, userId, async (tx) => {
+    const existing = await findByCurrentTitle(tx, project, title);
+    if (existing) return existing;
+    const [created] = await tx
+      .insert(notes)
+      .values({ projectId: project.id, title, titleKey: noteKey(title), kind, createdBy: userId })
+      .onConflictDoNothing()
+      .returning(summaryColumns);
+    if (created) {
+      await saveSearch(tx, { ...created, projectId: project.id }, 0, '');
+      return toSummary(created);
+    }
+    const winner = await findByCurrentTitle(tx, project, title);
+    if (!winner) throw new Error('ノートを作れませんでした');
+    return winner;
+  });
 }
 
 /** タイトルを変え、このノートへのリンクも書き換える。 */
 export async function renameNote(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
   title: string,
 ): Promise<NoteSummary> {
   const key = noteKey(title);
-  const note = await db.transaction(async (tx) => {
+  const note = await withAccess(db, project, userId, async (tx) => {
     const [before] = await tx
       .select()
       .from(notes)
@@ -404,11 +408,12 @@ export async function rewriteOldLinks(db: Database, limit: number): Promise<numb
 }
 
 export async function deleteNote(
-  db: Database,
+  db: Queryable,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
+  await withAccess(db, project, userId, async (tx) => {
     const deleted = await tx
       .update(notes)
       // 参加者ならだれでも元に戻せる。戻しただけで、また公開されないようにする。
@@ -441,21 +446,24 @@ export async function listDeletedNotes(
 export async function restoreNote(
   db: Queryable,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<NoteSummary> {
-  const [note] = await db
-    .update(notes)
-    .set({ deletedAt: null })
-    .where(and(eq(notes.projectId, project.id), eq(notes.id, noteId), isNotNull(notes.deletedAt)))
-    .returning(summaryColumns)
-    .catch((error: unknown) => {
-      if (!isUniqueViolation(error, TITLE_CONSTRAINT)) throw error;
-      throw new AppError(
-        'title_taken',
-        '同じタイトルの新しいノートがあります。そちらのタイトルを変えてから、戻してください',
-      );
-    });
-  if (!note) throw noteNotFound();
-  await announceNote(db, { id: noteId, projectId: project.id });
-  return toSummary(note);
+  return withAccess(db, project, userId, async (tx) => {
+    const [note] = await tx
+      .update(notes)
+      .set({ deletedAt: null })
+      .where(and(eq(notes.projectId, project.id), eq(notes.id, noteId), isNotNull(notes.deletedAt)))
+      .returning(summaryColumns)
+      .catch((error: unknown) => {
+        if (!isUniqueViolation(error, TITLE_CONSTRAINT)) throw error;
+        throw new AppError(
+          'title_taken',
+          '同じタイトルの新しいノートがあります。そちらのタイトルを変えてから、戻してください',
+        );
+      });
+    if (!note) throw noteNotFound();
+    await announceNote(tx, { id: noteId, projectId: project.id });
+    return toSummary(note);
+  });
 }

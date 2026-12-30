@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { NoteSummary, ReplyProblem } from '@brainoid/contract';
 import { readAsked } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
+import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { indexNote, indexOwnEdits } from '../notes/indexing.ts';
 import { getNote } from '../notes/notes.ts';
@@ -141,7 +142,7 @@ class Answering {
     if (credits) this.append(`\n${credits}`);
 
     let isEmpty = false;
-    await participant.sync(async (writer) => {
+    const ending = participant.sync(async (writer) => {
       if (writer.isRemoved()) this.isStopped = true;
       else {
         await writer.write(this.pending.takeAll());
@@ -149,6 +150,10 @@ class Answering {
         isEmpty = !writer.hasStarted();
         if (isEmpty) await writer.withdraw();
       }
+    });
+    await ending.catch((error: unknown) => {
+      // 頼んだ人が外れて止まったのなら、もう何も書けない。使った費用だけを残す。
+      if (!this.isStopped || !(error instanceof AppError)) throw error;
     });
     // 何も書かずに終わったら、うまくいったことにはしない。
     if (isEmpty && !this.isStopped) problem ??= 'busy';

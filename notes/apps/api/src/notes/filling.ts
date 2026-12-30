@@ -10,9 +10,10 @@ import { active } from '../ai/runs.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { holdRun } from '../projects/access.ts';
 import { findClass } from './classes.ts';
 import { appendUpdate, loadDocument, lockNote } from './content.ts';
-import { editNote } from './edit.ts';
+import { editHeld } from './edit.ts';
 import { indexNote } from './indexing.ts';
 
 /** エージェントが、空のプロパティに値を入れる。人が書いた値がある欄には、書き足しもしない。 */
@@ -65,6 +66,7 @@ export async function fillProperty(
   valuesFor: (property: PropertyDefinition) => string[] | string,
 ): Promise<string | null> {
   const refusal = await db.transaction(async (tx) => {
+    await holdRun(tx, runId);
     // エージェントのノートの欄は指示に、クラスのノートの欄は決まりになるので、書かせない。
     const note = await lockNote(tx, noteId);
     if (note.kind !== 'note') return 'このノートの欄には、書けません。';
@@ -98,14 +100,14 @@ export async function fillProperty(
   return refusal;
 }
 
-/** 入れた値を取り消す。人が直した値と、人が足した値は残す。 */
+/** 入れた値を取り消す。人が直した値と、人が足した値は残す。変わったかを返すので、変わっていれば、呼んだ側が索引に入れる。 */
 export async function clearFills(
-  db: Database,
+  tx: Queryable,
   noteId: string,
   fills: (typeof agentRuns.$inferSelect)['fills'],
-): Promise<void> {
-  await editNote(
-    db,
+): Promise<boolean> {
+  return editHeld(
+    tx,
     noteId,
     null,
     () => {},

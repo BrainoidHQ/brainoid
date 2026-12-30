@@ -12,6 +12,7 @@ import { agentRuns, chats, chatTurns } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { indexOwnEdits } from '../notes/indexing.ts';
 import { listTitles } from '../notes/notes.ts';
+import { withAccess } from '../projects/access.ts';
 import { requireAi } from './agents.ts';
 import type { Model } from './model.ts';
 import { runInPrivate } from './private-talk.ts';
@@ -145,7 +146,7 @@ export async function askInChat(
   const { db, env } = deps;
   const enqueue = requireAi(deps, project);
   if (chatId) await findChat(db, project, userId, chatId);
-  const run = await db.transaction(async (tx) => {
+  const run = await withAccess(db, project, userId, async (tx) => {
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     const current = await listActive(tx, project.id);

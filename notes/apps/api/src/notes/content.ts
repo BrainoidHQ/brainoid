@@ -13,6 +13,7 @@ import {
 } from '../db/schema.ts';
 import { noteNotFound } from '../http/errors.ts';
 import { timed } from '../limits/work.ts';
+import { heldByPerson, heldByRun } from '../projects/access.ts';
 
 /** 本文の保存と読み出し。画面からの更新も、サーバーの編集も、必ずここを通る。 */
 
@@ -38,8 +39,17 @@ export const isOpenableBy = (userId: string) => sql`exists (
     and ${projects.deletedAt} is null and ${users.disabledAt} is null
 )`;
 
+const heldByWriter = (noteId: string, userId: string) =>
+  heldByPerson(userId, sql`(select project_id from notes where id = ${noteId})`);
+
+/** ノートの行を先に押さえるときは、その前に、書く人の権限を押さえる。もう参加していなければ「見つからない」になる。 */
+export async function holdWriter(tx: Queryable, noteId: string, userId: string): Promise<void> {
+  const { rows } = await tx.execute(heldByWriter(noteId, userId));
+  if (!rows.length) throw noteNotFound();
+}
+
 /**
- * 更新を1つ足して、その通し番号を返す。ノートが消えているか、書いた人がもう参加者でなければnull。
+ * 更新を1つ足して、その通し番号を返す。ノートが消えているか、書いた人か、AIに頼んだ人が、もう参加者でなければnull。
  * ノートの行を押さえてから番号を振るので、何台で動いていても番号は飛ばず、前後しない。
  */
 export async function appendUpdate(
@@ -52,14 +62,14 @@ export async function appendUpdate(
 ): Promise<number | null> {
   // 誰も書いていない書き換えでは、一覧の「新しく書いた順」を動かさない。
   const updatedAt = userId ? sql`now()` : notes.updatedAt;
-  // 権限は、保存と同じ1文で確かめる。先に確かめると、保存するまでの間に外された人の分が残る。
-  const isAllowed = userId ? isOpenableBy(userId) : sql`true`;
+  // 権限は、保存と同じ1文で確かめて、確定するまで押さえる。押さえないと、番を待つ間に外された人の分が残る。
+  const held = userId ? heldByWriter(noteId, userId) : runId ? heldByRun(runId) : sql`select 1`;
   const value = Buffer.from(update.buffer, update.byteOffset, update.byteLength);
   // 知らせも同じ1文で送る。保存が確定しなければ、知らせも届かない。
   const { rows } = await db.execute<{ seq: string }>(sql`
-    with note as (
+    with held as (${held}), note as (
       update ${notes} set last_seq = last_seq + 1, updated_at = ${updatedAt}
-      where ${notes.id} = ${noteId} and ${notes.deletedAt} is null and ${isAllowed}
+      where ${notes.id} = ${noteId} and ${notes.deletedAt} is null and exists (select 1 from held)
         and ${notes.format} = ${DOCUMENT_FORMAT}
       returning id, last_seq
     ), saved as (

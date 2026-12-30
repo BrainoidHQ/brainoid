@@ -26,6 +26,9 @@ import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, noteAliases, noteSnapshots, notes, noteUpdates } from '../db/schema.ts';
 import { noteNotFound } from '../http/errors.ts';
 import { asNow, timed } from '../limits/work.ts';
+import { withAccess } from '../projects/access.ts';
+import { getProject } from '../projects/projects.ts';
+import { isOpenableBy } from './content.ts';
 import { indexNote } from './indexing.ts';
 import { getNote, inProject } from './notes.ts';
 
@@ -57,7 +60,7 @@ export async function importNotes(
       result.tooLong.push(note.title);
       continue;
     }
-    const noteId = await db.transaction(async (tx) => {
+    const noteId = await withAccess(db, project, userId, async (tx) => {
       const updatedAt = note.updatedAt ? new Date(note.updatedAt) : new Date();
       const [created] = await tx
         .insert(notes)
@@ -92,18 +95,19 @@ export async function importNotes(
 export async function exportNote(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<string> {
   await getNote(db, project, noteId);
   await indexNote(db, noteId);
-  const note = await readLatest(db, noteId);
+  const note = await readLatest(db, userId, noteId);
   if (!note) throw noteNotFound();
   // ほかのノートも、同じ場所に、それぞれの名前で保存されているものとしてつなぐ。
   return timed(() => formatNoteFile(note, (title) => ({ title, file: noteFileName(title) })));
 }
 
-/** 写しにある、いまの内容と、それを書いた人。 */
-async function readLatest(db: Queryable, noteId: string) {
+/** 写しにある、いまの内容と、それを書いた人。ノートが消えているか、読む人がもう参加者でなければnull。 */
+async function readLatest(db: Queryable, readerId: string, noteId: string) {
   const isWritten = or(isNotNull(noteUpdates.userId), isNotNull(noteUpdates.runId));
   const [row] = await db
     .select({
@@ -126,7 +130,7 @@ async function readLatest(db: Queryable, noteId: string) {
     })
     .from(notes)
     .leftJoin(noteSnapshots, eq(noteSnapshots.noteId, notes.id))
-    .where(and(eq(notes.id, noteId), isNull(notes.deletedAt)))
+    .where(and(eq(notes.id, noteId), isNull(notes.deletedAt), isOpenableBy(readerId)))
     .orderBy(desc(noteSnapshots.seq))
     .limit(1);
   if (!row) return null;
@@ -157,11 +161,12 @@ async function lastModel(db: Queryable, noteId: string): Promise<string | null> 
 
 /**
  * すべてのノートを、OKFの形の1つのzipにして、作りながら送る。ノートが多くても、本文はメモリに溜めない。
- * 最後に、すべてのノートの一覧（index.md）を足す。
+ * 最後に、すべてのノートの一覧（index.md）を足す。送っている間に、読む人が外されたら、そこで打ち切る。
  */
 export function exportProject(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   /** 送り終えるか、相手が切ったときに呼ぶ。 */
   onEnd: () => void,
 ): ReadableStream<Uint8Array> {
@@ -184,10 +189,13 @@ export function exportProject(
     for (let added = 0; done < ids.length && added < 50; ) {
       const id = ids[done++] as string;
       await indexNote(db, id);
-      const note = await readLatest(db, id);
+      const note = await readLatest(db, userId, id);
       const file = names.get(id);
-      // 書き出している間に消されたノート。
-      if (!note || !file) continue;
+      if (!note || !file) {
+        // 書き出している間に消されたノートは飛ばす。読む人が外されたのなら、ここで例外になる。
+        await getProject(db, userId, project.slug);
+        continue;
+      }
       added++;
       const { title, kind, facts, excerpt, updatedAt } = note;
       add(
@@ -222,7 +230,11 @@ export function exportProject(
       });
     },
     cancel: onEnd,
-    pull: () => withPayer(pull),
+    pull: () =>
+      withPayer(pull).catch((error: unknown) => {
+        onEnd();
+        throw error;
+      }),
   });
 }
 
