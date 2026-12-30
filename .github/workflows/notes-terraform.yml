@@ -1,0 +1,105 @@
+name: "Notes: 構成を反映する"
+run-name: "Notes: ${{ inputs.environment }} の構成を反映する"
+
+# Google Cloudの構成を変える。変更を調べ、人が承認したら反映する。変更がなければ、承認を待たずに終わる。
+# 使うのは、mainのTerraformと、Secret Managerに預けた terraform.tfvars。準備は notes/docs/setup-google-cloud.md の6。
+# リポジトリは公開なので、ログに出すのは、変わるものの名前だけにする（notes/infra/terraform.sh）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "反映する環境"
+        type: choice
+        options: [dev, staging, prod]
+        required: true
+  # devには、notes-deploy.yml が配備の前に呼ぶ。
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+
+# 配備と同じ列に並び、同時には動かさない。
+# notes-deploy.yml から呼ばれたときは、呼んだ側がもう並んでいる。同じ名前にすると、互いに待って止まる。
+concurrency:
+  group: ${{ contains(github.workflow_ref, '/notes-terraform.yml@') && format('notes-deploy-{0}', inputs.environment) || format('notes-terraform-{0}', github.run_id) }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: notes-${{ inputs.environment }}
+      deployment: false
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    outputs:
+      changed: ${{ steps.plan.outputs.changed }}
+      record: ${{ steps.plan.outputs.record }}
+      project: ${{ vars.GCP_PROJECT_ID }}
+      identity_provider: ${{ vars.TERRAFORM_IDENTITY_PROVIDER }}
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      ENVIRONMENT: ${{ inputs.environment }}
+    steps:
+      # 環境は、まだなければ、承認の要らないものが自動でできる。そのまま反映まで進まないように、先に確かめる。
+      - name: 承認する人が決まっているか
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/notes-$ENVIRONMENT-terraform" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
+          if ((reviewers == 0)); then
+            echo "::error::GitHubの環境 notes-$ENVIRONMENT-terraform に、承認する人（Required reviewers）を登録してください"
+            exit 1
+          fi
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # 読むことだけができる。
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.TERRAFORM_IDENTITY_PROVIDER }}
+          service_account: brainoid-notes-planner@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+      - &gcloud
+        uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - &terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.17.3
+          # 包むと、隠した出力がログに出る。
+          terraform_wrapper: false
+      - id: plan
+        run: notes/infra/terraform.sh plan
+
+  apply:
+    needs: plan
+    if: needs.plan.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    # データベースを作るときは、20分ほどかかる。
+    timeout-minutes: 60
+    # ここで承認を待つ。構成を変えられるのは、この環境の処理だけ。
+    environment: notes-${{ inputs.environment }}-terraform
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - *checkout
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ needs.plan.outputs.identity_provider }}
+          service_account: brainoid-notes-applier@${{ needs.plan.outputs.project }}.iam.gserviceaccount.com
+      - *gcloud
+      - *terraform
+      - run: notes/infra/terraform.sh apply
+        env:
+          PROJECT: ${{ needs.plan.outputs.project }}
+          ENVIRONMENT: ${{ inputs.environment }}
+          APPROVED: ${{ needs.plan.outputs.record }}

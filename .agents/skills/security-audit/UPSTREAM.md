@@ -14,7 +14,7 @@ Differences from upstream:
   Without this, the scripts take `THREAT-MODEL.md` of this skill, which
   describes the file format, for the threat model of Brainoid.
 
-In this repository, give the scripts `--scope note`. Without a scope, the audit
+In this repository, give the scripts `--scope notes`. Without a scope, the audit
 also reviews the scripts of this skill. Write all output outside the repository.
 
 To update the copy, replace the directory with a newer upstream commit, apply

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Brainoid Notes</title>
+  <style>@media (prefers-color-scheme:dark){.l1{fill:#7f70c8}.l2{fill:#b4498f}.l3{fill:#dc4f79}.l4{fill:#f2645d}.l5{fill:#f6a94b}}</style>
+  <path class="l1" fill="#2b2350" d="M24 4H40A4 4 0 0 1 44 8V8A4 4 0 0 1 40 12H24A4 4 0 0 1 20 8V8A4 4 0 0 1 24 4Z"/>
+  <path class="l2" fill="#7a2a5c" d="M12 16H52A4 4 0 0 1 56 20V20A4 4 0 0 1 52 24H12A4 4 0 0 1 8 20V20A4 4 0 0 1 12 16Z"/>
+  <path class="l3" fill="#c93e65" d="M8 28H56A4 4 0 0 1 60 32V32A4 4 0 0 1 56 36H8A4 4 0 0 1 4 32V32A4 4 0 0 1 8 28Z"/>
+  <path class="l4" fill="#ea4f52" d="M12 40H24A4 4 0 0 1 28 44V44A4 4 0 0 1 24 48H12A4 4 0 0 1 8 44V44A4 4 0 0 1 12 40Z"/>
+  <path class="l5" fill="#f09937" d="M44 40H44A4 4 0 0 1 48 44V56A4 4 0 0 1 44 60H44A4 4 0 0 1 40 56V44A4 4 0 0 1 44 40Z"/>
+</svg>

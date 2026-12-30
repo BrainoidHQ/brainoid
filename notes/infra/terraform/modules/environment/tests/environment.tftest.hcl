@@ -1,0 +1,393 @@
+# Google Cloudにつながずに、値の組み合わせごとの構成を確かめる。
+mock_provider "google" {
+  mock_data "google_project" {
+    defaults = {
+      number = "123456789"
+    }
+  }
+  mock_resource "google_service_account" {
+    defaults = {
+      name   = "projects/test-project/serviceAccounts/mock@test-project.iam.gserviceaccount.com"
+      email  = "mock@test-project.iam.gserviceaccount.com"
+      member = "serviceAccount:mock@test-project.iam.gserviceaccount.com"
+    }
+  }
+  mock_data "google_monitoring_notification_channel" {
+    defaults = {
+      name = "projects/test-project/notificationChannels/slack"
+    }
+  }
+  mock_resource "google_compute_network" {
+    defaults = {
+      id = "projects/test-project/global/networks/brainoid-notes"
+    }
+  }
+}
+
+override_resource {
+  target = google_cloud_tasks_queue.ai
+  values = { id = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-ai" }
+}
+
+override_resource {
+  target = google_cloud_tasks_queue.agents
+  values = { id = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-agents" }
+}
+
+variables {
+  environment          = "staging"
+  project_id           = "test-project"
+  github_repository_id = "123456789"
+  allowed_emails       = ["a@example.com", "b@example.com"]
+  database_tier        = "db-f1-micro"
+}
+
+run "without_domain" {
+  command = plan
+
+  assert {
+    condition     = output.app_url == "https://brainoid-notes-123456789.asia-northeast1.run.app"
+    error_message = "独自ドメインがなければ、run.appのURLで使えること"
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.app.ingress == "INGRESS_TRAFFIC_ALL" && length(google_compute_backend_service.app) == 0
+    error_message = "ロードバランサーなしで直接開けること"
+  }
+  assert {
+    condition     = { for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value }["SYNC_URL"] == "wss://brainoid-notes-sync-123456789.asia-northeast1.run.app/sync"
+    error_message = "画面に、同期サーバーのURLが渡ること"
+  }
+  assert {
+    condition     = !google_cloud_run_v2_service.sync.template[0].containers[0].resources[0].cpu_idle
+    error_message = "同期サーバーは、返事をしたあとも動き続けること"
+  }
+  assert {
+    condition = alltrue([
+      for target in google_apikeys_key.web.restrictions[0].api_targets :
+      contains(keys(google_project_service.this), target.service)
+    ])
+    error_message = "画面が使うAPIを、すべて有効にすること。漏れると、1時間後にログインが切れる"
+  }
+  # ここから2つは、同じプロジェクトにある、ほかのbrainoidの製品に触れないための決まり。
+  assert {
+    condition = alltrue([
+      for grant in google_project_iam_member.database_connect :
+      grant.condition[0].expression == "resource.name == 'projects/test-project/instances/brainoid-notes' && resource.type == 'sqladmin.googleapis.com/Instance'"
+    ])
+    error_message = "つなげるデータベースを、Notesのものだけにすること"
+  }
+  assert {
+    condition = toset(concat(
+      [for grant in google_cloud_run_v2_service_iam_member.deployer : grant.name],
+      [for grant in google_cloud_run_v2_job_iam_member.deployer : grant.name],
+    )) == toset(["brainoid-notes", "brainoid-notes-sync", "brainoid-notes-worker", "brainoid-notes-migrate", "brainoid-notes-purge"])
+    error_message = "配備で差し替えられるものを、Notesのサービスとジョブだけにすること"
+  }
+  assert {
+    condition     = !google_sql_database_instance.main.settings[0].ip_configuration[0].ipv4_enabled
+    error_message = "データベースをインターネットに出さないこと"
+  }
+  assert {
+    condition     = google_sql_database_instance.main.settings[0].backup_configuration[0].point_in_time_recovery_enabled
+    error_message = "時刻を指定して戻せること"
+  }
+  assert {
+    condition     = google_sql_database_instance.main.settings[0].backup_configuration[0].location == "asia-northeast1"
+    error_message = "バックアップも、データベースと同じ東京に置くこと"
+  }
+  assert {
+    condition = alltrue([
+      for part in ["assertion.repository_id == '123456789'", "assertion.ref == 'refs/heads/main'", "assertion.environment == 'notes-staging'"] :
+      strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, part)
+    ])
+    error_message = "配備できるのは、このリポジトリのmainの、この環境だけであること"
+  }
+  assert {
+    condition     = length(google_monitoring_alert_policy.down) == 0
+    error_message = "知らせ先がなければ、見張りを作らないこと"
+  }
+  assert {
+    condition = !anytrue(flatten([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync] :
+      [for env in service.template[0].containers[0].env : env.name == "CLIENT_IP_HEADER"]
+    ]))
+    error_message = "ロードバランサーがなければ、だれも上書きしないヘッダーを信じないこと"
+  }
+}
+
+run "repository_name_instead_of_id" {
+  command = plan
+
+  variables {
+    github_repository_id = "owner/brainoid"
+  }
+
+  expect_failures = [var.github_repository_id]
+}
+
+run "contact_is_one_address" {
+  command = plan
+
+  variables {
+    contact_email = "support@example.com, you@example.com"
+  }
+
+  expect_failures = [var.contact_email]
+}
+
+run "unknown_environment" {
+  command = plan
+
+  variables {
+    environment = "production"
+  }
+
+  expect_failures = [var.environment]
+}
+
+run "ai" {
+  command = apply
+
+  assert {
+    condition     = google_cloud_run_v2_service.worker.ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" && google_cloud_run_v2_service.worker.invoker_iam_disabled != true
+    error_message = "AIのサーバーは、外からも、名乗らない相手からも呼べないこと"
+  }
+  assert {
+    condition     = google_cloud_run_v2_service_iam_member.tasks_call_worker.role == "roles/run.invoker"
+    error_message = "列が、AIのサーバーを呼べること"
+  }
+  assert {
+    condition = alltrue([
+      for name, value in {
+        WORKER_URL          = "https://brainoid-notes-worker-123456789.asia-northeast1.run.app"
+        TASK_QUEUE          = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-ai"
+        AGENT_TASK_QUEUE    = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-agents"
+        AI_FREE_MONTHLY_USD = "0.5"
+        AI_PLAN_MONTHLY_USD = "5"
+        AI_AGENT_DAILY_USD  = "1"
+        # 書かなければ、全体の4割になる。
+        AI_FREE_TOTAL_MONTHLY_USD = "20"
+        } : alltrue([
+          for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.worker] :
+          { for env in service.template[0].containers[0].env : env.name => env.value }[name] == value
+      ])
+    ])
+    error_message = "APIとAIのサーバーに、同じ渡し先と上限が渡ること"
+  }
+  assert {
+    condition     = google_cloud_tasks_queue.ai.rate_limits[0].max_concurrent_dispatches + google_cloud_tasks_queue.agents.rate_limits[0].max_concurrent_dispatches < var.max_worker_instances * google_cloud_run_v2_service.worker.template[0].max_instance_request_concurrency
+    error_message = "2つの列が目いっぱい渡しても、時刻の見回りが入る余地があること"
+  }
+  assert {
+    condition     = google_cloud_scheduler_job.agents.http_target[0].uri == "https://brainoid-notes-worker-123456789.asia-northeast1.run.app/tick" && google_cloud_scheduler_job.agents.http_target[0].oidc_token[0].audience == one(google_cloud_run_v2_service.worker.custom_audiences) && !google_cloud_scheduler_job.agents.paused
+    error_message = "1分ごとに、AIのサーバーが受け付ける名乗り方で呼ぶこと"
+  }
+  assert {
+    condition     = length(split(",", { for env in google_cloud_run_v2_job.jobs["migrate"].template[0].template[0].containers[0].env : env.name => env.value }["APP_DB_ROLES"])) == 2
+    error_message = "AIのサーバーも、行の読み書きができること"
+  }
+}
+
+run "one_limit_changed" {
+  command = plan
+
+  variables {
+    ai_limits_usd        = { agent_day = 3 }
+    max_worker_instances = 1
+  }
+
+  assert {
+    condition     = var.ai_limits_usd.agent_day == 3 && var.ai_limits_usd.agent_run == 0.5 && google_cloud_tasks_queue.ai.rate_limits[0].max_concurrent_dispatches == 3
+    error_message = "1つだけ変えても、ほかは元の値のままで、1台でも返事の場所が残ること"
+  }
+}
+
+run "claude_on_google_cloud" {
+  command = plan
+
+  assert {
+    condition = (
+      { for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : env.name => env.value }["AI_PROVIDER"] == "google-cloud" &&
+      !anytrue([for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : startswith(env.name, "ANTHROPIC_")])
+    )
+    error_message = "IDを入れるまでは、GoogleのModel GardenにあるClaudeを使い続けること"
+  }
+}
+
+run "claude_from_anthropic" {
+  command = plan
+
+  variables {
+    ai_anthropic = {
+      organization_id    = "00000000-0000-4000-8000-000000000000"
+      federation_rule_id = "fdrl_01AbCdEf"
+      service_account_id = "svac_01AbCdEf"
+      workspace_id       = "wrkspc_01AbCdEf"
+    }
+  }
+
+  assert {
+    condition = { for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : env.name => env.value if env.name == "AI_PROVIDER" || startswith(env.name, "ANTHROPIC_") } == {
+      AI_PROVIDER                  = "anthropic"
+      ANTHROPIC_ORGANIZATION_ID    = "00000000-0000-4000-8000-000000000000"
+      ANTHROPIC_FEDERATION_RULE_ID = "fdrl_01AbCdEf"
+      ANTHROPIC_SERVICE_ACCOUNT_ID = "svac_01AbCdEf"
+      ANTHROPIC_WORKSPACE_ID       = "wrkspc_01AbCdEf"
+    }
+    error_message = "つなぎ先と4つのIDが、AIのサーバーに渡ること"
+  }
+}
+
+run "claude_from_anthropic_outside_europe" {
+  command = plan
+
+  variables {
+    ai_location = "eu"
+    ai_anthropic = {
+      organization_id    = "00000000-0000-4000-8000-000000000000"
+      federation_rule_id = "fdrl_01AbCdEf"
+      service_account_id = "svac_01AbCdEf"
+      workspace_id       = "wrkspc_01AbCdEf"
+    }
+  }
+
+  expect_failures = [var.ai_anthropic]
+}
+
+run "claude_from_anthropic_swapped_ids" {
+  command = plan
+
+  variables {
+    ai_anthropic = {
+      organization_id    = "00000000-0000-4000-8000-000000000000"
+      federation_rule_id = "svac_01AbCdEf"
+      service_account_id = "fdrl_01AbCdEf"
+      workspace_id       = "wrkspc_01AbCdEf"
+    }
+  }
+
+  expect_failures = [var.ai_anthropic]
+}
+
+run "without_ai" {
+  command = plan
+
+  variables {
+    ai_enabled = false
+  }
+
+  assert {
+    condition     = !contains([for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name], "WORKER_URL")
+    error_message = "切ったら、AIのことがAPIに何も渡らないこと"
+  }
+  assert {
+    condition     = google_cloud_scheduler_job.agents.paused
+    error_message = "切ったら、エージェントの見回りも止まること"
+  }
+}
+
+run "alerts_while_scaling_to_zero" {
+  command = plan
+
+  variables {
+    alert_email = "ops@example.com"
+  }
+
+  assert {
+    condition     = keys(google_monitoring_uptime_check_config.ready) == ["api"] && keys(google_monitoring_alert_policy.down) == ["api"]
+    error_message = "使われない間は止まる同期サーバーを、見張りで起こし続けないこと"
+  }
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter, "brainoid-notes-sync")
+    error_message = "同期サーバーのエラーは知らせること"
+  }
+}
+
+run "alerts_to_slack" {
+  command = plan
+
+  variables {
+    alert_slack = "Brainoid Notes"
+  }
+
+  assert {
+    condition     = data.google_monitoring_notification_channel.slack[0].type == "slack" && data.google_monitoring_notification_channel.slack[0].display_name == "Brainoid Notes"
+    error_message = "画面でつないだSlackを、表示名で探すこと"
+  }
+  assert {
+    condition = length(google_monitoring_notification_channel.email) == 0 && alltrue([
+      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0]] :
+      policy.notification_channels == tolist(["projects/test-project/notificationChannels/slack"])
+    ])
+    error_message = "メールがなくても見張り、Slackだけに知らせること"
+  }
+}
+
+run "alerts_to_email_and_slack" {
+  command = plan
+
+  variables {
+    alert_email = "ops@example.com"
+    alert_slack = "Brainoid Notes"
+  }
+
+  assert {
+    condition = alltrue([
+      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0]] :
+      length(policy.notification_channels) == 2
+    ])
+    error_message = "両方を書いたら、両方に知らせること"
+  }
+}
+
+run "with_domain" {
+  command = plan
+
+  variables {
+    domain        = "notes.example.com"
+    alert_email   = "ops@example.com"
+    min_instances = 1
+  }
+
+  assert {
+    condition     = output.app_url == "https://notes.example.com"
+    error_message = "独自ドメインのURLになること"
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.app.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+    error_message = "ロードバランサーを通らない道を閉じること"
+  }
+  assert {
+    condition     = output.github_variables.SYNC_URL == "https://notes.example.com/sync" && google_cloud_run_v2_service.sync.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+    error_message = "同期も、同じドメインを通ること"
+  }
+  assert {
+    condition = alltrue(flatten([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync] :
+      { for env in service.template[0].containers[0].env : env.name => env.value }["CLIENT_IP_HEADER"] == "x-client-ip"
+      ])) && alltrue([
+      for backend in [google_compute_backend_service.app[0], google_compute_backend_service.sync[0]] :
+      contains(backend.custom_request_headers, "x-client-ip:{client_ip_address}")
+    ])
+    error_message = "ロードバランサーが書いたIPアドレスで、相手を見分けること"
+  }
+  assert {
+    condition     = contains(flatten(google_compute_url_map.app[0].path_matcher[0].path_rule[*].paths), "/sync")
+    error_message = "同期の道が、同期サーバーに向かうこと"
+  }
+  assert {
+    condition     = google_monitoring_uptime_check_config.ready["api"].monitored_resource[0].labels.host == "notes.example.com" && google_monitoring_uptime_check_config.ready["sync"].http_check[0].path == "/sync/health"
+    error_message = "利用者と同じURLを見張ること"
+  }
+  assert {
+    condition = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == join(" OR ", [
+      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\"))",
+      "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-notes-migrate\" OR \"brainoid-notes-purge\"))",
+    ])
+    error_message = "ほかの製品のエラーでは知らせないこと"
+  }
+  assert {
+    condition     = google_monitoring_alert_policy.errors[0].display_name == "Brainoid Notes（staging）でエラーが起きた"
+    error_message = "知らせに、どの環境のことかが書いてあること"
+  }
+}
