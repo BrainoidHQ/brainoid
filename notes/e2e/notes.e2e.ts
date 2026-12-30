@@ -474,6 +474,36 @@ test('切れている間に書いて閉じても、次に開いたときに保�
   expect(problems).toEqual([]);
 });
 
+test('書いた直後にページを移っても、最後の文字まで保存される', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  await openNote(page, '電車');
+  await body(page).click();
+  await page.keyboard.type('駅で書いた。');
+  await expect.poll(() => stored('電車')).toBe('駅で書いた。');
+  await sync?.stop();
+  sync = null;
+  await expect(page.getByText('オフラインです')).toBeVisible();
+  // 遅い端末の代わり。ブラウザの中への控えが、ページを移るまでに終わらない。
+  await page.evaluate(() => {
+    const add = IDBObjectStore.prototype.add;
+    IDBObjectStore.prototype.add = function (value) {
+      const spin = () => {
+        this.get(0).onsuccess = spin;
+      };
+      spin();
+      return add.call(this, value);
+    };
+  });
+  await page.keyboard.type('降りる前に書いた。');
+  await page.goto('/projects/notes');
+  sync = await startSync();
+  await expect
+    .poll(() => stored('電車'), { timeout: 15_000 })
+    .toBe('駅で書いた。降りる前に書いた。');
+  expect(await page.evaluate(() => Object.keys(localStorage).join())).not.toContain('unsent');
+  expect(problems).toEqual([]);
+});
+
 test('本文の形式が変わる前の画面には、開き直すように伝え、書いた分は開き直すと保存される', async ({
   browser,
 }) => {
