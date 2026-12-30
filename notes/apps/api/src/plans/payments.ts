@@ -1,4 +1,4 @@
-import type { PaymentPage } from '@brainoid/contract';
+import { type PaymentPage, PLAN_NAMES } from '@brainoid/contract';
 import { and, eq, lte, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import type { Database, Queryable } from '../db/client.ts';
@@ -73,6 +73,7 @@ export async function refreshPayment(
         state: current?.state ?? null,
         yen: current?.yen ?? null,
         at: current?.at ?? null,
+        since: current?.since ?? null,
         // 終わったあとも、払ったことがある印として残す。
         ...(current && { subscriptionId: current.id }),
       })
@@ -206,10 +207,10 @@ export async function startPayment(db: Database, card: Card, user: Payer): Promi
 }
 
 /** 払うボタンの横に出す。特定商取引法が、申し込みの最後の画面に求めるもの。 */
-const conditions = ({ plan: { yen, disclosureUrl } }: Card) =>
+const conditions = ({ plan: { yen, times, disclosureUrl } }: Card) =>
   [
-    `今日${yen.toLocaleString('ja-JP')}円（税込）を払い、そのあとも解約するまで、1か月ごとに同じ金額が自動で引き落とされます。`,
-    '払うと、すぐに使えます。',
+    `今日${yen.toLocaleString('ja-JP')}円（税込）を払い、そのあとも解約するまで、1か月ごとに同じ金額が自動で引き落とされます。1年続けると、目安で${(yen * 12).toLocaleString('ja-JP')}円です。`,
+    `毎月使えるAIの量が、${times ? `${PLAN_NAMES.free}の${times}倍に` : ''}増えます。払うと、すぐに使えます。使った分は、引き落としの日ごとに0に戻ります。`,
     'Brainoid Notesのアカウントの画面から、いつでも解約できます。解約しても、払った月の終わりまで使えます。途中で解約した分の返金はありません。',
     ...(disclosureUrl ? [`[特定商取引法に基づく表記](${disclosureUrl})`] : []),
   ].join('\n\n');
@@ -305,7 +306,10 @@ export async function stopRenewing(db: Database, card: Card | null, userId: stri
   await refreshPayment(db, card, userId, message);
 }
 
-/** 退会する人の支払いを、すぐに終わらせ、Stripeからもメールアドレスとカードを消す。払った記録は、Stripeに残る。 */
+/**
+ * 退会する人の支払いを、すぐに終わらせ、Stripeの顧客を、メールアドレスとカードごと消す。
+ * 払った記録はStripeに残り、請求書には、払ったときのメールアドレスも残る。
+ */
 export async function endPayment(db: Queryable, card: Card | null, userId: string): Promise<void> {
   const row = await findPayment(db, userId);
   if (!row) return;

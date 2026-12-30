@@ -1,6 +1,6 @@
 import type { Withdrawal } from '@brainoid/contract';
 import { and, asc, eq, gte, inArray, or, type SQL, sql } from 'drizzle-orm';
-import { active, monthStart, payerHash } from '../ai/runs.ts';
+import { active, monthStart, payerHash, usageStart } from '../ai/runs.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import {
@@ -99,12 +99,15 @@ export async function withdraw(
 /**
  * 今月のAIの費用を、だれのものかがすぐにはわからない形で残す。残さないと、退会と登録を繰り返すだけで、
  * 1人の上限も、全体の上限も、なくなってしまう。一緒に消えるプロジェクトで、ほかの人が使った分も残す。
+ * カードで払っている人の分には、先月の分も入る。全体の合計は、その分だけ多めに数える。
  */
 async function keepCosts(tx: Queryable, userId: string, isVanishing: SQL): Promise<void> {
   const isErased = inArray(
     agentRuns.projectId,
     tx.select({ id: projects.id }).from(projects).where(isVanishing),
   );
+  // 退会すると支払いも終わるので、登録し直しても、数えるのは月の初めから。
+  const start = sql`case when ${users.id} = ${userId} then ${monthStart} else ${usageStart(users.id)} end`;
   const spent = await tx
     .select({
       payerHash: sql<string>`${payerHash}`,
@@ -113,7 +116,7 @@ async function keepCosts(tx: Queryable, userId: string, isVanishing: SQL): Promi
     })
     .from(agentRuns)
     .innerJoin(users, eq(users.id, agentRuns.payerId))
-    .where(and(gte(agentRuns.createdAt, monthStart), or(eq(agentRuns.payerId, userId), isErased)))
+    .where(and(gte(agentRuns.createdAt, start), or(eq(agentRuns.payerId, userId), isErased)))
     .groupBy(users.id, sql`is_erased`);
   const rows = spent.filter(({ cost }) => cost > 0);
   if (rows.length) await tx.insert(withdrawnCosts).values(rows);

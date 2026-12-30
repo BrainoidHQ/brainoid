@@ -7,14 +7,18 @@ import type {
   UsedCoupon,
   Withdrawal,
 } from '@brainoid/contract';
+import type Stripe from 'stripe';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { parseServerEnv } from '../src/env.ts';
 import { log } from '../src/log.ts';
+import { readSubscription } from '../src/plans/stripe.ts';
+import { purgeExpired } from '../src/purge.ts';
 import {
   alice,
   bob,
   call,
   carol,
+  createBlankProject,
   database,
   expectError,
   ok,
@@ -107,7 +111,14 @@ describe('カードで申し込む', () => {
     });
     // 特定商取引法が、最後の画面に求めるもの。
     const promised = params?.get('custom_text[submit][message]') ?? '';
-    for (const part of ['980円（税込）', '1か月ごと', 'いつでも解約', '返金はありません']) {
+    for (const part of [
+      '980円（税込）',
+      '1か月ごと',
+      '目安で11,760円',
+      '無料プランの4倍',
+      'いつでも解約',
+      '返金はありません',
+    ]) {
       expect(promised).toContain(part);
     }
 
@@ -269,6 +280,136 @@ describe('続ける、やめる', () => {
     expect((await refresh()).payment?.at).toBe(iso(second.end));
     expect(error).toHaveBeenCalledOnce();
     error.mockRestore();
+  });
+});
+
+describe('AIの量', () => {
+  const now = () => Math.floor(Date.now() / 1000);
+  const DOLLAR = 1_000_000;
+  let slug: string;
+  let monthStart: number;
+  beforeEach(async () => {
+    ({ slug } = await createBlankProject(alice, 'ノート'));
+    const { rows } = await database.pool.query(
+      `select extract(epoch from date_trunc('month', now() at time zone 'Asia/Tokyo')
+         at time zone 'Asia/Tokyo')::int as at`,
+    );
+    monthStart = rows[0].at;
+  });
+
+  const spend = (dollars: number, at: number, who = alice) =>
+    database.pool.query(
+      `insert into agent_runs (id, project_id, question, status, cost, payer_id, created_at)
+       select gen_random_uuid(), projects.id, '聞く', 'done', $1, users.id, to_timestamp($2)
+       from projects, users where slug = $3 and email = $4`,
+      [dollars * DOLLAR, at, slug, who.email],
+    );
+  const question = () => ask(alice, 'POST', `/projects/${slug}/chats`, { question: 'まとめて' });
+  const refusal = async () => {
+    const { status, body } = await question();
+    expect(status).toBe(429);
+    return JSON.stringify(body);
+  };
+
+  it('払った日から数え、次に払う日に戻る。月の初めには戻らない', async () => {
+    await spend(5, now() - 60);
+    expect(await planOf()).toMatchObject({ plan: 'free', used: 1 });
+    const subscription = await subscribe();
+    expect(await planOf()).toMatchObject({ used: 0, resetsAt: iso(subscription.end) });
+
+    await stripe.change(subscription, { start: monthStart - 10 * DAY });
+    await spend(10, monthStart - 11 * DAY);
+    await spend(15, monthStart - 9 * DAY);
+    expect((await planOf()).used).toBe(1);
+    expect(await refusal()).toContain('次の引き落としの日から');
+
+    await stripe.change(subscription, { start: now() - 30 });
+    expect((await planOf()).used).toBe(0);
+    await ok(question());
+  });
+
+  it('知らせが遅れても、次に払う日を過ぎれば戻る', async () => {
+    const subscription = await subscribe();
+    await stripe.change(subscription, { start: now() - 20 * DAY });
+    await spend(20, now() - 10 * DAY);
+    await refusal();
+    stripe.isDown = true;
+    await database.pool.query("update card_payments set at = now() - interval '1 minute'");
+    await ok(question());
+  });
+
+  it('引き落とせない間は、前の1か月の残りだけを使える。払えると戻る', async () => {
+    const subscription = await subscribe();
+    await spend(15, now() - 5 * DAY);
+    await stripe.change(subscription, {
+      anchor: now() - 32 * DAY,
+      start: now() - DAY,
+      status: 'past_due',
+    });
+    expect(await planOf()).toMatchObject({ plan: 'ai', used: 0.75, resetsAt: null });
+    await spend(5, now() - 60);
+    expect(await refusal()).toContain('カードで払えると');
+    await stripe.change(subscription, { status: 'active' });
+    expect(await planOf()).toMatchObject({ used: 0.25, resetsAt: iso(subscription.end) });
+  });
+
+  it('解約すると、使える期間の終わりまで、戻らない。終わると、月の初めから数える', async () => {
+    const subscription = await subscribe();
+    await stripe.change(subscription, {
+      start: monthStart - 10 * DAY,
+      cancelAt: subscription.end,
+    });
+    await spend(20, monthStart - 9 * DAY);
+    expect(await planOf()).toMatchObject({ plan: 'ai', used: 1, resetsAt: null });
+    expect(await refusal()).toContain('使い切りました"');
+
+    await stripe.change(subscription, { status: 'canceled' });
+    const after = await planOf();
+    expect(after).toMatchObject({ plan: 'free', used: 0 });
+    expect(new Date(after.resetsAt ?? 0).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('クーポンの人は、カードで払ったことがあっても、月の初めに戻る', async () => {
+    const subscription = await subscribe();
+    await stripe.change(subscription, { start: monthStart - 10 * DAY, status: 'canceled' });
+    await ok(giveCoupon(alice));
+    await spend(20, monthStart - 60);
+    expect(await planOf()).toMatchObject({ plan: 'ai', used: 0 });
+    await spend(20, now());
+    expect(await refusal()).toContain('来月の1日から');
+  });
+
+  it('退会した人のプロジェクトと一緒に消えた分も、次に払う日まで数える', async () => {
+    await ok(giveCoupon(bob));
+    await database.pool.query('delete from plan_grants');
+    const subscription = await subscribe(bob);
+    await stripe.change(subscription, { start: monthStart - 10 * DAY });
+    await spend(5, monthStart - 11 * DAY, bob);
+    await spend(15, monthStart - 9 * DAY, bob);
+    await ok(ask(alice, 'DELETE', '/account'));
+    expect((await planOf(bob)).used).toBe(0.75);
+
+    await database.pool.query('update withdrawn_costs set created_at = to_timestamp($1)', [
+      monthStart - 60,
+    ]);
+    await purgeExpired(database.db);
+    expect((await planOf(bob)).used).toBe(0.75);
+    await stripe.change(subscription, { start: monthStart });
+    await purgeExpired(database.db);
+    expect((await database.pool.query('select 1 from withdrawn_costs')).rows).toEqual([]);
+  });
+
+  it('引き落とせなかった1か月の、1つ前の始まりを、申し込んだ日から数える', () => {
+    const since = (anchor: string, start: string) =>
+      readSubscription({
+        id: 'sub_1',
+        status: 'past_due',
+        billing_cycle_anchor: Date.parse(anchor) / 1000,
+        items: { data: [{ current_period_start: Date.parse(start) / 1000, price: {} }] },
+      } as unknown as Stripe.Subscription)?.since.toISOString();
+    expect(since('2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z')).toBe('2027-01-31T09:00:00.000Z');
+    expect(since('2027-01-31T09:00:00Z', '2027-03-31T09:00:00Z')).toBe('2027-02-28T09:00:00.000Z');
+    expect(since('2026-12-15T09:00:00Z', '2027-01-15T09:00:00Z')).toBe('2026-12-15T09:00:00.000Z');
   });
 });
 

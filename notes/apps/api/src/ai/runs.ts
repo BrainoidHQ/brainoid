@@ -1,6 +1,7 @@
 import {
   type AccountPlan,
   isActiveReply,
+  type PaymentState,
   PLAN_NAMES,
   type Plan,
   type ProjectSummary,
@@ -8,15 +9,15 @@ import {
   type ReplyProblem,
   type ReplyStatus,
 } from '@brainoid/contract';
-import { and, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, type SQLWrapper, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, notes, planGrants, users, withdrawnCosts } from '../db/schema.ts';
+import { agentRuns, cardPayments, notes, planGrants, users, withdrawnCosts } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { getNote } from '../notes/notes.ts';
-import { isGoing, paymentOf, planOf } from '../plans/plans.ts';
+import { isGoing, isUsingPaid, paidStateOf, paymentOf, planOf } from '../plans/plans.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
 
@@ -38,11 +39,20 @@ const ABANDONED = sql`now() - interval '5 minutes'`;
 const ASK_LOCK = 727_002;
 
 export const active = inArray(agentRuns.status, ['waiting', 'writing']);
-/** 上限は、日本時間の月の初めに戻る。 */
+/** 全体の上限と、カードで払っていない人の上限は、日本時間の月の初めに戻る。 */
 export const monthStart = sql`date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`;
+/**
+ * 1人が使った分を、いつから数えるか。カードで払っている人は、払い終えた1か月の始まり。ほかの人は、月の初め。
+ * 次に払う日を過ぎれば、Stripeからの知らせを待たずに、次の1か月に移る。
+ */
+export const usageStart = (userId: SQLWrapper | string) => sql`coalesce((
+  select case when ${cardPayments.state} = 'renewing' and ${cardPayments.at} <= now()
+    then ${cardPayments.at} else ${cardPayments.since} end
+  from ${cardPayments} where ${isUsingPaid(userId)}
+), ${monthStart})`;
 const dayStart = sql`date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`;
 
-/** ある人が使った分。Heldは、いま働いているものが、1回の上限まで先に取っている分。 */
+/** ある人が使った分。monthは、usageStartから数える1か月。Heldは、いま働いているものが、1回の上限まで先に取っている分。 */
 interface Spending {
   month: number;
   monthHeld: number;
@@ -57,22 +67,25 @@ interface Spending {
 export const payerHash = sql`encode(sha256(convert_to(${users.authUid}, 'UTF8')), 'hex')`;
 
 async function spendingOf(db: Queryable, payerId: string): Promise<Spending> {
+  const start = sql`(select start from period)`;
+  const isThisMonth = sql`created_at >= ${start}`;
   const isToday = sql`agent_id is not null and created_at >= ${dayStart}`;
   // 退会して登録し直した人には、退会する前に使った分も数える。
   const before = sql`(
     select coalesce(sum(${withdrawnCosts.cost}), 0) from ${withdrawnCosts}
     join ${users} on ${withdrawnCosts.payerHash} = ${payerHash}
-    where ${users.id} = ${payerId} and ${withdrawnCosts.createdAt} >= ${monthStart}
+    where ${users.id} = ${payerId} and ${withdrawnCosts.createdAt} >= ${start}
   )`;
   const { rows } = await db.execute<Record<keyof Spending, string>>(sql`
+    with period as (select ${usageStart(payerId)} as start)
     select
-      coalesce(sum(cost), 0) + ${before} as "month",
-      coalesce(sum(cost) filter (where ${active}), 0) as "monthHeld",
+      coalesce(sum(cost) filter (where ${isThisMonth}), 0) + ${before} as "month",
+      coalesce(sum(cost) filter (where ${isThisMonth} and ${active}), 0) as "monthHeld",
       count(*) filter (where ${active}) as "activeCount",
       coalesce(sum(cost) filter (where ${isToday}), 0) as "day",
       coalesce(sum(cost) filter (where ${isToday} and ${active}), 0) as "dayHeld"
     from ${agentRuns}
-    where payer_id = ${payerId} and created_at >= ${monthStart}
+    where payer_id = ${payerId} and created_at >= least(${start}, ${dayStart})
   `);
   const { month = 0, monthHeld = 0, activeCount = 0, day = 0, dayHeld = 0 } = rows[0] ?? {};
   return {
@@ -152,7 +165,7 @@ export async function agentBudget(
   return budgetOf(tx, env, approvedBy, (await planOf(tx, approvedBy)).plan, true);
 }
 
-/** 本人に見せる、プランと今月の残り。働いている途中の分は、使った量が決まるまで数えない。 */
+/** 本人に見せる、プランとAIの残り。働いている途中の分は、使った量が決まるまで数えない。 */
 export async function getAccountPlan(
   db: Queryable,
   env: AskingEnv,
@@ -160,18 +173,21 @@ export async function getAccountPlan(
 ): Promise<AccountPlan> {
   const { plan, endsAt } = await planOf(db, userId);
   const { payment, hasReceipts } = await paymentOf(db, userId);
+  const paidState = await paidStateOf(db, userId);
   const { month, monthHeld } = await spendingOf(db, userId);
   const limit = monthlyLimit(env, plan);
   const { rows } = await db.execute<{ at: Date }>(
     sql`select (date_trunc('month', now() at time zone 'Asia/Tokyo') + interval '1 month') at time zone 'Asia/Tokyo' as at`,
   );
+  const nextMonth = new Date(rows[0]?.at ?? 0).toISOString();
   return {
     plan,
     endsAt: payment?.state === 'renewing' ? null : (endsAt?.toISOString() ?? null),
     payment,
     hasReceipts,
     used: limit > 0 ? Math.min(1, (month - monthHeld) / limit) : 1,
-    resetsAt: new Date(rows[0]?.at ?? 0).toISOString(),
+    // 解約した人と、引き落とせなかった人には、次の1か月が来るとは限らない。
+    resetsAt: paidState ? (paidState === 'renewing' && payment ? payment.at : null) : nextMonth,
   };
 }
 
@@ -184,9 +200,22 @@ export interface AskingDependencies {
 }
 
 const NEXT_MONTH = '来月の1日から、また使えます';
+const NEXT_PAID: Record<PaymentState, string> = {
+  renewing: '。次の引き落としの日から、また使えます',
+  canceling: '',
+  failing: '。カードで払えると、また使えます',
+};
 
-function monthSpent(env: AskingEnv, plan: Plan): string {
+/** 自分の分を使い切った人に見せる。支払いの様子がわかるので、ほかの人には見せない。 */
+async function monthSpent(
+  tx: Queryable,
+  env: AskingEnv,
+  userId: string,
+  plan: Plan,
+): Promise<string> {
   if (monthlyLimit(env, plan) <= 0) return `AIは、${PLAN_NAMES.ai}で使えます`;
+  const paidState = await paidStateOf(tx, userId);
+  if (paidState) return `${PLAN_NAMES.ai}で使えるAIの分を、使い切りました${NEXT_PAID[paidState]}`;
   return plan === 'ai'
     ? `今月使えるAIの分を、使い切りました。${NEXT_MONTH}`
     : `${PLAN_NAMES.free}で今月使えるAIの分を、使い切りました。${NEXT_MONTH}`;
@@ -204,7 +233,7 @@ const allSpent = (budget: 'total' | 'free') =>
 export async function requireBudget(tx: Queryable, env: AskingEnv, userId: string): Promise<void> {
   const { plan } = await planOf(tx, userId);
   const budget = await budgetOf(tx, env, userId, plan, false);
-  if (budget === 'month') throw new AppError('ai_limit', monthSpent(env, plan));
+  if (budget === 'month') throw new AppError('ai_limit', await monthSpent(tx, env, userId, plan));
   if (budget === 'total' || budget === 'free') throw allSpent(budget);
   if (budget === 'wait') {
     throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
@@ -224,8 +253,8 @@ export async function requireAgentBudget(
     throw new AppError(
       'ai_limit',
       approvedBy === userId
-        ? monthSpent(env, plan)
-        : `このエージェントを承認した人が、今月使えるAIの分を使い切っています。${NEXT_MONTH}`,
+        ? await monthSpent(tx, env, userId, plan)
+        : 'このエージェントを承認した人が、使えるAIの分を使い切っています。分が戻ると、また動かせます',
     );
   }
   if (budget === 'day') {

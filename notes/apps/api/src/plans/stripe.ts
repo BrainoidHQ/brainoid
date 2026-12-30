@@ -73,6 +73,8 @@ export interface Subscription {
   state: PaymentState;
   yen: number;
   at: Date;
+  /** 払い終えた1か月の始まり。 */
+  since: Date;
   /** AIプランを使わせる期限。 */
   usableUntil: Date;
 }
@@ -88,6 +90,10 @@ export function readSubscription(subscription: Stripe.Subscription): Subscriptio
     state,
     yen: item.price.unit_amount ?? 0,
     at: new Date(at * 1000),
+    since:
+      state === 'failing'
+        ? monthBefore(start, subscription.billing_cycle_anchor)
+        : new Date(start * 1000),
     usableUntil: new Date(usableUntil * 1000),
   });
   switch (subscription.status) {
@@ -103,4 +109,16 @@ export function readSubscription(subscription: Stripe.Subscription): Subscriptio
     default:
       return null;
   }
+}
+
+/**
+ * 1つ前の期間の始まり。Stripeと同じく、協定世界時で数える。
+ * 31日に申し込んだ人の期間は、短い月だけ月末に早まるので、申し込んだ日（anchor）に戻してから数える。
+ */
+function monthBefore(start: number, anchor: number): Date {
+  const before = new Date(start * 1000);
+  // 0日は、前の月の最後の日。
+  before.setUTCDate(0);
+  before.setUTCDate(Math.min(before.getUTCDate(), new Date(anchor * 1000).getUTCDate()));
+  return before;
 }

@@ -1,5 +1,5 @@
-import type { CardPayment, Plan } from '@brainoid/contract';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import type { CardPayment, PaymentState, Plan } from '@brainoid/contract';
+import { and, desc, eq, gt, isNull, or, type SQLWrapper, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
 import { cardPayments, planGrants } from '../db/schema.ts';
 
@@ -32,6 +32,22 @@ export async function findPayment(
 ): Promise<typeof cardPayments.$inferSelect | undefined> {
   const [row] = await db.select().from(cardPayments).where(eq(cardPayments.userId, userId));
   return row;
+}
+
+/** カードで払った分を使っている人の行。払った期間が終わった人と、1度も払っていない人にはない。 */
+export const isUsingPaid = (userId: SQLWrapper | string) =>
+  sql`${cardPayments.userId} = ${userId} and exists (
+    select 1 from ${planGrants}
+    where ${planGrants.userId} = ${cardPayments.userId} and ${planGrants.isPaid} and ${isGoing()}
+  )`;
+
+/** カードで払った分を使っているなら、その支払いの様子。 */
+export async function paidStateOf(db: Queryable, userId: string): Promise<PaymentState | null> {
+  const [row] = await db
+    .select({ state: cardPayments.state })
+    .from(cardPayments)
+    .where(isUsingPaid(userId));
+  return row?.state ?? null;
 }
 
 /** いまのカードでの支払い。hasReceiptsは、1度でも払ったことがあるか。 */

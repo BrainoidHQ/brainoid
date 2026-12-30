@@ -55,7 +55,11 @@ test('カードで申し込み、AIプランを使い、解約して、取り消
   await expect(page.getByRole('status').filter({ hasText: '申し込みが済みました' })).toBeVisible();
   await expect(page).toHaveURL('/account#plan');
   await expect(page.getByText('AIプラン', { exact: true })).toBeVisible();
-  await expect(page.getByText(/^次は\d+月\d+日に、カードから980円を引き落とします/)).toBeVisible();
+  const next = page.getByText(/^次は\d+月\d+日に、カードから980円を引き落とします/);
+  await expect(next).toBeVisible();
+  const [date = ''] = day.exec(await next.innerText()) ?? [];
+  const left = page.getByText('使えるAIの残りは100%です。');
+  await expect(left).toContainText(`${date}に100%へ戻ります`);
   await expect(page.getByRole('button', { name: 'カードで申し込む' })).toHaveCount(0);
   await expectAccessible(page);
 
@@ -63,6 +67,7 @@ test('カードで申し込み、AIプランを使い、解約して、取り消
   await page.getByRole('button', { name: '契約を解約する' }).click();
   await expect(page.getByText('これからは引き落とされません')).toBeVisible();
   await expect(page.getByText(/^AIプラン（\d{4}年\d+月\d+日まで。/)).toBeVisible();
+  await expect(left).not.toContainText('戻ります');
   await expectAccessible(page);
 
   await page.getByRole('button', { name: '解約の取り消し・領収書' }).click();
@@ -86,6 +91,7 @@ test('引き落とせないと伝え、払えると元に戻る。退会する�
   const alert = page.getByRole('alert');
   await expect(alert).toContainText('カードから980円を引き落とせませんでした');
   await expect(alert).toContainText(day);
+  await expect(alert).toContainText('前の1か月のAIの残りを使えます');
   await expectAccessible(page);
   await stripe.change(subscription, { status: 'active' });
   await page.reload();

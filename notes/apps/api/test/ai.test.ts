@@ -443,7 +443,7 @@ describe('費用の上限', () => {
     await database.pool.query("update agent_runs set created_at = now() - interval '32 days'");
     const usage = await ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
     expect(usage.used).toBe(0);
-    expect(new Date(usage.resetsAt).getTime()).toBeGreaterThan(Date.now());
+    expect(new Date(usage.resetsAt ?? 0).getTime()).toBeGreaterThan(Date.now());
     await ask(note);
   });
 

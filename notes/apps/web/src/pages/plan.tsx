@@ -9,7 +9,7 @@ import { PLAN_PATH } from '../links.ts';
 import { formatDate, formatDay, formatYen } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 
-/** いまのプランと、今月のAIの残り。カードでの申し込みと解約も、ここから始める。 */
+/** いまのプランと、AIの残り。カードでの申し込みと解約も、ここから始める。 */
 export function PlanSection() {
   const { hash, search } = useLocation();
   const navigate = useNavigate();
@@ -45,9 +45,9 @@ export function PlanSection() {
               `（${formatDay(plan.data.endsAt)}まで。そのあとは${PLAN_NAMES.free}に戻り、書いたものはそのまま残ります）`}
           </p>
           <p>
-            今月使えるAIの残りは{Math.round((1 - plan.data.used) * 100)}%です。
-            {formatDate(plan.data.resetsAt)}
-            に100%へ戻ります。なくなっても、ノートは書き続けられます。
+            使えるAIの残りは{Math.round((1 - plan.data.used) * 100)}%です。
+            {plan.data.resetsAt && `${formatDate(plan.data.resetsAt)}に100%へ戻ります。`}
+            なくなっても、ノートは書き続けられます。
           </p>
           <Card plan={plan.data} />
         </>
@@ -89,6 +89,7 @@ function Offer({ offer: { yen, times, disclosureUrl, isTest } }: { offer: CardPl
       </p>
       <ul className="points">
         <li>申し込んだ日に払い、そのあとは1か月ごとに、同じ金額がカードから引き落とされます。</li>
+        <li>AIの残りは、引き落としの日ごとに100%へ戻ります。</li>
         <li>いつでも、この画面から解約できます。解約しても、払った月の終わりまで使えます。</li>
         <li>途中で解約した分の返金はありません。</li>
       </ul>
@@ -147,7 +148,7 @@ function Paying({ payment: { state, yen, at } }: { payment: CardPayment }) {
       <p className="notice" role="alert">
         カードから{formatYen(yen)}を引き落とせませんでした。
         {new Date(at) > new Date()
-          ? `${formatDate(at)}までに払えないと、${PLAN_NAMES.free}に戻ります。`
+          ? `${formatDate(at)}までに払えないと、${PLAN_NAMES.free}に戻ります。それまでは、前の1か月のAIの残りを使えます。`
           : `いまは${PLAN_NAMES.free}です。払えると、${PLAN_NAMES.ai}に戻ります。`}
         カードを変えるか、カード会社に確かめてください。
       </p>

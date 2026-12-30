@@ -244,7 +244,7 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await expect(bar(page)).toContainText('無料プランで今月使えるAIの分を、使い切りました');
   await page.goto('/projects/notes/settings');
   await page.getByRole('link', { name: '自分の残りを見る' }).click();
-  await expect(page.getByText('今月使えるAIの残りは0%です。')).toBeVisible();
+  await expect(page.getByText('使えるAIの残りは0%です。')).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

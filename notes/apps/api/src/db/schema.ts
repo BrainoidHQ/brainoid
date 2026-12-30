@@ -226,10 +226,12 @@ export const cardPayments = pgTable('card_payments', {
   customerId: text().notNull().unique('card_payments_customer_id_unique'),
   /** いまの契約か、最後の契約。1度も払っていなければ空。 */
   subscriptionId: text(),
-  /** 空なら、いまは払っていない。stateとyenとatは、一緒に入る。 */
+  /** 空なら、いまは払っていない。stateとyenとatとsinceは、一緒に入る。 */
   state: paymentState(),
   yen: integer(),
   at: time(),
+  /** 払い終えた1か月の始まり。AIの使った量を、ここから数える。 */
+  since: time(),
   /** Stripeに聞き始めた日時。前に聞いた答えが遅れて届いても、新しいものを上書きしない。 */
   askedAt: time().notNull().defaultNow(),
 });
@@ -555,8 +557,8 @@ export const agentRuns = pgTable(
 );
 
 /**
- * 退会した人が、その月に使ったAIの費用。退会して登録し直しても、使える量が元に戻らないようにする。
- * だれのものかは、登録し直したときにだけわかる。次の月になったら消す。
+ * 退会した人と、一緒に消えたプロジェクトで働かせた人が、使ったAIの費用。退会して登録し直しても、使える量が元に戻らないようにする。
+ * 退会した人のものは、登録し直したときにだけ、だれのものかわかる。数えなくなったら消す（purge.ts）。
  */
 export const withdrawnCosts = pgTable(
   'withdrawn_costs',

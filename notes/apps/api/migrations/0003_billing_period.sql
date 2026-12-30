@@ -1,0 +1,1 @@
+ALTER TABLE "card_payments" ADD COLUMN "since" timestamp with time zone;

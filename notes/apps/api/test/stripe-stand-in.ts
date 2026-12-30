@@ -21,6 +21,8 @@ interface Subscription {
   yen: number;
   start: number;
   end: number;
+  /** 申し込んだ日。期間は、この日から1か月ずつ数える。 */
+  anchor: number;
   cancelAt: number | null;
   metadata: Record<string, string>;
 }
@@ -128,6 +130,7 @@ export class StripeStandIn {
       yen: Number(params.get('line_items[0][price_data][unit_amount]')),
       start: now(),
       end: now() + MONTH,
+      anchor: now(),
       cancelAt: null,
       metadata: metadataIn(params, 'subscription_data[metadata]'),
     };
@@ -299,6 +302,7 @@ const toStripe = (one: Subscription) => ({
   object: 'subscription',
   customer: one.customer,
   status: one.status,
+  billing_cycle_anchor: one.anchor,
   cancel_at: one.cancelAt,
   cancel_at_period_end: false,
   metadata: one.metadata,

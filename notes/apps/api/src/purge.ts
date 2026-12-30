@@ -1,6 +1,6 @@
 import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
-import { and, desc, eq, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
-import { monthStart } from './ai/runs.ts';
+import { and, desc, eq, gte, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { monthStart, payerHash, usageStart } from './ai/runs.ts';
 import type { Database } from './db/client.ts';
 import {
   agentRuns,
@@ -68,7 +68,19 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
   await db.delete(dailyRefusals).where(lt(dailyRefusals.day, firstDay));
   const writer = db.select({ id: users.id }).from(users).where(eq(users.id, dailyWriting.userId));
   await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), notExists(writer)));
-  await db.delete(withdrawnCosts).where(lt(withdrawnCosts.createdAt, monthStart));
+  // カードで払っている人の分だけは、月が替わっても、次に払う日までは数えている。
+  const counting = db
+    .select({ id: users.id })
+    .from(users)
+    .where(
+      and(
+        eq(payerHash, withdrawnCosts.payerHash),
+        gte(withdrawnCosts.createdAt, usageStart(users.id)),
+      ),
+    );
+  await db
+    .delete(withdrawnCosts)
+    .where(and(lt(withdrawnCosts.createdAt, monthStart), notExists(counting)));
 
   // 古い版は消すが、ノートごとのいちばん新しい写しは、今の本文そのものなので残す。
   const newest = db.$with('newest').as(
