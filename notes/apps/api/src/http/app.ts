@@ -207,6 +207,7 @@ export function createApp({
       },
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
+      inviteOnly: env.SIGNUP_MODE === 'invite',
       contactEmail: env.CONTACT_EMAIL ?? null,
       terms: current,
       nextTerms: next,

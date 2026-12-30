@@ -10,6 +10,7 @@ import { prepareCardPlan } from './card-plan.ts';
 import { prepareContact } from './contact.ts';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
+import { prepareSignup } from './signup.ts';
 import { syncWith } from './sync/url.ts';
 import { prepareTerms } from './terms.ts';
 import './styles.css';
@@ -47,10 +48,19 @@ const queries = new QueryClient({
 });
 
 try {
-  const { auth: config, syncUrl, ai, contactEmail, cardPlan, ...terms } = await api.config();
+  const {
+    auth: config,
+    syncUrl,
+    ai,
+    inviteOnly,
+    contactEmail,
+    cardPlan,
+    ...terms
+  } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
   prepareAi(ai);
+  prepareSignup(inviteOnly);
   prepareContact(contactEmail);
   prepareCardPlan(cardPlan);
   prepareTerms(terms);

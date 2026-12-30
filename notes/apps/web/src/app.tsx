@@ -13,11 +13,12 @@ import { Agreement, isLeaving } from './pages/agreement.tsx';
 import { CouponPage } from './pages/coupon.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
+import { Landing } from './pages/landing.tsx';
 import { NewNoteRoute } from './pages/new-note.tsx';
 import { NoteListRoute } from './pages/note-list.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
-import { InviteRequired, SignIn, Stopped } from './pages/sign-in.tsx';
+import { InviteRequired, SignIn, Stopped, WITHDRAWN } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
@@ -78,7 +79,7 @@ export const useMe = () => useOutletContext<Me>();
 /** ログインと登録が済んだ人だけを中へ通す。 */
 function Members() {
   const { account, signOut } = useSession();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const queries = useQueryClient();
   const session = useQuery({
     queryKey: ['session', account?.uid],
@@ -102,7 +103,10 @@ function Members() {
   }, [userId]);
 
   if (account === undefined || isStale) return null;
-  if (account === null) return <SignIn />;
+  if (account === null) {
+    // 招待やノートのURLから来た人と、退会したばかりの人には、紹介を見せない。
+    return pathname === '/' && state !== WITHDRAWN ? <Landing /> : <SignIn />;
+  }
   if (session.error instanceof ApiError && session.error.code === 'invite_required') {
     return <InviteRequired />;
   }

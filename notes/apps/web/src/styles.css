@@ -1344,7 +1344,8 @@ section > p code {
   font-size: 0.9375rem;
 }
 
-.agent code {
+.agent code,
+.landing code {
   padding: 0.125rem 0.25rem;
   border-radius: 0.25rem;
   background: var(--hover);
@@ -2112,6 +2113,274 @@ label.button > input {
   border: 0;
   overflow: hidden;
   clip-path: inset(50%);
+}
+
+/* ---- 製品の紹介 ---- */
+
+/* 帯は端まで広げ、中身だけをほかの画面と同じ幅に収める。 */
+.landing > main > *,
+.landing > footer {
+  margin: 0;
+  padding-inline: max(1.25rem, calc(50% - 30rem));
+}
+
+.landing :is(p, dd) {
+  text-wrap: pretty;
+  word-break: auto-phrase;
+}
+
+/* 見出しは、帳面の罫線の上に書く。罫線は画面の端まで引き、見本の紙はその上に置く。 */
+.hero {
+  --row: calc(var(--line) * 2.5);
+
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 3.5rem;
+  align-items: start;
+  padding-block: var(--line) calc(var(--line) * 2);
+  background:
+    repeating-linear-gradient(
+      transparent 0 calc(var(--row) - 1px),
+      var(--rule) calc(var(--row) - 1px) var(--row)
+    )
+    0 var(--line) / 100% calc(var(--row) * 3) no-repeat;
+}
+
+.hero h1 {
+  margin: 0 0 calc(var(--line) * 1.5);
+  font-size: 3.375rem;
+  line-height: var(--row);
+  letter-spacing: -0.02em;
+}
+
+.hero h1 > span {
+  display: block;
+  white-space: nowrap;
+}
+
+.hero h1 > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.1875rem;
+  height: 1em;
+  background: var(--ai);
+  vertical-align: -0.125em;
+  animation: blink 1.1s steps(1) 4;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.entrance {
+  display: grid;
+  justify-items: start;
+  gap: calc(var(--line) / 2);
+  margin-top: var(--line);
+}
+
+.entrance .aside {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.feature {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 3.5rem;
+  align-items: start;
+}
+
+.landing main > section {
+  padding-block: calc(var(--line) * 2);
+}
+
+.landing h2 {
+  margin-bottom: calc(var(--line) / 2);
+  font-size: 1.625rem;
+  line-height: calc(var(--line) * 1.5);
+  /* 言葉の途中ではなく、「、」のあとで折り返す。 */
+  word-break: keep-all;
+}
+
+.feature p + p,
+.joining p + p {
+  margin-top: calc(var(--line) / 2);
+}
+
+/* 見本は、押しても何も起きない。 */
+.landing figure {
+  margin: 0;
+  pointer-events: none;
+}
+
+.landing .name {
+  margin-bottom: calc(var(--line) / 4);
+  font-size: 1.625rem;
+  font-weight: 600;
+  line-height: calc(var(--line) * 1.5);
+}
+
+.landing .markdown p {
+  margin-top: 0;
+}
+
+.landing .markdown :is(.heading-2, .asked) {
+  margin-top: calc(var(--line) / 2);
+}
+
+/* 返事は、本物と同じように、少しずつ届く。 */
+.reply > :not(.ref-figure) {
+  animation: arrive-text 0.01s both;
+}
+
+@keyframes arrive-text {
+  from {
+    opacity: 0;
+  }
+}
+
+.landing .caret {
+  position: relative;
+  display: inline-block;
+  height: 1.25rem;
+  vertical-align: text-bottom;
+}
+
+.landing .caret > span {
+  animation: none;
+}
+
+.landing .suggestions {
+  position: static;
+  width: 15rem;
+}
+
+.suggestions > [data-chosen] {
+  background: var(--hover);
+  box-shadow: inset 2px 0 0 var(--ai);
+}
+
+.landing .related {
+  margin: 0;
+  border: 0;
+}
+
+.related-title {
+  font-weight: 600;
+}
+
+.related-title > .meta {
+  margin-inline-start: 0.5rem;
+  font-weight: 400;
+}
+
+.lines + .related-title {
+  margin-top: calc(var(--line) * 1.5);
+}
+
+/* 表紙の並びは、幅いっぱいに見せる。 */
+.shelf > p {
+  max-width: 40rem;
+  color: inherit;
+}
+
+.shelf .grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-top: var(--line);
+}
+
+.shelf svg {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.landing .chosen {
+  background: color-mix(in srgb, var(--ai) 18%, transparent);
+}
+
+.landing .rewrite-panel {
+  position: static;
+  width: auto;
+  margin-top: 0.5rem;
+}
+
+.promises dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--line) 2.5rem;
+  margin: var(--line) 0 0;
+}
+
+.promises dl > div {
+  padding-top: calc(var(--line) / 2);
+  border-top: 1px solid var(--rule);
+}
+
+.promises dt {
+  font-weight: 600;
+}
+
+.promises dd {
+  margin: 0;
+}
+
+.landing > main > .joining {
+  margin-top: calc(var(--line) * 2);
+  border-block: 1px solid var(--rule);
+}
+
+.joining > :is(h2, p) {
+  max-width: 40rem;
+}
+
+.joining > p {
+  color: inherit;
+}
+
+.joining > a {
+  display: inline-block;
+  margin-top: var(--line);
+}
+
+.landing > footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2rem;
+  padding-block: var(--line) calc(var(--line) * 2);
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 52rem) {
+  .hero {
+    --row: calc(var(--line) * 2.25);
+  }
+  .hero,
+  .feature,
+  .promises dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--line) * 1.5);
+  }
+  .hero h1 {
+    font-size: clamp(2.25rem, 12vw, 3rem);
+  }
+  .shelf .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .landing h2 {
+    font-size: 1.375rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero h1 > :last-child::after,
+  .reply > :not(.ref-figure) {
+    animation: none;
+  }
 }
 
 @media (max-width: 34rem) {

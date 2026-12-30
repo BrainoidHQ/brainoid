@@ -140,6 +140,8 @@ export interface PublicConfig {
   syncUrl: string;
   /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */
   ai: boolean;
+  /** 招待かクーポンがないと、登録できないか。 */
+  inviteOnly: boolean;
   /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
   contactEmail: string | null;
   /** いまの版。決めていなければ、同意を求めない。 */

@@ -222,6 +222,41 @@ test('規約が変わる前に、どの画面でも知らせる。閉じても�
   expect(problems).toEqual([]);
 });
 
+test('ログインしていない人には、トップで製品を紹介する。ほかの画面を開いた人には、ログインだけを見せる', async ({
+  browser,
+}) => {
+  const { page, problems } = await openAs(browser);
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    '書いて、つなげて、話せるノート。',
+  );
+  // 招待がなくても始められるようには、読めないこと。
+  await expect(page.getByText('いまは招待制です')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'いまは、招待された人だけが使えます' }),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: '利用規約' })).toBeVisible();
+  await expect(page.getByText('と書いていました。')).toHaveCSS('opacity', '1');
+  await expectAccessible(page);
+
+  for (const width of [320, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const overflow = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+    expect(await overflow()).toBe(0);
+  }
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await expect(page.getByText('と書いていました。')).toHaveCSS('opacity', '1');
+  await expectAccessible(page);
+
+  await page.goto('/projects/notes');
+  await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
+  await expect(page.getByText('いまは招待制です')).toHaveCount(0);
+  expect(problems).toEqual([]);
+});
+
 test('招待されていない人は入れず、使えないリンクはそう伝える', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
@@ -265,6 +300,7 @@ test('退会すると、自分だけのプロジェクトごと消え、ログ�
   await alice.getByRole('button', { name: '退会する' }).click();
   await alice.getByRole('dialog').getByRole('button', { name: 'ログインし直して退会' }).click();
   await expect(alice.getByRole('status').filter({ hasText: '退会しました' })).toBeVisible();
+  await expect(alice.getByText('いまは招待制です')).toHaveCount(0);
   await expect(alice).toHaveURL('/');
   await expectAccessible(alice);
   expect(await query('select 1 from users where email = $1', ['alice@example.com'])).toEqual([]);

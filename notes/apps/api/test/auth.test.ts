@@ -1,4 +1,4 @@
-import type { CreatedInvite, Me, ProjectSummary } from '@brainoid/contract';
+import type { CreatedInvite, Me, ProjectSummary, PublicConfig } from '@brainoid/contract';
 import { describe, expect, it } from 'vitest';
 import { parseServerEnv, parseSyncEnv } from '../src/env.ts';
 import {
@@ -14,6 +14,7 @@ import {
   PROJECT_ID,
   rawRequest,
   signToken,
+  startApi,
   useApi,
   viaGitHub,
 } from './setup.ts';
@@ -246,6 +247,15 @@ describe('設定と入口', () => {
     expect(() => read([terms, { ...next, changes: null }])).toThrow('changes');
     expect(() => read([{ ...terms, version: '第2版' }])).toThrow();
     expect(() => read([{ ...terms, privacyUrl: '' }])).toThrow();
+  });
+
+  it('招待がないと登録できないかを、ログインする前に伝える', async () => {
+    const isInviteOnly = async (env: Parameters<typeof startApi>[1]) => {
+      const response = await startApi({}, env).request('/api/config');
+      return ((await response.json()) as PublicConfig).inviteOnly;
+    };
+    expect(await isInviteOnly({})).toBe(true);
+    expect(await isInviteOnly({ SIGNUP_MODE: 'open' })).toBe(false);
   });
 
   it('大きすぎる本文、壊れたJSON、ないAPIを、決まった形のエラーで返す', async () => {
