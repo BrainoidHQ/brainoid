@@ -4,6 +4,7 @@ Thank you for your interest in Brainoid. This guide covers the whole repository.
 
 - [Reporting problems](#reporting-problems)
 - [Proposing a change](#proposing-a-change)
+- [Signing off your commits](#signing-off-your-commits)
 - [Commit messages](#commit-messages)
 - [Documentation](#documentation)
 - [Adding a product](#adding-a-product)
@@ -17,9 +18,35 @@ Open an issue that says what you did, what you expected, and what happened. Repo
 1. For anything larger than a small fix, open an issue first, so that the approach is agreed before you write the code.
 2. Make the change in the directory of one product, and add tests for it.
 3. Run the checks of that product. For Brainoid Notes, they are listed under [Commands](notes/README.md#commands).
-4. Open a pull request against `main`. CI runs the same checks.
+4. [Sign off your commits](#signing-off-your-commits).
+5. Open a pull request against `main`. CI runs the same checks.
 
 Contributions are licensed under the [AGPL-3.0](LICENSE), like the rest of the project.
+
+## Signing off your commits
+
+Every commit in a pull request from a fork must be signed off. By signing off, you certify the [Developer Certificate of Origin 1.1](https://developercertificate.org/): in short, that you wrote the change or have the right to submit it under the license of this project. There is no contributor license agreement to sign.
+
+Add the sign-off with `-s` when you commit:
+
+```sh
+git commit -s
+```
+
+This adds a line with your name and email address to the end of the commit message. The address must be the one the commit was made with, and it stays public in the history. If you want to keep your own address private, use the [`noreply` address from GitHub](https://docs.github.com/en/account-and-profile/how-tos/email-preferences/setting-your-commit-email-address).
+
+```text
+Signed-off-by: Your Name <you@example.com>
+```
+
+If you forgot, add it to the commits of your branch and push again. Replace `3` with the number of commits:
+
+```sh
+git rebase --signoff HEAD~3
+git push --force-with-lease
+```
+
+The check named `dco` looks for this line. It skips merge commits.
 
 ## Commit messages
 
@@ -39,7 +66,7 @@ Add `!` after the scope when a change needs action from the people who run the p
 
 ## Adding a product
 
-A product lives in one directory and is run, tested, and deployed from there. GitHub settings are shared by the whole repository, so their names start with the name of the product.
+A product lives in one directory and is run, tested, and deployed from there. GitHub settings are shared by the whole repository, so their names start with the name of the product. The exception is what applies to every product, such as `dco.yml`.
 
 | What                               | Where or how                                           | Example for Notes      |
 | ---------------------------------- | ------------------------------------------------------ | ---------------------- |

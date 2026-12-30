@@ -1,0 +1,40 @@
+name: "DCO"
+
+# 外から送られた変更に、送る権利があることを示す署名（Signed-off-by）があるか確かめる。決まりは CONTRIBUTING.md。
+# どの製品にも関わるので、名前に製品の名前を付けない。
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    name: dco
+    # 書き込める人とDependabotは、このリポジトリのブランチから送る。フォークから来たものだけを確かめる。
+    if: github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # マージした結果がチェックアウトされる。1つ目の親がマージ先のmain、2つ目が送られた変更。
+      # 送った人が読むので、知らせは英語で書く。
+      - run: |
+          commits=$(git rev-list --no-merges HEAD^1..HEAD^2)
+          missing=0
+          for commit in $commits; do
+            signed=$(git log -1 --format='%(trailers:key=Signed-off-by,valueonly)' "$commit")
+            author=$(git log -1 --format=%ae "$commit")
+            committer=$(git log -1 --format=%ce "$commit")
+            if ! grep --quiet --ignore-case --fixed-strings -e "<$author>" -e "<$committer>" <<<"$signed"; then
+              echo "::error::Commit ${commit:0:12} has no Signed-off-by line with the email address of its author."
+              missing=1
+            fi
+          done
+          if ((missing)); then
+            echo "See https://github.com/$GITHUB_REPOSITORY/blob/main/CONTRIBUTING.md#signing-off-your-commits"
+            exit 1
+          fi
