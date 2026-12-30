@@ -5,6 +5,7 @@ import {
   openAs,
   query,
   ready,
+  register,
   resetDatabase,
   signIn,
   start,
@@ -21,8 +22,9 @@ test.beforeEach(resetDatabase);
 test('プロジェクトを書いて作り、友達を招待し、一緒に使う', async ({ browser }) => {
   const { page: alice, problems: aliceProblems } = await openAs(browser);
   await alice.goto('/');
+  await expect(alice.getByLabel('開発用のメールアドレス')).toBeVisible();
   await expectAccessible(alice);
-  await signIn(alice, 'alice@example.com');
+  await register(alice, 'alice@example.com');
 
   // 開いたらすぐ書ける。名前を書いてEnterだけで作れる。
   await expect(alice.getByLabel('新しいプロジェクトの名前')).toBeFocused();
@@ -43,6 +45,10 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
   await expect(bob.getByRole('heading', { level: 1 })).toHaveText('読書メモ');
   await expect(bob.getByText('aliceさんが、このプロジェクトに招待しています。')).toBeVisible();
   await signIn(bob, 'bob@example.com');
+  await expect(
+    bob.getByText('利用規約とプライバシーポリシーに同意したことになります'),
+  ).toBeVisible();
+  await expectAccessible(bob);
   await bob.getByRole('button', { name: '参加する' }).click();
   await bob.getByRole('link', { name: '設定' }).click();
   await expect(bob.getByRole('listitem').filter({ hasText: 'alice' })).toContainText('所有者');
@@ -62,7 +68,7 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
 test('ほかの画面のURLと同じ名前の、プロジェクトもノートも、そのまま開ける', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
-  await signIn(page, 'alice@example.com');
+  await register(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('Admin');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL('/projects/admin');
@@ -81,7 +87,7 @@ test('ほかの画面のURLと同じ名前の、プロジェクトもノート�
 test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
-  await signIn(page, 'alice@example.com');
+  await register(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('My Notes');
   await page.getByRole('button', { name: '作る' }).click();
   await expect(page).toHaveURL(/\/projects\/my-notes$/);
@@ -125,6 +131,36 @@ test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => 
   await expect(page.getByRole('button', { name: '元に戻す' })).toHaveCount(0);
   await page.getByRole('link', { name: 'My Notes' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('My Notes');
+  expect(problems).toEqual([]);
+});
+
+test('規約に同意するまでは登録されず、版が変わると、もう一度尋ねる', async ({ browser }) => {
+  const { page, problems } = await openAs(browser);
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'プライバシーポリシー' })).toBeVisible();
+  await signIn(page, 'alice@example.com');
+  const heading = page.getByRole('heading', { name: '利用規約への同意' });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('2027年1月15日の版です')).toBeVisible();
+  await expect(page.getByRole('link', { name: '利用規約' })).toHaveAttribute(
+    'href',
+    'https://example.com/terms',
+  );
+  await expectAccessible(page);
+  expect(await query('select 1 from users')).toEqual([]);
+  await page.getByRole('button', { name: '同意して使う' }).click();
+  await expect(page.getByLabel('新しいプロジェクトの名前')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('新しいプロジェクトの名前')).toBeVisible();
+
+  await query("update agreements set version = '2026-01-15'");
+  await page.goto('/account');
+  await expect(heading).toBeVisible();
+  await page.getByRole('button', { name: '同意して使う' }).click();
+  await expect(page.getByRole('heading', { name: 'アカウント' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '利用規約' })).toBeVisible();
+  await expectAccessible(page);
+  expect(await query('select 1 from agreements')).toHaveLength(2);
   expect(problems).toEqual([]);
 });
 
@@ -177,7 +213,7 @@ test('退会すると、自分だけのプロジェクトごと消え、ログ�
   expect(await query('select 1 from projects')).toEqual([]);
 
   // 登録し直しても、前のものは戻らない。
-  await signIn(alice, 'alice@example.com');
+  await register(alice, 'alice@example.com');
   await expect(alice.getByLabel('新しいプロジェクトの名前')).toBeVisible();
   await expect(alice.getByText('Notes')).toHaveCount(0);
   expect(problems).toEqual([]);

@@ -1,5 +1,5 @@
 import type { Me } from '@brainoid/contract';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect } from 'react';
 import { Navigate, Outlet, Route, Routes, useOutletContext } from 'react-router';
 import { ApiError, api } from './api.ts';
@@ -9,6 +9,7 @@ import { AdminPage, Admins } from './pages/admin/admin.tsx';
 import { CouponsPage } from './pages/admin/coupons.tsx';
 import { PeoplePage } from './pages/admin/people.tsx';
 import { PublicationsPage } from './pages/admin/publications.tsx';
+import { Agreement } from './pages/agreement.tsx';
 import { CouponPage } from './pages/coupon.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
@@ -77,6 +78,7 @@ export const useMe = () => useOutletContext<Me>();
 /** ログインと登録が済んだ人だけを中へ通す。 */
 function Members() {
   const { account, signOut } = useSession();
+  const queries = useQueryClient();
   const session = useQuery({
     queryKey: ['session', account?.uid],
     queryFn: api.openSession,
@@ -105,6 +107,9 @@ function Members() {
   // 使っている途中で止められたときも、開いていた画面の代わりに見せる。
   if (session.error instanceof ApiError && session.error.code === 'account_disabled') {
     return <Stopped message={session.error.message} />;
+  }
+  if (session.error instanceof ApiError && session.error.code === 'terms_required') {
+    return <Agreement onAgreed={(me) => queries.setQueryData(['session', account.uid], me)} />;
   }
   if (session.error && !session.data) {
     return (

@@ -8,6 +8,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   email_unverified: 403,
   invite_required: 403,
   account_disabled: 403,
+  terms_required: 403,
   forbidden: 403,
   not_found: 404,
   slug_taken: 409,

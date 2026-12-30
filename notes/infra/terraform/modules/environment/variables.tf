@@ -47,6 +47,23 @@ variable "contact_email" {
   }
 }
 
+variable "terms" {
+  description = "使う人に同意してもらう、利用規約とプライバシーポリシー。versionは、効力が生じる日。変えると、全員に同意し直してもらう。nullなら、同意を求めない"
+  type = object({
+    url         = string
+    privacy_url = string
+    version     = string
+  })
+  default = null
+  validation {
+    condition = var.terms == null ? true : (
+      startswith(var.terms.url, "https://") && startswith(var.terms.privacy_url, "https://") &&
+      can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}$", var.terms.version))
+    )
+    error_message = "urlとprivacy_urlは https:// で始まるURL、versionは 2027-01-15 のような日付にしてください。"
+  }
+}
+
 variable "signup_mode" {
   description = "invite：招待された人だけ。open：だれでも"
   type        = string

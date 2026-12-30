@@ -28,6 +28,11 @@ locals {
   } : {}
   # 相手のIPアドレスが入るヘッダー（domain.tf）。ロードバランサーがなければ、Cloud Runが書くものを見る。
   visitor_env = var.domain == null ? {} : { CLIENT_IP_HEADER = local.client_ip_header }
+  terms_env = var.terms == null ? {} : {
+    TERMS_URL     = var.terms.url
+    PRIVACY_URL   = var.terms.privacy_url
+    TERMS_VERSION = var.terms.version
+  }
   anthropic_env = var.ai_anthropic == null ? {} : {
     ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id
     ANTHROPIC_FEDERATION_RULE_ID = var.ai_anthropic.federation_rule_id
@@ -84,7 +89,7 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.ai_env, local.visitor_env, {
+        for_each = merge(local.database_env, local.ai_env, local.visitor_env, local.terms_env, {
           DB_USER         = google_sql_user.api.name
           AUTH_PROJECT_ID = var.project_id
           AUTH_API_KEY    = google_apikeys_key.web.key_string

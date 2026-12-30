@@ -4,6 +4,7 @@ import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
+import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts';
 import { ensureUsername } from './usernames.ts';
 import type { Identity } from './verify.ts';
 
@@ -61,13 +62,17 @@ export async function registerUser(db: Queryable, identity: Identity): Promise<U
   return user;
 }
 
-export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'> & Administration;
+export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'> &
+  Administration &
+  TermsPolicy;
 
 /** ログイン直後に呼ぶ。登録済みならGoogle側の名前や写真の変更を取り込む。 */
 export async function openSession(
   db: Queryable,
   identity: Identity,
   policy: SignupPolicy,
+  /** いま画面で同意した、規約の版。 */
+  agreed?: string,
   /** 許可リストにない人が、招待もクーポンもなしで登録する前に呼ぶ。 */
   beforeJoin: () => void = () => {},
 ): Promise<User> {
@@ -81,11 +86,16 @@ export async function openSession(
     );
   }
   // 退会した人のほかの端末は、まだログインしたまま。開いただけで、また登録してしまわないようにする。
-  if (!user) requireFreshSignIn(identity);
+  // 規約に同意したばかりなら、開いただけではない。読んでいる間に時間がたっても、そのまま登録する。
+  const hasJustAgreed = agreed !== undefined && agreed === policy.TERMS_VERSION;
+  if (!user && !hasJustAgreed) requireFreshSignIn(identity);
+  await requireAgreement(db, policy, user?.id, agreed);
   if (!isKnown) beforeJoin();
   const changed =
     user?.email !== identity.email ||
     user.displayName !== identity.displayName ||
     user.photoUrl !== identity.photoUrl;
-  return user && !changed ? user : registerUser(db, identity);
+  const current = user && !changed ? user : await registerUser(db, identity);
+  await recordAgreement(db, policy, current.id, agreed);
+  return current;
 }

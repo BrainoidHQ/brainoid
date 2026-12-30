@@ -135,6 +135,44 @@ run "contact_is_one_address" {
   expect_failures = [var.contact_email]
 }
 
+run "terms_need_a_date" {
+  command = plan
+
+  variables {
+    terms = {
+      url         = "https://example.com/terms"
+      privacy_url = "https://example.com/privacy"
+      version     = "第2版"
+    }
+  }
+
+  expect_failures = [var.terms]
+}
+
+run "terms_are_passed" {
+  command = plan
+
+  variables {
+    terms = {
+      url         = "https://example.com/terms"
+      privacy_url = "https://example.com/privacy"
+      version     = "2027-01-15"
+    }
+  }
+
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
+      if contains(["TERMS_URL", "PRIVACY_URL", "TERMS_VERSION"], env.name)
+      } == {
+      TERMS_URL     = "https://example.com/terms"
+      PRIVACY_URL   = "https://example.com/privacy"
+      TERMS_VERSION = "2027-01-15"
+    }
+    error_message = "同意してもらう文書が、APIに渡ること"
+  }
+}
+
 run "unknown_environment" {
   command = plan
 

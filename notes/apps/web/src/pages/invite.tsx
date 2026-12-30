@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { projectPath } from '../links.ts';
 import { Notice } from '../parts/notice.tsx';
+import { AgreementNote } from '../parts/terms-links.tsx';
 import { SignInButton } from './sign-in.tsx';
 
 export function InvitePage() {
@@ -60,6 +61,7 @@ export function InvitePage() {
           >
             参加する
           </button>
+          <AgreementNote action="参加する" />
           <p className="aside">
             {account.email}で参加します。
             <button type="button" className="quiet" onClick={signOut}>

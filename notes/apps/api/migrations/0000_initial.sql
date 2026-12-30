@@ -57,6 +57,13 @@ CREATE TABLE "agents" (
 	"next_run_at" timestamp with time zone
 );
 --> statement-breakpoint
+CREATE TABLE "agreements" (
+	"user_id" uuid NOT NULL,
+	"version" date NOT NULL,
+	"agreed_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "agreements_user_id_version_pk" PRIMARY KEY("user_id","version")
+);
+--> statement-breakpoint
 CREATE TABLE "chat_turns" (
 	"run_id" uuid PRIMARY KEY NOT NULL,
 	"chat_id" uuid NOT NULL,
@@ -294,6 +301,7 @@ ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_payer_id_users_id_fk" FOREIG
 ALTER TABLE "agents" ADD CONSTRAINT "agents_note_id_notes_id_fk" FOREIGN KEY ("note_id") REFERENCES "public"."notes"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agents" ADD CONSTRAINT "agents_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "agents" ADD CONSTRAINT "agents_approved_by_users_id_fk" FOREIGN KEY ("approved_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "agreements" ADD CONSTRAINT "agreements_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chat_turns" ADD CONSTRAINT "chat_turns_run_id_agent_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."agent_runs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chat_turns" ADD CONSTRAINT "chat_turns_chat_id_chats_id_fk" FOREIGN KEY ("chat_id") REFERENCES "public"."chats"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "chats" ADD CONSTRAINT "chats_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

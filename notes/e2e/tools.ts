@@ -81,6 +81,12 @@ export async function signIn(page: Page, email: string): Promise<void> {
   await page.getByRole('button', { name: 'ログイン', exact: true }).click();
 }
 
+/** 初めての人としてログインし、規約に同意して、使い始める。 */
+export async function register(page: Page, email: string): Promise<void> {
+  await signIn(page, email);
+  await page.getByRole('button', { name: '同意して使う' }).click();
+}
+
 export async function expectAccessible(page: Page): Promise<void> {
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, where: nodes.map((n) => n.html) }))).toEqual([]);
@@ -108,7 +114,7 @@ export async function start(browser: Browser): Promise<Visitor> {
   const visitor = await openAs(browser);
   const { page } = visitor;
   await page.goto('/');
-  await signIn(page, 'alice@example.com');
+  await register(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/projects\/notes$/);

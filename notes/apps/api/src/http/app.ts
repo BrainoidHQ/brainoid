@@ -1,4 +1,7 @@
 import {
+  acceptInviteSchema,
+  agreeSchema,
+  applyCouponSchema,
   approveAgentSchema,
   askSchema,
   chatQuestionSchema,
@@ -38,6 +41,7 @@ import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
 import { type AskingDependencies, getAccountPlan, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { findPeople, restorePerson, stopPerson } from '../auth/people.ts';
+import { termsOf } from '../auth/terms.ts';
 import { changeUsername } from '../auth/usernames.ts';
 import { findUser, isAdmin, openSession, toMe, type User } from '../auth/users.ts';
 import type { Identity, VerifyToken } from '../auth/verify.ts';
@@ -192,6 +196,7 @@ export function createApp({
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
       contactEmail: env.CONTACT_EMAIL ?? null,
+      terms: termsOf(env),
       version: env.APP_VERSION,
     } satisfies PublicConfig),
   );
@@ -202,8 +207,8 @@ export function createApp({
     return c.json(await previewInvite(db, token));
   });
   api.post('/invites/accept', authenticated, async (c) => {
-    const { token } = await readJson(c, inviteTokenSchema);
-    return c.json(await acceptInvite(db, c.get('identity'), token));
+    const { token, agreedTerms } = await readJson(c, acceptInviteSchema);
+    return c.json(await acceptInvite(db, env, c.get('identity'), token, agreedTerms));
   });
 
   // クーポンのトークンも、招待と同じ理由で、本文で受け取る。
@@ -212,8 +217,8 @@ export function createApp({
     return c.json(await previewCoupon(db, token));
   });
   api.post('/coupons/apply', authenticated, async (c) => {
-    const { token } = await readJson(c, couponTokenSchema);
-    return c.json(await applyCoupon(db, c.get('identity'), token));
+    const { token, agreedTerms } = await readJson(c, applyCouponSchema);
+    return c.json(await applyCoupon(db, env, c.get('identity'), token, agreedTerms));
   });
 
   // 運営する人だけの道。だれが呼んだかは、ここで1度だけ確かめる。この下に足した道も、必ず守られる。
@@ -269,7 +274,15 @@ export function createApp({
   });
 
   api.post('/session', authenticated, async (c) => {
-    const user = await openSession(db, c.get('identity'), env, () => limited.countSignup(c));
+    const join = () => limited.countSignup(c);
+    const user = await openSession(db, c.get('identity'), env, undefined, join);
+    return c.json(await toMe(db, user, env));
+  });
+  // 規約に同意して、使い始めるか、使い続ける。
+  api.post('/session/agree', authenticated, async (c) => {
+    const { version } = await readJson(c, agreeSchema);
+    const join = () => limited.countSignup(c);
+    const user = await openSession(db, c.get('identity'), env, version, join);
     return c.json(await toMe(db, user, env));
   });
   api.get('/account/plan', authenticated, registered, async (c) =>

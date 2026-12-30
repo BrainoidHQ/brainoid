@@ -46,6 +46,16 @@ variable "contact_email" {
   default     = ""
 }
 
+variable "terms" {
+  description = "使う人に同意してもらう、利用規約とプライバシーポリシー。versionは、効力が生じる日"
+  type = object({
+    url         = string
+    privacy_url = string
+    version     = string
+  })
+  default = null
+}
+
 variable "domain" {
   type    = string
   default = null
@@ -79,6 +89,7 @@ module "environment" {
   allowed_emails       = var.allowed_emails
   admin_emails         = var.admin_emails
   contact_email        = var.contact_email
+  terms                = var.terms
   domain               = var.domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack

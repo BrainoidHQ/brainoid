@@ -20,6 +20,7 @@ export const ERROR_CODES = [
   'email_unverified',
   'invite_required',
   'account_disabled',
+  'terms_required',
   'forbidden',
   'not_found',
   'slug_taken',
@@ -71,6 +72,14 @@ export const updateProjectSchema = z
 export const updateMemberSchema = z.strictObject({ role: z.enum(ROLES) });
 export const inviteTokenSchema = z.strictObject({ token: z.string().min(1).max(200) });
 
+/** 規約の版。効力が生じる日で呼ぶ。 */
+export const termsVersionSchema = z.iso.date();
+export const agreeSchema = z.strictObject({ version: termsVersionSchema });
+/** 登録の入口にもなるので、画面に出した規約の版も受け取る。 */
+export const acceptInviteSchema = inviteTokenSchema.extend({
+  agreedTerms: termsVersionSchema.optional(),
+});
+
 /**
  * 本人が決める、サービス全体で1人だけの名前。重なりは `noteKey` で比べる。
  * `[[名前.icon]]` や `@名前` と本文に書くので、かっこや空白は使えない。見た目が同じ名前を作れないように、
@@ -98,6 +107,15 @@ export const usernameSchema = z
   .refine((name) => !isAiName(name), 'この名前は、AIへのメンションに使っています');
 export const updateAccountSchema = z.strictObject({ username: usernameSchema });
 
+/** 使う人が同意する文書。 */
+export interface Terms {
+  /** 利用規約のURL。 */
+  url: string;
+  /** プライバシーポリシーのURL。 */
+  privacyUrl: string;
+  version: string;
+}
+
 export interface PublicConfig {
   auth: {
     apiKey: string;
@@ -112,6 +130,8 @@ export interface PublicConfig {
   ai: boolean;
   /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
   contactEmail: string | null;
+  /** 決めていなければ、同意を求めない。 */
+  terms: Terms | null;
   version: string;
 }
 
@@ -213,6 +233,7 @@ export const createCouponSchema = z.strictObject({
 });
 export type CreateCoupon = z.infer<typeof createCouponSchema>;
 export const couponTokenSchema = inviteTokenSchema;
+export const applyCouponSchema = acceptInviteSchema;
 
 export interface Coupon {
   id: string;

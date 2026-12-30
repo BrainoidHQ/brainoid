@@ -4,12 +4,15 @@ import { describeSignInError, useSession } from '../auth.tsx';
 import { getContactEmail } from '../contact.ts';
 import { ContactLink } from '../parts/contact-link.tsx';
 import { Logo } from '../parts/logo.tsx';
+import { TermsLinks } from '../parts/terms-links.tsx';
+import { getTerms } from '../terms.ts';
 
 /** 退会し終えて、ログインの画面に戻るときに添える印。 */
 export const WITHDRAWN = 'withdrawn';
 
 export function SignIn() {
   const hasWithdrawn = useLocation().state === WITHDRAWN;
+  const terms = getTerms();
   return (
     <main className="door">
       <h1>
@@ -21,6 +24,11 @@ export function SignIn() {
         <p>書いて、つなげて、話せるノート。</p>
       )}
       <SignInButton />
+      {terms && (
+        <p className="aside">
+          <TermsLinks terms={terms} />
+        </p>
+      )}
     </main>
   );
 }

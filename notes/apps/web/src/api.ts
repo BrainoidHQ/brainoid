@@ -45,6 +45,7 @@ import type {
   UsedCoupon,
   Withdrawal,
 } from '@brainoid/contract';
+import { getTerms } from './terms.ts';
 
 /** 画面にそのまま出せる失敗。messageはサーバーが書いた文章か、通信の失敗。 */
 export class ApiError extends Error {
@@ -109,13 +110,15 @@ const note = (slug: string, noteId: string) => `${project(slug)}/notes/${noteId}
 export const api = {
   config: () => request<PublicConfig>('GET', '/config'),
   openSession: () => request<Me>('POST', '/session'),
+  agree: (version: string) => request<Me>('POST', '/session/agree', { version }),
   changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
   previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
   withdraw: () => request<void>('DELETE', '/account'),
   getAccountPlan: () => request<AccountPlan>('GET', '/account/plan'),
 
   previewCoupon: (token: string) => request<CouponPreview>('POST', '/coupons/preview', { token }),
-  applyCoupon: (token: string) => request<UsedCoupon>('POST', '/coupons/apply', { token }),
+  applyCoupon: (token: string) =>
+    request<UsedCoupon>('POST', '/coupons/apply', { token, agreedTerms: getTerms()?.version }),
   listCoupons: () => request<Coupon[]>('GET', '/admin/coupons'),
   createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/admin/coupons', input),
   revokeCoupon: (id: string) => request<void>('DELETE', `/admin/coupons/${id}`),
@@ -152,7 +155,11 @@ export const api = {
   revokeInvite: (slug: string, id: string) =>
     request<void>('DELETE', `${project(slug)}/invites/${id}`),
   previewInvite: (token: string) => request<InvitePreview>('POST', '/invites/preview', { token }),
-  acceptInvite: (token: string) => request<{ slug: string }>('POST', '/invites/accept', { token }),
+  acceptInvite: (token: string) =>
+    request<{ slug: string }>('POST', '/invites/accept', {
+      token,
+      agreedTerms: getTerms()?.version,
+    }),
 
   listNotes: (slug: string, after: string | null) =>
     request<NoteList>(

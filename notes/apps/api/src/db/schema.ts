@@ -63,6 +63,19 @@ export const users = pgTable('users', {
   disabledReason: text(),
 });
 
+/** 利用規約とプライバシーポリシーに、いつ、どの版で同意したか（auth/terms.ts）。 */
+export const agreements = pgTable(
+  'agreements',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    version: date().notNull(),
+    agreedAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.version] })],
+);
+
 export const projects = pgTable(
   'projects',
   {

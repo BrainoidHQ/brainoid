@@ -7,6 +7,7 @@ import {
   type UsedCoupon,
 } from '@brainoid/contract';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { recordAgreement, requireAgreement, type TermsPolicy } from '../auth/terms.ts';
 import { createToken, hashToken } from '../auth/tokens.ts';
 import { findUser, registerUser } from '../auth/users.ts';
 import type { Identity } from '../auth/verify.ts';
@@ -119,8 +120,10 @@ export async function previewCoupon(db: Queryable, token: string): Promise<Coupo
  */
 export async function applyCoupon(
   db: Database,
+  policy: TermsPolicy,
   identity: Identity,
   token: string,
+  agreed?: string,
 ): Promise<UsedCoupon> {
   return db.transaction(async (tx) => {
     // 同時に使われても人数を超えないように、クーポンの行を押さえる。
@@ -136,7 +139,9 @@ export async function applyCoupon(
     }
     if (!isUsable(coupon)) throw unusable();
     // 利用者の行も押さえるので、同じ人が2枚を同時に使っても、2枚分の期間になる。
+    if (!known) await requireAgreement(tx, policy, undefined, agreed);
     const user = await registerUser(tx, identity);
+    await recordAgreement(tx, policy, user.id, agreed);
     const current = await planOf(tx, user.id);
     if (current.plan === 'ai' && current.endsAt === null) {
       throw new AppError(

@@ -9,6 +9,7 @@ import { AuthProvider, connectAuth } from './auth.tsx';
 import { prepareContact } from './contact.ts';
 import { Notice } from './parts/notice.tsx';
 import { syncWith } from './sync/url.ts';
+import { prepareTerms } from './terms.ts';
 import './styles.css';
 
 const container = document.getElementById('root');
@@ -44,11 +45,12 @@ const queries = new QueryClient({
 });
 
 try {
-  const { auth: config, syncUrl, ai, contactEmail } = await api.config();
+  const { auth: config, syncUrl, ai, contactEmail, terms } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
   prepareAi(ai);
   prepareContact(contactEmail);
+  prepareTerms(terms);
   root.render(
     <StrictMode>
       <QueryClientProvider client={queries}>

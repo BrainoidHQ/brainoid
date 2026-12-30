@@ -10,7 +10,9 @@ import { projectPath, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
+import { TermsLinks } from '../parts/terms-links.tsx';
 import { forgetUnsent } from '../sync/unsent.ts';
+import { getTerms } from '../terms.ts';
 import { WITHDRAWN } from './sign-in.tsx';
 
 export function AccountPage() {
@@ -24,6 +26,8 @@ export function AccountPage() {
       await queries.invalidateQueries({ queryKey: ['projects'] });
     },
   });
+
+  const terms = getTerms();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,6 +81,13 @@ export function AccountPage() {
         </button>
         <Withdrawal />
       </section>
+      {terms && (
+        <p>
+          <small>
+            <TermsLinks terms={terms} />
+          </small>
+        </p>
+      )}
     </>
   );
 }

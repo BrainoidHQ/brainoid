@@ -3,6 +3,7 @@ import {
   expectAccessible,
   openAs,
   query,
+  register,
   resetDatabase,
   signIn,
   startSync,
@@ -19,7 +20,7 @@ test.beforeEach(resetDatabase);
 test('クーポンを作って友達に渡し、友達が自分のプロジェクトで使い始める', async ({ browser }) => {
   const { page: alice, problems: aliceProblems } = await openAs(browser);
   await alice.goto('/account');
-  await signIn(alice, 'alice@example.com');
+  await register(alice, 'alice@example.com');
   await expect(alice.getByText('無料プラン')).toBeVisible();
   await expect(alice.getByText('今月使えるAIの残りは100%です。')).toBeVisible();
   await alice.goto('/admin');
@@ -72,7 +73,7 @@ test('クーポンを作って友達に渡し、友達が自分のプロジェ�
 test('取り消したクーポンや、欠けたリンクは、使えないと伝える', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/admin');
-  await signIn(page, 'alice@example.com');
+  await register(page, 'alice@example.com');
   await page.getByRole('link', { name: 'クーポンを開く' }).click();
   await page.getByLabel('渡す人のメモ').fill('キャロルさん');
   await page.getByRole('button', { name: 'クーポンを作る' }).click();

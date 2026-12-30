@@ -5,9 +5,9 @@ import {
   lines,
   openAs,
   openNote,
+  register,
   resetDatabase,
   type Sync,
-  signIn,
   start,
   startSync,
   stored,
@@ -140,7 +140,7 @@ test('空の行の「＋」からも、同じ一覧が開く', async ({ browser 
 test('最初のプロジェクトに、書き換えて試せる使い方のノートがある', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
   await page.goto('/');
-  await signIn(page, 'alice@example.com');
+  await register(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
   await page.keyboard.press('Enter');
   await page.getByRole('link', { name: /はじめに/ }).click();

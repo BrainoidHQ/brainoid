@@ -1,3 +1,4 @@
+import { termsVersionSchema } from '@brainoid/contract';
 import { z } from 'zod';
 
 const list = z
@@ -91,6 +92,11 @@ const serverSchema = askingSchema.extend({
   ADMIN_EMAILS: emails,
   /** 公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
   CONTACT_EMAIL: optional(z.email()),
+  /** 使う人に同意してもらう文書。3つとも空なら、同意を求めない。版を変えると、全員に同意し直してもらう。 */
+  TERMS_URL: optional(z.url()),
+  PRIVACY_URL: optional(z.url()),
+  /** 効力が生じる日。例：2027-01-15 */
+  TERMS_VERSION: optional(termsVersionSchema),
   WEB_DIST: z.string().optional(),
   CLIENT_IP_HEADER,
   LIMITS_SCALE,
@@ -140,7 +146,12 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 }
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
-  return withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(withCloudRun(source))));
+  const env = withWholeQueue(withoutEmulatorInProduction(serverSchema.parse(withCloudRun(source))));
+  const terms = [env.TERMS_URL, env.PRIVACY_URL, env.TERMS_VERSION];
+  if (terms.some(Boolean) && !terms.every(Boolean)) {
+    throw new Error('TERMS_URL、PRIVACY_URL、TERMS_VERSION は、そろえて設定してください');
+  }
+  return env;
 }
 
 /**

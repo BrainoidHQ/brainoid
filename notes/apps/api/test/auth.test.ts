@@ -142,6 +142,19 @@ describe('設定と入口', () => {
     ).toBeDefined();
   });
 
+  it('規約の設定は、3つそろえるか、3つとも空にする', () => {
+    const terms = {
+      TERMS_URL: 'https://example.com/terms',
+      PRIVACY_URL: 'https://example.com/privacy',
+      TERMS_VERSION: '2027-01-15',
+    };
+    expect(parseServerEnv({ ...base, ...terms })).toMatchObject(terms);
+    const empty = { TERMS_URL: '', PRIVACY_URL: '', TERMS_VERSION: '' };
+    expect(parseServerEnv({ ...base, ...empty }).TERMS_VERSION).toBeUndefined();
+    expect(() => parseServerEnv({ ...base, ...terms, PRIVACY_URL: '' })).toThrow('PRIVACY_URL');
+    expect(() => parseServerEnv({ ...base, ...terms, TERMS_VERSION: '第2版' })).toThrow();
+  });
+
   it('大きすぎる本文、壊れたJSON、ないAPIを、決まった形のエラーで返す', async () => {
     const post = (body: string) =>
       rawRequest('/api/invites/preview', {

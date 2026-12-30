@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { formatDay, formatMonths } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
+import { AgreementNote } from '../parts/terms-links.tsx';
 import { SignInButton } from './sign-in.tsx';
 
 /** もらったクーポンを使う。まだ登録していない人は、ここが登録の入口にもなる。 */
@@ -86,6 +87,7 @@ export function CouponPage() {
           >
             クーポンを使う
           </button>
+          <AgreementNote action="クーポンを使う" />
           <p className="aside">
             {account.email}で使います。
             <button type="button" className="quiet" onClick={signOut}>

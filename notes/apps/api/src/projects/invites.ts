@@ -5,6 +5,7 @@ import {
   type InvitePreview,
 } from '@brainoid/contract';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { recordAgreement, requireAgreement, type TermsPolicy } from '../auth/terms.ts';
 import { createToken, hashToken } from '../auth/tokens.ts';
 import { findUser, registerUser, type User } from '../auth/users.ts';
 import type { Identity } from '../auth/verify.ts';
@@ -103,13 +104,17 @@ export async function previewInvite(db: Queryable, token: string): Promise<Invit
 /** 招待を受ける。まだ登録していない人は、ここで利用者になる。 */
 export async function acceptInvite(
   db: Database,
+  policy: TermsPolicy,
   identity: Identity,
   token: string,
+  agreed?: string,
 ): Promise<{ slug: string }> {
   return db.transaction(async (tx) => {
     const { invite, project } = await findUsable(tx, token);
-    await findUser(tx, identity); // 停止中のアカウントなら、ここで止まる
+    const known = await findUser(tx, identity); // 停止中のアカウントなら、ここで止まる
+    if (!known) await requireAgreement(tx, policy, undefined, agreed);
     const user = await registerUser(tx, identity);
+    await recordAgreement(tx, policy, user.id, agreed);
     const joined = await tx
       .insert(projectMembers)
       .values({ projectId: project.id, userId: user.id, role: 'member' })

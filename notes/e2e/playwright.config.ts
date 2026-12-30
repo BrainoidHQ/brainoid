@@ -57,6 +57,9 @@ export default defineConfig({
         ALLOWED_EMAILS: 'alice@example.com',
         ADMIN_EMAILS: 'alice@example.com',
         CONTACT_EMAIL: 'support@example.com',
+        TERMS_URL: 'https://example.com/terms',
+        PRIVACY_URL: 'https://example.com/privacy',
+        TERMS_VERSION: '2027-01-15',
         ...LIMITS,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',
