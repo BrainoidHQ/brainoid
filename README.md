@@ -1,42 +1,29 @@
-# brainoid
+# Brainoid
 
-brainoidシリーズの製品を、1つのリポジトリにまとめています。
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-| フォルダ          | 製品                                                                                           |
-| ----------------- | ---------------------------------------------------------------------------------------------- |
-| [`notes`](notes/) | Brainoid Notes：Scrapboxの軽さのまま、文章が消えず、AIも同じノートで一緒に書ける知識管理ツール |
+Brainoid is a family of open source products, developed together in one repository.
 
-製品ごとに、フォルダの中だけで動かし、確かめ、配備できるようにします。使う道具や依存の版も、製品ごとに決めます。始め方は、それぞれの `README.md` にあります。
+| Directory         | Product                                                                                                                      |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [`notes`](notes/) | **Brainoid Notes**: a lightweight knowledge base designed so that your text is never lost, with AI writing in the same notes |
 
-## 製品を足すとき
+## Getting started
 
-GitHubの設定はリポジトリ全体で共有されるので、名前の頭に製品の名前を付けて分けます。
+Each product runs, tests, and deploys from its own directory, with its own tools and dependency versions. To run a product on your machine, follow its `README.md`:
 
-| 何を                             | どう置くか                                    | Notesの例              |
-| -------------------------------- | --------------------------------------------- | ---------------------- |
-| コード、依存、手順書             | 製品のフォルダの中                            | `notes/`               |
-| GitHub Actions                   | `.github/workflows/<製品>-*.yml`              | `notes-ci.yml`         |
-| Dependabotの項目                 | `.github/dependabot.yml` に、製品ごとに書く   | `directory: /notes`    |
-| 必須にする確かめ（jobの `name`） | `<製品>-*`                                    | `notes-check`          |
-| GitHubの環境                     | `<製品>-dev`、`<製品>-staging`、`<製品>-prod` | `notes-dev`            |
-| GitHubの、共有の変数             | `<製品>_*`                                    | `NOTES_DEPLOY_ENABLED` |
-| Google Cloudのプロジェクト       | 環境ごとに1つ。製品では分けない               | `my-brainoid-dev`      |
-| Google Cloudの中の名前           | `brainoid-<製品>` で始める                    | `brainoid-notes-sync`  |
+- [Brainoid Notes](notes/README.md#getting-started)
 
-Google Cloudのプロジェクトは、製品で共用します。ほかの製品を壊さないように、次の3つを守ります。
+## Contributing
 
-- プロジェクトに1つしかない設定（ログインなど）は、Terraformに書かず、画面から足す。書くと、ほかの製品の設定を消してしまう
-- 権限は、その製品のサービスとデータベースだけに絞る。AIを呼ぶ権限のように絞れないものだけ、プロジェクト全体に付ける
-- ログインは共通なので、ログインできた人でも、その製品を使ってよいかは製品ごとに確かめる
+[CONTRIBUTING.md](CONTRIBUTING.md) explains how to propose a change, and how to add a product to this repository.
 
-構成を反映するための、承認の要る環境は、後ろに `-terraform` を付けます（`notes-dev-terraform`）。
+## Security
 
-GitHub Actionsを動かすのは、その製品が変わったときだけにします。`notes-ci.yml`、`notes-terraform.yml`、`notes-deploy.yml`、`notes-promote.yml` をまねてください。pull requestの確かめを `on.pull_request.paths` で絞ると、ほかの製品だけを変えたときに「待ち」のまま残り、マージできなくなります。
+Please do not report vulnerabilities in public issues. [SECURITY.md](SECURITY.md) explains how to report them privately.
 
-## ライセンス
+## License
 
-[AGPL-3.0](LICENSE)です。改造したものをサービスとして公開するときは、使う人がそのコードを受け取れるようにしてください。
+Brainoid is licensed under the [GNU Affero General Public License v3.0](LICENSE). If you run a modified version as a network service, you must offer its source code to the people who use it.
 
 Copyright (C) 2026 The Brainoid Authors
-
-脆弱性の知らせ方は [SECURITY.md](SECURITY.md) にあります。

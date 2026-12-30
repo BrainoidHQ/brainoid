@@ -1,0 +1,117 @@
+# Notes
+
+This document describes how notes behave: writing, types and properties, links, import and export, and mentions.
+
+The user interface is in Japanese. Where it helps, this document gives the label on the screen in parentheses.
+
+- [Writing](#writing)
+- [Kinds, types, and properties](#kinds-types-and-properties)
+- [Lists and cover images](#lists-and-cover-images)
+- [Names and links](#names-and-links)
+- [Import](#import)
+- [Export](#export)
+- [Mentions](#mentions)
+
+## Writing
+
+- **Line styles.** Change the style of a line in any of three ways: type a symbol and a space at the start of the line (`-`, `>`, `#`), choose from the menu that opens with `/`, or select text and use the buttons that appear.
+- **Text styles.** Select text and use the buttons. A typed `**` stays as it is. Markdown symbols are read when you paste Markdown, and written when you export.
+- **Images.** Add an image by its `https` URL. If the URL is recognizable as an image, for example because it ends in `.jpg`, pasting it is enough. The first undo turns the image back into a link. For any other URL, choose Image (`画像`) from the `/` menu. Brainoid Notes does not store image files.
+
+## Kinds, types, and properties
+
+- A **kind** is the role of a note in the app: Note (`ノート`), Agent (`エージェント`), or Class (`クラス`). Choose it from the menu below the title. New notes start as Note.
+- A **type** says what the note is about. Give a note one type with any name you like, such as "Book". The note then appears in the list on the note named "Book".
+- A **property** is a field such as "Author" or "Date read". It holds any number of values, and each value is a link or plain text. Properties are stored apart from the text, so the same property never appears twice on a note.
+
+### Classes
+
+Set the kind of the note that names a type to Class to choose which properties its notes show and what each one holds, such as a person, a date, or an image. These properties also become the columns of the list.
+
+- If a property such as "Cover" is set to hold an image, a URL in it is shown as an image. In a property without a setting, only URLs that are recognizable as images are shown that way.
+- The settings of a class help people write and never reject anything. A property can stay empty or hold something else. Classes do not inherit from each other.
+
+### Writing properties in the text
+
+Type `Author:: [[Jane Austen]]` in the text and press Enter, and it moves to the properties. Full-width colons (`：：`) work too. `type:: [[Book]]` and `型:: Book` set the type.
+
+Only ordinary lines without indentation move. These stay in the text:
+
+- Lines inside lists, quotes, and headings
+- Lines that were broken with Shift+Enter
+- Lines without a value
+- Pasted lines
+
+## Lists and cover images
+
+The list of all notes and the lists on types such as "Book" can be shown as a grid (`グリッド`) or as rows (`リスト`). They start as a grid of cover images and titles. A list that is grouped, for example by author, is laid out group by group. The browser remembers the choice for each list.
+
+The cover image is the first of these that exists (`apps/api/src/notes/covers.ts`):
+
+1. The image in the property that comes first in the class
+2. An image in another property
+3. The first image in the text
+
+A note without any image shows the beginning of its text.
+
+## Names and links
+
+Types and property names are ordinary notes. Open the note "Author" to see a list for each author. Renaming a note also changes its name in properties. Links are looked up by name, so opening "Jane Austen" shows its list even if nobody has created that note.
+
+## Import
+
+You can import Markdown files and JSON exports from other note-taking tools.
+
+- Properties are read from the YAML between the `---` lines at the top of a file, and from lines such as `Author:: …` in the text. Anything that cannot be read stays in the text.
+- `Name:: value` inside a list or a quote is copied to the properties and also stays in the text.
+- If a file names two types, the first becomes the type and the other stays in the text.
+
+## Export
+
+Exported files follow version 0.3 of the [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format). They are Markdown with YAML front matter, so people, AI, and other tools can read them as they are. Save a single note with "Save as Markdown" (`Markdownで保存`), or export the whole project as a zip file from the project settings.
+
+`packages/document/src/note-file.ts` defines the format, and `file-links.ts` in the same directory defines the links.
+
+| Written to the file | Contents                                                                                                                                                                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`              | The type of the note, or the name of its kind if it has no type                                                                                                                                                                                      |
+| `title`             | The title. It is not repeated in the text                                                                                                                                                                                                            |
+| `x-brainoid-kind`   | The kind: `note`, `agent`, or `class`                                                                                                                                                                                                                |
+| Properties          | Their names and values, unchanged. Links in values stay as `[[Jane Austen]]`                                                                                                                                                                         |
+| `status: draft`     | Only on drafts created by an agent                                                                                                                                                                                                                   |
+| `generated`         | When the current contents were written, and by whom: `human:<username>` for a person, the model name for AI, or `process:brainoid-notes-import` if the note is unchanged since import. If a person and AI wrote one after the other, it names the AI |
+| `index.md`          | The OKF version, and a list of all notes by `type`. Only in the zip file                                                                                                                                                                             |
+
+- **Links in the text become links to files.** OKF does not read `[[ ]]` as a link, so `[[Jane Austen]]` becomes `[Jane Austen](Jane%20Austen.md)`. Links to other projects and icons of people have no file to point to, so they stay as text.
+- **Properties that contain links are repeated after the text**, under the heading `# プロパティ`, because OKF tools do not follow links in the front matter.
+- **Names that OKF defines are not used for properties.** A property named `status` is written as `x-brainoid-status`. `tags`, and a `description` with a single value, mean the same in OKF and are written unchanged.
+- **Importing an exported file restores the note.** Import reverses all of the above and does not turn `index.md` into a note. Two things are not restored: the draft mark, and who wrote the note.
+
+### Moving to a newer version of OKF
+
+OKF has not reached version 1.0, so the format can still change. To move to a newer version:
+
+1. Update `OKF_VERSION` and the list of names that OKF defines (`DEFINED`).
+2. Export a project, unpack the zip file, and check it with `skills/okf-generate/scripts/validate.py` from the OKF repository.
+
+## Mentions
+
+Type `@` to see AI, the agents, and the members of the project. The choice is written into the text as follows.
+
+| Mention | Text in the note       | What it does                                                                       |
+| ------- | ---------------------- | ---------------------------------------------------------------------------------- |
+| AI      | `@AI`                  | Shown as a filled label. Press Enter to ask                                        |
+| Agent   | `@[[Research helper]]` | Shown as a filled label. Press Enter to ask, or select it to open the agent's note |
+| Member  | `@username`            | Shown in color and bold. Nobody is notified                                        |
+
+### Agent names
+
+Agent names can contain spaces, so they are written in the same brackets as links. The brackets are added when you choose an agent from the list, or when you type `@`, the full name, and a space. The mention is also a link: renaming the agent updates the text, and the notes that asked the agent appear under the backlinks (`このノートへのリンク`) of its note.
+
+### Usernames
+
+- A mention written with an earlier username is shown with the current one.
+- The first username is a temporary one that starts with `user-`. It is never made from a person's real name.
+- Names that could be mistaken for the people who run the service, such as `admin`, cannot be used (`apps/api/src/auth/usernames.ts`).
+- A username that starts with an ASCII letter or digit can contain only ASCII letters, digits, `-`, and `_`. This makes the end of the name clear when Japanese text follows without a space, as in `@taroさん`. Put a space after a Japanese username.
+- Names of people who do not exist, email addresses, and `@` inside code are plain text.

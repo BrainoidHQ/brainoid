@@ -21,7 +21,7 @@ updates:
     directory: /notes
     schedule:
       interval: weekly
-    # 0にすると、脆弱性の修正だけになる。lexicalとYjsの版は、人が組で上げる（notes/README.md）。
+    # 0にすると、脆弱性の修正だけになる。lexicalとYjsの版は、人が組で上げる（notes/docs/development.md）。
     open-pull-requests-limit: 0
     groups:
       # 大きな版の変更は壊れやすいので、まとめずに1つずつ出させる。

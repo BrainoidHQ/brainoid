@@ -2,18 +2,18 @@
 project_id = "my-brainoid-prod"
 # gh api repos/<持ち主>/brainoid --jq .id で出る番号
 github_repository_id = "123456789"
-# Notesを開くドメイン。使い始めたら変えない。docs/setup-google-cloud.md の「prodのドメインを用意する」
+# Notesを開くドメイン。使い始めたら変えない。docs/setup-google-cloud.md の「Prepare the domain for prod」
 domain         = "notes.example.com"
 allowed_emails = ["you@example.com"]
-# クーポンを作れる人。docs/setup-google-cloud.md の「友達に使ってもらう」
+# クーポンを作れる人。docs/setup-google-cloud.md の「Invite your first users」
 admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
-# Slackで知らせるなら、先に画面でつなぐ。docs/setup-google-cloud.md の「知らせをSlackで受け取る」
+# Slackで知らせるなら、先に画面でつなぐ。docs/setup-google-cloud.md の「Receive alerts in Slack」
 # alert_slack = "Brainoid Notes"
 # 公開ノートの問題を、外の人が知らせる窓口。だれにでも見える
 # contact_email = "support@example.com"
 # 使う人に同意してもらう文書。versionは、効力が生じる日。pointsは、同意の画面に出す要点
-# 変えるときは、消さずに下に足す。docs/setup-google-cloud.md の「規約に同意してもらう」
+# 変えるときは、消さずに下に足す。docs/setup-google-cloud.md の「Ask users to accept your terms」
 # terms = [
 #   {
 #     version     = "2027-01-15"

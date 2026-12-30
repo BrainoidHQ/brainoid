@@ -1,0 +1,59 @@
+# Development
+
+This document covers changes that need extra care. To run the app and its tests, see the [README](../README.md#getting-started).
+
+- [Upgrading Lexical and Yjs](#upgrading-lexical-and-yjs)
+- [Changing the document format](#changing-the-document-format)
+- [Changing the database schema](#changing-the-database-schema)
+- [Changing the command menu and the guide](#changing-the-command-menu-and-the-guide)
+
+## Upgrading Lexical and Yjs
+
+`@lexical/y` and `@y/y` are experimental releases. Always pin their versions as a set, and run these tests before you upgrade:
+
+```sh
+CONVERGENCE_RUNS=1000 pnpm --filter @brainoid/document test
+pnpm --filter @brainoid/api test
+pnpm build && pnpm test:e2e
+```
+
+> [!IMPORTANT]
+> Do not upgrade if even one character is lost.
+
+If the new version changes `LAYOUT_VERSION` in `@lexical/y`, also follow the next section.
+
+## Changing the document format
+
+Every saved document carries a format number, `DOCUMENT_FORMAT` in `packages/contract/src/sync.ts`. Follow these steps when you change any of the following:
+
+- The nodes or fields of the text (`packages/document/src/nodes.ts`)
+- How types and properties are stored (`packages/document/src/facts.ts`)
+- The format that `@lexical/y` writes
+
+1. With the version before the change, create a document that contains links, bold text, a type, and properties. Also create an update written by a page that had this document open. Put both in `packages/document/test/`. The current one is `layout-3.json`.
+2. Increase `DOCUMENT_FORMAT` by one.
+3. If you changed nodes, fields, or how types and properties are stored, add the conversion from the previous number to `MIGRATIONS` in `packages/document/src/server.ts`. `@lexical/y` converts its own format.
+4. In `packages/document/test/format.test.ts`, check that the document from step 1 keeps all of its text and properties, and that an update that was not sent yet still applies.
+
+### What happens when you deploy it
+
+- **Notes** are converted one at a time, the next time someone opens or writes to them. The conversion only adds one update and never rewrites earlier ones, so conversions must never be deleted.
+- **Open pages** of the old version ask people to reload once the new version is available. Changes that were not sent yet stay in the browser and are sent after the reload.
+- **Old servers** neither read nor write converted notes.
+
+> [!WARNING]
+> If you roll back to the previous version, notes that were already converted cannot be opened until you deploy the new version again.
+
+History keeps earlier versions as Markdown with the values of types and properties, so it stays readable after a format change.
+
+## Changing the database schema
+
+1. Edit `apps/api/src/db/schema.ts`.
+2. Run `pnpm db:generate` to create a migration. Read the migration before you commit it.
+
+Migrations run while the previous version of the API is still serving requests. To remove or rename a column, first release a version that no longer uses it, and change the column in the version after that.
+
+## Changing the command menu and the guide
+
+- The menu that opens with `/` is in `apps/web/src/editor/command-menu.tsx`.
+- The guide note that every new project starts with is in `apps/api/src/projects/guide.ts`.

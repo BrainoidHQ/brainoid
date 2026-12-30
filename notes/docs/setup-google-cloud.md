@@ -1,113 +1,141 @@
-# Google Cloudの準備
+# Setting up Google Cloud
 
-環境は `dev`、`staging`、`prod` の3つで、環境ごとにGoogle Cloudのプロジェクトを1つ使います。
+This guide deploys Brainoid Notes to Google Cloud. There are three environments, `dev`, `staging`, and `prod`, and each uses one Google Cloud project.
 
-プロジェクトは、ほかのbrainoidの製品と共用できます。Notesが作るものの名前は、すべて `brainoid-notes` で始まります。配備とデータベースの権限も、Notesのものだけに絞ってあります。共用になるのは、次の2つです。
+- [Before you begin](#before-you-begin)
+- [1. Create the infrastructure](#1-create-the-infrastructure)
+- [2. Enable Google sign-in](#2-enable-google-sign-in)
+- [3. Enable the AI model](#3-enable-the-ai-model)
+- [4. Connect GitHub](#4-connect-github)
+- [5. Add staging and prod](#5-add-staging-and-prod)
+- [6. Apply infrastructure changes with GitHub Actions](#6-apply-infrastructure-changes-with-github-actions)
+- [Receive alerts in Slack](#receive-alerts-in-slack)
+- [Invite your first users](#invite-your-first-users)
+- [Promote a version](#promote-a-version)
+- [Scale up prod](#scale-up-prod)
+- [Open sign-up to everyone](#open-sign-up-to-everyone)
+- [Upgrade to a version that adds infrastructure](#upgrade-to-a-version-that-adds-infrastructure)
+- [Use your own domain for dev or staging](#use-your-own-domain-for-dev-or-staging)
+- [Troubleshooting](#troubleshooting)
 
-- **ログイン**：利用者の一覧と、ログインの画面に出るアプリ名。使ってよい人かどうかは、Notesが自分で確かめる。Notesを退会した人も、ほかの製品で使っているかもしれないので、一覧には残る
-- **AIのモデルの割り当て**：ほかの製品がたくさん呼ぶと、Notesの返事が待たされることがある
+## Before you begin
 
-データベースは、製品と環境ごとに1つずつ作ります。環境を増やすと、その分の費用も増えます。まず1〜4で `dev` だけを作り、動くことを確かめてから、5で `staging` と `prod` を足すのがおすすめです。使う人が少ない間は、`staging` を作らず、`dev` から `prod` へ直接進めても構いません。
+You need:
 
-必要なもの：
+- `gcloud`, and Terraform 1.11 or later
+- A Google Cloud project with billing enabled, and the Owner role on it
+- A GitHub repository for the code. `gh api repos/<owner>/brainoid --jq .id` prints the repository ID that goes into `terraform.tfvars`
+- If the repository is private, a paid GitHub plan: Pro for a personal account, or Team or higher for an organization. On the free plan, private repositories cannot use the environments that step 4 needs ([GitHub documentation](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment))
 
-- `gcloud`、Terraform 1.11以上
-- 課金を有効にしたGoogle Cloudのプロジェクトと、そのオーナー権限
-- コードを入れるGitHubのリポジトリ。`terraform.tfvars` に書く番号は、`gh api repos/<持ち主>/brainoid --jq .id` で分かる
-- リポジトリが非公開なら、GitHubの有料プラン（個人ならPro、組織ならTeam以上）。無料プランの非公開リポジトリでは、4で使う「環境」が作れない（[公式の説明](https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment)）
+Each environment has its own database, so every environment adds to the cost. We recommend creating only `dev` with steps 1 to 4, checking that it works, and then adding `staging` and `prod` in step 5. While few people use the service, you can skip `staging` and promote from `dev` to `prod`.
 
-## 1. 構成を作る
+### Sharing a project with other Brainoid products
 
-コマンドは、`notes/` に入ってから動かします。
+A Google Cloud project can be shared with other Brainoid products. The names of everything Notes creates start with `brainoid-notes`, and permissions for deployment and databases cover only Notes. Two things are shared:
+
+- **Sign-in:** the list of users, and the app name on the sign-in screen. Notes checks for itself whether a person may use it. People who delete their Notes account stay in the list, because they may use another product.
+- **The quota for AI models:** if another product makes many requests, replies in Notes can be delayed.
+
+## 1. Create the infrastructure
+
+Run the commands in `notes/`.
 
 ```sh
 gcloud auth login
 gcloud auth application-default login
-infra/bootstrap.sh <プロジェクトID>
+infra/bootstrap.sh <project-id>
 
 cd infra/terraform/environments/dev
-cp terraform.tfvars.example terraform.tfvars   # 値を自分のものに直す
-terraform init -backend-config="bucket=<プロジェクトID>-tfstate"
+cp terraform.tfvars.example terraform.tfvars   # replace the values with your own
+terraform init -backend-config="bucket=<project-id>-tfstate"
 terraform apply
 ```
 
-最初の `terraform apply` は、データベースを作るので時間がかかります。「API has not been used」や「it is disabled」と出て止まったら、APIが使えるようになるのを数分待って、もう一度 `terraform apply` してください。
+The first `terraform apply` creates the database and takes a while. If it stops with "API has not been used" or "it is disabled", wait a few minutes for the API to become available and run `terraform apply` again.
 
-作られた `.terraform.lock.hcl` はコミットしてください。`terraform.tfvars` はメールアドレスを含むので、Gitに入りません。
+Commit the generated `.terraform.lock.hcl`. Git ignores `terraform.tfvars`, because it contains email addresses.
 
-## 2. Googleログインを有効にする
+## 2. Enable Google sign-in
 
-ここは画面で行います。ログインの設定はプロジェクトに1つしかなく、ほかの製品と共用するためです。もう済んでいる手順は飛ばしてください。**すでにあるドメインやクライアントは、ほかの製品が使っているので、消さないでください。**
+Do this step in the Google Cloud console. A project has only one set of sign-in settings, and it is shared with other products. Skip anything that is already done.
 
-1. Google Cloudの「Google Auth Platform」で、アプリ名と連絡先を登録する。アプリ名は、どの製品のログインにも出るので「Brainoid」のようにする。公開範囲が「テスト」の間は、登録したテストユーザーしかログインできないので、使う人が決まったら「本番」にする
-2. 「クライアント」で、種類が「ウェブ アプリケーション」のクライアントを作る。承認済みのリダイレクトURIは `https://<プロジェクトID>.firebaseapp.com/__/auth/handler`
-3. 「Identity Platform」を開き、まだなら有効にする。「プロバイダ」でGoogleを追加し、2のクライアントIDとシークレットを入れる
-4. 「Identity Platform」の「設定」→「セキュリティ」の「承認済みドメイン」に、Notesのドメインを足す。`terraform output app_url` に出るURLから `https://` を除いたもの
-5. 「プロバイダ」の画面の「アプリケーション設定の詳細」に出る `authDomain` が、`<プロジェクトID>.firebaseapp.com` と同じか確かめる。違っていたら、`infra/terraform/modules/environment/main.tf` の `auth_domain` と、2のURIをその値に合わせる
+> [!WARNING]
+> Do not delete existing domains or clients. Other products use them.
 
-## 3. AIのモデルを有効にする
+1. In **Google Auth Platform**, register the app name and contact details. The app name appears when people sign in to any of the products, so choose a name such as "Brainoid". While the publishing status is **Testing**, only registered test users can sign in. Change it to **In production** once you know who will use the service.
+2. Under **Clients**, create a client of the type **Web application**. Set the authorized redirect URI to `https://<project-id>.firebaseapp.com/__/auth/handler`.
+3. Open **Identity Platform** and enable it if necessary. Under **Providers**, add Google, and enter the client ID and secret from the previous step.
+4. In **Identity Platform**, go to **Settings** > **Security** and add the domain of Notes to **Authorized domains**. It is the URL printed by `terraform output app_url`, without `https://`.
+5. On the **Providers** page, open the application setup details and check that `authDomain` is `<project-id>.firebaseapp.com`. If it differs, change `auth_domain` in `infra/terraform/modules/environment/main.tf` and the redirect URI from step 2 to match it.
 
-ここも画面で行います。利用規約への同意が要るためです。
+## 3. Enable the AI model
 
-1. Google CloudのModel Gardenで「Claude Sonnet 5.6」を開き、「有効にする」を押す。手順は[公式の説明](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/use-claude)にある
-2. 「割り当て」で、このモデルを呼べる回数が0になっていないか確かめる。0なら、増やすように申し込む
-3. プロジェクトがGoogle Cloudの「組織」に入っているときだけ：`@AI` とエージェントが使うWeb検索は、最初は組織の決まりで止められている（止められている間は、検索せずにノートの中だけで答える）。組織のポリシー管理者に、`constraints/vertexai.allowedPartnerModelFeatures` に `publishers/anthropic:web_search` を足してもらう（[公式の説明](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search)）。個人のアカウントで作ったプロジェクトなら、何もしなくてよい
+Do this step in the console too, because you have to accept terms of use.
 
-モデルをOpus 5.6に替えるときは、同じ画面で、入力と出力のデータ共有への同意も求められます。同意するまでは403で断られます（[公式の説明](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed)）。
+1. In Model Garden on Google Cloud, open **Claude Sonnet 5.6** and enable it. See the [Google Cloud documentation](https://docs.cloud.google.com/gemini/platform/models/partner-models/claude/use-claude) for the steps.
+2. On the quotas page, check that the number of requests allowed for this model is not 0. If it is, request an increase.
+3. Only if the project belongs to a Google Cloud organization: the web search used by `@AI` and agents is blocked by an organization policy at first. While it is blocked, AI answers from the notes alone. Ask an organization policy administrator to add `publishers/anthropic:web_search` to `constraints/vertexai.allowedPartnerModelFeatures` ([Google Cloud documentation](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search)). Projects created with a personal account need no change.
 
-費用は `ai_limits_usd` で止まります。最初の値は次のとおりです。
+To use Opus 5.6 instead, you must also agree on the same page to share inputs and outputs. Until you do, requests are refused with 403 ([Claude documentation](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed)).
 
-| 何の上限か                               | 名前               | 最初の値                                            |
-| ---------------------------------------- | ------------------ | --------------------------------------------------- |
-| 返事1つ                                  | `reply`            | 0.3ドル                                             |
-| エージェントの1回                        | `agent_run`        | 0.5ドル                                             |
-| 1人が1か月に使える分（無料プラン）       | `free_month`       | 0.5ドル                                             |
-| 1人が1か月に使える分（AIプラン）         | `plan_month`       | 5ドル                                               |
-| 1人が承認したエージェントを合わせた、1日 | `agent_day`        | 1ドル（上の月の分に含まれる）                       |
-| すべての人を合わせた月                   | `total_month`      | `dev` は10ドル、`staging` は20ドル、`prod` は50ドル |
-| そのうち、無料プランの全員を合わせた月   | `free_total_month` | `total_month` の4割（`prod` なら20ドル）            |
+### Cost limits
 
-`total_month` に達すると、AIプランの人もAIを使えなくなります。クーポンを渡す人が増えたら、人数 × `plan_month` を目安に見直してください。`free_total_month` に達すると、無料プランの人だけがAIを使えなくなります。
+`ai_limits_usd` limits the cost of AI. The defaults are:
 
-毎朝ニュースを調べるエージェント1つで、1回におよそ0.2ドル、月に6ドルほどの見込みです（検索3回と、その結果を読む分。実際の額は、調べる量で変わります）。Web検索は1,000回ごとに10ドルで、上の上限に含めて数えます。念のため、Google Cloudの請求の画面でも、予算のアラートを付けておいてください。ほかの製品と費用を分けて見るには、ラベルの `product` を `brainoid-notes` で絞ります。
+| Limit                                                        | Name               | Default                                          |
+| ------------------------------------------------------------ | ------------------ | ------------------------------------------------ |
+| One reply                                                    | `reply`            | $0.30                                            |
+| One run of an agent                                          | `agent_run`        | $0.50                                            |
+| One person per month, on the free plan                       | `free_month`       | $0.50                                            |
+| One person per month, on the AI plan                         | `plan_month`       | $5                                               |
+| All agents approved by one person, per day                   | `agent_day`        | $1, counted as part of the monthly limit above   |
+| Everyone together, per month                                 | `total_month`      | $10 for `dev`, $20 for `staging`, $50 for `prod` |
+| Everyone on the free plan together, per month, as part of it | `free_total_month` | 40% of `total_month`, which is $20 for `prod`    |
 
-**`@AI` やエージェントがWebを調べると、検索の言葉は、Anthropicが選んだ外の検索サービスに送られます。** 下の地域の指定は、検索の言葉には及びません。使わせたくないときは、エージェントを承認するときに「Webも調べる」を外します。`@AI` は、設定の画面でAIごと使わないようにします。
+When `total_month` is reached, AI stops for everyone, including people on the AI plan. As you give out more coupons, use the number of people × `plan_month` as a guide and adjust it. When `free_total_month` is reached, AI stops only for people on the free plan.
 
-**質問に使う文章は、日本の外でも処理されます。** いまのClaudeは東京だけで動かす選び方がなく、最初の設定（`ai_location = "global"`）では、空いている地域で動きます。`us` か `eu` にすると、その地域の中に限れます（料金は1割増し）。
+An agent that looks up the news every morning is expected to cost about $0.20 per run, or about $6 per month. This covers three searches and reading the results, and the actual cost depends on how much the agent looks up. Web searches cost $10 per 1,000 and count toward the limits above.
 
-### 記事も丸ごと読めるようにする
+As an extra precaution, set up a budget alert in Google Cloud Billing. To see costs separately from other products, filter by the label `product` with the value `brainoid-notes`.
 
-上の手順でつながるのは、Google CloudのClaudeです。Webは検索でき、結果の抜き出しまでは読めますが、記事を丸ごと読むことはできません。**Anthropicに直接つなぐ**と、`@AI` もエージェントも、検索で見つけた記事と、ノートにリンクのある記事を、丸ごと読めるようになります。急がなければ、あとからでも替えられます。
+### Where data goes
 
-替わるのは次の3つです。
+- **Search terms go to an external search service.** When `@AI` or an agent searches the web, the terms are sent to a search service chosen by Anthropic. The region setting below does not apply to them. To prevent this, turn off "Also search the web" (`Webも調べる`) when you approve an agent, and turn off AI in the project settings for `@AI`.
+- **Text used for questions is processed outside Japan.** Claude cannot currently be limited to Tokyo. With the default, `ai_location = "global"`, it runs in any region with free capacity. Set `us` or `eu` to keep processing inside that region, at a price 10% higher.
 
-- **質問に使う文章は、Anthropicに直接送られます。** Google Cloudの中では処理されません
-- **AIの請求は、Google Cloudとは別になります。** Claude Consoleで、先にクレジットを買います
-- **動く場所は `global` か `us` だけです。** `eu` は選べません
+### Reading whole articles
 
-鍵は作りません。AIのサーバーが、Google Cloudのサービスアカウントとして名乗り、そのたびに短い時間だけ使える通行証を受け取ります（[公式の説明](https://platform.claude.com/docs/en/manage-claude/wif-providers/gcp)）。環境ごとに、次の手順を行います。
+The steps above connect to Claude through Google Cloud. AI can then search the web and read excerpts from the results, but not whole articles. If you connect directly to Anthropic instead, `@AI` and agents can read the whole text of articles that they find by searching or that your notes link to. You can switch at any time.
 
-1. 名乗るときの番号を調べる
+Three things change:
+
+- **Text used for questions is sent directly to Anthropic** and is not processed inside Google Cloud.
+- **AI is billed separately from Google Cloud.** You buy credits in advance in the Claude Console.
+- **The location can only be `global` or `us`**, not `eu`.
+
+You do not create an API key. The AI server identifies itself as a Google Cloud service account and receives a token that is valid for a short time ([Claude documentation](https://platform.claude.com/docs/en/manage-claude/wif-providers/gcp)). Follow these steps for each environment:
+
+1. Look up the ID that the server identifies itself with.
 
    ```sh
    gcloud iam service-accounts describe \
-     brainoid-notes-worker@<プロジェクトID>.iam.gserviceaccount.com \
-     --project=<プロジェクトID> --format='value(uniqueId)'
+     brainoid-notes-worker@<project-id>.iam.gserviceaccount.com \
+     --project=<project-id> --format='value(uniqueId)'
    ```
 
-2. [Claude Console](https://platform.claude.com/)で組織を作り、「Billing」でクレジットを買う。環境ごとにワークスペースを作り、月の上限も付けておく
-3. 「Settings」→「Capabilities」で、Web検索（web search）と記事を読む機能（web fetch）が止められていないか確かめる
-4. [Workload identityの画面](https://platform.claude.com/keys/workload-identity)で「Connect workload」を押し、「Google Cloud」を選ぶ。次の値を入れ、2のワークスペースにつなぐ
+2. Create an organization in the [Claude Console](https://platform.claude.com/) and buy credits under **Billing**. Create a workspace for each environment and set a monthly limit on it.
+3. Under **Settings** > **Capabilities**, check that web search and web fetch are not turned off.
+4. On the [Workload identity page](https://platform.claude.com/keys/workload-identity), select **Connect workload** and then **Google Cloud**. Enter these values and connect them to the workspace from step 2.
 
-   | 項目                | 値                                                               |
-   | ------------------- | ---------------------------------------------------------------- |
-   | 発行元（issuer）    | `https://accounts.google.com`                                    |
-   | あて先（audience）  | `https://api.anthropic.com`                                      |
-   | `sub`               | 1で調べた番号                                                    |
-   | `email`             | `brainoid-notes-worker@<プロジェクトID>.iam.gserviceaccount.com` |
-   | 権限（OAuth scope） | `workspace:developer`                                            |
+   | Field       | Value                                                        |
+   | ----------- | ------------------------------------------------------------ |
+   | Issuer      | `https://accounts.google.com`                                |
+   | Audience    | `https://api.anthropic.com`                                  |
+   | `sub`       | The ID from step 1                                           |
+   | `email`     | `brainoid-notes-worker@<project-id>.iam.gserviceaccount.com` |
+   | OAuth scope | `workspace:developer`                                        |
 
-5. この機能の入った版が、その環境に配備されていることを確かめてから、`terraform.tfvars` に4つのIDを書いて `terraform apply` する。組織のIDは「Settings」→「Organization」にある
+5. Check that the environment runs a version that includes this feature. Then write the four IDs in `terraform.tfvars` and run `terraform apply`. The organization ID is under **Settings** > **Organization**.
 
    ```hcl
    ai_anthropic = {
@@ -118,163 +146,166 @@ terraform apply
    }
    ```
 
-戻すときは、`ai_anthropic` を消して、もう一度 `terraform apply` します。記事を読む料金は、読んだ長さの分だけです。長い記事は2万トークン（およそ0.05ドル）で切りますが、PDFは切れないので、1回の上限を超えることがあります。
+To switch back, remove `ai_anthropic` and run `terraform apply` again. Reading an article costs only as much as its length. Long articles are cut at 20,000 tokens, or about $0.05. PDF files cannot be cut, so they can exceed the limit for one reply or run.
 
-### AIを使わない
+### Turning AI off
 
-AIを使わないなら、`environments/` にある、その環境の `main.tf` のmoduleに `ai_enabled = false` と書きます。AIに関わるものは、画面に何も出ません。
+To run without AI, write `ai_enabled = false` in the module of the environment's `main.tf` under `environments/`. Nothing related to AI then appears on the screen.
 
-## 4. GitHubとつなぐ
+## 4. Connect GitHub
 
-鍵ファイルは作りません。GitHubの身分証明を、そのまま使います。
+GitHub Actions proves its identity to Google Cloud with its own tokens, so you do not create a key file.
 
-1. リポジトリの Settings → Environments で `notes-dev` を作る。環境はリポジトリ全体で1つの一覧なので、頭に製品の名前を付ける
-2. `terraform output github_variables` の7つの値を、その環境の Variables に登録する
-3. リポジトリの Variables に `NOTES_DEPLOY_ENABLED` = `true` を登録する
-4. mainへの直接のpushを止め、CIが通ったpull requestだけを入れられるようにする。必須の確かめには `notes-changes`、`notes-check`、`notes-e2e`、`notes-image`、`notes-terraform` の5つを選ぶ。`notes/` を変えないpull requestでは、`notes-changes` のほかは飛ばされ、通ったものとして扱われる
+1. In the repository, go to **Settings** > **Environments** and create `notes-dev`. The whole repository shares one list of environments, so the name starts with the product.
+2. Add the seven values from `terraform output github_variables` to the variables of that environment.
+3. Add the variable `NOTES_DEPLOY_ENABLED` with the value `true` to the repository.
+4. Block direct pushes to `main`, and allow only pull requests that passed CI. Select five required checks: `notes-changes`, `notes-check`, `notes-e2e`, `notes-image`, and `notes-terraform`. When a pull request does not change `notes/`, all of them except `notes-changes` are skipped and count as passed.
 
-最初の1回は、GitHubのActionsで「Notes: devへ配備」を選び、mainで動かします。そのあとは、`notes/` の変更がmainに入るたびに、自動で `dev` に出ます。
+For the first deployment, open **Actions** on GitHub, select the workflow `Notes: devへ配備` (`notes-deploy.yml`), and run it on `main`. After that, every change to `notes/` that reaches `main` is deployed to `dev` automatically.
 
-`terraform output app_url` のURLを開き、`allowed_emails` か `admin_emails` に書いたアカウントでログインしてください。
+Open the URL from `terraform output app_url` and sign in with an account listed in `allowed_emails` or `admin_emails`.
 
-## 5. stagingとprodを足す
+## 5. Add staging and prod
 
-環境ごとに、1〜3と、4の手順1・2を繰り返します。フォルダは `environments/staging` と `environments/prod`、GitHubの環境は `notes-staging` と `notes-prod` です。4の手順3・4は、もう済んでいます。
+For each environment, repeat steps 1 to 3 and items 1 and 2 of step 4. The directories are `environments/staging` and `environments/prod`, and the GitHub environments are `notes-staging` and `notes-prod`. Items 3 and 4 of step 4 are already done.
 
-`prod` は独自ドメインで動かすので、1の `terraform apply` の前に、下の「prodのドメインを用意する」を読んでください。
+`prod` runs on its own domain. Before you run `terraform apply` in step 1, read [Prepare the domain for prod](#prepare-the-domain-for-prod).
 
-そのあと、1つ前の環境から版を受け取れるようにします。`staging` の1つ前は `dev`、`prod` の1つ前は `staging` です。`staging` を作らないなら、`prod` の1つ前は `dev` です。
+Next, let the new environment receive versions from the previous one. The previous environment is `dev` for `staging`, and `staging` for `prod`. If you skip `staging`, it is `dev` for `prod`.
 
-1. 足した環境で `terraform output deployer` を見る。その値を、1つ前の環境の `terraform.tfvars` に `next_deployer` として書き、1つ前の環境で `terraform apply` する
-2. 足した環境の、GitHubの Variables に、次の2つを足す
+1. Run `terraform output deployer` in the new environment. In the previous environment, write the value as `next_deployer` in `terraform.tfvars` and run `terraform apply`.
+2. Add two variables to the GitHub environment of the new environment:
 
-| 名前                      | 値                                        |
-| ------------------------- | ----------------------------------------- |
-| `SOURCE_APP_URL`          | 1つ前の環境の `APP_URL` と同じ値          |
-| `SOURCE_IMAGE_REPOSITORY` | 1つ前の環境の `IMAGE_REPOSITORY` と同じ値 |
+   | Name                      | Value                                                            |
+   | ------------------------- | ---------------------------------------------------------------- |
+   | `SOURCE_APP_URL`          | The same value as `APP_URL` in the previous environment          |
+   | `SOURCE_IMAGE_REPOSITORY` | The same value as `IMAGE_REPOSITORY` in the previous environment |
 
-`staging` をあとから間に足すときは、`staging` で上の1と2を行ってから、`prod` でも、`staging` を1つ前として、もう一度行います。
+To add `staging` in between later, do both steps for `staging`, and then do them again for `prod` with `staging` as the previous environment.
 
-### prodのドメインを用意する
+### Prepare the domain for prod
 
-`prod` は、最初から独自ドメインで動かします。ドメインは、配ったリンクや公開ノートのURLに残り、**使い始めてから変えると、どれも開けなくなる**ためです。
+`prod` runs on its own domain from the start. The domain remains in the links you share and in the URLs of public notes.
 
-1. `prod` の `terraform.tfvars` の `domain` に、使うドメインを書いて `terraform apply` する
+> [!WARNING]
+> If you change the domain after people start using the service, none of those links will open.
+
+1. Write the domain in `terraform.tfvars` for `prod` and run `terraform apply`.
 
    ```hcl
    domain = "notes.example.com"
    ```
 
-2. `terraform output domain_ip_address` に出るIPアドレスを、DNSに、そのドメインのAレコードとして登録する
-3. ブラウザで `https://<ドメイン>` を開く。証明書のエラーが消えて、Cloud Runの見本の画面が出たら、用意ができている。証明書ができるまで、数十分かかることがある
-4. 2の手順4の「承認済みドメイン」に、このドメインを足す。GitHubの Variables には、`terraform output github_variables` の値を、そのまま登録する
+2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for the domain.
+3. Open `https://<domain>` in a browser. The domain is ready when the certificate error is gone and the Cloud Run sample page appears. The certificate can take several tens of minutes.
+4. Add the domain to **Authorized domains**, as in item 4 of step 2. Add the values from `terraform output github_variables` to the GitHub variables without changing them.
 
-**最初に版を進めるのは、3で見本の画面が出てからにしてください。** その前に進めると、応答を確かめられず、配備が失敗します。
+**Promote the first version only after the sample page appears.** Before that, the deployment cannot check that the server responds, and fails.
 
-ドメインの手前に置くロードバランサーは、使われなくても、月に18ドルほどかかります（おおよその見込み）。
+The load balancer in front of the domain costs roughly $18 per month even when nobody uses it.
 
-## 6. 構成の変更も、GitHub Actionsで反映する
+## 6. Apply infrastructure changes with GitHub Actions
 
-ここまでで、アプリの配備はGitHub Actionsに任せられます。構成（`infra/terraform`）と値（`terraform.tfvars`）の変更も任せると、だれがいつ何を変えたかが残り、`terraform.tfvars` のあるPCに頼らずに済みます。
+GitHub Actions now deploys the app. It can also apply changes to the infrastructure (`infra/terraform`) and its values (`terraform.tfvars`). You then have a record of who changed what and when, and you no longer depend on the computer that holds `terraform.tfvars`.
 
-反映は、次の順に進みます。変更がなければ、1で終わります。
+A change is applied in this order. If nothing has changed, the process ends after the plan.
 
-1. **調べる**：変更の一覧を出す。ここで使うのは、読むだけの権限
-2. **承認を待つ**：GitHubの画面で、承認する人が「Approve」を押すまで止まる
-3. **反映する**：もう一度調べて、承認した内容と同じときだけ反映する
+1. **Plan:** list the changes, using read-only permissions.
+2. **Wait for approval:** stop until a reviewer approves on GitHub.
+3. **Apply:** plan again, and apply only if the result is the same as what was approved.
 
-**反映する側には、Google Cloudの構成をほぼ何でも変えられる、強い権限を渡します。** そのため、使えるのを、このリポジトリのmainにある `notes-terraform.yml` の、承認を通った処理だけに絞ります。フォークやpull request、ほかのブランチからは使えません。それでも、mainに書き込める人と承認する人は、信頼できる人だけにしてください。
+> [!IMPORTANT]
+> The apply job gets powerful permissions that can change almost anything in the Google Cloud project. Only approved runs of `notes-terraform.yml` on `main` of this repository can use them. Forks, pull requests, and other branches cannot. Even so, let only people you trust write to `main` or approve runs.
 
-リポジトリが公開なら、GitHub Actionsのログもだれでも読めます。ログに出すのは、変わるものの種類と名前だけです。メールアドレスなどの値やエラーのくわしい内容は、Google Cloudのプロジェクトを見られる人だけが開ける場所に置き、90日で消します。
+If the repository is public, anyone can read the logs of GitHub Actions. The logs show only the types and names of what changes. Email addresses, other values, and error details go to a place that only people with access to the Google Cloud project can open, and they are deleted after 90 days.
 
-### 準備
+### Set it up
 
-環境ごとに行います。4は、1回だけです。
+Do this for each environment. Item 4 is needed only once.
 
-1. PCで、その環境の `terraform plan` が「No changes」になることを確かめる。変更が残っていたら、`terraform apply` を済ませる
-2. PCで、`notes/` に入って次を動かす。GitHub Actions用の権限を作り、手元の `terraform.tfvars` をSecret Managerに預ける
+1. On your computer, check that `terraform plan` for the environment says "No changes". If changes remain, run `terraform apply` first.
+2. In `notes/` on your computer, run the following. It creates the permissions for GitHub Actions and stores your `terraform.tfvars` in Secret Manager.
 
    ```sh
    infra/bootstrap-actions.sh dev
    ```
 
-3. リポジトリの Settings → Environments で、次の2つを設定する
-   - `notes-dev`：2の最後に出た2つの値を、Variables に登録する。`GCP_PROJECT_ID` は、4の手順2で登録したものと同じ
-   - `notes-dev-terraform`：新しく作る。「Required reviewers」に承認する人を入れ、「Deployment branches and tags」を「Selected branches and tags」にして `main` だけを足す。1人で使うなら、「Prevent self-review」は外しておく
-4. リポジトリの Variables に `NOTES_TERRAFORM_ENABLED` = `true` を登録する
-5. GitHubのActionsで「Notes: 構成を反映する」を選び、mainで、環境を選んで動かす。「変更はありません」と出たら、移し終わり
-6. PCの `terraform.tfvars` を消す。残しておくと、預けた値と食い違ったときに、どちらが正しいか分からなくなる
+3. In the repository, go to **Settings** > **Environments** and set up two environments:
+   - `notes-dev`: add the two values printed at the end of item 2 to its variables. `GCP_PROJECT_ID` is the one you already added in step 4.
+   - `notes-dev-terraform`: create it. Add the people who approve to **Required reviewers**. Set **Deployment branches and tags** to **Selected branches and tags**, and add only `main`. If you work alone, leave **Prevent self-review** off.
+4. Add the variable `NOTES_TERRAFORM_ENABLED` with the value `true` to the repository.
+5. Open **Actions** on GitHub, select the workflow `Notes: 構成を反映する` (`notes-terraform.yml`), and run it on `main` for the environment. The move is complete when it reports that there are no changes (`変更はありません`).
+6. Delete `terraform.tfvars` from your computer. If you keep it and it later differs from the stored one, you cannot tell which is right.
 
-このあとは、PCから `terraform apply` をしないでください。
+From now on, do not run `terraform apply` on your computer.
 
-### 値や構成を変える
+### Change values or infrastructure
 
-この手順書の「`terraform.tfvars` に書いて `terraform apply` する」は、次のように読み替えます。
+Where this guide says to write something in `terraform.tfvars` and run `terraform apply`, do this instead:
 
-1. Google Cloudの「Secret Manager」で `brainoid-notes-tfvars` を開き、いまの値を写して、直したものを「新しいバージョン」として足す。コマンドなら次のとおり
+1. In Secret Manager on Google Cloud, open `brainoid-notes-tfvars`, copy the current value, and add the edited text as a new version. Or use these commands:
 
    ```sh
    cd infra/terraform/environments/dev
-   gcloud secrets versions access latest --secret=brainoid-notes-tfvars --project=<プロジェクトID> --out-file=terraform.tfvars
-   # terraform.tfvars を直す
-   gcloud secrets versions add brainoid-notes-tfvars --project=<プロジェクトID> --data-file=terraform.tfvars
+   gcloud secrets versions access latest --secret=brainoid-notes-tfvars --project=<project-id> --out-file=terraform.tfvars
+   # edit terraform.tfvars
+   gcloud secrets versions add brainoid-notes-tfvars --project=<project-id> --data-file=terraform.tfvars
    rm terraform.tfvars
    ```
 
-2. GitHubのActionsで「Notes: 構成を反映する」を動かす
-3. 「くわしい内容」を開いて読み、よければ「Review deployments」から承認する。**「消す」と「作り直す」があるときは、とくに注意する**
+2. Run the workflow `Notes: 構成を反映する` (`notes-terraform.yml`) on GitHub.
+3. Open the details (`くわしい内容`) and read them. If they are right, approve under **Review deployments**. **Take extra care when something is deleted or recreated.**
 
-`infra/terraform` を変えたときは、mainに入れると、`dev` には配備の前に自動で同じ処理が動きます。`staging` と `prod` は、版を進める前に手で動かします。
+When a change to `infra/terraform` reaches `main`, the same process runs for `dev` automatically before the deployment. For `staging` and `prod`, run it by hand before you promote a version.
 
-承認を待つ間は、同じ環境への配備も待ちます。反映しないなら、「Reject」で断ってください。預けた値や `infra/terraform` が変わったままだと、次の配備でもう一度承認を求められます。
+While a run waits for approval, deployments to the same environment wait too. If you do not want the change, reject it. As long as the stored values or `infra/terraform` still differ, the next deployment asks for approval again.
 
-## 知らせをSlackで受け取る
+## Receive alerts in Slack
 
-サーバーが応答しないときや、エラーが出たときは、`alert_email` に書いたメールアドレスに知らせが届きます。`alert_slack` を書くと、Slackにも届きます。片方だけでも構いません。
+When a server stops responding or reports an error, an alert goes to the address in `alert_email`. If you set `alert_slack`, it also goes to Slack. You can use either one alone.
 
-Slackは、Google Cloudの画面でつなぎます。Slackの鍵はGoogle Cloudが預かるので、`terraform.tfvars` にも、Terraformの記録（state）にも入りません。つなぐには、Slackのワークスペースのオーナーか管理者の権限が要ります（[公式の説明](https://docs.cloud.google.com/monitoring/support/notification-options)）。
+You connect Slack in the Google Cloud console. Google Cloud keeps the Slack credentials, so they appear neither in `terraform.tfvars` nor in the Terraform state. To connect, you must be an owner or administrator of the Slack workspace ([Google Cloud documentation](https://docs.cloud.google.com/monitoring/support/notification-options)).
 
-「1. 構成を作る」を済ませてから、環境ごとに行います。
+Finish [step 1](#1-create-the-infrastructure) first, and then do this for each environment:
 
-1. Slackに、知らせを受け取るチャンネルを作る
-2. Google Cloudの「Monitoring」の「アラート」で「Edit notification channels」を開き、「Slack」の「新しく追加」を押す。ワークスペースを選んで「許可」を押す
-3. 戻った画面で、1のチャンネル名と、表示名（Cloud Alerting Display Name）を入れる。表示名は、同じプロジェクトのほかのSlackの知らせ先と重ならないものにする
-4. チャンネルが非公開なら、Slackのそのチャンネルで `/invite @Google Cloud Monitoring` を送る。「テスト通知を送信」を押し、届いたら保存する
-5. `terraform.tfvars` に、3の表示名を足して反映する。`alert_email` は、まだ消さない
+1. In Slack, create a channel for the alerts.
+2. In Google Cloud, open **Monitoring** > **Alerting** and select **Edit notification channels**. In the Slack section, select **Add new**, choose the workspace, and select **Allow**.
+3. Back in Google Cloud, enter the channel in **Slack Channel Name** and a name in **Cloud Alerting Display Name**. The display name must differ from those of other Slack channels in the same project.
+4. If the channel is private, send `/invite @Google Cloud Monitoring` in it. Select **Send test notification**, and save once the message arrives.
+5. Add the display name to `terraform.tfvars` and apply it. Do not remove `alert_email` yet.
 
    ```hcl
    alert_slack = "Brainoid Notes"
    ```
 
-6. メールをやめるなら、`alert_email` を消して、もう一度反映する
+6. To stop the emails, remove `alert_email` and apply again.
 
-5と6は、分けて反映してください。`alert_slack` のなかった版で作った環境では、一度に替えると、使っている途中のメールの知らせ先を消そうとして、反映が止まります。止まったときは、`alert_email` を元に戻して5からやり直します。それまでの知らせは、メールに届き続けます。
+Apply items 5 and 6 separately. If the environment was created by a version without `alert_slack`, changing both at once tries to delete the email channel while it is still in use, and the change fails. If that happens, restore `alert_email` and start again from item 5. Alerts keep arriving by email until then.
 
-## 友達に使ってもらう
+## Invite your first users
 
-環境ごとに、利用者もプロジェクトも別です。`dev` で作ったものは `prod` に移らないので、**友達には、最初から `prod` のクーポンを渡してください。** 5までを済ませ、`prod` に版が進んでいることが前提です。
+Each environment has its own users and projects, and nothing moves from `dev` to `prod`. **Give people a coupon for `prod` from the start.** This section assumes that you have finished step 5 and promoted a version to `prod`.
 
-1. `prod` の `terraform.tfvars` の `admin_emails` に、自分のメールアドレスを書いて反映する。書いた人だけが、クーポンを作れて、使いすぎる人の利用と、ノートの一般公開を止められる
+1. Write your email address as `admin_emails` in `terraform.tfvars` for `prod` and apply it. Only the people listed there can create coupons, suspend people, and stop public pages.
 
    ```hcl
    admin_emails = ["you@example.com"]
    ```
 
-   ノートを一般公開して使うなら、問題を知らせてもらう窓口も、`contact_email` に書く。公開ノートの下に出て、だれにでも見えるので、受け取れるか先に確かめておく
+   - If people will publish notes, also set `contact_email`, the address for reporting problems. It appears below public notes where anyone can see it, so check first that it receives mail.
+   - If people should accept your terms of service and privacy policy, also set `terms`, as described in [Ask users to accept your terms](#ask-users-to-accept-your-terms).
 
-   利用規約とプライバシーポリシーに同意してもらうなら、`terms` も書く（下の「規約に同意してもらう」）
+2. Check that the publishing status from item 1 of step 2 is **In production**. While it is **Testing**, Google refuses to sign your users in.
+3. Add `/admin` to the URL of Notes in `prod` to open the admin page. Open "Coupons" (`クーポンを開く`), choose the period and the number of people, and create a coupon. Send the link to the people you invite. You can see the link only now.
+4. They open the link, sign in, and choose "Use coupon" (`クーポンを使う`). This registers them, and they can create their own projects.
 
-2. 2の手順1の公開範囲が「本番」になっているか確かめる。「テスト」のままだと、友達はGoogleのログインで断られる
-3. `prod` のNotesのURLの後ろに `/admin` を付けて管理画面を開き、「クーポンを開く」で、期間と人数を選んで作る。出てきたリンクを友達に送る。リンクを見られるのは、このときだけ
-4. 友達がリンクを開いてログインし、「クーポンを使う」を押すと、登録が済み、自分のプロジェクトを作れる
+Administrators do not get the AI plan automatically. Create a coupon for yourself and use it. The same applies to `dev`.
 
-運営する人にも、AIプランは自動では付きません。自分の分も、クーポンを作って自分で使ってください。`dev` も同じです。
+If you sent a link to the wrong person, cancel it on the same page (`取り消す`).
 
-リンクを違う人に送ってしまったら、同じ画面で「取り消す」を押します。
+### Ask users to accept your terms
 
-### 規約に同意してもらう
-
-利用規約とプライバシーポリシーを、ログインしなくても読める場所に置き、`terraform.tfvars` の `terms` に書いて反映します。登録する前に同意を求め、だれが、いつ、どの版に同意したかを残します。
+Put your terms of service and privacy policy where anyone can read them without signing in, write them as `terms` in `terraform.tfvars`, and apply it. People are asked to accept them before they register. The service records who accepted which version, and when.
 
 ```hcl
 terms = [
@@ -283,105 +314,165 @@ terms = [
     url         = "https://example.com/terms"
     privacy_url = "https://example.com/privacy"
     points = [
-      "18歳以上の人だけが使えます",
-      "AIを使うと、答えに必要な文章が、アメリカの会社のAnthropic, PBCに送られます",
+      "Only people aged 18 or over can use this service",
+      "When you use AI, text needed for the answer is sent to Anthropic, PBC, a company in the United States",
     ]
   },
 ]
 ```
 
-- `version` は、効力が生じる日
-- `points` は、同意のボタンのそばに出す要点。文書を開かない人にも伝えたいことを書く。使える年齢と、AIの文章を外国の会社に送ることは、忘れずに書く。送り先は、3で選んだつなぎ方で変わる
+- `version` is the day the terms take effect.
+- `points` are shown next to the accept button, for people who do not open the documents. Always include the minimum age, and that AI sends text to a company abroad. Which company receives it depends on how you connected AI in step 3. The app shows these texts as they are, so write them in the language of your users.
 
-規約を変えるときは、いまの版を残したまま、下に足して反映します。
+To change the terms, keep the current version and add the new one below it:
 
 ```hcl
   {
     version     = "2027-06-01"
     url         = "https://example.com/terms/2027-06-01"
     privacy_url = "https://example.com/privacy"
-    points      = ["18歳以上の人だけが使えます"]
-    changes     = "AIプランの料金を変えます"
+    points      = ["Only people aged 18 or over can use this service"]
+    changes     = "The price of the AI plan will change"
   },
 ```
 
-反映するとすぐに、使っている人の画面の上に、変わる日、`changes` の文、新しい文書へのリンクが出ます。その日（日本時間）になると、新しい版に替わり、全員にもう一度同意を求めます。何日前に知らせるかは、規約の決まりに合わせてください。前の版の文書は、その日まで、もとのURLで読めるようにしておきます。
+As soon as you apply this, a notice at the top of the screen shows the date, the text in `changes`, and links to the new documents. On that day, in Japan time, the new version takes effect and everyone is asked to accept it. Follow your own terms on how many days of notice to give. Keep the earlier documents readable at their URLs until then.
 
-同意しない人も、プロジェクトの設定と、アカウントの画面だけは開けます。ノートを書き出してから、退会できます。
+People who do not accept can still open the project settings and their account page, where they can export their notes and delete their account.
 
-## 次の環境へ進める
+## Promote a version
 
-GitHubのActionsで「Notes: stagingかprodへ進める」を選び、mainで、行き先を選んで動かします。
+Open **Actions** on GitHub, select the workflow `Notes: stagingかprodへ進める` (`notes-promote.yml`), and run it on `main` with the environment to promote to.
 
-進むのは、1つ前の環境でいま動いている版です。作り直さず、確かめたものと同じイメージを使います。1つ前の環境で配備が最後まで通っていない版は、進めません。同じ版をもう一度進めても、困ることは起きません。
+This takes the version that is running in the previous environment. It is not built again: the image that you tried is the one that is deployed. A version whose deployment did not finish in the previous environment cannot be promoted. Promoting the same version twice does no harm.
 
-版は、`notes/` を最後に変えたコミットです。ほかの製品の変更がmainに入っても、版は変わりません。
+A version is the last commit that changed `notes/`. Changes to other products on `main` do not change the version.
 
-## prodを大きくする
+## Scale up prod
 
-`prod` は、`dev` と同じ小さい構成で始まります。データベースはいちばん小さいもの（`db-f1-micro`）で、サーバーは、使われていない間は止まります。止まっていたあとの最初の1回は、少し待ちます。
+`prod` starts as small as `dev`. The database is the smallest one (`db-f1-micro`), and servers stop while nobody uses them, so the first request after a break takes a moment.
 
-**`db-f1-micro` は試すためのもので、Google Cloudの稼働の保証（SLA）に入りません**（[公式の説明](https://docs.cloud.google.com/sql/docs/postgres/instance-settings)）。知り合いのほかにも使ってもらう前か、遅いと感じるようになったら、大きくしてください。
+> [!WARNING]
+> `db-f1-micro` is meant for testing and is not covered by the Cloud SQL service level agreement ([Google Cloud documentation](https://docs.cloud.google.com/sql/docs/postgres/instance-settings)). Scale up before people outside your circle use the service, or when it starts to feel slow.
 
-1. `infra/terraform/environments/prod/main.tf` の、`database_tier` から `database_pool` までを、次の2行に替える。書かなかったものは、`modules/environment/variables.tf` の値になる
+1. In `infra/terraform/environments/prod/main.tf`, replace the lines from `database_tier` to `database_pool` with these two. Everything you leave out gets its value from `modules/environment/variables.tf`.
 
    ```hcl
    database_tier = "db-custom-1-3840"
    min_instances = 1
    ```
 
-2. 使う人の少ない時間に、mainに入れて、「Notes: 構成を反映する」を `prod` で動かす。6を済ませていなければ、`terraform apply` する。データベースは作り直されず、中身は残るが、1分ほどつながらなくなる
+2. At a quiet time, merge the change to `main` and run `Notes: 構成を反映する` (`notes-terraform.yml`) for `prod`. If you have not done step 6, run `terraform apply`. The database is not recreated and keeps its data, but it is unreachable for about a minute.
 
-使われなくても、月に100ドルを超える費用がかかるようになります（おおよその見込み）。`min_instances` を1にすると、同期サーバーが応答するかの見張りも始まります。小さい構成では、見張りが同期サーバーを起こし続けて費用がかかるので、行いません。台数や接続の数だけを変えるときは、`variables.tf` の `database_pool` の説明にある上限に収めてください。
+After this, `prod` costs roughly more than $100 per month even when nobody uses it. Setting `min_instances` to 1 also starts monitoring whether the sync server responds. The small setup does not do this, because the checks would keep waking the sync server and add to the cost. If you change only the number of servers or connections, stay within the limit explained at `database_pool` in `variables.tf`.
 
-## だれでも登録できるようにする
+## Open sign-up to everyone
 
-最初は、招待かクーポンのある人だけが登録できます。だれでも登録できるようにする前に、次を済ませてください。
+At first, only people with an invitation or a coupon can sign up. Before you let anyone sign up, do the following:
 
-1. 「prodを大きくする」を済ませる。小さい構成のままだと、人が増えただけで、つながらなくなる
-2. `alert_email` か `alert_slack` を入れる。使いすぎや、大量のアクセスを受けたときに、知らせが届く
-3. Google Cloudの請求の画面で、予算のアラートを付ける。アラートは知らせるだけで、費用を止めはしない
-4. `ai_limits_usd` の `free_total_month` と `total_month` を、払ってよい額にする
-5. `infra/terraform/environments/prod/main.tf` の `module` の中に、次の1行を足して反映する
+1. [Scale up prod](#scale-up-prod). With the small setup, connections start to fail as soon as more people join.
+2. Set `alert_email` or `alert_slack`, so that you hear about heavy use and floods of requests.
+3. Set up a budget alert in Google Cloud Billing. It only informs you and does not stop costs.
+4. Set `free_total_month` and `total_month` in `ai_limits_usd` to amounts you are willing to pay.
+5. Add this line inside `module` in `infra/terraform/environments/prod/main.tf` and apply it:
 
    ```hcl
    signup_mode = "open"
    ```
 
-閉じるときは、この1行を消して反映します。もう登録した人は、そのまま使えます。
+To close sign-up again, remove the line and apply. People who have already signed up can keep using the service.
 
-相手ごとの上限は、最初から働いています（READMEの「大量アクセスの制限」）。ただし、多くの回線から一度に押し寄せるものは、断るだけでも、届いた数に応じた費用がかかります（100万回で0.4ドルほど。[Cloud Runの料金](https://cloud.google.com/run/pricing)）。そこまで備えるなら、ロードバランサーにCloud Armorを付けて、Cloud Runに届く前に断ります。使われなくても、ロードバランサーと合わせて月に25ドルほどかかるようになります（おおよその見込み）。
+[Limits for each person and network](administration.md#usage-limits) always apply. However, a flood of requests from many networks costs money for every request that arrives, even if it is refused: about $0.40 per million requests ([Cloud Run pricing](https://cloud.google.com/run/pricing)). To protect against that too, add Cloud Armor to the load balancer, which refuses requests before they reach Cloud Run. Together with the load balancer, this costs roughly $25 per month even when nobody uses it.
 
-## 構成が増えた版に上げる
+## Upgrade to a version that adds infrastructure
 
-新しい版の説明に「構成が増えた」とあったら、その版が入る前に、その環境で `terraform apply` をしてください。`dev` はmainに入れる前、`staging` と `prod` は進める前です。先に配備すると、まだないサーバーに出そうとして失敗します。
+If the notes for a version say that it adds infrastructure, run `terraform apply` in each environment before that version arrives: before merging to `main` for `dev`, and before promoting for `staging` and `prod`. If the version is deployed first, the deployment fails because it targets a server that does not exist yet.
 
-6を済ませていれば、`dev` は何もしなくて構いません。mainに入れると、構成の反映、配備の順に進みます。`staging` と `prod` は、進める前に「Notes: 構成を反映する」を動かします。
+If you have done step 6, `dev` needs nothing. Merging to `main` applies the infrastructure first and then deploys. For `staging` and `prod`, run `Notes: 構成を反映する` (`notes-terraform.yml`) before you promote.
 
-## devやstagingも独自ドメインにする
+## Use your own domain for dev or staging
 
-`dev` と `staging` は、`run.app` のURLで十分です。独自ドメインにするなら、5の「prodのドメインを用意する」と同じ手順で行います。`APP_URL` と `SYNC_URL` が変わるので、GitHubの Variables を直し、次の環境の `SOURCE_APP_URL` も同じ値にします。環境ごとに、ロードバランサーの費用がかかります。
+The `run.app` URL is enough for `dev` and `staging`. To use your own domain, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update the GitHub variables, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
 
-## 困ったとき
+## Troubleshooting
 
-- **配備に失敗した**：API、同期、AIのサーバーは、自動で前の版に戻ります。データベースの表は戻りません。
-- **「mainの中に見つかりません」と出て進めない**：1つ前の環境が応答していないか、`SOURCE_APP_URL` が違います。`<SOURCE_APP_URL>/api/ready` を開き、`version` が出るか確かめます。
-- **「イメージを写す」で止まる**：`not found` なら、1つ前の環境の配備が最後まで通っていません。そちらをやり直します。権限の失敗なら、5の手順1の `next_deployer` を確かめます。
-- **ログインの小窓が開いてすぐ「ログインできませんでした」と出る**：2の手順4の「承認済みドメイン」に、Notesのドメインが入っているか確かめます。
-- **手で前の版に戻す**：`gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-notes` を `brainoid-notes-sync` に変えます。次の配備で、最新の版に切り替わります。本文の形式を変えた版（READMEの「本文の形式を変えるとき」）から戻すと、戻すまでに開いたノートは、新しい版を配備し直すまで開けません。
-- **「オフラインです」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-notes-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
-- **多くの人に「短い間に多くの操作がありました」と出る**：Cloud Runの `brainoid-notes` のログで「使いすぎている人を断りました」を探し、同じ `uid` が続いていないか見ます。続いていれば、アカウントの画面の「利用者を開く」で `uid` の値を探すと、だれかがわかり、利用を止められます。だれも多く使っていないのに出るなら、相手のIPアドレスを見分けられず、全員をまとめて数えています。Cloud Runの手前に別の装置を足していないか確かめ、足したなら `CLIENT_IP_HEADER` を合わせます。
-- **AIが「つながりません」と言う**：Cloud Runの `brainoid-notes-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。`ai_anthropic` を入れたあとで `Token exchange failed` とあれば、Claude Consoleの「Workload identity」の履歴に、断られた理由が出ています。3の「記事も丸ごと読めるようにする」の手順4の値と見比べます。クレジットが切れていないかも確かめます。
-- **AIが記事を読めないと言う**：会員だけが読める記事や、読み取りを断っているサイト、画面を開いてから中身が出るサイトは読めません。ノートのURLが、コードの中ではなく、リンクになっているかも確かめます。
-- **`@AI` やエージェントが、Webを検索しない**：`brainoid-notes-worker` のログに「Webの道具を断られたので、Webなしで続けました」と `FAILED_PRECONDITION` があれば、組織の決まりでWeb検索が止められています。3の手順3を見てください。`ai_anthropic` を入れたあとなら、Claude Consoleの「Capabilities」を確かめます。
-- **エージェントが時刻に働かない**：エージェントのノートの下に、停止している理由が出ていないか見ます。何も出ていなければ、Cloud Schedulerの `brainoid-notes-agents` が動いているか、`brainoid-notes-worker` のログに `/tick` があるかを見ます。同じ時刻に多くのエージェントが重なると、4つずつ順に働くので、遅れることがあります。
-- **AIが「混み合っていて」と言い続ける**：Model Gardenの割り当てを使い切っています。増やすように申し込みます。`ai_anthropic` を入れたあとなら、Claude Consoleの「Limits」で、いまの上限を確かめます。
-- **「remaining connection slots are reserved」と出る**：データベースの接続が足りません。`variables.tf` の `database_pool` の説明を見て、台数か接続の数を減らすか、データベースを大きくします。
-- **データを過去の時刻に戻す**：Cloud SQLの「特定の時点に復元」で、7日以内の時刻を選び、別のインスタンスとして作ります。元のものを上書きしないので、中身を確かめてから切り替えられます。
-- **「承認する人を登録してください」と出て止まる**：6の準備の手順3の、`note-<環境>-terraform` に「Required reviewers」が入っていません。環境の名前も確かめます。
-- **「くわしい内容」が開けない**：Google Cloudのプロジェクトを見られるアカウントで開いているか確かめます。複数のアカウントでログインしているなら、URLの最後に `?authuser=1`（2つ目のアカウント）を付けます。
-- **「承認を待つ間に変更の内容が変わった」と出る**：何も反映していません。「Re-run all jobs」で調べ直し、新しい内容を承認します。
-- **構成の反映が、権限が足りないと言って止まる**：Terraformに新しい種類のものや権限を足したときは、`infra/bootstrap-actions.sh` の役割の一覧にも足し、オーナーがもう一度動かします。`terraform.tfvars` が要るので、先に取り出しておきます。
-- **「No NotificationChannel found」と出て、構成の反映が止まる**：`alert_slack` と同じ表示名のSlackが、Google Cloudの「通知チャンネル」の画面にありません。表示名を合わせるか、「知らせをSlackで受け取る」の手順2からつなぎ直します。
-- **「Error acquiring the state lock」と出る**：反映の途中で処理が止まり、鍵が残っています。ほかに動いている反映がないことを確かめ、PCのその環境のフォルダで `terraform force-unlock <表示されたID>` を動かします。
-- **構成を消す**：データベースは、設定の画面とTerraformの両方で守られています。`database.tf` の2つの `deletion_protection` を `false` にして適用してから、消してください。
+Messages from the app, the scripts, and the workflows are in Japanese. They are quoted here as they appear.
+
+### Deployment and promotion
+
+**A deployment failed.**
+The API, sync, and AI servers return to the previous version automatically. Database tables do not.
+
+**Promotion stops with `mainの中に見つかりません` ("not found in main").**
+The previous environment is not responding, or `SOURCE_APP_URL` is wrong. Open `<SOURCE_APP_URL>/api/ready` and check that it shows a `version`.
+
+**Promotion stops at the step `イメージを写す` ("copy the image").**
+If the error is `not found`, the deployment in the previous environment did not finish. Run that deployment again. If it is a permission error, check `next_deployer` from item 1 of step 5.
+
+**You want to return to an earlier version by hand.**
+Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. For the sync server, replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
+
+### Sign-in and sync
+
+**The sign-in window opens and closes at once with `ログインできませんでした` ("could not sign in").**
+Check that the domain of Notes is in **Authorized domains**, as in item 4 of step 2.
+
+**`オフラインです` ("offline") does not go away.**
+Open `<SYNC_URL>/health` and check that it responds, and look at the logs of `brainoid-notes-sync` in Cloud Run. What people wrote stays in their browsers and is sent once the problem is fixed.
+
+**Many people see `短い間に多くの操作がありました` ("too many actions in a short time").**
+Search the logs of `brainoid-notes` in Cloud Run for `使いすぎている人を断りました` ("refused a heavy user") and check whether the same `uid` appears repeatedly.
+
+- If it does, search for that `uid` under "People" (`利用者を開く`) on the admin page. You can see who it is and suspend them.
+- If nobody is using the service heavily, the server cannot tell IP addresses apart and counts everyone together. Check whether another device was added in front of Cloud Run. If so, set `CLIENT_IP_HEADER` to match it.
+
+### AI and agents
+
+**AI says that it cannot connect (`つながりません`).**
+Look at the logs of `brainoid-notes-worker` in Cloud Run.
+
+- On 403 or 404, the model is not enabled yet.
+- On `Token exchange failed` after you set `ai_anthropic`, the history on the **Workload identity** page of the Claude Console shows why the request was refused. Compare the values with item 4 of [Reading whole articles](#reading-whole-articles). Also check that you have credits left.
+
+**AI says that it cannot read an article.**
+AI cannot read articles for members only, sites that refuse automated reading, or sites that load their content after the page opens. Also check that the URL in the note is a link and not inside code.
+
+**`@AI` and agents do not search the web.**
+If the logs of `brainoid-notes-worker` contain `Webの道具を断られたので、Webなしで続けました` ("web tools were refused, continued without them") and `FAILED_PRECONDITION`, an organization policy blocks web search. See item 3 of step 3. If you set `ai_anthropic`, check **Capabilities** in the Claude Console.
+
+**An agent does not work at its time.**
+Check whether the agent's note shows a reason for the pause below the text. If it shows nothing, check that `brainoid-notes-agents` is running in Cloud Scheduler, and that the logs of `brainoid-notes-worker` contain `/tick`. When many agents are due at the same time, they run four at a time, so some start late.
+
+**AI keeps saying that it is busy (`混み合っていて`).**
+The quota in Model Garden is used up. Request an increase. If you set `ai_anthropic`, check the current limits under **Limits** in the Claude Console.
+
+### Database
+
+**`remaining connection slots are reserved` appears.**
+The database has run out of connections. Read the description of `database_pool` in `variables.tf`, and then reduce the number of servers or connections, or use a larger database.
+
+**You want to return data to an earlier point in time.**
+Use point-in-time recovery in Cloud SQL, choose a time within the last 7 days, and restore to a new instance. The original is not overwritten, so you can check the data before you switch.
+
+### Infrastructure changes
+
+**The workflow stops with `承認する人（Required reviewers）を登録してください` ("add required reviewers").**
+**Required reviewers** is not set on `notes-<environment>-terraform`, from item 3 of [Set it up](#set-it-up). Also check the name of the environment.
+
+**The details (`くわしい内容`) do not open.**
+Check that you are using an account with access to the Google Cloud project. If you are signed in to several accounts, add `?authuser=1` to the end of the URL to use the second one.
+
+**The workflow says `承認を待つ間に変更の内容が変わった` ("the changes became different while waiting for approval").**
+Nothing was applied. Select **Re-run all jobs** to plan again, and approve the new changes.
+
+**Applying stops because of missing permissions.**
+When you add a new kind of resource or permission to Terraform, add the role to the list in `infra/bootstrap-actions.sh` too, and have an owner run the script again. It needs `terraform.tfvars`, so download that first.
+
+**Applying stops with `No NotificationChannel found`.**
+Google Cloud has no Slack notification channel with the display name in `alert_slack`. Correct the name, or connect Slack again from item 2 of [Receive alerts in Slack](#receive-alerts-in-slack).
+
+**`Error acquiring the state lock` appears.**
+A run stopped partway and left its lock behind. Check that nothing else is being applied, and run `terraform force-unlock <lock-id>` with the ID from the message, in the directory of the environment on your computer.
+
+**You want to delete the infrastructure.**
+The database is protected both in its own settings and in Terraform. Set both `deletion_protection` settings in `database.tf` to `false`, apply, and then delete.

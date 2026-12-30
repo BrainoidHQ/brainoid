@@ -1,17 +1,19 @@
-# 脆弱性の報告
+# Security policy
 
-脆弱性を見つけたら、Issueやpull requestには書かず、このリポジトリの「Security」のページにある「Report a vulnerability」から送ってください。内容は、公開するまで、送った人と運営者にしか見えません。
+## Supported versions
 
-次のことが書いてあると、早く確かめられます。
-
-- 何ができてしまうか
-- 再現の手順
-- 気づいた版（`/api/ready` に出る `version` か、コミット）
-
-直すのは、mainの最新だけです。
-
-動いているサービスで試すときは、自分のアカウントとプロジェクトだけを使ってください。ほかの人のデータを見たり、大量に呼び出したりしないでください。
+Only the latest `main` receives security fixes.
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Use "Report a vulnerability" on this repository's Security page. Reports in English or Japanese are welcome. Only the latest `main` is supported.
+Please do not open a public issue or pull request. Use **Report a vulnerability** on the Security page of this repository. Until the report is published, only you and the maintainers can see it. Reports in English or Japanese are welcome.
+
+A report is quicker to confirm when it includes:
+
+- What an attacker can do
+- Steps to reproduce the problem
+- The version you tested: a commit, or the `version` shown at `/api/ready`
+
+## Testing on a running service
+
+Use only your own account and your own projects. Do not look at other people's data, and do not send large numbers of requests.

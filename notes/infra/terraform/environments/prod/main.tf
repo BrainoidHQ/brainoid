@@ -98,7 +98,7 @@ module "environment" {
   alert_slack          = var.alert_slack
   ai_anthropic         = var.ai_anthropic
 
-  # 使う人が少ない間の、小さい構成。大きくする手順は docs/setup-google-cloud.md の「prodを大きくする」。
+  # 使う人が少ない間の、小さい構成。大きくする手順は docs/setup-google-cloud.md の「Scale up prod」。
   database_tier = "db-f1-micro"
   max_instances = 2
   # db-f1-microは、25個までしかつながらない。
