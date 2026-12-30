@@ -4,7 +4,7 @@ import { isTimeZone } from './schedule.ts';
 /** APIと画面が共有する約束。ここを変えると両方の型検査に効く。 */
 
 /** ログインに使えるサービス。画面にも、この順に並ぶ。 */
-export const SIGN_IN_PROVIDERS = ['google', 'github', 'facebook'] as const;
+export const SIGN_IN_PROVIDERS = ['google', 'github'] as const;
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 
 export const ROLES = ['owner', 'member'] as const;

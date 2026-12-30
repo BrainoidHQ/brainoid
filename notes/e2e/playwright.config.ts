@@ -15,7 +15,7 @@ const shared = {
   DATABASE_URL,
   AUTH_PROJECT_ID: 'demo-brainoid',
   AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
-  SIGN_IN_PROVIDERS: 'google,github,facebook',
+  SIGN_IN_PROVIDERS: 'google,github',
   LOG_LEVEL: 'warn',
 };
 /** 認証の代役が覚えている人の一覧。 */

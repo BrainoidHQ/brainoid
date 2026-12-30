@@ -29,7 +29,6 @@ const GOOGLE_KEYS =
 const PROVIDER_IDS: Record<SignInProvider, string> = {
   google: 'google.com',
   github: 'github.com',
-  facebook: 'facebook.com',
 };
 
 export interface VerifierOptions {
@@ -97,7 +96,7 @@ function toIdentity(claims: JWTPayload, allowed: ReadonlySet<unknown>): Identity
     );
   }
   const { name, picture, auth_time: signedInAt } = claims;
-  // 確かめられていないメールアドレスは、ないものとして扱う。GitHubやFacebookから来たものは、本人のものとは限らない。
+  // 確かめられていないメールアドレスは、ないものとして扱う。GitHubから来たものは、本人のものとは限らない。
   // 信じると、許可リストをすり抜けたり、運営する人や、ほかの人になりすませたりする。
   const email =
     typeof claims.email === 'string' && claims.email_verified === true

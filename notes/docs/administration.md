@@ -59,11 +59,11 @@ If `TERMS` contains a list of versions, people must accept your terms of service
 
 ## Ways to sign in
 
-People sign in with Google. You can also offer GitHub and Facebook, as described in [Add GitHub or Facebook sign-in](setup-google-cloud.md#add-github-or-facebook-sign-in). `SIGN_IN_PROVIDERS` lists the services in use, and the server refuses all others (`apps/api/src/auth/verify.ts`).
+People sign in with Google. You can also offer GitHub, as described in [Add GitHub sign-in](setup-google-cloud.md#add-github-sign-in). `SIGN_IN_PROVIDERS` lists the services in use, and the server refuses all others (`apps/api/src/auth/verify.ts`).
 
-- **Only verified email addresses count.** Google confirms that an address belongs to the person. Identity Platform treats addresses from GitHub and Facebook as unverified, so Notes does not store them. They never match `ALLOWED_EMAILS` or `ADMIN_EMAILS`, and the screens for owners and administrators say that there is no verified address (`確かめられたメールアドレスなし`).
-- **Accounts are never merged silently.** If the address of a GitHub or Facebook account already belongs to someone who signed in another way, the person is asked to sign in that way first. After that, both ways open the same account.
-- **People choose their own ways to sign in.** On the account page, under "Ways to sign in" (`ログインの方法`), they can add a service or remove one. The last one cannot be removed. This also turns a GitHub or Facebook account into one with a verified address, by adding Google.
+- **Only verified email addresses count.** Google confirms that an address belongs to the person. Identity Platform treats addresses from GitHub as unverified, so Notes does not store them. They never match `ALLOWED_EMAILS` or `ADMIN_EMAILS`, and the screens for owners and administrators say that there is no verified address (`確かめられたメールアドレスなし`).
+- **Accounts are never merged silently.** If the address of a GitHub account already belongs to someone who signed in with Google, the person is asked to sign in with Google first. After that, both ways open the same account.
+- **People choose their own ways to sign in.** On the account page, under "Ways to sign in" (`ログインの方法`), they can add a service or remove one. The last one cannot be removed. Adding Google also gives an account that started with GitHub a verified address.
 - **Two registered accounts cannot be combined.** A person who signed up twice has to choose one, share its projects with an invitation, and delete the other.
 
 ## Deleting an account

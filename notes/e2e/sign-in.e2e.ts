@@ -12,8 +12,7 @@ import {
   type Visitor,
 } from './tools.ts';
 
-const SERVICES = { google: 'Google', github: 'GitHub', facebook: 'Facebook' };
-type Service = keyof typeof SERVICES;
+type Service = 'google' | 'github';
 
 let sync: Sync;
 test.beforeAll(async () => {
@@ -110,14 +109,12 @@ test('同じメールアドレスの別のサービスは、前の方法でロ�
   expect(await query('select email from users')).toEqual([{ email: 'alice@example.com' }]);
 
   await page.getByRole('link', { name: 'アカウント' }).click();
-  await page.getByRole('button', { name: 'Facebookを足す' }).click();
-  await expect(page.getByText('Facebookでもログインできます')).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'GitHubを外す' }).click();
   await expect(page.getByText('GitHubでは、ログインできなくなりました')).toBeVisible();
-  await page.getByRole('button', { name: 'Facebookを外す' }).click();
   // 最後の1つは、外せない。
   await expect(page.getByRole('button', { name: 'を外す' })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'GitHubを足す' })).toBeVisible();
+  await page.getByRole('button', { name: 'GitHubを足す' }).click();
+  await expect(page.getByText('GitHubでもログインできます')).toBeVisible();
   expect(problems).toEqual([]);
 });

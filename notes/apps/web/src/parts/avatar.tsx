@@ -8,7 +8,7 @@ interface AvatarProps {
 
 /** 名前はいつも隣に文字で出すので、読み上げでは飛ばす。 */
 export function Avatar({ name, photoUrl }: AvatarProps) {
-  // Facebookなど、外からは読めない写真もある。読めなければ、名前の1文字目にする。
+  // 写真は、ログインに使ったサービスに置いてある。消されていて読めなければ、名前の1文字目にする。
   const [broken, setBroken] = useState<string | null>(null);
   if (isAiName(name)) {
     return (

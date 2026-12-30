@@ -220,7 +220,7 @@ describe('設定と入口', () => {
     expect(read()).toEqual(['google']);
     expect(read('')).toEqual(['google']);
     expect(read(' github, google ')).toEqual(['google', 'github']);
-    expect(read('facebook')).toEqual(['facebook']);
+    expect(read('github')).toEqual(['github']);
     expect(() => read('google,twitter')).toThrow();
   });
 

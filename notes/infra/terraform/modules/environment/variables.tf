@@ -48,14 +48,14 @@ variable "contact_email" {
 }
 
 variable "sign_in_providers" {
-  description = "ログインに使えるサービス。先に、Identity Platformの画面でつないでおく（docs/setup-google-cloud.md の「Add GitHub or Facebook sign-in」）"
+  description = "ログインに使えるサービス。先に、Identity Platformの画面でつないでおく（docs/setup-google-cloud.md の「Add GitHub sign-in」）"
   type        = list(string)
   default     = ["google"]
   validation {
     condition = length(var.sign_in_providers) > 0 && alltrue([
-      for provider in var.sign_in_providers : contains(["google", "github", "facebook"], provider)
+      for provider in var.sign_in_providers : contains(["google", "github"], provider)
     ])
-    error_message = "google、github、facebookから、1つ以上を選んでください。"
+    error_message = "googleとgithubから、1つ以上を選んでください。"
   }
 }
 

@@ -6,7 +6,6 @@ import {
   browserLocalPersistence,
   browserPopupRedirectResolver,
   connectAuthEmulator,
-  FacebookAuthProvider,
   GithubAuthProvider,
   GoogleAuthProvider,
   getAdditionalUserInfo,
@@ -40,13 +39,11 @@ import { authorizeWith } from './api.ts';
 export const PROVIDER_NAMES: Record<SignInProvider, string> = {
   google: 'Google',
   github: 'GitHub',
-  facebook: 'Facebook',
 };
 
 const SERVICES = {
   google: GoogleAuthProvider,
   github: GithubAuthProvider,
-  facebook: FacebookAuthProvider,
 };
 
 /** ログインに使えるように、つないであるサービス。 */

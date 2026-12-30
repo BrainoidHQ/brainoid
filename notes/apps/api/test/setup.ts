@@ -27,7 +27,7 @@ export interface Person {
   name: string;
   email: string;
   /** ログインに使ったサービス。省くとGoogle。ほかのサービスのメールアドレスは、確かめられていない。 */
-  provider?: 'github.com' | 'facebook.com';
+  provider?: 'github.com';
 }
 const person = (name: string): Person => ({
   uid: `uid-${name}`,
