@@ -1,6 +1,7 @@
 import { type PaymentPage, PLAN_NAMES } from '@brainoid/contract';
 import { and, eq, lte, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
+import { holdUser } from '../auth/users.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { cardPayments, planGrants, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
@@ -172,38 +173,49 @@ export async function startPayment(db: Database, card: Card, user: Payer): Promi
   }
   return withStripe(FAILED, async () => {
     const customer = await openCustomer(db, card, user);
-    // 2つの画面で払って、二重に契約しないようにする。
-    await closeCheckouts(card, customer);
-    const about = { app: card.appUrl, userId: user.id };
-    const { url } = await card.stripe.checkout.sessions.create({
-      mode: 'subscription',
-      customer,
-      locale: 'ja',
-      allowed_payment_method_types: ['card'],
-      wallet_options: { link: { display: 'never' } },
-      adaptive_pricing: { enabled: false },
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            product: PRODUCT,
-            currency: 'jpy',
-            unit_amount: card.plan.yen,
-            tax_behavior: 'inclusive',
-            recurring: { interval: 'month' },
-          },
-        },
-      ],
-      subscription_data: { billing_mode: { type: 'flexible' }, metadata: about },
-      custom_text: { submit: { message: conditions(card) } },
-      metadata: about,
-      expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SECONDS,
-      success_url: returnUrl(card, 'started'),
-      cancel_url: `${card.appUrl}/account#plan`,
-    });
-    if (!url) throw new Error('申し込みの画面のURLがありません');
-    return { url };
+    return db.transaction((tx) => openCheckout(tx, card, user.id, customer));
   });
+}
+
+/** 申し込みの画面を作る。利用を止められた人や、退会した人の画面が、あとから開かないように、行を押さえて作る。 */
+async function openCheckout(
+  tx: Queryable,
+  card: Card,
+  userId: string,
+  customer: string,
+): Promise<PaymentPage> {
+  await holdUser(tx, userId, 'no key update');
+  // 2つの画面で払って、二重に契約しないようにする。
+  await closeCheckouts(card, customer);
+  const about = { app: card.appUrl, userId };
+  const { url } = await card.stripe.checkout.sessions.create({
+    mode: 'subscription',
+    customer,
+    locale: 'ja',
+    allowed_payment_method_types: ['card'],
+    wallet_options: { link: { display: 'never' } },
+    adaptive_pricing: { enabled: false },
+    line_items: [
+      {
+        quantity: 1,
+        price_data: {
+          product: PRODUCT,
+          currency: 'jpy',
+          unit_amount: card.plan.yen,
+          tax_behavior: 'inclusive',
+          recurring: { interval: 'month' },
+        },
+      },
+    ],
+    subscription_data: { billing_mode: { type: 'flexible' }, metadata: about },
+    custom_text: { submit: { message: conditions(card) } },
+    metadata: about,
+    expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SECONDS,
+    success_url: returnUrl(card, 'started'),
+    cancel_url: `${card.appUrl}/account#plan`,
+  });
+  if (!url) throw new Error('申し込みの画面のURLがありません');
+  return { url };
 }
 
 /** 払うボタンの横に出す。特定商取引法が、申し込みの最後の画面に求めるもの。 */
@@ -256,22 +268,30 @@ export async function openPayment(
 }
 
 /** この人の、Stripeでの番号。なければ作る。退会と重なって、Stripeにだけ人が残らないように、行を押さえて作る。 */
-function openCustomer(
+async function openCustomer(
   db: Database,
   { stripe, appUrl }: Card,
   { id: userId, email }: Payer,
 ): Promise<string> {
-  return db.transaction(async (tx) => {
-    await tx.select({ id: users.id }).from(users).where(eq(users.id, userId)).for('no key update');
-    const known = await findPayment(tx, userId);
-    if (known) return known.customerId;
-    const { id } = await stripe.customers.create({
-      ...(email && { email }),
-      metadata: { app: appUrl, userId },
+  let created: string | null = null;
+  try {
+    return await db.transaction(async (tx) => {
+      await holdUser(tx, userId, 'no key update');
+      const known = await findPayment(tx, userId);
+      if (known) return known.customerId;
+      const { id } = await stripe.customers.create({
+        ...(email && { email }),
+        metadata: { app: appUrl, userId },
+      });
+      created = id;
+      await tx.insert(cardPayments).values({ userId, customerId: id });
+      return id;
     });
-    await tx.insert(cardPayments).values({ userId, customerId: id });
-    return id;
-  });
+  } catch (error) {
+    // 番号を残せなければ、あとから消せなくなる。作ったばかりのものを、その場で消す。
+    if (created) await withStripe(FAILED, () => stripe.customers.del(created as string));
+    throw error;
+  }
 }
 
 /** 開いたままの申し込みの画面を、払えなくする。 */
@@ -293,10 +313,12 @@ export async function stopRenewing(db: Database, card: Card | null, userId: stri
     if (row.state) throw new AppError('payment_unavailable', message);
     return;
   }
-  const { customerId, subscriptionId, state } = row;
+  await withStripe(message, () => closeCheckouts(card, row.customerId));
+  // 払い終えたばかりで、知らせがまだ届いていない契約も止める。新しい画面は、もう開かない（openCheckout）。
+  await refreshPayment(db, card, userId, message);
+  const { subscriptionId, state } = (await findPayment(db, userId)) ?? {};
+  if (!subscriptionId) return;
   await withStripe(message, async () => {
-    await closeCheckouts(card, customerId);
-    if (!subscriptionId) return;
     if (state === 'renewing') {
       await card.stripe.subscriptions.update(subscriptionId, { cancel_at: 'min_period_end' });
     }

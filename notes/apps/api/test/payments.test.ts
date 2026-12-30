@@ -27,6 +27,7 @@ import {
   useApi,
 } from './setup.ts';
 import { eventBody, PORTAL, StripeStandIn, sign, WEBHOOK_SECRET } from './stripe-stand-in.ts';
+import { until } from './sync-tools.ts';
 
 useApi();
 
@@ -529,6 +530,61 @@ describe('クーポン、退会、利用の停止', () => {
     await stripe.renew(failing, false);
     await ok(stop(carol));
     expect(failing.status).toBe('canceled');
+  });
+
+  it('払い終えたばかりで、知らせがまだ届いていない契約も、利用を止めると止まる', async () => {
+    await ok(giveCoupon(bob));
+    await database.pool.query('update plan_grants set ends_at = now()');
+    const { id } = await ok(ask<Me>(bob, 'POST', '/session'));
+    stripe.isTelling = false;
+    const paid = await subscribe(bob);
+    await ok(ask(alice, 'PUT', `/admin/people/${id}/stop`, { reason: '使いすぎ' }));
+    expect(paid).toMatchObject({ status: 'active', cancelAt: paid.end });
+  });
+
+  /** 申し込みが、利用者の行を待っている間に、ほかの操作が済んだことにする。 */
+  async function startDuring(change: string) {
+    const client = await database.openClient();
+    try {
+      await client.query('begin');
+      await client.query(change);
+      const starting = start();
+      await until(async () => {
+        const { rows } = await database.pool.query(
+          `select 1 from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        return rows.length > 0;
+      }, '申し込みが待ち始める');
+      await client.query('commit');
+      return await starting;
+    } finally {
+      await client.end();
+    }
+  }
+
+  it('申し込みの途中で退会した人を、Stripeに残さない', async () => {
+    await expectError(startDuring('delete from users'), 403, 'stale_sign_in');
+    expect(stripe.customers.size).toBe(0);
+  });
+
+  it('申し込みの途中で利用を止められた人には、払う画面を開かない', async () => {
+    await ok(start());
+    const [first] = stripe.checkouts.values();
+    await expectError(startDuring('update users set disabled_at = now()'), 403, 'account_disabled');
+    expect([...stripe.checkouts.values()]).toEqual([first]);
+  });
+
+  it('Stripeでの番号を残せなければ、作ったばかりの人を、Stripeからも消す', async () => {
+    const query = (sql: string) => database.pool.query(sql);
+    await query('alter table card_payments add constraint broken check (false) not valid');
+    try {
+      await expectError(start(), 500, 'internal');
+    } finally {
+      await query('alter table card_payments drop constraint broken');
+    }
+    expect([...stripe.customers.values()]).toMatchObject([{ isDeleted: true }]);
+    await ok(start());
   });
 
   it('支払いを止められなくても、利用は止まり、運営する人にわかる', async () => {
