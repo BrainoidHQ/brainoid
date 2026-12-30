@@ -2,7 +2,9 @@
 project_id = "my-brainoid-prod"
 # gh api repos/<持ち主>/brainoid --jq .id で出る番号
 github_repository_id = "123456789"
-allowed_emails       = ["you@example.com"]
+# Notesを開くドメイン。使い始めたら変えない。docs/setup-google-cloud.md の「prodのドメインを用意する」
+domain         = "notes.example.com"
+allowed_emails = ["you@example.com"]
 # クーポンを作れる人。docs/setup-google-cloud.md の「友達に使ってもらう」
 admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
@@ -23,4 +25,3 @@ alert_email          = "you@example.com"
 #   service_account_id = "svac_..."
 #   workspace_id       = "wrkspc_..."
 # }
-# domain = "notes.example.com"

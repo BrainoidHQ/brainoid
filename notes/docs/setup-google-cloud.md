@@ -141,6 +141,8 @@ AIを使わないなら、`environments/` にある、その環境の `main.tf` 
 
 環境ごとに、1〜3と、4の手順1・2を繰り返します。フォルダは `environments/staging` と `environments/prod`、GitHubの環境は `notes-staging` と `notes-prod` です。4の手順3・4は、もう済んでいます。
 
+`prod` は独自ドメインで動かすので、1の `terraform apply` の前に、下の「prodのドメインを用意する」を読んでください。
+
 そのあと、1つ前の環境から版を受け取れるようにします。`staging` の1つ前は `dev`、`prod` の1つ前は `staging` です。`staging` を作らないなら、`prod` の1つ前は `dev` です。
 
 1. 足した環境で `terraform output deployer` を見る。その値を、1つ前の環境の `terraform.tfvars` に `next_deployer` として書き、1つ前の環境で `terraform apply` する
@@ -152,6 +154,24 @@ AIを使わないなら、`environments/` にある、その環境の `main.tf` 
 | `SOURCE_IMAGE_REPOSITORY` | 1つ前の環境の `IMAGE_REPOSITORY` と同じ値 |
 
 `staging` をあとから間に足すときは、`staging` で上の1と2を行ってから、`prod` でも、`staging` を1つ前として、もう一度行います。
+
+### prodのドメインを用意する
+
+`prod` は、最初から独自ドメインで動かします。ドメインは、配ったリンクや公開ノートのURLに残り、**使い始めてから変えると、どれも開けなくなる**ためです。
+
+1. `prod` の `terraform.tfvars` の `domain` に、使うドメインを書いて `terraform apply` する
+
+   ```hcl
+   domain = "notes.example.com"
+   ```
+
+2. `terraform output domain_ip_address` に出るIPアドレスを、DNSに、そのドメインのAレコードとして登録する
+3. ブラウザで `https://<ドメイン>` を開く。証明書のエラーが消えて、Cloud Runの見本の画面が出たら、用意ができている。証明書ができるまで、数十分かかることがある
+4. 2の手順4の「承認済みドメイン」に、このドメインを足す。GitHubの Variables には、`terraform output github_variables` の値を、そのまま登録する
+
+**最初に版を進めるのは、3で見本の画面が出てからにしてください。** その前に進めると、応答を確かめられず、配備が失敗します。
+
+ドメインの手前に置くロードバランサーは、使われなくても、月に18ドルほどかかります（おおよその見込み）。
 
 ## 6. 構成の変更も、GitHub Actionsで反映する
 
@@ -301,7 +321,7 @@ GitHubのActionsで「Notes: stagingかprodへ進める」を選び、mainで、
 
 閉じるときは、この1行を消して反映します。もう登録した人は、そのまま使えます。
 
-相手ごとの上限は、最初から働いています（READMEの「大量アクセスの制限」）。ただし、多くの回線から一度に押し寄せるものは、断るだけでも、届いた数に応じた費用がかかります（100万回で0.4ドルほど。[Cloud Runの料金](https://cloud.google.com/run/pricing)）。そこまで備えるなら、独自ドメインを使い、ロードバランサーにCloud Armorを付けて、Cloud Runに届く前に断ります。使われなくても、合わせて月に25ドルほどかかるようになります（おおよその見込み）。
+相手ごとの上限は、最初から働いています（READMEの「大量アクセスの制限」）。ただし、多くの回線から一度に押し寄せるものは、断るだけでも、届いた数に応じた費用がかかります（100万回で0.4ドルほど。[Cloud Runの料金](https://cloud.google.com/run/pricing)）。そこまで備えるなら、ロードバランサーにCloud Armorを付けて、Cloud Runに届く前に断ります。使われなくても、ロードバランサーと合わせて月に25ドルほどかかるようになります（おおよその見込み）。
 
 ## 構成が増えた版に上げる
 
@@ -309,11 +329,9 @@ GitHubのActionsで「Notes: stagingかprodへ進める」を選び、mainで、
 
 6を済ませていれば、`dev` は何もしなくて構いません。mainに入れると、構成の反映、配備の順に進みます。`staging` と `prod` は、進める前に「Notes: 構成を反映する」を動かします。
 
-## 独自ドメインを使う
+## devやstagingも独自ドメインにする
 
-`terraform.tfvars` に `domain` を書いて `terraform apply` し、`terraform output domain_ip_address` の値をDNSのAレコードに登録します。証明書ができるまで、数十分かかることがあります。ログインできるように、2の手順4の「承認済みドメイン」にも足します。`APP_URL` と `SYNC_URL` が変わるので、GitHubの Variables も直してください。次の環境の `SOURCE_APP_URL` も同じ値にします。
-
-ロードバランサーは、使われていなくても費用がかかります。最初は `run.app` のURLで十分です。
+`dev` と `staging` は、`run.app` のURLで十分です。独自ドメインにするなら、5の「prodのドメインを用意する」と同じ手順で行います。`APP_URL` と `SYNC_URL` が変わるので、GitHubの Variables を直し、次の環境の `SOURCE_APP_URL` も同じ値にします。環境ごとに、ロードバランサーの費用がかかります。
 
 ## 困ったとき
 

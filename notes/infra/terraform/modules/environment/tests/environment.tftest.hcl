@@ -125,6 +125,16 @@ run "repository_name_instead_of_id" {
   expect_failures = [var.github_repository_id]
 }
 
+run "domain_is_not_a_url" {
+  command = plan
+
+  variables {
+    domain = "https://notes.example.com/"
+  }
+
+  expect_failures = [var.domain]
+}
+
 run "contact_is_one_address" {
   command = plan
 

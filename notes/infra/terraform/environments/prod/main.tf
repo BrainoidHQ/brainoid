@@ -57,8 +57,9 @@ variable "terms" {
 }
 
 variable "domain" {
-  type    = string
-  default = null
+  description = "Notesを開くドメイン。配ったリンクや公開ノートのURLに残るので、使い始めたら変えない"
+  type        = string
+  nullable    = false
 }
 
 variable "alert_email" {

@@ -74,6 +74,10 @@ variable "domain" {
   description = "独自ドメイン。入れると、ロードバランサーとCDNを前に置く。nullならrun.appのURLで使う"
   type        = string
   default     = null
+  validation {
+    condition     = var.domain == null ? true : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.domain))
+    error_message = "notes.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
+  }
 }
 
 variable "database_tier" {
