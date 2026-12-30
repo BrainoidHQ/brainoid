@@ -518,7 +518,10 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     .get('/deleted-notes', async (c) => c.json(await listDeletedNotes(db, c.get('project'))))
     .post('/import', limited.reading, writing, limited.importing, large, async (c) => {
       const { notes } = await readJson(c, importSchema);
-      return c.json(await importNotes(db, c.get('project'), c.get('user').id, notes));
+      const user = c.get('user');
+      // 1つずつは小さくても、まとめると、1日に書ける量を大きく超えることがある。
+      const requireRoom = () => limited.requireRoom(db, user);
+      return c.json(await importNotes(db, c.get('project'), user.id, notes, requireRoom));
     })
     .get('/export', limited.changing(30), (c) => {
       const leave = limited.startExport(c.get('identity').uid);
@@ -656,7 +659,7 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       await runAgentNow(asking, c.get('project'), c.get('user').id, noteId);
       return c.body(null, 204);
     })
-    .post('/runs/:runId/undo', async (c) =>
+    .post('/runs/:runId/undo', limited.changing(5), async (c) =>
       c.json(await undoRun(db, c.get('project'), c.get('user').id, readId(c.req.param('runId')))),
     )
     .get('/provisional-notes', async (c) => c.json(await listProvisional(db, c.get('project'))))

@@ -132,16 +132,20 @@ export class HttpLimits {
   /** 本文を増やす操作に付ける。 */
   writing(db: Database): MiddlewareHandler<AppEnv> {
     return createMiddleware<AppEnv>(async (c, next) => {
-      if ((await writtenToday(db, c.get('user').id)) >= this.limits.dailyBytes) {
-        this.remember(c);
-        throw new AppError(
-          'too_many_requests',
-          '今日書ける量を使い切りました。明日になると、また書けます',
-          HOUR_MS,
-        );
-      }
+      await this.requireRoom(db, c.get('user'));
       await next();
     });
+  }
+
+  /** 今日書ける量が、まだ残っているか。 */
+  async requireRoom(db: Database, { id, authUid }: { id: string; authUid: string }): Promise<void> {
+    if ((await writtenToday(db, id)) < this.limits.dailyBytes) return;
+    this.refusals.add({ uid: authUid });
+    throw new AppError(
+      'too_many_requests',
+      '今日書ける量を使い切りました。明日になると、また書けます',
+      HOUR_MS,
+    );
   }
 
   /** まとめて取り込む操作に付ける。 */

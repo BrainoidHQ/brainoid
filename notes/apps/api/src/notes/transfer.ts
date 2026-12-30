@@ -38,15 +38,19 @@ const IMPORT_PIECES_MAX = 30_000;
 /**
  * Markdownのノートをまとめて入れる。すでにあるノートには手を付けない。
  * 同じファイルを2回入れても、2回目は何も増えない。本文に「著者:: …」と書かれた行は、欄に入れる。
+ * 途中で書ける量がなくなったら、そこで止まる。入れ終えたノートは残り、明日、同じファイルで続けられる。
  */
 export async function importNotes(
   db: Database,
   project: ProjectSummary,
   userId: string,
   input: ImportNotes['notes'],
+  /** 1つ入れる前に呼ぶ。もう書けなければ、例外にする。 */
+  requireRoom: () => Promise<void> = async () => {},
 ): Promise<ImportResult> {
   const result: ImportResult = { created: 0, skipped: [], tooLong: [] };
   for (const note of input) {
+    await requireRoom();
     const kind = note.kind ?? 'note';
     const state = timed(() => {
       // 作り終えてから大きさを測ると、細かい行ばかりの長いノートで、メモリが足りなくなる。
@@ -176,7 +180,7 @@ export function exportProject(
   let zip: Zip;
   const add = (name: string, text: string, updatedAt: Date) => {
     const file = new ZipDeflate(name, { level: 6 });
-    file.mtime = updatedAt;
+    file.mtime = inZip(updatedAt);
     zip.add(file);
     file.push(strToU8(text), true);
   };
@@ -237,6 +241,11 @@ export function exportProject(
       }),
   });
 }
+
+/** zipに書ける日付は、1980年から2099年まで。取り込んだノートには、その外の日付のものもある。 */
+const FIRST_DAY = Date.UTC(1980, 0, 2);
+const LAST_DAY = Date.UTC(2099, 11, 30);
+const inZip = (at: Date) => new Date(Math.min(Math.max(at.getTime(), FIRST_DAY), LAST_DAY));
 
 interface ProjectFiles {
   ids: string[];

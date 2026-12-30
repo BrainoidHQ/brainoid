@@ -552,6 +552,11 @@ describe('書いたもの', () => {
     // 消したノートも、30日の間は戻せる。
     const deleted = await ok(call<NoteSummary[]>(alice, 'GET', `${root}/deleted-notes`));
     expect(deleted.map((one) => one.title).toSorted()).toEqual(['1つ目', '3つ目']);
+    // もう1度押しても、本文を読み直さずに終える。
+    expect(await ok(call<UndoneRun>(bob, 'POST', `${root}/runs/${id}/undo`))).toEqual({
+      deleted: 0,
+      kept: [],
+    });
   });
 
   it('働いている途中と、ほかのプロジェクトの記録は、取り消せない', async () => {

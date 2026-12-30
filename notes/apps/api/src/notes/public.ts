@@ -17,7 +17,7 @@ import {
 } from '@brainoid/document';
 import { and, asc, desc, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { findUsernames } from '../auth/usernames.ts';
-import type { Queryable } from '../db/client.ts';
+import type { Database, Queryable } from '../db/client.ts';
 import {
   links,
   noteAliases,
@@ -101,12 +101,24 @@ export async function findPublicNote(
   return found ?? null;
 }
 
-/** いまのノート。本文から作ってある写しだけを読むので、軽い。 */
-export async function readPublicNote(
-  db: Queryable,
+/**
+ * 公開しているかを確かめたときの内容だけを読む。確かめたあとに公開をやめて書き足した分が、
+ * 読んでいる途中の人に見えることのないように。
+ */
+const atOnce = <T>(db: Database, read: (tx: Queryable) => Promise<T>): Promise<T> =>
+  db.transaction(read, { isolationLevel: 'repeatable read', accessMode: 'read only' });
+
+export const readPublicNote = (db: Database, slug: string, title: string): Promise<PublicNote> =>
+  atOnce(db, (tx) => readNote(tx, slug, title));
+
+export const listPublicNotes = (
+  db: Database,
   slug: string,
-  title: string,
-): Promise<PublicNote> {
+  skip: number,
+): Promise<PublicNoteList> => atOnce(db, (tx) => listNotes(tx, slug, skip));
+
+/** いまのノート。本文から作ってある写しだけを読むので、軽い。 */
+async function readNote(db: Queryable, slug: string, title: string): Promise<PublicNote> {
   const note = await findPublicNote(db, slug, title);
   if (!note) throw notPublic();
   const [latest] = await db
@@ -130,11 +142,7 @@ export async function readPublicNote(
 }
 
 /** 公開中のノートの一覧。1つもなければ、プロジェクトがあることも伝えない。 */
-export async function listPublicNotes(
-  db: Queryable,
-  slug: string,
-  skip: number,
-): Promise<PublicNoteList> {
+async function listNotes(db: Queryable, slug: string, skip: number): Promise<PublicNoteList> {
   if (!slugSchema.safeParse(slug).success) throw notPublic();
   const published = db
     .select({ id: notes.id })

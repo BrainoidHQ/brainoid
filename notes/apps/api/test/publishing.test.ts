@@ -31,6 +31,7 @@ import {
   startApi,
   useApi,
 } from './setup.ts';
+import { until } from './sync-tools.ts';
 
 /** ノートごとの一般公開。ログインしていない人に見えるものと、見えないもの。 */
 
@@ -76,6 +77,48 @@ const list = (slug?: string) => call<PublicNoteList>(null, 'GET', publicList(slu
 const titles = async () => (await ok(list())).notes.map(({ title }) => title);
 const expectHidden = (title: string, slug?: string) =>
   expectError(read(title, slug), 404, 'not_found');
+
+describe('読んでいる途中で非公開にする', () => {
+  /** 公開しているかを確かめ終わり、本文を読む前に、非公開にして書き足したことにする。 */
+  async function whileHiding<T>(note: Pick<NoteSummary, 'id'>, act: () => Promise<T>): Promise<T> {
+    const client = await database.openClient();
+    try {
+      await client.query('begin');
+      await client.query('lock table note_snapshots in access exclusive mode');
+      const reading = act();
+      await until(async () => {
+        const { rows } = await database.pool.query(
+          `select 1 from pg_stat_activity
+           where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        return rows.length > 0;
+      }, '本文を待ち始める');
+      await client.query('update notes set published_at = null where id = $1', [note.id]);
+      await client.query("update note_snapshots set markdown = '内緒の話' where note_id = $1", [
+        note.id,
+      ]);
+      await client.query('commit');
+      return await reading;
+    } finally {
+      await client.end();
+    }
+  }
+
+  it('非公開にしたあとに書いたことは、読み始めていた人にも見えない', async () => {
+    const note = await write('お知らせ', '公開した文章');
+    await ok(publish(note));
+    const shown = await ok(whileHiding(note, () => read('お知らせ')));
+    expect(shown.markdown).toBe('公開した文章');
+    await expectHidden('お知らせ');
+  });
+
+  it('一覧の書き出しにも、見えない', async () => {
+    const note = await write('お知らせ', '公開した文章');
+    await ok(publish(note));
+    const shown = await ok(whileHiding(note, () => list()));
+    expect(shown.notes).toMatchObject([{ title: 'お知らせ', excerpt: '公開した文章' }]);
+  });
+});
 
 describe('切り替える', () => {
   it('最初は非公開。所有者が公開すると、ログインしていなくても、同じ名前で読める', async () => {

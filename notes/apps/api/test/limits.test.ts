@@ -280,6 +280,8 @@ describe('ログインした人', () => {
     expect(
       (await request(alice, 'PATCH', `${root}/notes/${note.id}`, { json: { title: '次' } })).status,
     ).toBe(429);
+    const undo = `${root}/runs/${crypto.randomUUID()}/undo`;
+    expect((await request(alice, 'POST', undo)).status).toBe(429);
     expect(
       await statuses([
         request(alice, 'GET', `${root}/notes`),
@@ -327,6 +329,26 @@ describe('書ける量', () => {
     const list = (await (await request(alice, 'GET', root)).json()) as { notes: NoteSummary[] };
     expect(list.notes.map(({ title }) => title)).toEqual(['1つ目']);
     expect((await request(alice, 'DELETE', `${root}/${list.notes[0]?.id}`)).status).toBe(204);
+  });
+
+  it('まとめて取り込んでいる途中で使い切ると、そこで止まる。入れ終えたノートは残る', async () => {
+    const { slug } = await notebook();
+    const request = limitedApi({ dailyBytes: 10_000 });
+    const notes = ['1つ目', '2つ目', '3つ目'].map((title) => ({
+      title,
+      markdown: 'あ'.repeat(3_000),
+    }));
+    const root = `/projects/${slug}`;
+    const refused = await request(alice, 'POST', `${root}/import`, { json: { notes } });
+    expect(refused.status).toBe(429);
+    const list = (await (await request(alice, 'GET', `${root}/notes`)).json()) as {
+      notes: NoteSummary[];
+    };
+    expect(list.notes.map(({ title }) => title)).toEqual(['1つ目']);
+    // 次の日に、同じファイルで続けられる。
+    await database.pool.query('update daily_writing set day = day - 1');
+    const rest = await ok(call<ImportResult>(alice, 'POST', `${root}/import`, { notes }));
+    expect(rest).toMatchObject({ created: 2, skipped: ['1つ目'] });
   });
 
   it('書いた人ごとに、更新と、新しくできた履歴の版を数える。AIが書いた分は数えない', async () => {

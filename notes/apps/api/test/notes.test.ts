@@ -425,6 +425,16 @@ describe('取り込みと書き出し', () => {
     ]);
   });
 
+  it('zipに書けない日付のノートがあっても、書き出せる', async () => {
+    const dates = ['1970-01-01T00:00:00.000Z', '2150-01-01T00:00:00.000Z'];
+    const notes = dates.map((updatedAt) => ({ title: updatedAt, markdown: '本文', updatedAt }));
+    await ok(call(alice, 'POST', `${root}/import`, { notes }));
+    const files = Object.values(await exportFiles());
+    for (const date of dates) {
+      expect(files.filter((file) => readNoteFile(file).title === date)).toHaveLength(1);
+    }
+  });
+
   it('zipは、OKFの形になる。リンクは、相手のファイルに着く', async () => {
     const book = await create('A/B');
     await create('a_b');

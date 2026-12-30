@@ -106,6 +106,7 @@ export async function undoRun(
   if (isActiveReply(run)) {
     throw new AppError('ai_busy', 'まだ実行中です。終わってから、取り消してください');
   }
+  if (run.undoneAt) return { deleted: 0, kept: [] };
   // 書いた直後で、まだ反映されていない編集やリンクも、見落とさないようにする。
   for (const noteId of run.writes) await indexNote(db, noteId);
   const { undone, cleared } = await withAccess(db, project, userId, (tx) =>

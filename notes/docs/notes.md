@@ -92,6 +92,7 @@ You can import Markdown files and JSON exports from other note-taking tools, up 
 - Properties are read from the YAML between the `---` lines at the top of a file, and from lines such as `Author:: …` in the text. Anything that cannot be read stays in the text.
 - `Name:: value` inside a list or a quote is copied to the properties and also stays in the text.
 - If a file names two types, the first becomes the type and the other stays in the text.
+- If the person reaches the [daily limit on writing](administration.md#usage-limits) partway, the import stops there and keeps what it has imported. Importing the same file the next day continues, because notes that already exist are skipped.
 
 ## Export
 
