@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import type { PageKind, ProjectSummary } from '@brainoid/contract';
+import type { ProjectSummary } from '@brainoid/contract';
 import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
 import { type Bytes, createDocument } from '@brainoid/document/server';
 import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
@@ -180,8 +180,8 @@ export async function expectError(reply: Promise<Reply<unknown>>, status: number
 }
 
 /** Markdownから本文を作る。「著者:: [[宮沢賢治]]」と書いた行は、画面で打ったときと同じように、欄に入れる。 */
-export function documentOf(markdown: string, kind?: PageKind): Bytes {
+export function documentOf(markdown: string): Bytes {
   const lines = parseMarkdown(markdown);
-  const found = takeFacts(lines, undefined, kind);
+  const found = takeFacts(lines);
   return createDocument(withoutTaken(lines, found), found.facts);
 }

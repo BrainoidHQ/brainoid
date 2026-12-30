@@ -303,7 +303,7 @@ test('前からある行、写してきた行、アイコンだけの行、Shift
   await page.keyboard.press('Enter');
   await page.keyboard.press('ControlOrMeta+v');
   await page.keyboard.press('Enter');
-  // 前の版で頼むのに使っていたアイコンは、飾りとしてだけ残る。
+  // 返事の目印と同じアイコンを書いても、ただの飾りになる。
   await page.keyboard.type('アイコン [[AI.icon]]');
   await expect(page.locator('.asking')).toHaveCount(0);
   await page.keyboard.press('Enter');

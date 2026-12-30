@@ -43,7 +43,6 @@ export async function createProvisionalPage(
         projectId,
         title,
         titleKey: pageKey(title),
-        hasOldFacts: false,
         lastSeq: 1,
         provisionalRunId: runId,
       })

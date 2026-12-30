@@ -5,7 +5,7 @@ import {
   type ProjectSummary,
   WITHDRAWN_NAME,
 } from '@brainoid/contract';
-import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
+import { parseMarkdown } from '@brainoid/document';
 import { $setLines, readFacts } from '@brainoid/document/server';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
@@ -58,10 +58,7 @@ export async function getVersion(
   return { ...(version as PageVersion), facts: readFacts(row.state), markdown: row.markdown };
 }
 
-/**
- * 前の版の内容で、新しく書き直す。戻す前の内容も、履歴に残る。
- * 型やプロパティを本文に書いていたころの版なら、いまの欄に入れる。
- */
+/** 前の版の内容で、新しく書き直す。戻す前の内容も、履歴に残る。 */
 export async function restoreVersion(
   db: Database,
   project: ProjectSummary,
@@ -69,18 +66,15 @@ export async function restoreVersion(
   pageId: string,
   versionId: string,
 ): Promise<void> {
-  const { kind } = await getPage(db, project, pageId);
   const { facts, markdown } = await getVersion(db, project, pageId, versionId);
-  const lines = parseMarkdown(markdown);
-  const found = takeFacts(lines, facts, kind);
   await indexPage(db, pageId);
   await closeVersion(db, pageId);
   await editPage(
     db,
     pageId,
     userId,
-    () => $setLines(withoutTaken(lines, found)),
-    (store) => store.replace(found.facts),
+    () => $setLines(parseMarkdown(markdown)),
+    (store) => store.replace(facts),
   );
 }
 

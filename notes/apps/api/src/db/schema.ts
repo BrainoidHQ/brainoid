@@ -201,11 +201,6 @@ export const pages = pgTable(
     title: text().notNull(),
     titleKey: text().notNull(),
     kind: pageKind().notNull().default('page'),
-    /**
-     * 型やプロパティを、本文に「著者:: …」と書いていたころのページ。欄に移したらfalseになる。
-     * 入れ替えの間に、前の版のサーバーが作ったページも移せるように、何も言わなければtrueにする。
-     */
-    hasOldFacts: boolean().notNull().default(true),
     /** 一覧に出す、本文の書き出し。本文から作る写し。 */
     excerpt: text().notNull().default(''),
     /** 本文の最初の画像。カバー画像になるプロパティがないときに使う。本文から作る写し。 */

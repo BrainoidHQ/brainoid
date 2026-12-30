@@ -2,7 +2,6 @@ import {
   isTypeRelation,
   NO_FACTS,
   type PageFacts,
-  type PageKind,
   type PageProperty,
   PROPERTIES_MAX,
   PROPERTY_VALUES_MAX,
@@ -85,9 +84,6 @@ export function $takeFactLine(line: ElementNode, facts: FactsStore): string | nu
   return name;
 }
 
-/** 種類を選べるようになる前は、「type:: [[エージェント]]」と書いてエージェントにしていた。 */
-const OLD_AGENT_TYPES = ['エージェント', 'agent'];
-
 export interface TakenFacts {
   facts: PageFacts;
   /** 本文から外す行の番号。 */
@@ -95,24 +91,17 @@ export interface TakenFacts {
 }
 
 /**
- * 本文の「名前:: 値」の行を、まとめて欄に移す。前に書かれた本文と、取り込んだ本文に使う。
+ * 本文の「名前:: 値」の行を、まとめて欄に移す。取り込んだ本文と、エージェントが書いた本文に使う。
  * 箇条書きの中のものは、欄に写し、文章としても残す。
  * 型が2つ書かれていたら、先のものを型にする。残りは、消さずに本文に残す。
  */
-export function takeFacts(
-  lines: readonly Line[],
-  before: PageFacts = NO_FACTS,
-  kind: PageKind = 'page',
-): TakenFacts {
+export function takeFacts(lines: readonly Line[], before: PageFacts = NO_FACTS): TakenFacts {
   let { type } = before;
   const properties = before.properties.map(({ name, values }) => ({ name, values: [...values] }));
   const taken = new Set<number>();
 
   const put = ({ name, values }: PageProperty): boolean => {
     if (isTypeRelation(name)) {
-      if (kind === 'agent' && values.every((one) => OLD_AGENT_TYPES.includes(pageKey(one)))) {
-        return true;
-      }
       type ??= values[0] ?? null;
       return values.every((value) => pageKey(value) === pageKey(type ?? ''));
     }

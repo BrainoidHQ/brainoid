@@ -660,8 +660,7 @@ export interface Agent {
 export const approveAgentSchema = z.strictObject({
   text: z.string().min(1, '頼みたいことを、本文に書いてください').max(200_000),
   webSearch: z.boolean(),
-  /** 前の版の画面は送ってこない。そのときは、許さない。 */
-  fillsProperties: z.boolean().default(false),
+  fillsProperties: z.boolean(),
   timeZone: z.string().max(64).refine(isTimeZone, '時刻の地域を読み取れません'),
 });
 

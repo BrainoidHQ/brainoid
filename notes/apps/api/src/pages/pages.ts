@@ -276,7 +276,7 @@ export async function createPage(
   if (existing) return existing;
   const [created] = await db
     .insert(pages)
-    .values({ projectId: project.id, title, titleKey: pageKey(title), kind, hasOldFacts: false })
+    .values({ projectId: project.id, title, titleKey: pageKey(title), kind })
     .onConflictDoNothing()
     .returning(summaryColumns);
   if (created) {

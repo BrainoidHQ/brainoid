@@ -90,6 +90,7 @@ const approve = async (page: PageSummary, change: object = {}, who: Person = ali
   call(who, 'POST', `${agentPath(page)}/approve`, {
     text: await read(page),
     webSearch: true,
+    fillsProperties: false,
     timeZone: 'Asia/Tokyo',
     ...change,
   });

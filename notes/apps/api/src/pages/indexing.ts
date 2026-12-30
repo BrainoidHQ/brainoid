@@ -34,7 +34,6 @@ import { noteArrival, noteChanges, type PropertyChange } from './arrivals.ts';
 import { loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepPages } from './keeping.ts';
-import { moveOldFacts } from './old-facts.ts';
 
 /** 欄と本文から作る写し：一覧の書き出し、リンク、プロパティ、検索、履歴の版。いつでも作り直せる。 */
 
@@ -53,9 +52,8 @@ export async function indexPage(
   isImported = false,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [before] = await tx.select().from(pages).where(eq(pages.id, pageId)).for('update');
-    if (!before) return;
-    const page = before.hasOldFacts ? await takeOldFacts(tx, before) : before;
+    const [page] = await tx.select().from(pages).where(eq(pages.id, pageId)).for('update');
+    if (!page) return;
     const [search] = await tx
       .select({ seq: pageSearch.seq })
       .from(pageSearch)
@@ -106,20 +104,6 @@ export async function indexPage(
       })
       .where(eq(pages.id, pageId));
   });
-}
-
-/** 欄に移す前の本文を、履歴の1つの版として残してから移す。 */
-async function takeOldFacts(tx: Queryable, page: PageRow): Promise<PageRow> {
-  if (page.lastSeq > 0) {
-    const { document, seq } = await loadDocument(tx, page.id);
-    const state = document.encode();
-    document.destroy();
-    await saveVersion(tx, page.id, seq, state, formatMarkdown(readDocument(state)));
-    await closeVersion(tx, page.id);
-  }
-  await moveOldFacts(tx, page);
-  const [moved] = await tx.select().from(pages).where(eq(pages.id, page.id));
-  return { ...(moved ?? page), indexedSeq: -1 };
 }
 
 /** 今の版をここで区切る。続けて書いても、10分以内だからと同じ版にまとめられない。 */
@@ -411,16 +395,13 @@ export async function findUnindexed(db: Queryable, olderThan: Date, limit = 50):
   return rows.map((row) => row.id);
 }
 
-/**
- * 検索の写しがないか、古いページと、まだ欄に移していないページ。写しの作り方が変わったときと、
- * 入れ替えの間に前の版のサーバーが反映したページで起きる。
- */
+/** 検索の写しがないか、古いページ。写しの作り方が変わったときに起きる。 */
 export async function findUnsearchable(db: Queryable, limit = 50): Promise<string[]> {
   const rows = await db
     .select({ id: pages.id })
     .from(pages)
     .leftJoin(pageSearch, eq(pageSearch.pageId, pages.id))
-    .where(or(isNull(pageSearch.pageId), lt(pageSearch.seq, pages.indexedSeq), pages.hasOldFacts))
+    .where(or(isNull(pageSearch.pageId), lt(pageSearch.seq, pages.indexedSeq)))
     .limit(limit);
   return rows.map((row) => row.id);
 }

@@ -35,7 +35,7 @@ export async function importPages(
       // 作り終えてから大きさを測ると、細かい行ばかりの長いページで、メモリが足りなくなる。
       if (page.markdown.split(/[\n[*`~]/).length > IMPORT_PIECES_MAX) return null;
       const lines = parseMarkdown(page.markdown);
-      const found = takeFacts(lines, page.facts, kind);
+      const found = takeFacts(lines, page.facts);
       return createDocument(withoutTaken(lines, found), found.facts);
     });
     if (!state || state.length > MAX_PAGE_BYTES) {
@@ -51,7 +51,6 @@ export async function importPages(
           title: page.title,
           titleKey: pageKey(page.title),
           kind,
-          hasOldFacts: false,
           lastSeq: 1,
           createdAt: page.createdAt ? new Date(page.createdAt) : updatedAt,
           updatedAt,

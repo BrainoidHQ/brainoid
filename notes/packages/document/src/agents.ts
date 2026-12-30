@@ -22,7 +22,7 @@ export const readAgent = (facts: PageFacts, lines: readonly Line[]): AgentPage =
 
 /** 承認した指示の全文から、「いつ」を読み直す。 */
 export const readWhen = (text: string): string | null =>
-  whenOf(takeFacts(parseMarkdown(text), undefined, 'agent').facts);
+  whenOf(takeFacts(parseMarkdown(text)).facts);
 
 const whenOf = ({ properties }: PageFacts): string | null =>
   properties.find(({ name }) => WHEN_RELATIONS.includes(pageKey(name)))?.values.join('、') || null;

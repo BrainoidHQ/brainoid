@@ -62,7 +62,7 @@ const markOf = (text: string, permission: AgentPermission): string =>
     .update(JSON.stringify([systemFor(permission), CHECK_TOOLS, text]))
     .digest('hex')}`;
 
-/** 記録に残した、確かめたときの許し方。前の版の記録には、欄を埋めてよいかがない。 */
+/** 記録に残した、確かめたときの許し方。 */
 const permissionOf = ({ checked }: Run): AgentPermission => ({
   webSearch: checked?.webSearch ?? false,
   fillsProperties: checked?.fillsProperties ?? false,

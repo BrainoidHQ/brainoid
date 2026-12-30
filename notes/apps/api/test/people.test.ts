@@ -298,6 +298,7 @@ describe('利用を止める', () => {
       call(bob, 'POST', `${path}/approve`, {
         text: formatFacts(document.facts(), readDocument(document.encode())),
         webSearch: false,
+        fillsProperties: false,
         timeZone: 'Asia/Tokyo',
       }),
     );

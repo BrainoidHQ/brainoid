@@ -22,7 +22,7 @@ import { type ReferenceTarget, scanReferences } from './references.ts';
  * 読み取り専用で開く。古い画面が新しい本文を壊さないための仕組みなので、
  * リリースごとではなく、構造が変わったときだけ上げること。
  */
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 1;
 
 export const MAX_INDENT = 16;
 

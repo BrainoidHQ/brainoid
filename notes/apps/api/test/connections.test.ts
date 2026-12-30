@@ -367,7 +367,7 @@ describe('検索', () => {
     expect(new Set(seen).size).toBe(101);
   });
 
-  it('前の版が作った写しも、見つけて作り直せる', async () => {
+  it('古い写しも、見つけて作り直せる', async () => {
     await add(BOOKS);
     await database.pool.query('delete from page_search');
     await database.pool.query(`update links set target_title = '', relation_name = ''`);

@@ -74,6 +74,7 @@ const approve = async () =>
     call(alice, 'POST', `${path()}/approve`, {
       text: await read(),
       webSearch: true,
+      fillsProperties: true,
       timeZone: 'Asia/Tokyo',
     }),
   );

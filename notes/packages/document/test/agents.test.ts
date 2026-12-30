@@ -23,7 +23,7 @@ const RUNS = 2_000;
 
 const agent = (markdown: string) => {
   const lines = parseMarkdown(markdown);
-  const found = takeFacts(lines, undefined, 'agent');
+  const found = takeFacts(lines);
   return readAgent(found.facts, withoutTaken(lines, found));
 };
 const tidy = (markdown: string, title = '題') =>
@@ -33,7 +33,6 @@ describe('エージェントのページを読む', () => {
   it('欄に書いたことも含めた指示の全文と、「いつ」を取り出す', () => {
     const text = 'いつ:: 毎朝7時\n\nニュースを**3つ**まで';
     expect(agent(text)).toEqual({ text, when: '毎朝7時' });
-    expect(agent(`type:: [[エージェント]]\n${text}`)).toEqual({ text, when: '毎朝7時' });
     expect(agent('掃除する\nWhen：： 毎週月曜')).toEqual({
       text: 'When:: 毎週月曜\n\n掃除する',
       when: '毎週月曜',
@@ -48,9 +47,8 @@ describe('エージェントのページを読む', () => {
     expect(agent('起きるのは、いつ:: 毎朝7時').when).toBeNull();
   });
 
-  it('承認した指示の全文から、「いつ」を読み直せる。前の書き方のものでもよい', () => {
+  it('承認した指示の全文から、「いつ」を読み直せる', () => {
     expect(readWhen('いつ:: 毎朝7時\n\nニュース')).toBe('毎朝7時');
-    expect(readWhen('type:: [[エージェント]]\nいつ:: 毎朝7時\nニュース')).toBe('毎朝7時');
     expect(readWhen('ニュース')).toBeNull();
   });
 });

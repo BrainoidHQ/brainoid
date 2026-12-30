@@ -201,13 +201,13 @@ describe('本文の「名前:: 値」の行', () => {
     }
   });
 
-  const take = (markdown: string, ...options: [PageFacts?, 'agent'?]) => {
+  const take = (markdown: string, before?: PageFacts) => {
     const lines = parseMarkdown(markdown);
-    const found = takeFacts(lines, ...options);
+    const found = takeFacts(lines, before);
     return { facts: found.facts, rest: formatMarkdown(withoutTaken(lines, found)) };
   };
 
-  it('前に書かれた本文から、欄に移す', () => {
+  it('本文に書かれた行を、欄に移す', () => {
     expect(
       take('type:: [[本]]\n著者:: [[A]]\n著者:: [[B]]\n\n感想\n\n読んだ日:: 昨日\n続き'),
     ).toEqual({
@@ -234,15 +234,6 @@ describe('本文の「名前:: 値」の行', () => {
       facts: facts(null, { 著者: ['[[A]]', '[[B]]'], 訳者: ['[[C]]'] }),
       rest: text,
     });
-  });
-
-  it('種類を選べるようになる前の、エージェントの印は外す', () => {
-    const text = 'type:: [[エージェント]]\nいつ:: 毎朝7時\n\n掃除';
-    expect(take(text, NO_FACTS, 'agent')).toEqual({
-      facts: facts(null, { いつ: ['毎朝7時'] }),
-      rest: '掃除',
-    });
-    expect(take(text).facts.type).toBe('エージェント');
   });
 
   it('欄と本文を並べた文章は、読み直すと元に戻る', () => {
