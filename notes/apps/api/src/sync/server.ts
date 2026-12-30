@@ -67,7 +67,7 @@ const MAX_MESSAGES_PER_CHECK = 1_000;
 const MOVE_WORK_MS = 0.5;
 /** 書きすぎている人の更新を、つないだまま待たせる長さ。これより長くなるなら切り、あとで送り直してもらう。 */
 const HOLD_MAX_MS = 60_000;
-/** 今日書いた量を、確かめ直す間隔。 */
+/** 今日書いた量を、確かめ直す間隔。ほかのサーバーやAPIから書いた分は、ここで気づく。 */
 const WRITTEN_TTL_MS = 60_000;
 const LINK_BATCH = 50;
 const REBUILD_BATCH = 50;
@@ -85,8 +85,11 @@ interface Visit {
 interface Inbox {
   waiting: number;
   last: Promise<void>;
-  /** 今日書ける量を使い切ったか。いつ確かめたか。 */
-  isFull: boolean;
+}
+
+/** 1人が今日書いた量。確かめてからこのサーバーが受け取った分も、足していく。 */
+interface Written {
+  bytes: number;
   checkedAt: number;
 }
 
@@ -117,7 +120,12 @@ export class SyncServer {
   /** ほかのサーバーにつないでいる人も含めた、今いる場所。 */
   private readonly presences = new Map<string, Map<string, Presence>>();
   private readonly alive = new WeakSet<WebSocket>();
+  private readonly written = new Map<string, Written>();
   private subscription: Subscription | undefined;
+  /** ほかのサーバーからの連絡が届いているか。 */
+  private isHearing = false;
+  /** 確かめている途中の権限。 */
+  private readonly rechecking = new Set<Promise<unknown>>();
   private timers: NodeJS.Timeout[] = [];
   private readonly telling = new Set<Promise<void>>();
   private readonly receiving = new Set<Promise<void>>();
@@ -170,11 +178,13 @@ export class SyncServer {
   }
 
   async start(port: number): Promise<number> {
-    this.subscription = await subscribe(
-      this.database.openClient,
-      (message) => this.hear(message),
-      () => this.checkMissed(),
-    );
+    this.subscription = await subscribe(this.database.openClient, {
+      onMessage: (message) => this.hear(message),
+      onConnect: () => this.checkMissed(),
+      onDisconnect: () => {
+        this.isHearing = false;
+      },
+    });
     this.timers = [
       setInterval(() => this.pingAll(), PING_INTERVAL_MS),
       setInterval(() => void this.sweep(), SWEEP_INTERVAL_MS),
@@ -286,7 +296,8 @@ export class SyncServer {
       ws.close(format < DOCUMENT_FORMAT ? CLOSE.outdated : CLOSE.tryAgain);
       return null;
     }
-    const user = await findUser(db, await this.verify(message.token));
+    const identity = await this.verify(message.token);
+    const user = await findUser(db, identity);
     if (ws.readyState !== ws.OPEN) return null;
     if (!user) {
       ws.close(CLOSE.gone);
@@ -299,6 +310,12 @@ export class SyncServer {
       this.refuse({ ws, userId: user.id });
       return null;
     }
+    // 画面は、新しい通行証でつなぎ直す。盗まれた通行証では、つなぎ直せない。
+    const expiring = setTimeout(
+      () => ws.close(CLOSE.tryAgain),
+      identity.expiresAt.getTime() - Date.now(),
+    );
+    ws.once('close', () => clearTimeout(expiring));
 
     // 載せてから確かめる。逆にすると、確かめてから載せるまでの間に外された人を、見落とす。
     const visit: Visit = { userId: user.id, noteId, projectId: null, ws };
@@ -311,12 +328,9 @@ export class SyncServer {
     }
     visit.projectId = projectId;
 
-    const [presenceUser, isFull] = await Promise.all([
-      toPresenceUser(db, user),
-      this.isFull(user.id),
-    ]);
+    const presenceUser = await toPresenceUser(db, user);
     if (ws.readyState !== ws.OPEN) return null;
-    const inbox: Inbox = { waiting: 0, last: Promise.resolve(), isFull, checkedAt: Date.now() };
+    const inbox: Inbox = { waiting: 0, last: Promise.resolve() };
 
     const session: Session = {
       id: randomUUID(),
@@ -353,7 +367,7 @@ export class SyncServer {
           return ws.close(CLOSE.badMessage);
         }
         const { id, body } = decodeUpdate(bytes);
-        this.takeIn(visit, inbox, () => room.receive(session, id, body));
+        this.takeIn(visit, inbox, body.length, () => room.receive(session, id, body));
         return;
       }
       const next = ++messages > MAX_MESSAGES_PER_CHECK ? null : readMessage(data);
@@ -367,11 +381,11 @@ export class SyncServer {
   }
 
   /** 届いた更新を、順番に保存する。 */
-  private takeIn(visit: Visit, inbox: Inbox, save: () => Promise<void>): void {
+  private takeIn(visit: Visit, inbox: Inbox, bytes: number, save: () => Promise<void>): void {
     inbox.waiting++;
     const taken = inbox.last
       .then(async () => {
-        if (await this.mayWrite(visit, inbox)) await save();
+        if (await this.mayWrite(visit, bytes)) await save();
       })
       .catch((err: unknown) => {
         log.error({ err, noteId: visit.noteId }, '更新を受け取れませんでした');
@@ -386,23 +400,39 @@ export class SyncServer {
   }
 
   /** 書いてよければtrue。書きすぎている人には、待ってもらう。断っても、画面は手元に控えていて、送り直す。 */
-  private async mayWrite(visit: Visit, inbox: Inbox): Promise<boolean> {
+  private async mayWrite(visit: Visit, bytes: number): Promise<boolean> {
     const wait = this.work.waitFor(visit.userId);
     if (wait > HOLD_MAX_MS) {
       this.refuse(visit);
       return false;
     }
     if (wait > 0 && !(await staysOpen(visit.ws, wait))) return false;
-    if (Date.now() - inbox.checkedAt > WRITTEN_TTL_MS) {
-      inbox.isFull = await this.isFull(visit.userId);
-      inbox.checkedAt = Date.now();
+    const { dailyBytes } = this.limits;
+    let written = await this.writtenBy(visit.userId);
+    // 日が変わっていれば、また書ける。断る前に、必ず読み直す。
+    if (written.bytes + bytes > dailyBytes) {
+      this.written.delete(visit.userId);
+      written = await this.writtenBy(visit.userId);
     }
-    if (inbox.isFull) this.refuse(visit);
-    return !inbox.isFull;
+    if (written.bytes + bytes > dailyBytes) {
+      this.refuse(visit);
+      return false;
+    }
+    written.bytes += bytes;
+    return true;
   }
 
-  private async isFull(userId: string): Promise<boolean> {
-    return (await writtenToday(this.database.db, userId)) >= this.limits.dailyBytes;
+  private async writtenBy(userId: string): Promise<Written> {
+    const known = this.written.get(userId);
+    if (known && Date.now() - known.checkedAt <= WRITTEN_TTL_MS) return known;
+    const counted = await writtenToday(this.database.db, userId);
+    // 2つの画面から同時に確かめたら、先に覚えたほうに、続けて足す。
+    const other = this.written.get(userId);
+    if (other && other !== known) return other;
+    const uncounted = [...this.rooms.values()].reduce((sum, r) => sum + r.uncountedBy(userId), 0);
+    const written = { bytes: counted + uncounted, checkedAt: Date.now() };
+    this.written.set(userId, written);
+    return written;
   }
 
   private deliver(visit: Visit, data: string | Uint8Array): void {
@@ -422,6 +452,11 @@ export class SyncServer {
     if (!room) {
       room = new Room(this.database.db, noteId, projectId, {
         onWork: (userId, ms) => this.work.spend(userId, ms),
+        beforeSharing: () => this.dismissUnreadable(noteId),
+        // 履歴に残した分も入った、正しい量を読み直す。
+        onCounted: (userIds) => {
+          for (const userId of userIds) this.written.delete(userId);
+        },
         shelf: this.shelf,
       });
       this.rooms.set(noteId, room);
@@ -574,7 +609,8 @@ export class SyncServer {
   /** 参加者でなくなった人、利用を止められた人、消えたノートを開いている人を、その場で切る。 */
   private async recheck(isAffected: (visit: Visit) => boolean): Promise<void> {
     const affected = [...this.visits].filter(isAffected);
-    await Promise.all(
+    if (!affected.length) return;
+    const rechecked = Promise.all(
       affected.map(async ({ userId, noteId, ws }) => {
         try {
           const allowed = await findOpenableNote(this.database.db, userId, noteId);
@@ -585,12 +621,25 @@ export class SyncServer {
         }
       }),
     );
+    this.rechecking.add(rechecked);
+    await rechecked;
+    this.rechecking.delete(rechecked);
   }
 
-  /** 連絡が途切れていた間の、更新と権限の変更を拾う。 */
+  /**
+   * 本文を配る前に、もう読めない人を切る。連絡が途切れている間は、外したことを知らせてもらえないので、
+   * 配るたびに確かめる。
+   */
+  private async dismissUnreadable(noteId: string): Promise<void> {
+    if (!this.isHearing) await this.recheck((visit) => visit.noteId === noteId);
+    if (this.rechecking.size) await Promise.all(this.rechecking);
+  }
+
+  /** 連絡が途切れていた間の、更新と権限の変更を拾う。権限を確かめ終えるまでは、更新を配らない。 */
   private checkMissed(): void {
-    void this.catchUpAll();
     void this.recheck(() => true);
+    this.isHearing = true;
+    void this.catchUpAll();
   }
 
   private async catchUpAll(): Promise<void> {
@@ -601,7 +650,13 @@ export class SyncServer {
         .select({ id: notes.id, lastSeq: notes.lastSeq })
         .from(notes)
         .where(inArray(notes.id, opened));
-      for (const { id, lastSeq } of rows) void this.rooms.get(id)?.catchUp(lastSeq);
+      for (const { id, lastSeq } of rows) {
+        const room = this.rooms.get(id);
+        if (!room || room.isUpTo(lastSeq)) continue;
+        // 更新の知らせが届いていないなら、外したことの知らせも、届いていないかもしれない。
+        void this.recheck(({ noteId }) => noteId === id);
+        void room.catchUp(lastSeq);
+      }
     } catch (err) {
       log.error({ err }, 'ほかのサーバーの更新を確かめられませんでした');
     }
@@ -630,6 +685,9 @@ export class SyncServer {
   }
 
   private async sweep(): Promise<void> {
+    for (const [userId, { checkedAt }] of this.written) {
+      if (Date.now() - checkedAt > WRITTEN_TTL_MS) this.written.delete(userId);
+    }
     await this.catchingUp
       .run(new Date(Date.now() - SWEEP_INTERVAL_MS))
       .catch((err: unknown) => log.error({ err }, '反映の遅れを調べられませんでした'));

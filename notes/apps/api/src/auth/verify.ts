@@ -18,6 +18,8 @@ export interface Identity {
   photoUrl: string | null;
   /** 最後にログインの操作をした時刻。開いたままの画面が通行証を新しくしても、変わらない。 */
   signedInAt: Date;
+  /** この通行証が切れる時刻。つないだままの画面も、ここで切り、新しい通行証でつなぎ直してもらう。 */
+  expiresAt: Date;
 }
 
 export type VerifyToken = (token: string) => Promise<Identity>;
@@ -95,7 +97,7 @@ function toIdentity(claims: JWTPayload, allowed: ReadonlySet<unknown>): Identity
       'このログインの方法は、使えなくなりました。ログアウトして、別の方法でログインしてください',
     );
   }
-  const { name, picture, auth_time: signedInAt } = claims;
+  const { name, picture, auth_time: signedInAt, exp = 0 } = claims;
   // 確かめられていないメールアドレスは、ないものとして扱う。GitHubから来たものは、本人のものとは限らない。
   // 信じると、許可リストをすり抜けたり、運営する人や、ほかの人になりすませたりする。
   const email =
@@ -109,6 +111,7 @@ function toIdentity(claims: JWTPayload, allowed: ReadonlySet<unknown>): Identity
       (typeof name === 'string' && name.trim()) || email?.slice(0, email.indexOf('@')) || NAMELESS,
     photoUrl: typeof picture === 'string' && picture.startsWith('https://') ? picture : null,
     signedInAt: new Date(typeof signedInAt === 'number' ? signedInAt * 1000 : 0),
+    expiresAt: new Date(exp * 1000),
   };
 }
 

@@ -36,6 +36,10 @@ const SAVE_WORK_MS = 5;
 export interface RoomOptions {
   /** この人のために働いた時間（ミリ秒）を受け取る。 */
   onWork?: (userId: string, ms: number) => void;
+  /** 本文を配る前に待つ。もう読めない人を、先に切るため。 */
+  beforeSharing?: () => Promise<void>;
+  /** この人たちの書いた量を、データベースに数え終えた。 */
+  onCounted?: (userIds: readonly string[]) => void;
   shelf?: Shelf;
 }
 
@@ -54,6 +58,8 @@ export class Room {
   visitors = 0;
   private readonly db: Database;
   private readonly onWork: (userId: string, ms: number) => void;
+  private readonly beforeSharing: () => Promise<void>;
+  private readonly onCounted: (userIds: readonly string[]) => void;
   private readonly shelf: Shelf;
   private document: ServerDocument | null = null;
   /** 手元の本文の大きさ。測り直すまでは、足した更新の分だけ増える。 */
@@ -63,17 +69,26 @@ export class Room {
   private indexTimer: NodeJS.Timeout | undefined;
   /** まだ反映していない分を、いつから、だれが書き始めたか。 */
   private unindexed: { since: number; userId: string } | null = null;
+  /** 保存したが、まだ「1日に書いた量」に入っていない分。人ごとのバイト数。 */
+  private uncounted = new Map<string, number>();
 
   constructor(
     db: Database,
     noteId: string,
     projectId: string,
-    { onWork = () => {}, shelf = new Shelf() }: RoomOptions = {},
+    {
+      onWork = () => {},
+      beforeSharing = async () => {},
+      onCounted = () => {},
+      shelf = new Shelf(),
+    }: RoomOptions = {},
   ) {
     this.db = db;
     this.noteId = noteId;
     this.projectId = projectId;
     this.onWork = onWork;
+    this.beforeSharing = beforeSharing;
+    this.onCounted = onCounted;
     this.shelf = shelf;
   }
 
@@ -124,6 +139,7 @@ export class Room {
         throw error;
       });
       const missing = await this.missingSince(since);
+      await this.beforeSharing();
       if (missing) {
         for (const { seq, update } of missing)
           session.sendFrame(encodeFrame('update', seq, update));
@@ -174,7 +190,7 @@ export class Room {
         refuse('too_large');
         return;
       }
-      this.bytes = bytes;
+      this.measure(bytes);
 
       const seq = await appendUpdate(this.db, this.noteId, added, session.user.id);
       if (seq === null) {
@@ -185,14 +201,23 @@ export class Room {
       }
       // ほかのサーバーが先に保存した更新があれば、番号の順になるように、先に配る。
       if (seq > this.seq + 1) await this.distributeUpTo(document, seq - 1);
+      await this.beforeSharing();
       this.seq = seq;
       const frame = encodeFrame('update', seq, added);
       for (const other of this.sessions.values()) {
         if (other !== session) other.sendFrame(frame);
       }
       session.send({ type: 'saved', id, seq });
-      this.scheduleIndex(session.user.id);
+      const { id: userId } = session.user;
+      this.uncounted.set(userId, (this.uncounted.get(userId) ?? 0) + added.length);
+      this.scheduleIndex(userId);
     }, session.user.id);
+  }
+
+  /** 本文が大きくなったら、置き場の数え直しもする。しないと、開いたときの大きさのまま、いくつも載り続ける。 */
+  private measure(bytes: number): void {
+    this.bytes = bytes;
+    this.shelf.keep(this, bytes);
   }
 
   /** 更新を足したあとの大きさ。消した分は減るので、上限に近いときは、測り直す。 */
@@ -201,9 +226,14 @@ export class Room {
     return atMost > MAX_NOTE_BYTES ? timed(() => document.encode().length) : atMost;
   }
 
+  /** この番号までの更新を、もう配り終えたか。 */
+  isUpTo(seq: number): boolean {
+    return seq <= this.seq;
+  }
+
   /** ほかのサーバーが保存した更新を取り込んで配る。 */
   catchUp(knownSeq: number): Promise<void> {
-    if (knownSeq <= this.seq) return Promise.resolve();
+    if (this.isUpTo(knownSeq)) return Promise.resolve();
     return this.enqueue(async () => {
       if (knownSeq > this.seq) await this.distributeUpTo(await this.open(), knownSeq);
     });
@@ -213,10 +243,11 @@ export class Room {
     while (this.seq < last) {
       const rows = await updatesAfter(this.db, this.noteId, this.seq);
       if (rows.length === 0) return;
+      await this.beforeSharing();
       for (const { seq, update } of rows) {
         if (seq > last) return;
         document.apply(update);
-        this.bytes += update.length;
+        this.measure(this.bytes + update.length);
         this.seq = seq;
         const frame = encodeFrame('update', seq, update);
         for (const session of this.sessions.values()) session.sendFrame(frame);
@@ -238,12 +269,24 @@ export class Room {
     if (!this.unindexed) return;
     const { userId } = this.unindexed;
     this.unindexed = null;
+    const counting = [...this.uncounted];
     await workingFor(
       (ms) => this.onWork(userId, ms),
       () => indexNote(this.db, this.noteId),
     ).catch((err: unknown) =>
       log.error({ err, noteId: this.noteId }, '一覧やリンクに反映できませんでした'),
     );
+    for (const [writer, bytes] of counting) {
+      const left = (this.uncounted.get(writer) ?? 0) - bytes;
+      if (left > 0) this.uncounted.set(writer, left);
+      else this.uncounted.delete(writer);
+    }
+    this.onCounted(counting.map(([writer]) => writer));
+  }
+
+  /** この人が書いて、まだ「1日に書いた量」に入っていない分。 */
+  uncountedBy(userId: string): number {
+    return this.uncounted.get(userId) ?? 0;
   }
 
   /** 残っている仕事を終えてから、手元の本文を手放す。 */

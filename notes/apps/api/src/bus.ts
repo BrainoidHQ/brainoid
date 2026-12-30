@@ -51,14 +51,18 @@ export interface Subscription {
   close(): Promise<void>;
 }
 
-/**
- * 連絡を受け取り続ける。つながり直すまでの間の連絡は届かないので、
- * つながるたびにonConnectを呼ぶ。受け取る側は、そこで抜けを確かめること。
- */
+export interface Listener {
+  onMessage(message: BusMessage): void;
+  /** つながるたびに呼ぶ。つながっていなかった間の連絡は届かないので、抜けを確かめること。 */
+  onConnect(): void;
+  /** 切れると呼ぶ。次につながるまで、連絡は届かない。 */
+  onDisconnect(): void;
+}
+
+/** 連絡を受け取り続ける。切れたら、つなぎ直す。 */
 export async function subscribe(
   openClient: () => Promise<pg.Client>,
-  onMessage: (message: BusMessage) => void,
-  onConnect: () => void,
+  { onMessage, onConnect, onDisconnect }: Listener,
 ): Promise<Subscription> {
   let client: pg.Client | undefined;
   let closed = false;
@@ -75,7 +79,9 @@ export async function subscribe(
     next.on('error', (err) => log.warn({ err }, '連絡用の接続が切れました'));
     next.on('end', () => {
       client = undefined;
-      if (!closed) void reconnect();
+      if (closed) return;
+      onDisconnect();
+      void reconnect();
     });
     await next.query(`listen ${CHANNEL}`);
     client = next;

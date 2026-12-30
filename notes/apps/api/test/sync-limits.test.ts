@@ -245,6 +245,24 @@ describe('1日に書ける量', () => {
     expect(writer.store.items.size).toBe(0);
   });
 
+  it('続けて書いて使い切ったら、その場で断る。画面をいくつ開いても、合わせて数える', async () => {
+    const line = await limited({ dailyBytes: 5_000 });
+    const [one, two] = [await talk(line, alice), await talk(line, alice)];
+    // 同じ本文なら、同じ更新になり、2回目からは保存されない。
+    let n = 0;
+    const update = () => documentOf(`${++n}`.repeat(1_000));
+    expect(await one.send(update())).toMatchObject({ type: 'saved' });
+    expect(await two.send(update())).toMatchObject({ type: 'saved' });
+    expect(await one.send(update())).toMatchObject({ type: 'saved' });
+    expect(await two.send(update())).toMatchObject({ type: 'saved' });
+    expect(await one.send(update())).toBeNull();
+    expect(await two.send(update())).toBeNull();
+    expect([one.code(), two.code()]).toEqual([CLOSE.limited, CLOSE.limited]);
+    // つなぎ直しても、まだ数え終えていない分を、忘れない。
+    const again = await talk(line, alice);
+    expect(await again.send(documentOf('x'.repeat(3_000)))).toBeNull();
+  });
+
   it('断られた画面は、すぐには押しかけず、しばらく待ってからつなぎ直す', async () => {
     const line = await limited({ connectionsPerPerson: 0 });
     const setTimer = vi.spyOn(globalThis, 'setTimeout');

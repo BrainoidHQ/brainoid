@@ -11,11 +11,13 @@ import {
 } from '@brainoid/contract';
 import { $lines, lineText, parseMarkdown } from '@brainoid/document';
 import { type Bytes, createDocument, readDocument } from '@brainoid/document/server';
+import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $split, $type } from '../../../packages/document/test/client.ts';
 import { appendUpdate, loadDocument } from '../src/notes/content.ts';
 import { indexNote } from '../src/notes/indexing.ts';
 import { Room, type Session } from '../src/sync/room.ts';
+import { Shelf } from '../src/sync/shelf.ts';
 import {
   alice,
   bob,
@@ -373,6 +375,25 @@ describe('誰が開けるか', () => {
     expect(code).toBe(CLOSE.unauthenticated);
   });
 
+  it('ログインの通行証が切れたら、つないだままの画面も切る。新しい通行証なら、つなぎ直せる', async () => {
+    const on = await line();
+    const inSeconds = (seconds: number) => ({ exp: Math.floor(Date.now() / 1000) + seconds });
+    const codes: number[] = [];
+    const socket = new WebSocket(on.url);
+    socket.onclose = (event) => codes.push(event.code);
+    socket.onopen = async () => {
+      const token = await signToken(alice, inSeconds(2));
+      const opening = { type: 'open', token, noteId: note.id, format: DOCUMENT_FORMAT };
+      socket.send(JSON.stringify({ ...opening, since: null }));
+    };
+    const writer = open(on);
+    await writer.opened();
+    await until(() => codes.length > 0, '切られる', 5_000);
+    expect(codes).toEqual([CLOSE.tryAgain]);
+    expect(writer.status.state).toBe('online');
+    await open(on).opened();
+  });
+
   it('参加者から外すと、開いている画面もその場で切れる', async () => {
     const [one, two] = [await line(), await line()];
     const bobId = await invite(bob);
@@ -436,6 +457,67 @@ describe('誰が開けるか', () => {
   });
 });
 
+describe('ほかのサーバーからの連絡が途切れたとき', () => {
+  /** 連絡用の接続だけを切り、つながせない。ふだんの問い合わせは、いつもどおりにできる。 */
+  async function deafLine() {
+    let isDown = false;
+    const listeners: pg.Client[] = [];
+    const openClient = async () => {
+      if (isDown) throw new Error('連絡用の接続を作れません');
+      const client = await database.openClient();
+      listeners.push(client);
+      return client;
+    };
+    const on = await line({ database: { ...database, openClient } });
+    return {
+      on,
+      async cutOff() {
+        isDown = true;
+        await listeners.at(-1)?.end();
+      },
+      restore() {
+        isDown = false;
+      },
+    };
+  }
+  const remove = (id: string) =>
+    ok(call(alice, 'DELETE', `/projects/${project.slug}/members/${id}`));
+
+  it('その間に外された人には、同じサーバーで書かれた分も届かない', async () => {
+    const { on, cutOff } = await deafLine();
+    const bobId = await invite(bob);
+    const [a, b] = [open(on), open(on, bob)] as const;
+    await Promise.all([a.opened(), b.opened()]);
+    typeAtEnd(a, '前');
+    await agree([a, b]);
+    await cutOff();
+    await remove(bobId);
+    typeAtEnd(a, 'と秘密');
+    await a.saved();
+    await b.reaches('gone');
+    expect(b.text()).toBe('前');
+    expect(a.status.state).toBe('online');
+  });
+
+  it('つながり直したら、外された人を切ってから、届いていなかった分を配る', async () => {
+    const { on, cutOff, restore } = await deafLine();
+    const other = await line();
+    const bobId = await invite(bob);
+    await invite(carol);
+    const [a, b, c] = [open(other), open(on, bob), open(on, carol)] as const;
+    await Promise.all([a, b, c].map((writer) => writer.opened()));
+    await cutOff();
+    await remove(bobId);
+    typeAtEnd(a, '秘密');
+    await a.saved();
+    restore();
+    await b.reaches('gone');
+    await agree([a, c]);
+    expect(c.text()).toBe('秘密');
+    expect(b.text()).toBe('');
+  });
+});
+
 describe('今いる人', () => {
   it('別のサーバーの人も見え、いなくなると消える', async () => {
     const [one, two] = [await line(), await line()];
@@ -489,6 +571,36 @@ describe('部屋', () => {
     await room.catchUp(2);
     expect(heard).toEqual([1, 2, 3, 4]);
     await room.close();
+  });
+
+  it('開いたあとに大きくなった本文も、置き場の大きさに数える', async () => {
+    const other = await ok(
+      call<NoteSummary>(alice, 'POST', `/projects/${project.slug}/notes`, { title: '別' }),
+    );
+    const shelf = new Shelf(5_000);
+    const rooms = [note, other].map(({ id }) => new Room(database.db, id, project.id, { shelf }));
+    const session: Session = {
+      id: 'a',
+      user: { id: aliceId, name: 'alice', photoUrl: null },
+      send: () => {},
+      sendFrame: () => {},
+      askToReconnect: () => expect.unreachable(),
+      dismiss: () => expect.unreachable(),
+    };
+    for (const room of rooms) await room.join(session, null);
+    const [first, second] = rooms as [Room, Room];
+    const putDown = vi.spyOn(first, 'putDown');
+    const large = (letter: string) => createDocument(parseMarkdown(letter.repeat(3_000)));
+    await first.receive(session, 1, large('x'));
+    expect(putDown).not.toHaveBeenCalled();
+    await second.receive(session, 1, large('x'));
+    expect(putDown).toHaveBeenCalledOnce();
+    // ほかのサーバーから届いた分でも、大きくなる。
+    const putDownSecond = vi.spyOn(second, 'putDown');
+    await appendUpdate(database.db, note.id, large('y'), aliceId);
+    await first.catchUp(2);
+    expect(putDownSecond).toHaveBeenCalledOnce();
+    for (const room of rooms) await room.close();
   });
 });
 

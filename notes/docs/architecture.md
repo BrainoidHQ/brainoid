@@ -15,6 +15,12 @@ Wherever this stops, the text survives in step 1 or step 2. The results of step 
 
 You can run any number of sync servers side by side. They talk to each other through `LISTEN` and `NOTIFY` in PostgreSQL. Only `apps/api/src/bus.ts` knows about this.
 
+An open page keeps receiving text, so the sync server also stops pages that may no longer read it:
+
+- **A removed or suspended person is disconnected at once.** The server that made the change notifies every sync server, and each one checks its open pages again. While that check runs, no text is sent.
+- **While these notifications are interrupted, access is checked before each delivery.** After reconnecting, the server checks every open page before it sends the text that it missed.
+- **A connection ends when its sign-in token expires**, after one hour. The page reconnects with a new token by itself.
+
 ## Who may change what
 
 Checking access once, when a request arrives, is not enough. The request may wait for another one, and the person may be removed in the meantime. So every change checks access again in the transaction that makes it, and holds it until the change is saved (`apps/api/src/projects/access.ts`):
