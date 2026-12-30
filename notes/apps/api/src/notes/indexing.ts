@@ -363,7 +363,7 @@ const bodyText = (lines: readonly Line[]): string =>
     .join('\n');
 
 /** 一覧に出す書き出し。 */
-function excerptOf(lines: readonly Line[]): string {
+export function excerptOf(lines: readonly Line[]): string {
   let excerpt = '';
   for (const line of lines) {
     // 記号、アイコン、長いURLは、一覧では読みにくいだけなので外す。

@@ -4,18 +4,14 @@ import {
   type ProjectSummary,
   type SearchResult,
 } from '@brainoid/contract';
-import {
-  keepPreviousData,
-  type UseInfiniteQueryResult,
-  useInfiniteQuery,
-} from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { notePath, provisionalPath, settingsPath, WANTS_NEW } from '../links.ts';
 import { type ListForm, ListFormChoices, useListForm } from '../parts/list-form.tsx';
+import { MoreButton } from '../parts/more-button.tsx';
 import { NoteGrid } from '../parts/note-grid.tsx';
 import { NoteLines } from '../parts/note-lines.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { InProject } from './in-project.tsx';
 
 export function NoteListRoute() {
@@ -61,14 +57,14 @@ function Recent({ slug, form }: { slug: string; form: ListForm }) {
         </Link>
       )}
       {form === 'grid' ? (
-        <NoteGrid slug={slug} notes={notes} />
+        <NoteGrid pathOf={(title) => notePath(slug, title)} notes={notes} />
       ) : (
         <NoteLines slug={slug} notes={notes} />
       )}
       {list.isSuccess && notes.length === 0 && provisional === 0 && (
         <p className="empty">まだノートがありません。上の「＋」を押すと、書き始められます。</p>
       )}
-      <More list={list} />
+      <MoreButton list={list} />
     </>
   );
 }
@@ -96,7 +92,7 @@ function Found({ slug, query }: { slug: string; query: string }) {
             : `「${shown}」を含むノートはまだありません`}
         </p>
       )}
-      <More list={list} />
+      <MoreButton list={list} />
     </>
   );
 }
@@ -117,23 +113,5 @@ function Create({ slug, words, results }: CreateProps) {
     <Link className="provisional" to={notePath(slug, title.data)} state={WANTS_NEW}>
       「{title.data}」というノートを作る
     </Link>
-  );
-}
-
-function More({ list }: { list: UseInfiniteQueryResult<unknown> }) {
-  return (
-    <>
-      <Notice error={list.error} onRetry={() => list.refetch()} />
-      {list.hasNextPage && (
-        <button
-          type="button"
-          className="more"
-          disabled={list.isFetchingNextPage}
-          onClick={() => list.fetchNextPage()}
-        >
-          続きを表示
-        </button>
-      )}
-    </>
   );
 }

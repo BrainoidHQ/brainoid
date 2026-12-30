@@ -19,6 +19,7 @@ export function NoteLines(props: { slug: string; notes: readonly (NoteSummary | 
               {note.title}
               <KindMark kind={note.kind} />
               {note.isProvisional && <ProvisionalMark />}
+              {'isPublic' in note && note.isPublic && <PublishedMark />}
               <Preview note={note} />
             </span>
             <span className="meta">{formatDate(note.updatedAt)}</span>
@@ -39,6 +40,9 @@ export const KindMark = ({ kind }: { kind: NoteKind }) =>
 
 /** エージェントが書いて、まだだれも手を付けていないノートの印。 */
 export const ProvisionalMark = () => <span className="mark">仮</span>;
+
+/** 一般公開していて、だれでも読めるノートの印。 */
+export const PublishedMark = () => <span className="mark">公開中</span>;
 
 function Preview({ note }: { note: NoteSummary | SearchResult }) {
   if ('excerpt' in note) {

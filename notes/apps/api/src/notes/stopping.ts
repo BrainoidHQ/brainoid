@@ -1,11 +1,24 @@
-import type { ProjectSummary, Publication, PublicationStop } from '@brainoid/contract';
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import {
+  noteKey,
+  type ProjectSummary,
+  type Publication,
+  type PublicationStop,
+  slugSchema,
+} from '@brainoid/contract';
+import { and, asc, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { notes, projectMembers, projects, publicationStops, users } from '../db/schema.ts';
+import {
+  notes,
+  projectMembers,
+  projects,
+  publicationStops,
+  stoppedUrls,
+  users,
+} from '../db/schema.ts';
 import { AppError, noteNotFound } from '../http/errors.ts';
 import { inProject } from './notes.ts';
-import { PUBLIC_ID } from './publishing.ts';
+import { findPublicNote, isPublic } from './public.ts';
 
 /**
  * 運営する人が、ノートの一般公開を止める。権利を侵している、などの知らせを受けたときに使う。
@@ -14,38 +27,76 @@ import { PUBLIC_ID } from './publishing.ts';
 
 const LISTED = 200;
 
-const toStop = (row: typeof publicationStops.$inferSelect): PublicationStop => ({
+type StopRow = typeof publicationStops.$inferSelect;
+const toStop = (row: StopRow, url: PublicationStop['url']): PublicationStop => ({
   id: row.id,
-  publicId: row.publicId,
+  url,
   reason: row.reason,
   stoppedAt: row.createdAt.toISOString(),
   liftedAt: row.liftedAt?.toISOString() ?? null,
 });
+const stoppedUrl = { slug: stoppedUrls.slug, title: stoppedUrls.title };
 
-const unknownUrl = () =>
-  new AppError('not_found', 'このURLのノートはありません。URLが間違っているか、もう消えています');
+/** 非公開のノートがあるかどうかは、運営する人にも教えない。 */
+const nothingPublic = () =>
+  new AppError(
+    'not_found',
+    'このURLで公開しているノートはありません。URLが間違っているか、所有者が公開をやめています',
+  );
 
-export async function findPublication(db: Queryable, publicId: string): Promise<Publication> {
-  if (!PUBLIC_ID.test(publicId)) throw unknownUrl();
+/** 公開しているか、公開を止めてあるノート。 */
+const isStoppable = or(
+  and(isPublic, isNull(projects.deletedAt)),
+  isNotNull(notes.publicationStopId),
+);
+
+/** 知らせに書いてあったURLから探す。公開を止めたあとは、止めたときのURLで見つかる。 */
+export async function findPublication(
+  db: Queryable,
+  slug: string,
+  title: string,
+): Promise<Publication> {
+  if (!slugSchema.safeParse(slug).success) throw nothingPublic();
+  // 止めたノートの代わりに、同じURLで別のノートを公開していることもある。
+  const open = await findPublicNote(db, slug, title);
+  const noteId = open?.id ?? (await findStoppedNote(db, slug, title));
+  if (!noteId) throw nothingPublic();
+  return getPublication(db, noteId);
+}
+
+async function findStoppedNote(
+  db: Queryable,
+  slug: string,
+  title: string,
+): Promise<string | undefined> {
+  const stopped = await db
+    .select({ noteId: notes.id, title: stoppedUrls.title })
+    .from(stoppedUrls)
+    .innerJoin(notes, eq(notes.publicationStopId, stoppedUrls.stopId))
+    .where(eq(stoppedUrls.slug, slug));
+  return stopped.find((each) => noteKey(each.title) === noteKey(title))?.noteId;
+}
+
+async function getPublication(db: Queryable, noteId: string): Promise<Publication> {
   const [found] = await db
     .select({
       projectId: notes.projectId,
-      title: notes.title,
       publishedAt: notes.publishedAt,
-      projectDeletedAt: projects.deletedAt,
+      url: { slug: projects.slug, title: notes.title },
       stop: publicationStops,
+      stoppedUrl,
     })
     .from(notes)
     .innerJoin(projects, eq(projects.id, notes.projectId))
     .leftJoin(publicationStops, eq(publicationStops.id, notes.publicationStopId))
-    .where(eq(notes.publicId, publicId));
-  if (!found) throw unknownUrl();
-  const isPublic = found.publishedAt !== null && found.projectDeletedAt === null;
+    .leftJoin(stoppedUrls, eq(stoppedUrls.stopId, publicationStops.id))
+    .where(and(eq(notes.id, noteId), isStoppable));
+  if (!found) throw nothingPublic();
   return {
-    publicId,
-    title: isPublic ? found.title : null,
-    owners: isPublic || found.stop ? await listOwners(db, found.projectId) : [],
-    stop: found.stop && toStop(found.stop),
+    noteId,
+    url: found.publishedAt && found.url,
+    owners: await listOwners(db, found.projectId),
+    stop: found.stop && toStop(found.stop, found.stoppedUrl),
   };
 }
 
@@ -57,34 +108,37 @@ const listOwners = (db: Queryable, projectId: string): Promise<Publication['owne
     .where(and(eq(projectMembers.projectId, projectId), eq(projectMembers.role, 'owner')))
     .orderBy(asc(projectMembers.joinedAt));
 
-/** 公開を終わらせ、所有者も公開し直せないようにする。所有者が先に公開をやめていても、止められる。 */
+/** 公開を終わらせ、所有者も公開し直せないようにする。 */
 export async function stopPublication(
   db: Database,
   userId: string,
-  publicId: string,
+  noteId: string,
   reason: string,
 ): Promise<Publication> {
-  if (!PUBLIC_ID.test(publicId)) throw unknownUrl();
   await db.transaction(async (tx) => {
     const [note] = await tx
-      .select({ id: notes.id, stopId: notes.publicationStopId })
+      .select({ stopId: notes.publicationStopId, slug: projects.slug, title: notes.title })
       .from(notes)
-      .where(eq(notes.publicId, publicId))
-      .for('update');
-    if (!note) throw unknownUrl();
+      .innerJoin(projects, eq(projects.id, notes.projectId))
+      .where(and(eq(notes.id, noteId), isStoppable))
+      .for('update', { of: notes });
+    if (!note) throw nothingPublic();
+    const { stopId, slug, title } = note;
     // 運営する人が2人いて、同時に止めても、先の理由を残す。
-    if (note.stopId) return;
+    if (stopId) return;
     const [stop] = await tx
       .insert(publicationStops)
-      .values({ publicId, reason, stoppedBy: userId })
+      .values({ reason, stoppedBy: userId })
       .returning({ id: publicationStops.id });
+    if (!stop) throw new Error('止めた記録を残せませんでした');
+    await tx.insert(stoppedUrls).values({ stopId: stop.id, noteId, slug, title });
     await tx
       .update(notes)
-      .set({ publishedAt: null, publicationStopId: stop?.id ?? null })
-      .where(eq(notes.id, note.id));
-    await publish(tx, { type: 'note', noteId: note.id });
+      .set({ publishedAt: null, publicationStopId: stop.id })
+      .where(eq(notes.id, noteId));
+    await publish(tx, { type: 'note', noteId });
   });
-  return findPublication(db, publicId);
+  return getPublication(db, noteId);
 }
 
 /** 止めるのをやめる。公開には戻さない。公開するかどうかは、所有者が決める。 */
@@ -108,11 +162,12 @@ export async function liftStop(db: Database, stopId: string): Promise<void> {
 /** 止めた記録。やめたものも残す。新しい順。 */
 export async function listStops(db: Queryable): Promise<PublicationStop[]> {
   const rows = await db
-    .select()
+    .select({ stop: publicationStops, url: stoppedUrl })
     .from(publicationStops)
+    .leftJoin(stoppedUrls, eq(stoppedUrls.stopId, publicationStops.id))
     .orderBy(desc(publicationStops.createdAt), desc(publicationStops.id))
     .limit(LISTED);
-  return rows.map(toStop);
+  return rows.map(({ stop, url }) => toStop(stop, url));
 }
 
 /** 参加者に見せる、止められた理由。止められていなければnull。 */
@@ -122,10 +177,11 @@ export async function getStop(
   noteId: string,
 ): Promise<PublicationStop | null> {
   const [found] = await db
-    .select({ stop: publicationStops })
+    .select({ stop: publicationStops, url: stoppedUrl })
     .from(notes)
     .leftJoin(publicationStops, eq(publicationStops.id, notes.publicationStopId))
+    .leftJoin(stoppedUrls, eq(stoppedUrls.stopId, publicationStops.id))
     .where(and(inProject(project), eq(notes.id, noteId)));
   if (!found) throw noteNotFound();
-  return found.stop && toStop(found.stop);
+  return found.stop && toStop(found.stop, found.url);
 }

@@ -4,14 +4,13 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { getContactEmail } from '../contact.ts';
-import { notePath, publicNotePath } from '../links.ts';
+import { notePath, previewPath, projectPath } from '../links.ts';
 import { ContactLink } from '../parts/contact-link.tsx';
 import { CopyButton } from '../parts/copy-button.tsx';
 import { formatDate } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 
 const publishedKey = (slug: string) => ['projects', slug, 'published'];
-const publicUrl = (publicId: string) => `${location.origin}${publicNotePath(publicId)}`;
 
 interface PublicationProps {
   project: ProjectSummary;
@@ -22,10 +21,10 @@ interface PublicationProps {
 /** 一般公開していることと、運営する人に止められたことを、参加者のだれにでも、ノートの上で知らせる。 */
 export function PublicMark(props: PublicationProps) {
   const [isOpen, setOpen] = useState(false);
-  const { publicId, isPublicationStopped } = props.note;
+  const { isPublic, isPublicationStopped } = props.note;
   return (
     <>
-      {(publicId || isPublicationStopped) && (
+      {(isPublic || isPublicationStopped) && (
         <button
           type="button"
           className={isPublicationStopped ? 'public-mark danger' : 'public-mark'}
@@ -55,34 +54,34 @@ export function PublicationDialog({
       isPublic ? api.publishNote(project.slug, note.id) : api.unpublishNote(project.slug, note.id),
     onSuccess: (changed) => {
       onChanged(changed);
-      if (!changed.publicId) dialog.current?.close();
+      if (!changed.isPublic) dialog.current?.close();
       return queries.invalidateQueries({ queryKey: publishedKey(project.slug) });
     },
   });
   const isOwner = project.role === 'owner';
-  const { publicId, isPublicationStopped } = note;
-  const canPublish = isOwner && !publicId && !isPublicationStopped;
+  const { isPublic, isPublicationStopped } = note;
+  const canPublish = isOwner && !isPublic && !isPublicationStopped;
 
   return (
     <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}>
       <h2 id={titleId}>
         {isPublicationStopped
           ? `「${note.title}」の一般公開は、運営者が止めています`
-          : publicId
+          : isPublic
             ? `「${note.title}」を一般公開しています`
             : `「${note.title}」を一般公開しますか？`}
       </h2>
       {isPublicationStopped ? (
         <Stopped slug={project.slug} noteId={note.id} />
-      ) : publicId ? (
-        <Published publicId={publicId} isOwner={isOwner} />
+      ) : isPublic ? (
+        <Published path={notePath(project.slug, note.title)} isOwner={isOwner} />
       ) : (
-        <Unpublished />
+        <Unpublished projectName={project.name} />
       )}
       <Notice error={change.error} />
       {/* 「公開する」を2回押しても、公開をやめてしまわないように、同じ場所には「閉じる」を置く。 */}
       <div className="actions">
-        {publicId && isOwner && (
+        {isPublic && isOwner && (
           <button
             type="button"
             className="danger"
@@ -110,17 +109,21 @@ export function PublicationDialog({
   );
 }
 
-function Unpublished() {
+function Unpublished({ projectName }: { projectName: string }) {
   return (
     <div className="about">
       <p>
-        URLを知っている人は、ログインしなくても読めるようになります。書き換えることはできません。
+        だれでも、ログインしなくても、同じURLで読めるようになります。書き換えることはできません。
+      </p>
+      <p>
+        プロジェクトの名前「{projectName}
+        」と、公開中のノートの一覧も見えます。このノートは一覧に載るので、URLを知らない人も開けます。
       </p>
       <p>
         タイトル、型とプロパティ、本文が見えます。このあとに書いたことや、AIの返事も、そのまま見えます。
       </p>
       <p>
-        プロジェクトの名前、履歴、つながっているノートは見えません。メンションとアイコンの名前は「メンバー」になります。
+        参加者、履歴、関連ノートは見えません。メンションとアイコンの名前は「メンバー」になります。
       </p>
       <p>公開していないノートへのリンクは、押せなくなりますが、リンクの文字は残ります。</p>
     </div>
@@ -158,15 +161,17 @@ function Stopped({ slug, noteId }: { slug: string; noteId: string }) {
   );
 }
 
-function Published({ publicId, isOwner }: { publicId: string; isOwner: boolean }) {
-  const url = publicUrl(publicId);
+function Published({ path, isOwner }: { path: string; isOwner: boolean }) {
+  const url = `${location.origin}${path}`;
   // 公開した直後にも、開き直したときにも、そのままコピーできるようにする。
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
   return (
     <>
       <div className="about">
-        <p>このURLを知っている人は、ログインしなくても、いまの内容を読めます。</p>
+        <p>
+          だれでも、このURLで、ログインしなくても、いまの内容を読めます。参加している人には、いつもの書ける画面が開きます。
+        </p>
       </div>
       <div className="fresh">
         <label>
@@ -180,12 +185,12 @@ function Published({ publicId, isOwner }: { publicId: string; isOwner: boolean }
         </label>
         <CopyButton text={url} />
       </div>
-      <a href={url} target="_blank" rel="noreferrer">
+      <a href={previewPath(path)} target="_blank" rel="noreferrer">
         ほかの人からの見え方を確かめる
       </a>
       {isOwner && (
         <div className="about">
-          <p>公開をやめると、すぐに読めなくなります。もう一度公開すると、同じURLに戻ります。</p>
+          <p>公開をやめると、参加している人だけが読めるように戻ります。</p>
         </div>
       )}
     </>
@@ -203,7 +208,15 @@ export function PublishedNotes({ project }: { project: ProjectSummary }) {
   return (
     <section>
       <h2>一般公開しているノート</h2>
-      <p>URLを知っている人は、ログインしなくても読めます。</p>
+      {published.data.some(({ isPublic }) => isPublic) && (
+        <p>
+          だれでも、ログインしなくても読めます。プロジェクトのURLを開いた人には、
+          <a href={previewPath(projectPath(project.slug))} target="_blank" rel="noreferrer">
+            公開中のノートの一覧
+          </a>
+          が見えます。
+        </p>
+      )}
       <ul className="lines">
         {published.data.map((note) => (
           <PublishedLine key={note.id} project={project} note={note} />
@@ -227,12 +240,12 @@ function PublishedLine({ project, note }: { project: ProjectSummary; note: NoteS
           <Link to={notePath(slug, note.title)}>{note.title}</Link>
           {note.isPublicationStopped && <small>運営者が、一般公開を止めています。</small>}
         </span>
-        {note.publicId && (
-          <a href={publicNotePath(note.publicId)} target="_blank" rel="noreferrer">
+        {note.isPublic && (
+          <a href={previewPath(notePath(slug, note.title))} target="_blank" rel="noreferrer">
             見え方を確かめる
           </a>
         )}
-        {note.publicId && project.role === 'owner' && (
+        {note.isPublic && project.role === 'owner' && (
           <button
             type="button"
             className="quiet"

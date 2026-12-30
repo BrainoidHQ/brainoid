@@ -10,17 +10,23 @@ import { getTerms } from '../terms.ts';
 
 /** 退会し終えて、ログインの画面に戻るときに添える印。 */
 export const WITHDRAWN = 'withdrawn';
+/** 一般公開したノートを読んでいて、ログインを選んだときに添える印。同じURLのまま、ログインの画面になる。 */
+export const SIGNING_IN = 'signing-in';
 
 export function SignIn() {
-  const hasWithdrawn = useLocation().state === WITHDRAWN;
+  const { pathname, state } = useLocation();
+  // 非公開なのか、もとからないのかは、画面も知らない。
+  const isClosed = pathname.startsWith('/projects/') && state !== SIGNING_IN;
   const terms = getTerms();
   return (
     <main className="door">
       <h1>
         <Logo />
       </h1>
-      {hasWithdrawn ? (
+      {state === WITHDRAWN ? (
         <p role="status">退会しました。使っていただき、ありがとうございました。</p>
+      ) : isClosed ? (
+        <p>このURLは、公開されていません。参加している人は、ログインすると開けます。</p>
       ) : (
         <p>書いて、つなげて、話せるノート。</p>
       )}

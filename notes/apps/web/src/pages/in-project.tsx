@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router';
 import { ApiError, api } from '../api.ts';
-import { projectPath } from '../links.ts';
+import { isPreview, projectPath } from '../links.ts';
 import { Notice } from '../parts/notice.tsx';
+import { PublicPlace } from './public-place.tsx';
 
 export const useProject = (slug: string) =>
   useQuery({ queryKey: ['projects', slug], queryFn: () => api.getProject(slug) });
@@ -21,14 +22,33 @@ export function InProject({ children }: { children: (project: ProjectSummary) =>
     const to = { pathname: projectPath(current) + rest, search, hash };
     return <Navigate to={to} state={state} replace />;
   }
-  if (project.data) return children(project.data);
+  if (project.data) {
+    const usual = children(project.data);
+    if (!isPreview(search)) return usual;
+    return (
+      <PublicPlace
+        frame={(shown) => (
+          <>
+            <p className="notice calm">
+              参加していない人からの見え方です。<Link to={pathname}>いつもの画面に戻る</Link>
+            </p>
+            {shown}
+          </>
+        )}
+      >
+        {usual}
+      </PublicPlace>
+    );
+  }
   if (!project.error) return null;
   const missing = project.error instanceof ApiError && project.error.code === 'not_found';
-  return (
+  const notice = (
     <>
       <title>Brainoid Notes</title>
       <Notice error={project.error} {...(missing ? {} : { onRetry: () => project.refetch() })} />
       <Link to="/">プロジェクトの一覧へ戻る</Link>
     </>
   );
+  // 参加していなくても、一般公開しているものは読める。
+  return missing ? <PublicPlace>{notice}</PublicPlace> : notice;
 }

@@ -6,6 +6,7 @@ import type {
   PublicationStop,
   PublicConfig,
   PublicNote,
+  PublicNoteList,
 } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { runDueAgents } from '../src/ai/turns.ts';
@@ -61,21 +62,29 @@ async function write(title: string, markdown = '', kind = 'note') {
 const publication = (note: Pick<NoteSummary, 'id'>) => `${root}/notes/${note.id}/publication`;
 const publish = (note: Pick<NoteSummary, 'id'>, who: Person = alice) =>
   call<NoteSummary>(who, 'PUT', publication(note));
-async function publicIdOf(note: Pick<NoteSummary, 'id'>): Promise<string> {
-  const { publicId } = await ok(publish(note));
-  expect(publicId).toMatch(/^[\w-]{22}$/);
-  return publicId as string;
-}
+const unpublish = (note: Pick<NoteSummary, 'id'>) => ok(call(alice, 'DELETE', publication(note)));
+const rename = (note: Pick<NoteSummary, 'id'>, title: string) =>
+  ok(call(alice, 'PATCH', `${root}/notes/${note.id}`, { title }));
+
+const publicNote = (title: string, slug = project.slug) =>
+  `/public/projects/${slug}/note-by-title?${new URLSearchParams({ title })}`;
+const publicList = (slug = project.slug) => `/public/projects/${slug}/notes`;
 /** ログインしていない人として読む。 */
-const read = (publicId: string) => call<PublicNote>(null, 'GET', `/public/notes/${publicId}`);
-const expectHidden = (publicId: string) => expectError(read(publicId), 404, 'not_found');
+const read = (title: string, slug?: string) =>
+  call<PublicNote>(null, 'GET', publicNote(title, slug));
+const list = (slug?: string) => call<PublicNoteList>(null, 'GET', publicList(slug));
+const titles = async () => (await ok(list())).notes.map(({ title }) => title);
+const expectHidden = (title: string, slug?: string) =>
+  expectError(read(title, slug), 404, 'not_found');
 
 describe('切り替える', () => {
-  it('最初は非公開。所有者が公開すると、ログインしていなくても読める', async () => {
+  it('最初は非公開。所有者が公開すると、ログインしていなくても、同じ名前で読める', async () => {
     const note = await write('お知らせ', '**はじめまして**\n- 一つめ');
-    expect(note.publicId).toBeNull();
-    const publicId = await publicIdOf(note);
-    expect(await ok(read(publicId))).toEqual({
+    expect(note.isPublic).toBe(false);
+    await expectHidden('お知らせ');
+    expect((await ok(publish(note))).isPublic).toBe(true);
+    expect(await ok(read('お知らせ'))).toEqual({
+      project: { slug: 'secret-team', name: 'Secret Team' },
       title: 'お知らせ',
       facts: { type: null, properties: [] },
       markdown: '**はじめまして**\n- 一つめ',
@@ -83,7 +92,7 @@ describe('切り替える', () => {
     });
     // 参加者は、だれでも公開中だとわかる。
     const seen = await ok(call<NoteSummary>(bob, 'GET', `${root}/notes/${note.id}`));
-    expect(seen.publicId).toBe(publicId);
+    expect(seen.isPublic).toBe(true);
     expect(
       (await ok(call<NoteSummary[]>(bob, 'GET', `${root}/published-notes`))).map(({ id }) => id),
     ).toEqual([note.id]);
@@ -95,45 +104,47 @@ describe('切り替える', () => {
     await expectError(call(null, 'PUT', publication(note)), 401, 'unauthenticated');
     await call(carol, 'POST', '/session');
     expect((await publish(note, carol)).status).toBeGreaterThanOrEqual(400);
-    const publicId = await publicIdOf(note);
+    await expectHidden('お知らせ');
+    await ok(publish(note));
     await expectError(call(bob, 'DELETE', publication(note)), 403, 'forbidden');
-    await ok(read(publicId));
+    await ok(read('お知らせ'));
   });
 
   it('公開したあとの書き直しも、そのまま見える', async () => {
     const note = await write('お知らせ', '古い');
-    const publicId = await publicIdOf(note);
+    await ok(publish(note));
     await type(note, '新しい');
-    expect((await ok(read(publicId))).markdown).toContain('新しい');
+    expect((await ok(read('お知らせ'))).markdown).toContain('新しい');
   });
 
-  it('やめると読めなくなり、もう一度公開すると同じURLに戻る', async () => {
+  it('やめると読めなくなり、もう一度公開すると、また読める', async () => {
     const note = await write('お知らせ');
-    const publicId = await publicIdOf(note);
-    expect((await ok(call<NoteSummary>(alice, 'DELETE', publication(note)))).publicId).toBeNull();
-    await expectHidden(publicId);
+    await ok(publish(note));
+    await unpublish(note);
+    await expectHidden('お知らせ');
     expect(await ok(call(bob, 'GET', `${root}/published-notes`))).toEqual([]);
-    expect(await publicIdOf(note)).toBe(publicId);
+    await ok(publish(note));
     // 公開中にもう一度押しても、変わらない。
-    expect(await publicIdOf(note)).toBe(publicId);
-    await ok(read(publicId));
+    await ok(publish(note));
+    await ok(read('お知らせ'));
   });
 
   it('ノートを削除すると終わり、戻しただけでは公開に戻らない', async () => {
     const note = await write('お知らせ');
-    const publicId = await publicIdOf(note);
+    await ok(publish(note));
     await ok(call(bob, 'DELETE', `${root}/notes/${note.id}`));
-    await expectHidden(publicId);
+    await expectHidden('お知らせ');
     await expectError(publish(note), 404, 'not_found');
     const restored = await ok(call<NoteSummary>(bob, 'POST', `${root}/notes/${note.id}/restore`));
-    expect(restored.publicId).toBeNull();
-    await expectHidden(publicId);
+    expect(restored.isPublic).toBe(false);
+    await expectHidden('お知らせ');
   });
 
-  it('プロジェクトを削除すると、公開したノートも読めない', async () => {
-    const publicId = await publicIdOf(await write('お知らせ'));
+  it('プロジェクトを削除すると、公開したノートも一覧も読めない', async () => {
+    await ok(publish(await write('お知らせ')));
     await ok(call(alice, 'DELETE', root));
-    await expectHidden(publicId);
+    await expectHidden('お知らせ');
+    await expectError(list(), 404, 'not_found');
   });
 
   it('ほかのプロジェクトのノートは、番号を知っていても公開できない', async () => {
@@ -148,17 +159,113 @@ describe('切り替える', () => {
   });
 });
 
+describe('公開中のノートの一覧', () => {
+  it('公開しているものだけが、公開したのが新しい順に並ぶ', async () => {
+    const first = await write('一つめ', '![](https://img.example/a.png)\n最初の話');
+    const second = await write('二つめ');
+    await write('秘密の話', 'ないしょ');
+    await ok(publish(second));
+    await ok(publish(first));
+    expect(await ok(list())).toEqual({
+      project: { slug: 'secret-team', name: 'Secret Team' },
+      notes: [
+        { title: '一つめ', excerpt: '最初の話', cover: 'https://img.example/a.png' },
+        { title: '二つめ', excerpt: '', cover: null },
+      ],
+      next: null,
+    });
+    await unpublish(first);
+    expect(await titles()).toEqual(['二つめ']);
+  });
+
+  it('書き出しにも、参加者の名前と、ほかのプロジェクトの名前は出ない', async () => {
+    const text = '@alice と [[bob.icon]] が [[/other-team/給与]] を見た。[[秘密の話]]も';
+    await ok(publish(await write('お知らせ', text)));
+    // 読む長さの切れ目に、名前がかかっている。
+    const image = `![](https://img.example/${'a'.repeat(1_960)}.png)`;
+    for (const [n, name] of ['@alice', '@alice', '[[/other-team/給与]]'].entries()) {
+      await ok(publish(await write(`長い${n}`, `${image}${'あ'.repeat(4 + n)} ${name}`)));
+    }
+    const response = await rawRequest(`/api${publicList()}`);
+    const shown = await response.text();
+    expect(shown).not.toMatch(/alic|bob|other/i);
+    expect(shown).toContain('@メンバー と  が 給与 を見た。秘密の話も');
+    expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
+    expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(shown)));
+  });
+
+  it('多いときは、分けて渡す', async () => {
+    const { id } = await write('もと');
+    await database.pool.query(
+      `insert into notes (id, project_id, title, title_key, format, published_at)
+       select gen_random_uuid(), project_id, 'n' || n, 'n' || n, format, now() - n * interval '1 minute'
+       from notes, generate_series(1, 61) n where id = $1`,
+      [id],
+    );
+    const first = await ok(list());
+    expect(first.notes).toHaveLength(60);
+    expect(first.next).toBe(60);
+    const rest = await ok(call<PublicNoteList>(null, 'GET', `${publicList()}?skip=60`));
+    expect(rest).toMatchObject({ notes: [{ title: 'n61' }], next: null });
+  });
+});
+
 describe('ログインしていない人に見えるもの', () => {
-  it('非公開のノートと、ないノートは、見分けられない', async () => {
+  it('非公開のノート、ないノート、公開のないプロジェクト、ないプロジェクトは、見分けられない', async () => {
     const note = await write('秘密');
-    const hidden = await read(note.id);
-    const missing = await read('AAAAAAAAAAAAAAAAAAAAAA');
-    expect(hidden.status).toBe(404);
-    expect(hidden).toEqual(missing);
-    expect(await read('%00')).toEqual(missing);
-    const publicId = await publicIdOf(note);
-    await ok(call(alice, 'DELETE', publication(note)));
-    expect(await read(publicId)).toEqual(missing);
+    const missing = await read('まだない', 'no-such-project');
+    expect(missing.status).toBe(404);
+    // このプロジェクトには、まだ公開中のノートがない。
+    expect(await read('秘密')).toEqual(missing);
+    expect(await list()).toEqual(missing);
+    expect(await list('no-such-project')).toEqual(missing);
+    // ほかのノートを公開しても、非公開のノートのことは伝えない。
+    await ok(publish(await write('お知らせ')));
+    expect(await read('秘密')).toEqual(missing);
+    expect(await read('まだない')).toEqual(missing);
+    expect(await read(note.id)).toEqual(missing);
+    for (const wrong of ['', '\0', '[[', '/x']) expect(await read(wrong)).toEqual(missing);
+    for (const wrong of ['%00', 'A', '%2e%2e%2f']) expect(await list(wrong)).toEqual(missing);
+    // 参加していない人がログインしていても、同じ。
+    await call(carol, 'POST', '/session');
+    expect(await call(carol, 'GET', publicNote('秘密'))).toEqual(missing);
+    await ok(publish(note));
+    await unpublish(note);
+    expect(await read('秘密')).toEqual(missing);
+  });
+
+  it('公開している間に使っていた前の名前からは、今の名前がわかる', async () => {
+    const note = await write('お知らせ');
+    await ok(publish(note));
+    await rename(note, '夏のお知らせ');
+    await ok(call(alice, 'PATCH', root, { slug: 'open-team' }));
+    root = '/projects/open-team';
+    expect(await ok(read('お知らせ', 'secret-team'))).toMatchObject({
+      project: { slug: 'open-team' },
+      title: '夏のお知らせ',
+    });
+    expect((await ok(list('secret-team'))).project.slug).toBe('open-team');
+    // 空いた名前で非公開のノートを作っても、そのノートのことは伝えない。
+    await write('お知らせ', 'ないしょ');
+    expect((await ok(read('お知らせ', 'open-team'))).title).toBe('夏のお知らせ');
+    await unpublish(note);
+    await expectHidden('お知らせ', 'open-team');
+    await expectError(list('secret-team'), 404, 'not_found');
+  });
+
+  it('非公開のころの名前は、公開したあとも伝えない', async () => {
+    const note = await write('リストラ案');
+    await rename(note, 'お知らせ');
+    await ok(call(alice, 'PATCH', root, { slug: 'open-team' }));
+    root = '/projects/open-team';
+    await ok(publish(note));
+    await ok(read('お知らせ', 'open-team'));
+    await expectHidden('リストラ案', 'open-team');
+    await expectHidden('お知らせ', 'secret-team');
+    await expectError(list('secret-team'), 404, 'not_found');
+    // 参加者は、どちらからも開ける。
+    const old = `/projects/secret-team/note-by-title?${new URLSearchParams({ title: 'リストラ案' })}`;
+    expect((await ok(call<NoteSummary>(bob, 'GET', old))).id).toBe(note.id);
   });
 
   it('リンクの行き先は、公開しているものだけを伝える', async () => {
@@ -167,60 +274,75 @@ describe('ログインしていない人に見えるもの', () => {
     const note = await write('入口', '[[公開の話]] [[非公開の話]] [[まだない話]] [[入口]]');
     // 非公開のノートから、公開のノートにリンクしていても、外には出ない。
     await write('下書き', '[[入口]]');
-    const publicId = await publicIdOf(note);
-    const linksOf = async () =>
-      (await ok(read(publicId))).links.map(({ title }) => title).toSorted();
+    await ok(publish(note));
+    const linksOf = async () => (await ok(read('入口'))).links.toSorted();
     expect(await linksOf()).toEqual(['入口']);
-    const target = await publicIdOf(open);
-    const { links } = await ok(read(publicId));
-    expect(links).toContainEqual({ title: '公開の話', publicId: target });
+    await ok(publish(open));
     expect(await linksOf()).toEqual(['入口', '公開の話']);
-    await ok(call(alice, 'DELETE', publication(open)));
+    await unpublish(open);
     expect(await linksOf()).toEqual(['入口']);
   });
 
-  it('参加者の名前、プロジェクトの名前、ノートの番号、関連ノートは、どこにも出ない', async () => {
+  it('参加者の名前、ノートの番号、関連ノートは、どこにも出ない', async () => {
     const note = await write(
       '議事録',
-      '型:: [[会議]]\n担当:: @alice\n\n@bob [[alice.icon]] 賛成\n[[/secret-team/給与]] を見る',
+      '型:: [[会議]]\n担当:: @alice\n\n@bob [[alice.icon]] 賛成\n[[/other-team/給与]] を見る',
     );
     await write('関連する話', '[[議事録]]');
-    const publicId = await publicIdOf(note);
-    const response = await rawRequest(`/api/public/notes/${publicId}`);
+    await ok(publish(note));
+    const response = await rawRequest(`/api${publicNote('議事録')}`);
     const text = await response.text();
     const body = JSON.parse(text) as PublicNote;
-    expect(Object.keys(body).toSorted()).toEqual(['facts', 'links', 'markdown', 'title']);
+    expect(Object.keys(body).toSorted()).toEqual([
+      'facts',
+      'links',
+      'markdown',
+      'project',
+      'title',
+    ]);
     expect(body.facts).toEqual({
       type: '会議',
       properties: [{ name: '担当', values: ['@メンバー'] }],
     });
     expect(body.markdown).toBe('@メンバー [[メンバー.icon]] 賛成\n給与 を見る');
-    expect(text).not.toMatch(/alice|bob|secret|関連する話/i);
-    expect(text).not.toContain(note.id);
-    expect(text).not.toContain(project.id);
+    expect(text).not.toMatch(/alice|bob|other-team|関連する話/i);
+    for (const secret of [note.id, project.id]) {
+      expect(text).not.toContain(secret);
+      expect(await (await rawRequest(`/api${publicList()}`)).text()).not.toContain(secret);
+    }
     expect(response.headers.get('X-Robots-Tag')).toBe('noindex');
     expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(text)));
   });
 
   it('参加者が抜けても、退会しても、その人の名前は表に出ない', async () => {
-    const publicId = await publicIdOf(await write('議事録', '@bob に聞いた'));
+    await ok(publish(await write('議事録', '@bob に聞いた')));
     const { rows } = await database.pool.query("select id from users where email like 'bob%'");
     await ok(call(bob, 'DELETE', `${root}/members/${rows[0].id}`));
-    expect((await ok(read(publicId))).markdown).toBe('@メンバー に聞いた');
+    expect((await ok(read('議事録'))).markdown).toBe('@メンバー に聞いた');
     await ok(call(bob, 'DELETE', '/account'));
-    expect((await ok(read(publicId))).markdown).toBe('@メンバー に聞いた');
+    expect((await ok(read('議事録'))).markdown).toBe('@メンバー に聞いた');
+    expect((await ok(list())).notes[0]?.excerpt).toBe('@メンバー に聞いた');
   });
 
-  it('公開の番号では、書き込みも、中の人向けの読み取りもできない', async () => {
+  it('公開していても、書き込みも、中の人向けの読み取りもできない', async () => {
     const note = await write('お知らせ', '本文');
-    const publicId = await publicIdOf(note);
+    await ok(publish(note));
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
-      expect((await call(null, method, `/public/notes/${publicId}`)).status).toBe(404);
+      expect((await call(null, method, publicNote('お知らせ'))).status).toBe(404);
+      expect((await call(null, method, publicList())).status).toBe(404);
     }
-    for (const path of ['', '/markdown', '/related', '/history']) {
-      expect((await call(null, 'GET', `${root}/notes/${note.id}${path}`)).status).toBe(401);
+    // 使っている人でも、参加していなければ、外の人と同じ。
+    const { rows } = await database.pool.query("select id from users where email like 'bob%'");
+    await ok(call(bob, 'DELETE', `${root}/members/${rows[0].id}`));
+    const inside = ['', '/markdown', '/versions', '/origin', '/replies'];
+    for (const path of [
+      ...inside.map((rest) => `/notes/${note.id}${rest}`),
+      ...['', '/notes', '/members', '/published-notes', '/search?q=本文'],
+    ]) {
+      expect((await call(null, 'GET', `${root}${path}`)).status).toBe(401);
+      expect((await call(bob, 'GET', `${root}${path}`)).status).toBe(404);
     }
-    expect((await ok(read(publicId))).markdown).toBe('本文');
+    expect((await ok(read('お知らせ'))).markdown).toBe('本文');
   });
 });
 
@@ -230,12 +352,12 @@ it('読まれ続けても、回線ごとに、送った量で止める', async (
     { visitor: { burst: 100, perSecond: 0.001 } },
     { CLIENT_IP_HEADER: 'x-forwarded-for' },
   );
-  const request = (publicId: string, ip: string) =>
-    app.request(`/api/public/notes/${publicId}`, { headers: { 'X-Forwarded-For': ip } });
+  const request = (path: string, ip: string) =>
+    app.request(`/api${path}`, { headers: { 'X-Forwarded-For': ip } });
   /** 断られるまでに読めた回数。 */
-  async function countReads(publicId: string, ip: string): Promise<number> {
+  async function countReads(path: string, ip: string): Promise<number> {
     for (let count = 0; count < 20; count++) {
-      const response = await request(publicId, ip);
+      const response = await request(path, ip);
       if (response.status === 200) continue;
       expect(response.status).toBe(429);
       expect(response.headers.get('Retry-After')).toBeTruthy();
@@ -243,58 +365,77 @@ it('読まれ続けても、回線ごとに、送った量で止める', async (
     }
     throw new Error('いつまでも読めます');
   }
-  const short = await publicIdOf(await write('短い', 'あ'));
-  const long = await publicIdOf(await write('長い', 'あいうえおかきくけこ'.repeat(1_200)));
-  expect(await countReads(short, '192.0.2.1')).toBe(10);
-  expect(await countReads(long, '192.0.2.2')).toBe(3);
-  // 当てずっぽうに番号を試すのも、同じように数える。
-  expect((await request('AAAAAAAAAAAAAAAAAAAAAA', '192.0.2.1')).status).toBe(429);
-  expect((await request(short, '192.0.2.3')).status).toBe(200);
+  await ok(publish(await write('短い', 'あ')));
+  await ok(publish(await write('長い', 'あいうえおかきくけこ'.repeat(1_200))));
+  expect(await countReads(publicNote('短い'), '192.0.2.1')).toBe(10);
+  expect(await countReads(publicNote('長い'), '192.0.2.2')).toBe(3);
+  expect(await countReads(publicList(), '192.0.2.3')).toBe(10);
+  // 当てずっぽうに名前を試すのも、同じように数える。
+  expect((await request(publicNote('ないかも'), '192.0.2.1')).status).toBe(429);
+  expect((await request(publicNote('短い'), '192.0.2.4')).status).toBe(200);
 });
 
 describe('運営する人が止める', () => {
   // aliceは、運営する人でもある。bobのプロジェクトのノートを止める。
   let theirs: ProjectSummary;
   let note: NoteSummary;
-  let publicId: string;
   const noteOf = () => `/projects/${theirs.slug}/notes/${note.id}`;
-  const admin = (id: string) => `/admin/publications/${id}`;
-  const stop = (who: Person | null = alice, reason = '写真の無断転載') =>
-    call<Publication>(who, 'POST', `${admin(publicId)}/stop`, { reason });
-  const stops = () => ok(call<PublicationStop[]>(alice, 'GET', admin('stops')));
+  const find = (title = '写真集', who: Person = alice, slug = theirs.slug) =>
+    call<Publication>(
+      who,
+      'GET',
+      `/admin/publications?${new URLSearchParams({ slug, title }).toString()}`,
+    );
+  const stop = (who: Person | null = alice, reason = '写真の無断転載', id = note.id) =>
+    call<Publication>(who, 'POST', `/admin/publications/${id}/stop`, { reason });
+  const stopPath = (id = 'stops') => `/admin/publications/${id}`;
+  const stops = () => ok(call<PublicationStop[]>(alice, 'GET', stopPath()));
+  const expectStopped = () => expectHidden('写真集', theirs.slug);
   beforeEach(async () => {
     theirs = await createBlankProject(bob, 'Their Notes');
     note = await ok(
       call<NoteSummary>(bob, 'POST', `/projects/${theirs.slug}/notes`, { title: '写真集' }),
     );
-    publicId = (await ok(call<NoteSummary>(bob, 'PUT', `${noteOf()}/publication`)))
-      .publicId as string;
+    await ok(call<NoteSummary>(bob, 'PUT', `${noteOf()}/publication`));
   });
 
-  it('URLから、意見を聞く相手がわかる。プロジェクトの名前や本文は見せない', async () => {
-    const found = await call<Publication>(alice, 'GET', admin(publicId));
-    expect(found.body).toEqual({
-      publicId,
-      title: '写真集',
+  it('URLから、意見を聞く相手がわかる', async () => {
+    expect(await ok(find())).toEqual({
+      noteId: note.id,
+      url: { slug: 'their-notes', title: '写真集' },
       owners: [{ displayName: 'bob', email: 'bob@example.com' }],
       stop: null,
     });
-    await expectError(call(alice, 'GET', admin('AAAAAAAAAAAAAAAAAAAAAA')), 404, 'not_found');
-    await expectError(call(alice, 'GET', admin(note.id)), 404, 'not_found');
-    // 所有者が公開をやめたノートのことは、運営する人にも伝えない。
+    // 前の名前のURLで知らせを受けても、わかる。
+    await ok(call(bob, 'PATCH', noteOf(), { title: '夏の写真集' }));
+    expect((await ok(find())).url?.title).toBe('夏の写真集');
+  });
+
+  it('非公開のノートは、あるかどうかも、運営する人に見せない', async () => {
+    const missing = await find('まだない');
+    expect(missing.status).toBe(404);
+    expect(await find('写真集', alice, 'no-such-project')).toEqual(missing);
+    expect(await find('写真集', alice, '\0')).toEqual(missing);
     await ok(call(bob, 'DELETE', `${noteOf()}/publication`));
-    expect((await ok(call<Publication>(alice, 'GET', admin(publicId)))).owners).toEqual([]);
-    expect((await ok(call<Publication>(alice, 'GET', admin(publicId)))).title).toBeNull();
+    expect(await find()).toEqual(missing);
+    expect(await stop()).toEqual(missing);
+    expect(await stops()).toEqual([]);
   });
 
   it('止めると読めなくなり、所有者も公開し直せない。理由は参加者に見える', async () => {
-    const { stop: made } = await ok(stop());
-    expect(made).toMatchObject({ publicId, reason: '写真の無断転載', liftedAt: null });
-    await expectHidden(publicId);
+    const { stop: made, url } = await ok(stop());
+    expect(url).toBeNull();
+    expect(made).toMatchObject({
+      url: { slug: 'their-notes', title: '写真集' },
+      reason: '写真の無断転載',
+      liftedAt: null,
+    });
+    await expectStopped();
+    await expectError(list(theirs.slug), 404, 'not_found');
     await expectError(call(bob, 'PUT', `${noteOf()}/publication`), 403, 'forbidden');
-    await expectHidden(publicId);
+    await expectStopped();
     expect(await ok(call<NoteSummary>(bob, 'GET', noteOf()))).toMatchObject({
-      publicId: null,
+      isPublic: false,
       isPublicationStopped: true,
     });
     expect(await ok(call(bob, 'GET', `${noteOf()}/publication-stop`))).toEqual(made);
@@ -308,10 +449,22 @@ describe('運営する人が止める', () => {
     await expectError(call(bob, 'PUT', `${noteOf()}/publication`), 403, 'forbidden');
   });
 
-  it('公開と同時に止めても、公開されたまま残らない', async () => {
-    await ok(call(bob, 'DELETE', `${noteOf()}/publication`));
+  it('止めたあとは、止めたときのURLで見つかる。非公開になってからの名前は見せない', async () => {
+    const { stop: made } = await ok(stop());
+    await ok(call(bob, 'PATCH', noteOf(), { title: 'ないしょの写真' }));
+    expect(await ok(find())).toMatchObject({ noteId: note.id, url: null, stop: made });
+    await expectError(find('ないしょの写真'), 404, 'not_found');
+    // 同じURLで、別のノートを公開し直していたら、そちらを見せる。
+    const copy = await ok(
+      call<NoteSummary>(bob, 'POST', `/projects/${theirs.slug}/notes`, { title: '写真集' }),
+    );
+    await ok(call(bob, 'PUT', `/projects/${theirs.slug}/notes/${copy.id}/publication`));
+    expect(await ok(find())).toMatchObject({ noteId: copy.id, stop: null });
+  });
+
+  it('公開し直すのと同時に止めても、公開されたまま残らない', async () => {
     await Promise.all([stop(), call(bob, 'PUT', `${noteOf()}/publication`)]);
-    await expectHidden(publicId);
+    await expectStopped();
   });
 
   it('2度止めても記録は1つで、先の理由が残る', async () => {
@@ -322,32 +475,33 @@ describe('運営する人が止める', () => {
 
   it('止めるのをやめても公開には戻らず、所有者が公開し直すと同じURLで読める', async () => {
     const { stop: made } = await ok(stop());
-    await ok(call(alice, 'DELETE', admin(`stops/${made?.id}`)));
-    await expectError(call(alice, 'DELETE', admin(`stops/${made?.id}`)), 404, 'not_found');
-    await expectHidden(publicId);
+    await ok(call(alice, 'DELETE', stopPath(`stops/${made?.id}`)));
+    await expectError(call(alice, 'DELETE', stopPath(`stops/${made?.id}`)), 404, 'not_found');
+    await expectStopped();
     expect(await ok(call(bob, 'GET', `${noteOf()}/publication-stop`))).toBeNull();
     const again = await ok(call<NoteSummary>(bob, 'PUT', `${noteOf()}/publication`));
-    expect(again).toMatchObject({ publicId, isPublicationStopped: false });
-    await ok(read(publicId));
-    expect(await stops()).toMatchObject([{ publicId, liftedAt: expect.any(String) }]);
+    expect(again).toMatchObject({ isPublic: true, isPublicationStopped: false });
+    await ok(read('写真集', theirs.slug));
+    expect(await stops()).toMatchObject([{ id: made?.id, liftedAt: expect.any(String) }]);
   });
 
-  it('ノートやプロジェクトが完全に消えても、止めた記録は残る', async () => {
+  it('ノートやプロジェクトが完全に消えると、止めた記録だけが残り、タイトルは残らない', async () => {
     await ok(stop());
     await database.pool.query('delete from projects where id = $1', [theirs.id]);
-    expect(await stops()).toMatchObject([{ publicId, reason: '写真の無断転載' }]);
-    await expectError(call(alice, 'GET', admin(publicId)), 404, 'not_found');
+    expect(await stops()).toMatchObject([{ url: null, reason: '写真の無断転載' }]);
+    await expectError(find(), 404, 'not_found');
+    expect((await database.pool.query('select * from stopped_urls')).rows).toEqual([]);
   });
 
   it('運営する人だけができる。理由は必ず要る', async () => {
     await expectError(stop(bob), 403, 'forbidden');
     await expectError(stop(null), 401, 'unauthenticated');
-    await expectError(call(bob, 'GET', admin(publicId)), 403, 'forbidden');
-    await expectError(call(bob, 'GET', admin('stops')), 403, 'forbidden');
+    await expectError(find('写真集', bob), 403, 'forbidden');
+    await expectError(call(bob, 'GET', stopPath()), 403, 'forbidden');
     await expectError(stop(alice, '  '), 400, 'bad_request');
-    await ok(read(publicId));
+    await ok(read('写真集', theirs.slug));
     const { stop: made } = await ok(stop());
-    await expectError(call(bob, 'DELETE', admin(`stops/${made?.id}`)), 403, 'forbidden');
+    await expectError(call(bob, 'DELETE', stopPath(`stops/${made?.id}`)), 403, 'forbidden');
     // 参加していない人には、理由も見えない。
     await call(carol, 'POST', '/session');
     expect((await call(carol, 'GET', `${noteOf()}/publication-stop`)).status).not.toBe(200);
@@ -391,14 +545,14 @@ describe('AIとエージェント', () => {
   it('公開したノートの欄は、頼まれていないエージェントには埋めさせない', async () => {
     await librarian();
     const note = await write('こころ', '型:: [[本]]');
-    const publicId = await publicIdOf(note);
+    await ok(publish(note));
     await settle();
     expect(await runDueAgents(asking)).toBe(1);
     const model = scripted([fill], ['済み']);
     await finish(model);
     expect(model.started[0]?.tools.map(({ name }) => name)).not.toContain('fill_property');
     expect(model.prompts[0]).toContain('「こころ」は一般公開しているので');
-    expect(JSON.stringify(await ok(read(publicId)))).not.toContain('夏目漱石');
+    expect(JSON.stringify(await ok(read('こころ')))).not.toContain('夏目漱石');
   });
 
   it('働いている間に公開しても、そこから先は書かせない', async () => {
@@ -416,12 +570,12 @@ describe('AIとエージェント', () => {
   it('参加者がメンションで頼んだときは、公開したノートでも埋める', async () => {
     await librarian();
     const note = await write('こころ', '型:: [[本]]\n\n@[[司書]] 著者を埋めて');
-    const publicId = await publicIdOf(note);
+    await ok(publish(note));
     const question = (await marksIn(note)).find(({ text }) => text === '@[[司書]]')?.id;
     await ok(call(bob, 'POST', `${root}/notes/${note.id}/replies`, { question }));
     await finish(scripted([fill], ['埋めました。']));
     await indexNote(database.db, note.id);
-    expect((await ok(read(publicId))).facts.properties).toEqual([
+    expect((await ok(read('こころ'))).facts.properties).toEqual([
       { name: '著者', values: ['[[夏目漱石]]'] },
     ]);
   });
@@ -444,7 +598,7 @@ describe('AIとエージェント', () => {
     const provisional = () => ok(call<NoteSummary[]>(alice, 'GET', `${root}/provisional-notes`));
     const [note] = await provisional();
     if (!note) throw new Error('仮のノートがありません');
-    await publicIdOf(note);
+    await ok(publish(note));
     expect(await provisional()).toEqual([]);
   });
 });

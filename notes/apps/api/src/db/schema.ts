@@ -118,6 +118,8 @@ export const projectSlugs = pgTable(
     projectId: uuid()
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
+    /** 公開中のノートがある間に使っていた、前の名前か。参加していない人は、この名前からも今のURLへ移れる。 */
+    isPublic: boolean().notNull().default(false),
     createdAt: createdAt(),
   },
   (table) => [
@@ -264,11 +266,10 @@ export const retiredUsernames = pgTable('retired_usernames', {
 
 /**
  * 運営する人が、ノートの一般公開を止めた記録。あとで説明できるように、ノートが消えても残す。
- * 消えたノートの中身は残さないように、タイトルもプロジェクトも書かない。
+ * 消えたノートの中身は残さないように、タイトルが入るURLは、stopped_urlsに分ける。
  */
 export const publicationStops = pgTable('publication_stops', {
   id: id(),
-  publicId: text().notNull(),
   reason: text().notNull(),
   stoppedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
@@ -303,8 +304,6 @@ export const notes = pgTable(
     createdRunId: uuid(),
     /** ほかの道具か、書き出したファイルから取り込んだ。createdAt は、もとの道具で作られた日時のことがある。 */
     isImported: boolean().notNull().default(false),
-    /** 一般公開のURLに入る番号。やめても残すので、もう一度公開すると、同じURLで読める。 */
-    publicId: text().unique('notes_public_id_unique'),
     /** 入っていれば、ログインしていない人も読める。 */
     publishedAt: time(),
     /** 入っていれば、運営する人が一般公開を止めている。 */
@@ -323,6 +322,9 @@ export const notes = pgTable(
     index('notes_provisional_idx')
       .on(table.projectId, table.updatedAt.desc())
       .where(sql`${table.isProvisional} and ${table.deletedAt} is null`),
+    index('notes_published_idx')
+      .on(table.projectId, table.publishedAt.desc(), table.id.desc())
+      .where(sql`${table.publishedAt} is not null and ${table.deletedAt} is null`),
     index('notes_deleted_at_idx').on(table.deletedAt).where(sql`${table.deletedAt} is not null`),
     index('notes_unindexed_idx')
       .on(table.updatedAt)
@@ -335,6 +337,20 @@ const noteId = () =>
     .notNull()
     .references(() => notes.id, { onDelete: 'cascade' });
 
+/** 一般公開を止めたときの、ノートのURL。ノートが完全に消えると、一緒に消える。 */
+export const stoppedUrls = pgTable(
+  'stopped_urls',
+  {
+    stopId: uuid()
+      .primaryKey()
+      .references(() => publicationStops.id, { onDelete: 'cascade' }),
+    noteId: noteId(),
+    slug: text().notNull(),
+    title: text().notNull(),
+  },
+  (table) => [index('stopped_urls_note_id_idx').on(table.noteId)],
+);
+
 /** 改名する前のタイトル。古い名前のリンクやURLから、今のノートに着くため。 */
 export const noteAliases = pgTable(
   'note_aliases',
@@ -344,6 +360,8 @@ export const noteAliases = pgTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     aliasKey: text().notNull(),
     noteId: noteId(),
+    /** 一般公開している間に使っていた名前か。参加していない人は、この名前からも今のURLへ移れる。 */
+    isPublic: boolean().notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.projectId, table.aliasKey] }),

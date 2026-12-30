@@ -37,6 +37,7 @@ import type {
   PublicationStop,
   PublicConfig,
   PublicNote,
+  PublicNoteList,
   RelatedNotes,
   Reply,
   Rewrite,
@@ -139,10 +140,10 @@ export const api = {
     request<void>('PUT', `/admin/people/${id}/stop`, { reason }),
   restorePerson: (id: string) => request<void>('DELETE', `/admin/people/${id}/stop`),
 
-  findPublication: (publicId: string) =>
-    request<Publication>('GET', `/admin/publications/${publicId}`),
-  stopPublication: (publicId: string, reason: string) =>
-    request<Publication>('POST', `/admin/publications/${publicId}/stop`, { reason }),
+  findPublication: (url: { slug: string; title: string }) =>
+    request<Publication>('GET', `/admin/publications?${new URLSearchParams(url)}`),
+  stopPublication: (noteId: string, reason: string) =>
+    request<Publication>('POST', `/admin/publications/${noteId}/stop`, { reason }),
   listPublicationStops: () => request<PublicationStop[]>('GET', '/admin/publications/stops'),
   liftPublicationStop: (id: string) => request<void>('DELETE', `/admin/publications/stops/${id}`),
 
@@ -217,8 +218,13 @@ export const api = {
     request<PublicationStop | null>('GET', `${note(slug, noteId)}/publication-stop`),
   listPublishedNotes: (slug: string) =>
     request<NoteSummary[]>('GET', `${project(slug)}/published-notes`),
-  readPublicNote: (publicId: string) =>
-    request<PublicNote>('GET', `/public/notes/${encodeURIComponent(publicId)}`),
+  readPublicNote: (slug: string, title: string) =>
+    request<PublicNote>(
+      'GET',
+      `/public${project(slug)}/note-by-title?${new URLSearchParams({ title })}`,
+    ),
+  listPublicNotes: (slug: string, skip: number) =>
+    request<PublicNoteList>('GET', `/public${project(slug)}/notes?skip=${skip}`),
 
   suggestTitles: (slug: string, query: string, relation: string) =>
     request<string[]>(

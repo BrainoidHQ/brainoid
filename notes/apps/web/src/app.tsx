@@ -1,6 +1,6 @@
 import type { Me } from '@brainoid/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router';
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
@@ -18,8 +18,10 @@ import { NewNoteRoute } from './pages/new-note.tsx';
 import { NoteListRoute } from './pages/note-list.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
-import { InviteRequired, SignIn, Stopped, WITHDRAWN } from './pages/sign-in.tsx';
+import { PublicPlace } from './pages/public-place.tsx';
+import { InviteRequired, SIGNING_IN, SignIn, Stopped, WITHDRAWN } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
+import { Logo } from './parts/logo.tsx';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
 import { TermsNotice } from './parts/terms-notice.tsx';
@@ -31,23 +33,12 @@ const loadSettings = () => import('./pages/settings.tsx');
 const NoteRoute = lazy(async () => ({ default: (await loadNote()).NoteRoute }));
 const ChatRoute = lazy(async () => ({ default: (await loadChat()).ChatRoute }));
 const SettingsRoute = lazy(async () => ({ default: (await loadSettings()).SettingsRoute }));
-const PublicNoteRoute = lazy(async () => ({
-  default: (await import('./pages/public-note.tsx')).PublicNoteRoute,
-}));
 
 export function App() {
   return (
     <Routes>
       <Route path="/invite" element={<InvitePage />} />
       <Route path="/coupon" element={<CouponPage />} />
-      <Route
-        path="/p/:publicId"
-        element={
-          <Suspense>
-            <PublicNoteRoute />
-          </Suspense>
-        }
-      />
       <Route element={<Members />}>
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
@@ -71,6 +62,33 @@ export function App() {
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
+  );
+}
+
+/** まだ使い始めていない人。一般公開しているものは読める。ほかの場所と、ログインを選んだあとは、childrenを見せる。 */
+function Outside({ canSignIn = false, children }: { canSignIn?: boolean; children: ReactNode }) {
+  const here = useLocation();
+  if (here.state === SIGNING_IN) return children;
+  return (
+    <PublicPlace
+      frame={(shown) => (
+        <>
+          <header className="top">
+            <Link to="/" className="wordmark">
+              <Logo />
+            </Link>
+            {canSignIn && (
+              <Link className="button" to={here} state={SIGNING_IN} replace={false}>
+                ログイン
+              </Link>
+            )}
+          </header>
+          <main className="page">{shown}</main>
+        </>
+      )}
+    >
+      {children}
+    </PublicPlace>
   );
 }
 
@@ -105,10 +123,19 @@ function Members() {
   if (account === undefined || isStale) return null;
   if (account === null) {
     // 招待やノートのURLから来た人と、退会したばかりの人には、紹介を見せない。
-    return pathname === '/' && state !== WITHDRAWN ? <Landing /> : <SignIn />;
+    if (pathname === '/' && state !== WITHDRAWN) return <Landing />;
+    return (
+      <Outside canSignIn>
+        <SignIn />
+      </Outside>
+    );
   }
   if (session.error instanceof ApiError && session.error.code === 'invite_required') {
-    return <InviteRequired />;
+    return (
+      <Outside>
+        <InviteRequired />
+      </Outside>
+    );
   }
   // 使っている途中で止められたときも、開いていた画面の代わりに見せる。
   if (session.error instanceof ApiError && session.error.code === 'account_disabled') {
@@ -116,7 +143,11 @@ function Members() {
   }
   const join = (me: Me) => queries.setQueryData(['session', account.uid], me);
   if (session.error instanceof ApiError && session.error.code === 'terms_required') {
-    return <Agreement isMember={false} onAgreed={join} />;
+    return (
+      <Outside>
+        <Agreement isMember={false} onAgreed={join} />
+      </Outside>
+    );
   }
   if (session.error && !session.data) {
     return (

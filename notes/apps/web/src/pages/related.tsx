@@ -151,7 +151,10 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
         <Groups slug={slug} by={by || title} groups={groups} form={form} />
       ) : form === 'grid' ? (
         // 表で並べ替えてから切り替えたら、その順のまま並べる。
-        <NoteGrid slug={slug} notes={sortNotes(notes, columns, params)} />
+        <NoteGrid
+          pathOf={(title) => notePath(slug, title)}
+          notes={sortNotes(notes, columns, params)}
+        />
       ) : columns.length > 0 ? (
         <NoteTable slug={slug} columns={columns} notes={notes} />
       ) : (
@@ -182,7 +185,7 @@ function Groups({ slug, by, groups, form }: GroupsProps) {
             )}
           </h3>
           {form === 'grid' ? (
-            <NoteGrid slug={slug} notes={group.notes} />
+            <NoteGrid pathOf={(title) => notePath(slug, title)} notes={group.notes} />
           ) : (
             <Titles slug={slug} notes={group.notes} />
           )}

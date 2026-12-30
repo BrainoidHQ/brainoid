@@ -343,11 +343,10 @@ describe('利用を止める', () => {
 
   it('一般公開したノートは、そのまま読める', async () => {
     const note = await write(bob, '公開した感想', '本文');
-    const { publicId } = await ok(
-      call<NoteSummary>(bob, 'PUT', `${root}/notes/${note.id}/publication`),
-    );
+    await ok(call<NoteSummary>(bob, 'PUT', `${root}/notes/${note.id}/publication`));
     await ok(stop(bobId));
-    const shown = await ok(call<PublicNote>(null, 'GET', `/public/notes/${publicId}`));
+    const path = `/public${root}/note-by-title?${new URLSearchParams({ title: '公開した感想' })}`;
+    const shown = await ok(call<PublicNote>(null, 'GET', path));
     expect(shown.title).toBe('公開した感想');
   });
 });

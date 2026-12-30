@@ -1,36 +1,24 @@
-import { randomBytes } from 'node:crypto';
-import {
-  type NoteFacts,
-  type NoteSummary,
-  noteKey,
-  type ProjectSummary,
-  type PublicNote,
-} from '@brainoid/contract';
-import { formatMarkdown, hideNames, namesIn, parseMarkdown } from '@brainoid/document';
-import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
+import { and, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
-import { findUsernames } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { links, noteProperties, noteSnapshots, notes, projects } from '../db/schema.ts';
+import { notes } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { requireOwner } from '../projects/projects.ts';
 import { indexNote } from './indexing.ts';
-import { getNote, inProject, summaryColumns, TYPES, toSummary } from './notes.ts';
+import { getNote, inProject, summaryColumns, toSummary } from './notes.ts';
 
 /**
- * ノートの一般公開。公開したノートは、URLを知っていれば、ログインしていない人も読める。
+ * ノートの一般公開の切り替え。公開したノートは、ログインしていない人も、同じURLで読める（public.ts）。
+ * プロジェクトの名前と、公開中のノートの一覧も見えるようになる。
  *
  * 切り替えられるのは、所有者がAPIから呼んだときだけ。AIとエージェントの道具からは呼ばない。
  * 運営する人は、止めることだけができる（stopping.ts）。
  */
 
 const LISTED = 500;
-/** 当てられない長さの乱数。ノートの番号から作らないので、番号の手がかりにもならない。 */
-const newPublicId = () => randomBytes(16).toString('base64url');
-export const PUBLIC_ID = /^[\w-]{22}$/;
 
-/** 前に公開したことがあれば、同じURLに戻る。直す間だけ公開をやめても、配ったURLを無駄にしない。 */
 export async function publishNote(
   db: Database,
   project: ProjectSummary,
@@ -46,7 +34,6 @@ export async function publishNote(
     // 確かめたあとに止められていたら、公開しない。
     and(inProject(project), eq(notes.id, noteId), isNull(notes.publicationStopId)),
     {
-      publicId: sql`coalesce(${notes.publicId}, ${newPublicId()})`,
       publishedAt: sql`coalesce(${notes.publishedAt}, now())`,
       // 公開するなら、使うと決めたということ。
       isProvisional: false,
@@ -100,73 +87,4 @@ export async function listPublished(
 
 export async function isPublished(db: Queryable, noteId: string): Promise<boolean> {
   return (await db.$count(notes, and(eq(notes.id, noteId), isNotNull(notes.publishedAt)))) > 0;
-}
-
-/** 公開をやめたのか、もとからないのかは、見分けられないようにする。 */
-const notPublic = () =>
-  new AppError(
-    'not_found',
-    'このノートは公開されていません。公開が終わったか、URLが間違っています',
-  );
-
-/**
- * ログインしていない人に見せる、いまのノート。本文から作ってある写しだけを読むので、軽い。
- * ノートの番号、プロジェクト、書いた人、履歴、非公開のノートがあるかどうかは、ここから外に出さない。
- */
-export async function readPublicNote(db: Queryable, publicId: string): Promise<PublicNote> {
-  if (!PUBLIC_ID.test(publicId)) throw notPublic();
-  const latest = db
-    .select({ markdown: noteSnapshots.markdown })
-    .from(noteSnapshots)
-    .where(eq(noteSnapshots.noteId, notes.id))
-    .orderBy(desc(noteSnapshots.seq))
-    .limit(1)
-    .as('latest');
-  const [note] = await db
-    .select({ id: notes.id, title: notes.title, markdown: latest.markdown })
-    .from(notes)
-    .innerJoin(projects, and(eq(projects.id, notes.projectId), isNull(projects.deletedAt)))
-    .leftJoinLateral(latest, sql`true`)
-    .where(
-      and(eq(notes.publicId, publicId), isNotNull(notes.publishedAt), isNull(notes.deletedAt)),
-    );
-  if (!note) throw notPublic();
-  const written = {
-    lines: parseMarkdown(note.markdown ?? ''),
-    facts: await readFacts(db, note.id),
-  };
-  // いまの参加者だけに絞ると、抜けた人や退会した人の名前が、いなくなったとたんに表に出てしまう。
-  const people = await findUsernames(db, namesIn(written));
-  const { lines, facts } = hideNames(written, (name) => people.has(noteKey(name)));
-  return {
-    title: note.title,
-    facts,
-    markdown: formatMarkdown(lines),
-    links: await findPublicLinks(db, note.id),
-  };
-}
-
-async function readFacts(db: Queryable, noteId: string): Promise<NoteFacts> {
-  const [type] = await db
-    .select({ title: links.targetTitle })
-    .from(links)
-    .where(and(eq(links.sourceId, noteId), sql`${links.relationKey} in ${TYPES}`));
-  const properties = await db
-    .select({ name: noteProperties.name, values: noteProperties.values })
-    .from(noteProperties)
-    .where(eq(noteProperties.noteId, noteId))
-    .orderBy(asc(noteProperties.position));
-  return { type: type?.title ?? null, properties };
-}
-
-/** 行き先も公開しているリンク。ほかのリンクの行き先は、あるともないとも伝えない。 */
-async function findPublicLinks(db: Queryable, noteId: string): Promise<PublicNote['links']> {
-  const { rows } = await db.execute<{ title: string; public_id: string }>(sql`
-    select distinct on (p.id) l.target_title as title, p.public_id
-    from links l
-    join notes p on p.project_id = l.project_id and p.title_key = l.target_key
-      and p.deleted_at is null and p.published_at is not null
-    where l.source_id = ${noteId}
-  `);
-  return rows.map((row) => ({ title: row.title, publicId: row.public_id }));
 }

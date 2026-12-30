@@ -36,13 +36,13 @@ type NoteRow = {
   excerpt: string;
   updated_at: Date;
   is_provisional: boolean;
-  public_id: string | null;
+  is_public: boolean;
   is_publication_stopped: boolean;
 };
 /** どの一覧でも、エージェントが書いた仮のノートは後ろに置く。 */
 const COLUMNS = sql`p.id, p.title, p.kind, p.excerpt, p.updated_at,
   p.is_provisional,
-  case when p.published_at is not null then p.public_id end as public_id,
+  p.published_at is not null as is_public,
   p.publication_stop_id is not null as is_publication_stopped`;
 const NEWEST = sql`p.is_provisional, p.updated_at desc, p.id`;
 const toNote = (row: NoteRow): NoteSummary => ({
@@ -52,7 +52,7 @@ const toNote = (row: NoteRow): NoteSummary => ({
   excerpt: row.excerpt,
   updatedAt: new Date(row.updated_at).toISOString(),
   isProvisional: row.is_provisional,
-  publicId: row.public_id,
+  isPublic: row.is_public,
   isPublicationStopped: row.is_publication_stopped,
 });
 const toCollected = (row: NoteRow): CollectedNote => ({

@@ -560,19 +560,41 @@ export interface NoteSummary {
   updatedAt: string;
   /** エージェントが書いて、まだだれも触っていない「仮」のノート。 */
   isProvisional: boolean;
-  /** 一般公開していれば、そのURLに入る番号。公開していなければnull。 */
-  publicId: string | null;
+  /** 一般公開している。ログインしていない人も、同じURLで読める。 */
+  isPublic: boolean;
   /** 運営する人が一般公開を止めている。所有者も、公開し直せない。 */
   isPublicationStopped: boolean;
 }
 
+/** 公開中のノートがあるプロジェクトの、ログインしていない人にも見せる分。slugは、今の名前。 */
+export interface PublicProject {
+  slug: string;
+  name: string;
+}
+
 /** 一般公開したノートを、ログインしていない人に見せる分。これ以外は、何も渡さない。 */
 export interface PublicNote {
+  project: PublicProject;
+  /** 今のタイトル。前のタイトルのURLで開いたときは、URLと違う。 */
   title: string;
   facts: NoteFacts;
   markdown: string;
-  /** このノートからのリンクのうち、行き先も一般公開しているもの。ほかのリンクは、ただの文字として見せる。 */
-  links: { title: string; publicId: string }[];
+  /** このノートからのリンクのうち、行き先も一般公開しているもののタイトル。ほかのリンクは、ただの文字として見せる。 */
+  links: string[];
+}
+
+/** プロジェクトの公開中のノートの一覧。公開したのが新しい順。 */
+export interface PublicNoteList {
+  project: PublicProject;
+  notes: PublicListedNote[];
+  /** 続きがあれば、次に飛ばす数。 */
+  next: number | null;
+}
+export interface PublicListedNote {
+  title: string;
+  excerpt: string;
+  /** カバー画像のURL。なければnull。 */
+  cover: string | null;
 }
 
 /** プロジェクトの参加者にも見せる。 */
@@ -581,19 +603,20 @@ export const stopPublicationSchema = z.strictObject({ reason: stopReasonSchema }
 /** 運営する人が、ノートの一般公開を止めた記録。ノートが消えても残る。 */
 export interface PublicationStop {
   id: string;
-  publicId: string;
+  /** 止めたときの、ノートのURL。ノートが完全に消えると、わからなくなる。 */
+  url: { slug: string; title: string } | null;
   reason: string;
   stoppedAt: string;
   /** 止めるのをやめた日時。まだ止めていればnull。 */
   liftedAt: string | null;
 }
 
-/** 運営する人に見せる、公開のURLの今の状態。非公開のノートの中身は、運営する人にも見せない。 */
+/** 運営する人に見せる、一般公開しているか、公開を止めているノート。非公開のノートは、あるかどうかも見せない。 */
 export interface Publication {
-  publicId: string;
-  /** いま公開しているノートのタイトル。公開していなければnull。 */
-  title: string | null;
-  /** 意見を聞く相手。公開しているか、止めている間だけ見せる。 */
+  noteId: string;
+  /** いま公開しているノートの、今のURL。公開を止めていればnull。 */
+  url: { slug: string; title: string } | null;
+  /** 意見を聞く相手。 */
   owners: { displayName: string; email: string | null }[];
   stop: PublicationStop | null;
 }

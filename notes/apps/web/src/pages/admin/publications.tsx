@@ -3,21 +3,23 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api.ts';
-import { ADMIN_PATH, publicNotePath } from '../../links.ts';
+import { ADMIN_PATH, notePath, previewPath, readNoteUrl } from '../../links.ts';
 import { formatDate } from '../../parts/format.ts';
 import { Notice } from '../../parts/notice.tsx';
 
 const stopsKey = ['publication-stops'];
+const EXAMPLE = '/projects/…/notes/…';
 
 /** 一般公開されたノートのうち、問題のあるものを止める。 */
 export function PublicationsPage() {
   const queries = useQueryClient();
-  const find = useMutation({ mutationFn: api.findPublication });
+  const [found, setFound] = useState<Publication | null>(null);
+  const find = useMutation({ mutationFn: api.findPublication, onSuccess: setFound });
   const stops = useQuery({ queryKey: stopsKey, queryFn: api.listPublicationStops });
   const lift = useMutation({
     mutationFn: ({ id }: PublicationStop) => api.liftPublicationStop(id),
-    onSuccess: (_, { publicId }) => {
-      if (find.data?.publicId === publicId) find.mutate(publicId);
+    onSuccess: (_, { id }) => {
+      if (found?.stop?.id === id) setFound(null);
       return queries.invalidateQueries({ queryKey: stopsKey });
     },
   });
@@ -25,10 +27,10 @@ export function PublicationsPage() {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const url = String(new FormData(event.currentTarget).get('url'));
-    const publicId = url.match(/\/p\/([\w-]{22})(?![\w-])/)?.[1];
-    setUnreadable(!publicId);
-    if (publicId) find.mutate(publicId);
+    const url = readNoteUrl(String(new FormData(event.currentTarget).get('url')));
+    setUnreadable(!url);
+    setFound(null);
+    if (url) find.mutate(url);
     else find.reset();
   }
 
@@ -50,13 +52,12 @@ export function PublicationsPage() {
             required
             autoComplete="off"
             spellCheck={false}
-            placeholder={`${location.origin}${publicNotePath('…')}`}
+            placeholder={`${location.origin}${EXAMPLE}`}
           />
         </label>
         {isUnreadable && (
           <p className="notice" role="alert">
-            公開ノートのURLではないようです。「{publicNotePath('')}
-            」の後ろまで、すべて貼ってください
+            ノートのURLではないようです。「{EXAMPLE}」の形のURLを、すべて貼ってください
           </p>
         )}
         <Notice error={find.error} />
@@ -64,12 +65,12 @@ export function PublicationsPage() {
           ノートを確かめる
         </button>
       </form>
-      {find.data && (
+      {found && (
         <Found
-          key={find.data.publicId}
-          publication={find.data}
-          onStopped={() => {
-            find.mutate(find.data.publicId);
+          key={found.noteId}
+          publication={found}
+          onStopped={(stopped) => {
+            setFound(stopped);
             return queries.invalidateQueries({ queryKey: stopsKey });
           }}
         />
@@ -97,13 +98,13 @@ export function PublicationsPage() {
 
 interface FoundProps {
   publication: Publication;
-  onStopped(): void;
+  onStopped(publication: Publication): void;
 }
 
 function Found({ publication, onStopped }: FoundProps) {
-  const { publicId, title, owners, stop } = publication;
+  const { noteId, url, owners, stop } = publication;
   const halt = useMutation({
-    mutationFn: (reason: string) => api.stopPublication(publicId, reason),
+    mutationFn: (reason: string) => api.stopPublication(noteId, reason),
     onSuccess: onStopped,
   });
 
@@ -114,16 +115,10 @@ function Found({ publication, onStopped }: FoundProps) {
 
   return (
     <section>
-      <h2>
-        {stop
-          ? '公開を止めたノート'
-          : title === null
-            ? 'いまは公開していないノート'
-            : `「${title}」`}
-      </h2>
-      {title !== null && (
+      <h2>{url ? `「${url.title}」` : '公開を止めたノート'}</h2>
+      {url && (
         <p>
-          <a href={publicNotePath(publicId)} target="_blank" rel="noreferrer">
+          <a href={previewPath(notePath(url.slug, url.title))} target="_blank" rel="noreferrer">
             公開しているノートを開く
           </a>
         </p>
@@ -186,7 +181,11 @@ function StopLine({ stop, isPending, onLift }: StopLineProps) {
       <div className="line">
         <span className="body">
           {stop.reason}
-          <small>{publicNotePath(stop.publicId)}</small>
+          <small>
+            {stop.url
+              ? `/projects/${stop.url.slug}/notes/${stop.url.title}`
+              : 'ノートのURLは、もう残っていません。'}
+          </small>
           <small>
             {formatDate(stop.stoppedAt)}に止めました。
             {stop.liftedAt && `${formatDate(stop.liftedAt)}に、公開してよいことにしました。`}

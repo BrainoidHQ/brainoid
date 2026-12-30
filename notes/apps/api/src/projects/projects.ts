@@ -4,10 +4,10 @@ import {
   type ProjectSummary,
   slugSchema,
 } from '@brainoid/contract';
-import { and, asc, count, eq, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
-import { projectMembers, projectSlugs, projects } from '../db/schema.ts';
+import { notes, projectMembers, projectSlugs, projects } from '../db/schema.ts';
 import { AppError, projectNotFound } from '../http/errors.ts';
 import { randomLetters } from '../random.ts';
 
@@ -144,7 +144,10 @@ export async function updateProject(
       .update(projects)
       .set({ name, slug: nextSlug, aiEnabled: ai })
       .where(eq(projects.id, project.id));
-    if (nextSlug !== project.slug) await holdSlug(tx, project.id, nextSlug);
+    if (nextSlug !== project.slug) {
+      await holdSlug(tx, project.id, nextSlug);
+      await openSlug(tx, project);
+    }
   });
   return { ...project, name, slug: nextSlug, ai };
 }
@@ -169,6 +172,18 @@ async function holdSlug(tx: Queryable, projectId: string, slug: string): Promise
       `URLの名前は、前のものも合わせて${PROJECT_SLUGS_MAX}個までです。前に使った名前になら、変えられます`,
     );
   }
+}
+
+/** 公開中のノートがあれば、前のURLの名前を、参加していない人も今のURLへ移れるようにする。 */
+async function openSlug(tx: Queryable, { id, slug }: ProjectSummary): Promise<void> {
+  const published = tx
+    .select({ id: notes.id })
+    .from(notes)
+    .where(and(eq(notes.projectId, id), isNotNull(notes.publishedAt), isNull(notes.deletedAt)));
+  await tx
+    .update(projectSlugs)
+    .set({ isPublic: true })
+    .where(and(eq(projectSlugs.slug, slug), exists(published)));
 }
 
 export async function deleteProject(db: Queryable, userId: string, slug: string): Promise<void> {

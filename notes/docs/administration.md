@@ -22,14 +22,16 @@ The admin page is at `/admin`. There you can suspend people, create coupons, and
 
 ## Public pages
 
-Notes can be published one at a time. Anyone who knows the URL of a public note (`/p/…`) can read it without signing in, but cannot change it. All notes start as private (`apps/api/src/notes/publishing.ts`).
+Notes can be published one at a time. A public note keeps its URL (`/projects/<project>/notes/<title>`): members open the editor there, and everyone else can read the note without signing in, but cannot change it. The URL of the project (`/projects/<project>`) shows everyone else the list of its public notes. All notes start as private (`apps/api/src/notes/publishing.ts`).
 
-- **Only owners can publish and unpublish**, just as only owners can create invitation links. Every member can see that a note is public and what its URL is, and the project settings list all public notes.
+- **Only owners can publish and unpublish**, just as only owners can create invitation links. Every member can see which notes are public, and the project settings list them all. Members can check what others see by adding `?view=public` to the URL.
 - **AI and agents cannot publish.** They have no tool for it. They fill in the properties of a public note only when someone asks by mention, so nothing goes public unasked and unseen. Replies from `@AI` and agents are part of the text, so asking in a public note makes the reply public too.
-- **Readers see only the current title, type, properties, and text.** Later edits appear within seconds. The API never returns the name of the project, its members, the history, related notes, or the ID of the note.
+- **Publishing one note also reveals the name of the project and puts the note in the public list.** There is no way to share a note only with people who know its URL. The dialog says so before an owner publishes.
+- **Readers see only the current title, type, properties, and text.** Later edits appear within seconds. The list shows the title, the beginning of the text, and the cover image. The API never returns the members, the history, related notes, or the ID of a note. Everything it returns without sign-in comes from `apps/api/src/notes/public.ts`.
 - **Links work only if the linked note is public too.** Other links become plain text. Nothing reveals whether a private note exists, but the name written in the link remains visible. For `[[/another-project/note]]`, the name of the project is removed.
 - **Names of people in mentions and icons are replaced with "Member" (`メンバー`)**, including people who have left. Names written as plain text stay.
-- **A private note and a missing note give the same answer.** The ID in the URL is a random value too long to guess, and it differs from the ID of the note. If you unpublish a note and publish it again, it gets the same URL.
+- **Everything that is not public gives the same answer.** To someone who is not a member, a private note, a missing note, a project without public notes, and a missing project look alike. The page offers to sign in, so that members who are signed out can continue.
+- **Renaming keeps shared URLs working.** A title or project URL that was used while the note was public leads to the current one. Names from before the note was published are not revealed.
 - **Deleting a note ends its publication.** A restored note stays private. While a project is deleted, none of its notes can be read.
 - **Search engines are asked not to list public notes.** Both the page and the API send `noindex`.
 
@@ -40,10 +42,10 @@ As inside the app, the reader's browser loads images directly from the sites tha
 If you receive a report, for example about a copyright violation, open "Public notes" (`公開ノートを開く`) on the admin page and paste the URL of the note. The page shows how to contact the owners and lets you stop the publication (`apps/api/src/notes/stopping.ts`).
 
 - **The page becomes unreadable right away, and owners cannot publish it again.** Members can still read and edit the note in the project. This does not prevent someone from copying the text to another note and publishing that. If you find such a copy, stop it too.
-- **Administrators see only what is public.** For a private note, neither the title nor the owners are shown. While a publication is stopped, only the owners' contact details are shown, so that you can hear their side.
+- **Administrators see only what is public.** For a private note, the answer is the same as for a missing one, so a note that its owner has already unpublished cannot be stopped. While a publication is stopped, only the owners' contact details and the URL from the time of the stop are shown, so that you can hear their side.
 - **A reason is required.** Every member can read it from the notice above the note (`公開を止められています`).
-- **Lifting the stop does not publish the note again.** The owners decide that. The URL stays the same.
-- **The record outlives the note and the project.** `publication_stops` keeps the public URL, the reason, when and by whom the publication was stopped, and when the stop was lifted. It does not contain the title, so nothing from a deleted note remains.
+- **Lifting the stop does not publish the note again.** The owners decide that.
+- **The record outlives the note and the project.** `publication_stops` keeps the reason, when and by whom the publication was stopped, and when the stop was lifted. The URL contains the title, so it is kept in `stopped_urls` and deleted together with the note.
 
 Set `CONTACT_EMAIL` to show a contact address below public notes and to owners whose publication was stopped. On Google Cloud, set `contact_email` in `terraform.tfvars`.
 

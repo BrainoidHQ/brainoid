@@ -40,9 +40,7 @@ export const summaryColumns = {
   excerpt: notes.excerpt,
   updatedAt: notes.updatedAt,
   isProvisional: notes.isProvisional,
-  publicId: sql<
-    string | null
-  >`case when ${notes.publishedAt} is not null then ${notes.publicId} end`,
+  isPublic: sql<boolean>`${notes.publishedAt} is not null`,
   isPublicationStopped: sql<boolean>`${notes.publicationStopId} is not null`,
 };
 export type SummaryRow = Omit<NoteSummary, 'updatedAt'> & { updatedAt: Date };
@@ -317,12 +315,14 @@ export async function renameNote(
     const [search] = await tx.select().from(noteSearch).where(eq(noteSearch.noteId, noteId));
     if (search) await saveSearch(tx, { ...before, title }, search.seq, search.body);
     if (before.titleKey !== key) {
+      // 非公開のころのタイトルは、外の人には知らせない。
+      const isPublic = before.publishedAt !== null;
       await tx
         .insert(noteAliases)
-        .values({ projectId: project.id, aliasKey: before.titleKey, noteId })
+        .values({ projectId: project.id, aliasKey: before.titleKey, noteId, isPublic })
         .onConflictDoUpdate({
           target: [noteAliases.projectId, noteAliases.aliasKey],
-          set: { noteId },
+          set: { noteId, isPublic },
         });
     }
     await publish(tx, { type: 'note', noteId });

@@ -84,7 +84,7 @@ export {
   $selectedLines,
   $textLines,
 } from './positions.ts';
-export { HIDDEN_NAME, hideNames, namesIn } from './publishing.ts';
+export { HIDDEN_NAME, hideNames, type NoteText, namesIn } from './publishing.ts';
 export { $relationRange, registerReferences } from './reference-sync.ts';
 export {
   findRelation,

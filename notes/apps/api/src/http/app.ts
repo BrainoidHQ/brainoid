@@ -19,6 +19,8 @@ import {
   openPaymentSchema,
   type ProjectSummary,
   type PublicConfig,
+  type PublicNote,
+  type PublicNoteList,
   requestRewriteSchema,
   stopPersonSchema,
   stopPublicationSchema,
@@ -70,7 +72,8 @@ import {
   suggestTitles,
 } from '../notes/notes.ts';
 import { keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
-import { listPublished, publishNote, readPublicNote, unpublishNote } from '../notes/publishing.ts';
+import { listPublicNotes, readPublicNote } from '../notes/public.ts';
+import { listPublished, publishNote, unpublishNote } from '../notes/publishing.ts';
 import { collectNotes, findRelated } from '../notes/related.ts';
 import { searchNotes } from '../notes/search.ts';
 import {
@@ -255,12 +258,13 @@ export function createApp({
       await liftStop(db, readId(c.req.param('stopId')));
       return c.body(null, 204);
     })
-    .get('/publications/:publicId', async (c) =>
-      c.json(await findPublication(db, c.req.param('publicId'))),
+    .get('/publications', async (c) =>
+      c.json(await findPublication(db, c.req.query('slug') ?? '', c.req.query('title') ?? '')),
     )
-    .post('/publications/:publicId/stop', async (c) => {
+    .post('/publications/:noteId/stop', async (c) => {
       const { reason } = await readJson(c, stopPublicationSchema);
-      return c.json(await stopPublication(db, c.get('user').id, c.req.param('publicId'), reason));
+      const noteId = readId(c.req.param('noteId'));
+      return c.json(await stopPublication(db, c.get('user').id, noteId, reason));
     })
     // 探す言葉はメールアドレスなので、アクセスログに残るURLには載せず、本文で受け取る。
     .post('/people/find', async (c) => {
@@ -279,16 +283,13 @@ export function createApp({
     });
   api.route('/admin', admin);
 
-  // 一般公開したノート。ログインしていなくても読めるのは、これだけ。
-  api.get('/public/notes/:publicId', visiting, async (c) => {
-    const note = JSON.stringify(await readPublicNote(db, c.req.param('publicId')));
-    return c.body(note, 200, {
-      'Content-Type': 'application/json',
-      // 長いノートを繰り返し読まれても、大きさに合わせて数えられるようにする。
-      'Content-Length': String(Buffer.byteLength(note)),
-      'X-Robots-Tag': 'noindex',
-    });
-  });
+  // 一般公開したノートと、その一覧。ログインしていなくても読めるのは、これだけ。
+  api.get('/public/projects/:slug/notes', visiting, async (c) =>
+    respondInPublic(c, await listPublicNotes(db, c.req.param('slug'), readSkip(c))),
+  );
+  api.get('/public/projects/:slug/note-by-title', visiting, async (c) =>
+    respondInPublic(c, await readPublicNote(db, c.req.param('slug'), c.req.query('title') ?? '')),
+  );
 
   api.post('/session', authenticated, async (c) => {
     const join = () => limited.countSignup(c);
@@ -494,8 +495,7 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     })
     .get('/search', fresh, async (c) => {
       const project = c.get('project');
-      const skip = z.coerce.number().int().min(0).max(10_000).catch(0).parse(c.req.query('skip'));
-      return c.json(await searchNotes(db, project, c.req.query('q') ?? '', skip));
+      return c.json(await searchNotes(db, project, c.req.query('q') ?? '', readSkip(c)));
     })
     .post('/titles/existing', async (c) => {
       const { titles, from } = await readJson(c, existingTitlesSchema);
@@ -670,6 +670,19 @@ async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.o
   const result = schema.safeParse(value);
   if (result.success) return result.data;
   throw new AppError('bad_request', result.error.issues[0]?.message ?? '入力を確かめてください');
+}
+
+const skipSchema = z.coerce.number().int().min(0).max(10_000).catch(0);
+const readSkip = (c: Context) => skipSchema.parse(c.req.query('skip'));
+
+function respondInPublic(c: Context, shown: PublicNote | PublicNoteList): Response {
+  const body = JSON.stringify(shown);
+  return c.body(body, 200, {
+    'Content-Type': 'application/json',
+    // 長いノートを繰り返し読まれても、大きさに合わせて数えられるようにする。
+    'Content-Length': String(Buffer.byteLength(body)),
+    'X-Robots-Tag': 'noindex',
+  });
 }
 
 function readId(value: string): string {

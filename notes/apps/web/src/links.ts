@@ -24,8 +24,25 @@ export const chatPath = (slug: string, chatId?: string) =>
   `${projectPath(slug)}/chat${chatId ? `/${chatId}` : ''}`;
 export const historyPath = (slug: string, noteId: string) =>
   `${projectPath(slug)}/history/${noteId}`;
-/** 一般公開したノート。ログインしていない人も開く。 */
-export const publicNotePath = (publicId: string) => `/p/${publicId}`;
+
+/**
+ * 一般公開したノートと一覧は、参加者が書く画面と同じURLで読める。
+ * 参加者が、ほかの人からの見え方を確かめるときだけ、後ろに印を付ける。
+ */
+export const previewPath = (path: string) => `${path}?view=public`;
+export const isPreview = (search: string) => new URLSearchParams(search).get('view') === 'public';
+
+/** 貼り付けたノートのURLから、名前を取り出す。ノートのURLでなければnull。 */
+export function readNoteUrl(text: string): { slug: string; title: string } | null {
+  const path = URL.parse(text.trim(), location.origin)?.pathname ?? '';
+  const [, slug, title] = path.match(/^\/projects\/([^/]+)\/notes\/([^/]+)\/?$/) ?? [];
+  if (!slug || !title) return null;
+  try {
+    return { slug, title: decodeURIComponent(title) };
+  } catch {
+    return null;
+  }
+}
 
 /** リンクの行き先。`[[/別のプロジェクト/ノート]]` と明示したときだけ、プロジェクトの外へ出る。 */
 export function linkPath(slug: string, title: string): string {
