@@ -7,6 +7,7 @@ import {
 } from '@brainoid/contract';
 import {
   type CosenseExport,
+  type CosensePage,
   convertCosensePage,
   formatMarkdown,
   isIndexFile,
@@ -19,25 +20,47 @@ export type ImportNote = ImportNotes['notes'][number];
 
 /** 1回に送る大きさ。サーバーの上限（8MB）に収める。大きいと、時間内に終わらず、ほかの人の取り込みも待たせる。 */
 const BATCH_CHARACTERS = 1_000_000;
+/** 1回に選べるファイルの、合わせた大きさ。読み込む前に確かめる。大きすぎると、画面が固まるか、落ちる。 */
+const FILES_MAX_BYTES = 200 * 1024 * 1024;
+/** これより大きいMarkdownは、読むまでもなく長すぎる。UTF-8では、1文字が3バイトまで。 */
+const MARKDOWN_MAX_BYTES = IMPORT_NOTE_MAX * 3;
 
 /** 選んだファイルを読み、取り込むノートにする。変換はブラウザの中で済ませる。 */
 export async function readImportFiles(
   files: readonly File[],
 ): Promise<{ notes: ImportNote[]; problem: string | null }> {
+  if (files.reduce((sum, { size }) => sum + size, 0) > FILES_MAX_BYTES) {
+    return {
+      notes: [],
+      problem: `ファイルが大きすぎて読み取れません。1回に選べるのは、合わせて${FILES_MAX_BYTES / 1024 / 1024}MBまでです。分けてから、もう一度選んでください`,
+    };
+  }
   const found: ImportNote[] = [];
   const failed: string[] = [];
+  const long: string[] = [];
+  const add = (note: ImportNote) => {
+    if (note.markdown.length > IMPORT_NOTE_MAX) long.push(note.title);
+    else found.push(note);
+  };
   for (const file of files) {
+    const isCosense = file.name.endsWith('.json');
+    if (!isCosense && file.size > MARKDOWN_MAX_BYTES) {
+      long.push(file.name);
+      continue;
+    }
     try {
       const text = await file.text();
-      if (file.name.endsWith('.json')) found.push(...readCosense(text));
+      if (isCosense) {
+        const { notes, tooLong } = readCosense(text);
+        for (const note of notes) add(note);
+        long.push(...tooLong);
+      }
       // 書き出したものに付く、すべてのノートの一覧。ノートではない。
-      else if (!isIndexFile(text)) found.push(readMarkdown(file, text));
+      else if (!isIndexFile(text)) add(readMarkdown(file, text));
     } catch {
       failed.push(file.name);
     }
   }
-  const isLong = ({ markdown }: ImportNote) => markdown.length > IMPORT_NOTE_MAX;
-  const long = found.filter(isLong).map(({ title }) => title);
   const problems = [
     failed.length &&
       `読み取れないファイルがありました：${failed.join('、')}。Cosenseの「Export pages」で書き出したJSONか、Markdownのファイルを選んでください`,
@@ -45,21 +68,31 @@ export async function readImportFiles(
       `長すぎて取り込めないノートがありました：${long.join('、')}。1つのノートは${IMPORT_NOTE_MAX / 10_000}万文字までです。分けてから、もう一度選んでください`,
   ].filter(Boolean);
   return {
-    notes: found.filter((note) => !isLong(note)),
+    notes: found,
     problem: problems.length ? problems.join('。') : null,
   };
 }
 
-function readCosense(text: string): ImportNote[] {
-  const exported = JSON.parse(text) as CosenseExport;
-  if (!Array.isArray(exported.pages)) throw new Error('Cosenseの形ではありません');
-  return exported.pages.map((page) => ({
-    title: toTitle(page.title),
-    markdown: formatMarkdown(convertCosensePage(page)),
-    ...(page.created ? { createdAt: toIso(page.created * 1000) } : {}),
-    ...(page.updated ? { updatedAt: toIso(page.updated * 1000) } : {}),
-  }));
+/** 長すぎるページは、変換せずに、名前だけを返す。 */
+function readCosense(text: string): { notes: ImportNote[]; tooLong: string[] } {
+  const { pages } = JSON.parse(text) as CosenseExport;
+  if (!Array.isArray(pages)) throw new Error('Cosenseの形ではありません');
+  const isLong = (page: CosensePage) => sizeOf(page) > IMPORT_NOTE_MAX;
+  return {
+    notes: pages
+      .filter((page) => !isLong(page))
+      .map((page) => ({
+        title: toTitle(page.title),
+        markdown: formatMarkdown(convertCosensePage(page)),
+        ...(page.created ? { createdAt: toIso(page.created * 1000) } : {}),
+        ...(page.updated ? { updatedAt: toIso(page.updated * 1000) } : {}),
+      })),
+    tooLong: pages.filter(isLong).map(({ title }) => toTitle(title)),
+  };
 }
+
+const sizeOf = ({ lines }: CosensePage) =>
+  lines.reduce((sum, line) => sum + (typeof line === 'string' ? line : line.text).length, 0);
 
 /** タイトルが書かれていなければ、1行目の見出しか、ファイル名を使う。 */
 function readMarkdown(file: File, text: string): ImportNote {

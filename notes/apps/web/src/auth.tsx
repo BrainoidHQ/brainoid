@@ -86,6 +86,17 @@ export function useSession(): Session {
   return session;
 }
 
+/**
+ * この画面を、最初に使った人。別の人がログインしても（ほかのタブのこともある）、開き直すまで変えない。
+ * 変えると、前の人が頼んでいる途中のことや、書いた分を、次の人の名前で送ってしまう。
+ */
+let owner: string | null = null;
+
+function isOwner({ uid }: User): boolean {
+  owner ??= uid;
+  return owner === uid;
+}
+
 export function connectAuth(config: PublicConfig['auth']): Auth {
   const { apiKey, authDomain, projectId, emulatorUrl } = config;
   const auth = initializeAuth(initializeApp({ apiKey, authDomain, projectId }), {
@@ -96,7 +107,7 @@ export function connectAuth(config: PublicConfig['auth']): Auth {
   authorizeWith(async (forceRefresh) => {
     await auth.authStateReady();
     const user = auth.currentUser;
-    return user && { uid: user.uid, token: await user.getIdToken(forceRefresh) };
+    return user && isOwner(user) ? user.getIdToken(forceRefresh) : null;
   });
   return auth;
 }
@@ -122,6 +133,8 @@ interface Refused {
 export function AuthProvider({ auth, isLocal, providers, children }: AuthProviderProps) {
   const [login, setLogin] = useState<Login | null | undefined>(undefined);
   const refused = useRef<Refused | null>(null);
+  /** 続いているログインの操作。 */
+  const entering = useRef<Promise<void>>(Promise.resolve());
   const queries = useQueryClient();
 
   const session = useMemo<Session>(() => {
@@ -129,9 +142,10 @@ export function AuthProvider({ auth, isLocal, providers, children }: AuthProvide
     const methods = login?.methods.filter(({ provider }) => providers.includes(provider)) ?? [];
 
     async function enter(provider: SignInProvider, attempt: () => Promise<UserCredential>) {
+      const entered = attempt().then(finish);
+      entering.current = entered.catch(() => {});
       try {
-        const result = await attempt();
-        await finish(result);
+        await entered;
       } catch (error) {
         refused.current = readRefused(provider, error);
         throw error;
@@ -155,6 +169,7 @@ export function AuthProvider({ auth, isLocal, providers, children }: AuthProvide
 
     /** つないだサービスが変わると、確かめられたメールアドレスも変わることがある。サーバーにも伝える。 */
     async function refresh(changed: User) {
+      if (!isOwner(changed)) return;
       setLogin(toLogin(changed));
       await queries.invalidateQueries({ queryKey: ['session'] });
     }
@@ -206,8 +221,14 @@ export function AuthProvider({ auth, isLocal, providers, children }: AuthProvide
     () =>
       onAuthStateChanged(auth, (next) => {
         // 前の人のプロジェクトが、次の人の画面に一瞬でも出ないようにする。
-        if (!next) queries.clear();
-        setLogin(next && toLogin(next));
+        if (!next || !isOwner(next)) queries.clear();
+        if (!next || isOwner(next)) {
+          setLogin(next && toLogin(next));
+          return;
+        }
+        // 画面を消し、ログインの続き（finish）を終えてから、次の人の画面として開き直す。
+        setLogin(undefined);
+        void entering.current.then(() => location.reload());
       }),
     [auth, queries],
   );

@@ -41,13 +41,22 @@ export class Carets {
     if (this.frame) return;
     this.frame = requestAnimationFrame(() => {
       this.frame = 0;
-      const shown = this.peers.flatMap((peer) => this.draw(peer) ?? []);
+      const shown = this.peers.flatMap((peer) => this.tryDraw(peer) ?? []);
       for (const [id, caret] of this.drawn) {
         if (shown.includes(caret)) continue;
         caret.remove();
         this.drawn.delete(id);
       }
     });
+  }
+
+  /** 場所は、相手の画面が送ってきたそのままの値。読み取れない人だけを飛ばし、ほかの人は描く。 */
+  private tryDraw(peer: Peer): HTMLElement | null {
+    try {
+      return this.draw(peer);
+    } catch {
+      return null;
+    }
   }
 
   private draw(peer: Peer): HTMLElement | null {

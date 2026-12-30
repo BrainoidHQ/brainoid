@@ -87,7 +87,7 @@ Types and property names are ordinary notes. Open the note "Author" to see a lis
 
 ## Import
 
-You can import Markdown files and JSON exports from other note-taking tools.
+You can import Markdown files and JSON exports from other note-taking tools, up to 200 MB at a time.
 
 - Properties are read from the YAML between the `---` lines at the top of a file, and from lines such as `Author:: …` in the text. Anything that cannot be read stays in the text.
 - `Name:: value` inside a list or a quote is copied to the properties and also stays in the text.

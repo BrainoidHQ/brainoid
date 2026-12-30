@@ -71,24 +71,20 @@ export const offline = () =>
 export const isBriefWait = (error: unknown, limitMs: number): error is ApiError =>
   error instanceof ApiError && error.code === 'too_many_requests' && error.retryAfterMs <= limitMs;
 
-export interface Identity {
-  uid: string;
-  token: string;
+type GetToken = (forceRefresh?: boolean) => Promise<string | null>;
+let getToken: GetToken = async () => null;
+export function authorizeWith(provider: GetToken): void {
+  getToken = provider;
 }
-type GetIdentity = (forceRefresh?: boolean) => Promise<Identity | null>;
-let getIdentity: GetIdentity = async () => null;
-export function authorizeWith(provider: GetIdentity): void {
-  getIdentity = provider;
-}
-/** いまログインしている人。ほかのタブで入れ替わることもある。 */
-export const currentIdentity: GetIdentity = (forceRefresh) => getIdentity(forceRefresh);
+/** この画面を使っている人の通行証。ログアウトしたか、別の人に入れ替わっていれば、null（auth.tsx）。 */
+export const currentToken: GetToken = (forceRefresh) => getToken(forceRefresh);
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
-  const identity = await getIdentity();
+  const token = await getToken();
   const response = await fetch(`/api${path}`, {
     method,
     headers: {
-      ...(identity ? { Authorization: `Bearer ${identity.token}` } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

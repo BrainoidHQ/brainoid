@@ -1,7 +1,7 @@
 import type { NoteKind } from '@brainoid/contract';
 import { type ConnectionOptions, NoteConnection } from '@brainoid/document';
 import { createYDoc } from '@lexical/y';
-import { ApiError, api, currentIdentity } from '../api.ts';
+import { ApiError, api, currentToken } from '../api.ts';
 import { isReplaced } from '../replaced.ts';
 import { listUnsent, openUnsentStore } from './unsent.ts';
 import { syncUrl } from './url.ts';
@@ -12,17 +12,11 @@ const HIDDEN_LIMIT_MS = 5 * 60 * 1000;
 export function connectNote(
   options: Omit<ConnectionOptions, 'url' | 'getToken' | 'isReplaced'>,
 ): NoteConnection {
-  let writer: string | undefined;
   const connection = new NoteConnection({
     ...options,
     url: syncUrl(),
     isReplaced,
-    async getToken(forceRefresh) {
-      const identity = await currentIdentity(forceRefresh);
-      writer ??= identity?.uid;
-      // 途中で別の人に入れ替わったら、前の人が書いた分を、その人の名前で送らない。
-      return identity && identity.uid === writer ? identity.token : null;
-    },
+    getToken: currentToken,
   });
 
   let hiding: ReturnType<typeof setTimeout> | undefined;
