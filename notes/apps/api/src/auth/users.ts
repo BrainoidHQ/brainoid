@@ -21,7 +21,7 @@ export async function toMe(db: Queryable, user: User, policy: Administration): P
     email: user.email,
     displayName: user.displayName,
     photoUrl: user.photoUrl,
-    username: await ensureUsername(db, user.id, user.displayName),
+    username: await ensureUsername(db, user.id),
     isAdmin: isAdmin(user, policy),
   };
 }
@@ -57,7 +57,7 @@ export async function registerUser(db: Queryable, identity: Identity): Promise<U
     .onConflictDoUpdate({ target: users.authUid, set: profile })
     .returning();
   if (!user) throw new Error('利用者を登録できませんでした');
-  await ensureUsername(db, user.id, user.displayName);
+  await ensureUsername(db, user.id);
   return user;
 }
 

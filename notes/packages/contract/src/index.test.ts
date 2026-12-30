@@ -18,12 +18,18 @@ describe('slugSchema', () => {
 });
 
 describe('usernameSchema', () => {
-  it.each(['alice', 'Alice_2', 'ありす', '山田-太郎', '佐々木', 'スター', 'が'.normalize('NFD')])(
-    '%s は使える',
-    (name) => {
-      expect(usernameSchema.safeParse(name).success).toBe(true);
-    },
-  );
+  it.each([
+    'alice',
+    'Alice_2',
+    'Алиса',
+    'ありす',
+    '山田-太郎',
+    '佐々木',
+    'スター',
+    'が'.normalize('NFD'),
+  ])('%s は使える', (name) => {
+    expect(usernameSchema.safeParse(name).success).toBe(true);
+  });
 
   it.each([
     ['空白', 'a b'],
@@ -33,6 +39,7 @@ describe('usernameSchema', () => {
     ['見えない文字だけ', '\u3164'],
     ['AIの名前', 'ＡＩ'],
     ['英数字のあとに日本語', 'ai太郎'],
+    ['英字に似たキリル文字の混ざった名前', '\u0430lice'],
     ['31文字', 'a'.repeat(31)],
   ])('%sは使えない', (_, name) => {
     expect(usernameSchema.safeParse(name).success).toBe(false);

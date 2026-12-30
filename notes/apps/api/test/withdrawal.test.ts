@@ -199,13 +199,19 @@ describe('退会したあと', () => {
     await enter(alice);
     const { slug } = await createBlankProject(alice, '読書会');
     await promote(slug, await join(slug, bob));
-    await ok(rename(alice, 'kenji'));
+    for (const name of ['高木', 'Kenji']) await ok(rename(alice, name));
     await ok(withdraw(alice));
-    for (const name of ['alice', 'kenji']) {
+    for (const name of ['高木', 'kenji']) {
       await expectError(rename(bob, name), 409, 'username_taken');
     }
-    const back = await ok(call<Me>(alice, 'POST', '/session'));
-    expect(back.username).toBe('alice2');
+    await ok(call<Me>(alice, 'POST', '/session'));
+    await expectError(rename(alice, 'kenji'), 409, 'username_taken');
+    // 名前は、どの表にも残っていない。
+    const { rows } = await database.pool.query(
+      `select name from usernames union all select name_key from usernames
+       union all select name_hash from retired_usernames`,
+    );
+    expect(rows.map(({ name }) => name).join()).not.toMatch(/高木|kenji/i);
     // 前のプロジェクトには、招待されるまで戻れない。
     expect(await ok(call(alice, 'GET', '/projects'))).toEqual([]);
   });

@@ -27,6 +27,7 @@ import {
   database,
   expectError,
   ok,
+  type Person,
   rawRequest,
   signToken,
   useApi,
@@ -423,23 +424,41 @@ describe('取り込みと書き出し', () => {
 });
 
 describe('ユーザー名', () => {
-  it('表示名から自動で決まり、変えても、前の名前は自分のもののまま', async () => {
-    expect(me.username).toBe('alice');
-    const change = (username: string) => call<Me>(alice, 'PATCH', '/account', { username });
-    expect(await ok(change('ありす'))).toMatchObject({ username: 'ありす' });
+  const change = (who: Person, username: string) =>
+    call<Me>(who, 'PATCH', '/account', { username });
+
+  it('最初は本名とは関係のない名前で、変えても、前の名前は自分のもののまま', async () => {
+    const first = me.username;
+    expect(first).toMatch(/^user-[a-z0-9]{6}$/);
+    expect(await ok(change(alice, 'alice'))).toMatchObject({ username: 'alice' });
+    expect(await ok(change(alice, 'ありす'))).toMatchObject({ username: 'ありす' });
     const members = await ok(call<Member[]>(alice, 'GET', `${root}/members`));
-    expect(members[0]?.usernames).toEqual(['ありす', 'alice']);
-    expect(await ok(change('Alice'))).toMatchObject({ username: 'Alice' });
+    expect(members[0]?.usernames).toEqual(['ありす', 'alice', first]);
+    expect(await ok(change(alice, 'Alice'))).toMatchObject({ username: 'Alice' });
 
     const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
     await ok(call(bob, 'POST', '/invites/accept', { token }));
     // 使ったことのある名前も、大文字や全角が違うだけの名前も、ほかの人には渡さない。
     for (const username of ['ありす', 'alice', 'ＡＬＩＣＥ']) {
-      await expectError(call(bob, 'PATCH', '/account', { username }), 409, 'username_taken');
+      await expectError(change(bob, username), 409, 'username_taken');
     }
-    const namesake = { ...carol, name: 'alice' };
-    const again = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
-    await ok(call(namesake, 'POST', '/invites/accept', { token: again.token }));
-    expect((await ok(call<Me>(namesake, 'POST', '/session'))).username).toBe('alice2');
+  });
+
+  it('運営する人や、全員への呼びかけに見える名前は、運営する人しか使えない', async () => {
+    const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
+    await ok(call(bob, 'POST', '/invites/accept', { token }));
+    const reserved = ['admin', 'ＡＤＭＩＮ', '_ad-min_', 'Brainoid', 'brainoid-support', 'ádmin'];
+    for (const username of [
+      ...reserved,
+      '運営',
+      '運営事務局',
+      '公式アカウント',
+      '管理者',
+      '全員',
+    ]) {
+      await expectError(change(bob, username), 400, 'bad_request');
+    }
+    for (const username of ['badminton', '管理栄養士', 'allison']) await ok(change(bob, username));
+    expect(await ok(change(alice, '運営'))).toMatchObject({ username: '運営' });
   });
 });

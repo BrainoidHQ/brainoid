@@ -41,7 +41,8 @@ export function AccountPage() {
       <section>
         <h2>ユーザー名</h2>
         <p>
-          ほかの人と重ならない名前を、自分で決められます。本文でCtrl+iを押すと、
+          ほかの人と重ならない名前を、自分で決められます。最初に入っているのは、仮の名前です。
+          本文でCtrl+iを押すと、
           <code>[[{me.username}.icon]]</code>
           が入り、自分のアイコンになります。
         </p>
@@ -57,7 +58,9 @@ export function AccountPage() {
               spellCheck={false}
               aria-describedby="username-help"
             />
-            <small id="username-help">変えても、前の名前で書いたアイコンはそのまま出ます。</small>
+            <small id="username-help">
+              変えても、前の名前で書いたアイコンはそのまま出ます。前の名前は、参加者に見えます。
+            </small>
           </label>
           <Notice error={save.error} />
           <button type="submit" disabled={save.isPending}>

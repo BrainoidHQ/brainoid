@@ -1,4 +1,3 @@
-import { randomInt } from 'node:crypto';
 import {
   PROJECT_RETENTION_DAYS,
   PROJECT_SLUGS_MAX,
@@ -10,6 +9,7 @@ import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
 import { projectMembers, projectSlugs, projects } from '../db/schema.ts';
 import { AppError, projectNotFound } from '../http/errors.ts';
+import { randomLetters } from '../random.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const SLUG_CONSTRAINT = 'project_slugs_pkey';
@@ -123,16 +123,8 @@ function slugCandidates(name: string): [string, ...string[]] {
     .replace(/[\s_]+/g, '-');
   const usable = slugSchema.safeParse(base).success;
   return usable
-    ? [base, `${base.slice(0, 25).replace(/-+$/, '')}-${randomSlug(6)}`, randomSlug(10)]
-    : [randomSlug(10), randomSlug(10), randomSlug(10)];
-}
-
-// 読み間違えやすい文字（0とo、1とlなど）を除く。
-const SLUG_CHARACTERS = 'abcdefghijkmnpqrstuvwxyz23456789';
-function randomSlug(length: number): string {
-  let slug = '';
-  for (let i = 0; i < length; i++) slug += SLUG_CHARACTERS[randomInt(SLUG_CHARACTERS.length)];
-  return slug;
+    ? [base, `${base.slice(0, 25).replace(/-+$/, '')}-${randomLetters(6)}`, randomLetters(10)]
+    : [randomLetters(10), randomLetters(10), randomLetters(10)];
 }
 
 export async function updateProject(

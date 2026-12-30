@@ -1,5 +1,5 @@
 {
-  "id": "e1b532d0-fca9-4140-ba7b-03d9d8cbbe13",
+  "id": "436df722-1074-494d-a7b7-e964805a980e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -2570,6 +2570,32 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.retired_usernames": {
+      "name": "retired_usernames",
+      "schema": "",
+      "columns": {
+        "name_hash": {
+          "name": "name_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "retired_at": {
+          "name": "retired_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.rewrites": {
       "name": "rewrites",
       "schema": "",
@@ -2636,7 +2662,7 @@
           "name": "user_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "chosen_at": {
           "name": "chosen_at",
@@ -2680,7 +2706,7 @@
           "columnsTo": [
             "id"
           ],
-          "onDelete": "set null",
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },

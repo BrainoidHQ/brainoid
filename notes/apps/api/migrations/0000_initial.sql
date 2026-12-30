@@ -242,6 +242,11 @@ CREATE TABLE "publication_stops" (
 	"lifted_at" timestamp with time zone
 );
 --> statement-breakpoint
+CREATE TABLE "retired_usernames" (
+	"name_hash" text PRIMARY KEY NOT NULL,
+	"retired_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "rewrites" (
 	"run_id" uuid PRIMARY KEY NOT NULL,
 	"request" jsonb NOT NULL,
@@ -251,7 +256,7 @@ CREATE TABLE "rewrites" (
 CREATE TABLE "usernames" (
 	"name_key" text PRIMARY KEY NOT NULL,
 	"name" text NOT NULL,
-	"user_id" uuid,
+	"user_id" uuid NOT NULL,
 	"chosen_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
@@ -314,7 +319,7 @@ ALTER TABLE "project_members" ADD CONSTRAINT "project_members_user_id_users_id_f
 ALTER TABLE "project_slugs" ADD CONSTRAINT "project_slugs_project_id_projects_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."projects"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "publication_stops" ADD CONSTRAINT "publication_stops_stopped_by_users_id_fk" FOREIGN KEY ("stopped_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "rewrites" ADD CONSTRAINT "rewrites_run_id_agent_runs_id_fk" FOREIGN KEY ("run_id") REFERENCES "public"."agent_runs"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "usernames" ADD CONSTRAINT "usernames_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "usernames" ADD CONSTRAINT "usernames_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "agent_arrivals_note_id_idx" ON "agent_arrivals" USING btree ("note_id");--> statement-breakpoint
 CREATE INDEX "agent_arrivals_waiting_idx" ON "agent_arrivals" USING btree ("created_at") WHERE "agent_arrivals"."started_at" is null;--> statement-breakpoint
 CREATE INDEX "agent_runs_note_idx" ON "agent_runs" USING btree ("note_id","created_at");--> statement-breakpoint

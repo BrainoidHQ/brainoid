@@ -431,13 +431,15 @@ describe('今いる人', () => {
   it('別のサーバーの人も見え、いなくなると消える', async () => {
     const [one, two] = [await line(), await line()];
     await invite(bob);
+    // 見せるのは、本名ではなく、自分で決めた名前。
+    await ok(call(bob, 'PATCH', '/account', { username: 'robert' }));
     const a = open(one);
     await a.opened();
     a.connection.setCursor({ at: 1 });
     const b = open(two, bob);
     await b.opened();
     await until(() => b.peers.length === 1 && a.peers.length === 1, '互いに見える');
-    expect(a.peers[0]?.user).toMatchObject({ name: 'bob' });
+    expect(a.peers[0]?.user).toMatchObject({ name: 'robert' });
     await until(() => JSON.stringify(b.peers[0]?.cursor) === '{"at":1}', '先にいた人の場所');
     a.connection.setCursor({ at: 2 });
     await until(() => JSON.stringify(b.peers[0]?.cursor) === '{"at":2}', '動いた場所');

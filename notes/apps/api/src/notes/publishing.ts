@@ -7,11 +7,12 @@ import {
   type PublicNote,
 } from '@brainoid/contract';
 import { formatMarkdown, hideNames, namesIn, parseMarkdown } from '@brainoid/document';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
+import { findUsernames } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { links, noteProperties, noteSnapshots, notes, projects, usernames } from '../db/schema.ts';
+import { links, noteProperties, noteSnapshots, notes, projects } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { requireOwner } from '../projects/projects.ts';
 import { indexNote } from './indexing.ts';
@@ -134,7 +135,8 @@ export async function readPublicNote(db: Queryable, publicId: string): Promise<P
     lines: parseMarkdown(note.markdown ?? ''),
     facts: await readFacts(db, note.id),
   };
-  const people = await findPeople(db, namesIn(written));
+  // いまの参加者だけに絞ると、抜けた人や退会した人の名前が、いなくなったとたんに表に出てしまう。
+  const people = await findUsernames(db, namesIn(written));
   const { lines, facts } = hideNames(written, (name) => people.has(noteKey(name)));
   return {
     title: note.title,
@@ -155,20 +157,6 @@ async function readFacts(db: Queryable, noteId: string): Promise<NoteFacts> {
     .where(eq(noteProperties.noteId, noteId))
     .orderBy(asc(noteProperties.position));
   return { type: type?.title ?? null, properties };
-}
-
-/**
- * 渡した名前のうち、このサービスの、だれかのユーザー名。いまの参加者だけに絞ると、
- * 抜けた人や退会した人の名前が、いなくなったとたんに表に出てしまう。
- */
-async function findPeople(db: Queryable, names: readonly string[]): Promise<Set<string>> {
-  const keys = [...new Set(names.map(noteKey))];
-  if (!keys.length) return new Set();
-  const rows = await db
-    .select({ key: usernames.nameKey })
-    .from(usernames)
-    .where(inArray(usernames.nameKey, keys));
-  return new Set(rows.map(({ key }) => key));
 }
 
 /** 行き先も公開しているリンク。ほかのリンクの行き先は、あるともないとも伝えない。 */

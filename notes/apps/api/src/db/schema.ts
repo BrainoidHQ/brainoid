@@ -184,18 +184,28 @@ export const planGrants = pgTable(
 /**
  * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、
  * ほかの人には渡さない。書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにするため。
- * 退会した人の名前も、使っている人を空にして残す。ほかの人が、その人になりすませないようにするため。
  */
 export const usernames = pgTable(
   'usernames',
   {
     nameKey: text().primaryKey(),
     name: text().notNull(),
-    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
     chosenAt: createdAt(),
   },
   (table) => [index('usernames_user_id_idx').on(table.userId, table.chosenAt)],
 );
+
+/**
+ * 退会した人が使っていたユーザー名。共同のノートに残る `@名前` に、ほかの人がなりすませないようにする。
+ * 本名かもしれないので、名前もだれのものだったかも残さず、ハッシュだけを残す。
+ */
+export const retiredUsernames = pgTable('retired_usernames', {
+  nameHash: text().primaryKey(),
+  retiredAt: createdAt(),
+});
 
 /**
  * 運営する人が、ノートの一般公開を止めた記録。あとで説明できるように、ノートが消えても残す。

@@ -16,7 +16,7 @@ export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]
 }
 
 export async function resetDatabase(): Promise<void> {
-  await query('truncate users, projects, coupons cascade');
+  await query('truncate users, projects, coupons, retired_usernames cascade');
 }
 
 export interface Sync {
@@ -94,6 +94,15 @@ export const search = (page: Page) =>
   page.getByRole('searchbox', { name: 'このプロジェクトのノートを探す' });
 export const lines = (page: Page) => page.locator('.text > *');
 
+/** 最初のユーザー名は毎回変わるので、本文に書ける名前を決めておく。 */
+export async function setUsername(email: string, name: string): Promise<void> {
+  await query(
+    `update usernames set name = $2, name_key = $2
+     where user_id = (select id from users where email = $1)`,
+    [email, name],
+  );
+}
+
 /** ログインして、プロジェクトを1つ作る。 */
 export async function start(browser: Browser): Promise<Visitor> {
   const visitor = await openAs(browser);
@@ -105,6 +114,7 @@ export async function start(browser: Browser): Promise<Visitor> {
   await expect(page).toHaveURL(/\/projects\/notes$/);
   // 使い方のノートは、editing.e2e.tsで見る。ほかの試験は、空のところから始める。
   await query('delete from notes');
+  await setUsername('alice@example.com', 'alice');
   await page.reload();
   return visitor;
 }
@@ -124,6 +134,8 @@ export async function invite(browser: Browser, host: Page): Promise<Visitor> {
   await signIn(guest.page, 'bob@example.com');
   await guest.page.getByRole('button', { name: '参加する' }).click();
   await expect(guest.page).toHaveURL(/\/projects\/notes$/);
+  await setUsername('bob@example.com', 'bob');
+  await guest.page.reload();
   return guest;
 }
 

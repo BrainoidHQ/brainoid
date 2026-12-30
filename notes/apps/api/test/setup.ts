@@ -113,7 +113,7 @@ export function useApi(): void {
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
     await database.pool.query(
-      'truncate users, projects, coupons, daily_writing, withdrawn_costs cascade',
+      'truncate users, projects, coupons, daily_writing, withdrawn_costs, retired_usernames cascade',
     );
   });
   afterAll(() => database.close());

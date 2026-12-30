@@ -278,7 +278,9 @@ export function createApp({
   // 前の名前は、ほかの人が使えないように残り続ける。
   api.patch('/account', authenticated, registered, limited.changing(10), async (c) => {
     const { username } = await readJson(c, updateAccountSchema);
-    await changeUsername(db, c.get('user').id, username);
+    await changeUsername(db, c.get('user').id, username, {
+      isAdmin: isAdmin(c.get('identity'), env),
+    });
     return c.json(await toMe(db, c.get('user'), env));
   });
   api.get('/account/withdrawal', authenticated, registered, async (c) =>

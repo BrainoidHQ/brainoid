@@ -89,6 +89,12 @@ export const usernameSchema = z
     (name) => /^[\w-]+$/.test(name) || !/^[\w-]/.test(name),
     '英数字で始まるユーザー名には、英数字、「-」、「_」だけを使えます',
   )
+  // 「а」（キリル文字）と「a」のように、見分けられない文字を混ぜた名前で、ほかの人になりすませないようにする。
+  .refine(
+    (name) =>
+      !(/\p{Script=Latin}/u.test(name) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(name)),
+    'ユーザー名に、見分けにくい別の文字が混ざっています',
+  )
   .refine((name) => !isAiName(name), 'この名前は、AIへのメンションに使っています');
 export const updateAccountSchema = z.strictObject({ username: usernameSchema });
 

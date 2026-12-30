@@ -43,6 +43,9 @@ beforeEach(async () => {
   root = `/projects/${project.slug}`;
   const { token } = await ok(call<CreatedInvite>(alice, 'POST', `${root}/invites`));
   await ok(call(bob, 'POST', '/invites/accept', { token }));
+  for (const who of [alice, bob]) {
+    await ok(call(who, 'PATCH', '/account', { username: who.name }));
+  }
 });
 
 async function type(note: Pick<NoteSummary, 'id'>, markdown: string) {
@@ -199,10 +202,12 @@ describe('ログインしていない人に見えるもの', () => {
     expect(response.headers.get('Content-Length')).toBe(String(Buffer.byteLength(text)));
   });
 
-  it('参加者が抜けても、その人の名前は表に出ない', async () => {
+  it('参加者が抜けても、退会しても、その人の名前は表に出ない', async () => {
     const publicId = await publicIdOf(await write('議事録', '@bob に聞いた'));
     const { rows } = await database.pool.query("select id from users where email like 'bob%'");
     await ok(call(bob, 'DELETE', `${root}/members/${rows[0].id}`));
+    expect((await ok(read(publicId))).markdown).toBe('@メンバー に聞いた');
+    await ok(call(bob, 'DELETE', '/account'));
     expect((await ok(read(publicId))).markdown).toBe('@メンバー に聞いた');
   });
 

@@ -12,6 +12,7 @@ import {
   withdrawnCosts,
 } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
+import { retireUsernames } from './usernames.ts';
 import { requireFreshSignIn } from './users.ts';
 import type { Identity } from './verify.ts';
 
@@ -74,6 +75,7 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
     );
     await keepCosts(tx, userId, isVanishing);
     await tx.delete(projects).where(isVanishing);
+    await retireUsernames(tx, userId);
     await tx.delete(users).where(eq(users.id, userId));
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
   });

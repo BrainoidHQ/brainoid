@@ -116,7 +116,7 @@ describe('利用者の一覧', () => {
     expect(first).toEqual({
       id: bobId,
       displayName: 'bob',
-      username: 'bob',
+      username: expect.stringMatching(/^user-/),
       email: bob.email,
       photoUrl: null,
       plan: 'free',
@@ -149,8 +149,10 @@ describe('利用者の一覧', () => {
   });
 
   it('名前、メールアドレス、ユーザー名の一部か、ログに残った番号で探せる', async () => {
-    await ok(call(bob, 'PATCH', '/account', { username: 'kenji' }));
-    for (const query of ['BO', 'bob@Example', '@Kenji', '@bob', bob.uid, bobId]) {
+    for (const username of ['robert', 'kenji']) {
+      await ok(call(bob, 'PATCH', '/account', { username }));
+    }
+    for (const query of ['BO', 'bob@Example', '@Kenji', '@robert', bob.uid, bobId]) {
       expect(await names('ai', query), query).toEqual(['bob']);
     }
     // 「%」や「_」は、ただの文字として探す。
