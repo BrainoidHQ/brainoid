@@ -191,6 +191,40 @@ describe('プランと、使えるAIの量', () => {
     await ok(call(bob, 'POST', `${root}/notes`, { title: '続き', kind: 'note' }));
   });
 
+  it('残りが1回の上限より少なければ、残りの分までしか使わせない', async () => {
+    const { id } = await ok(call<Me>(alice, 'POST', '/session'));
+    const { slug } = await createBlankProject(alice, '残りわずか');
+    const ask = () => call(alice, 'POST', `/projects/${slug}/chats`, { question: 'まとめて' });
+    // 1回の上限は0.3ドル。
+    await spend(id, 4.8);
+    await ok(ask());
+    const { rows } = await database.pool.query(
+      "select cost::int from agent_runs where purpose = 'chat'",
+    );
+    expect(rows).toEqual([{ cost: 200_000 }]);
+    // いま書いている分で、残りはもうない。
+    await expectError(ask(), 429, 'ai_busy');
+
+    // 答えを書くには足りないほど少なければ、使い切ったのと同じ。
+    await database.pool.query("update agent_runs set cost = 150_000 where purpose = 'chat'");
+    await database.pool.query("update agent_runs set status = 'done'");
+    await expectError(ask(), 429, 'ai_limit');
+  });
+
+  it('全員で使える分の残りが少なければ、その残りの分までしか使わせない', async () => {
+    await ok(apply(bob, await create()));
+    const { id } = await ok(call<Me>(bob, 'POST', '/session'));
+    const { slug } = await createBlankProject(alice, 'みんなの残り');
+    const ask = () => call(alice, 'POST', `/projects/${slug}/chats`, { question: 'まとめて' });
+    // 全体で使える分は、50ドル。
+    await spend(id, 49.9);
+    await ok(ask());
+    const { rows } = await database.pool.query(
+      "select cost::int from agent_runs where purpose = 'chat'",
+    );
+    expect(rows).toEqual([{ cost: 100_000 }]);
+  });
+
   it('使い切っても、ほかの人は使える', async () => {
     await ok(apply(bob, await create({ people: 2 })));
     const { slug } = await createBlankProject(alice, 'みんなのノート');

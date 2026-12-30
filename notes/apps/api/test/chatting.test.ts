@@ -163,6 +163,15 @@ describe('チャットで聞く', () => {
     expect(chat.turns[0]?.status).toBe('done');
   });
 
+  it('長い答えを途中で切って渡しても、コードの中に書いてあったURLは、開けない', async () => {
+    const answer = `${'あ'.repeat(3_900)}\`${BAD} ${'い'.repeat(200)}\` おわり`;
+    const chat = await ask('長く書いて', scripted([answer]));
+    expect(chat.turns[0]?.answer).toBe(answer);
+    const model = scripted([tool('allow_url', { url: BAD })], ['開けません']);
+    await ask('さっきのURLを読んで', model, chat);
+    expect(model.turns[1]?.results[0]?.text).not.toContain(BAD);
+  });
+
   it('書いている途中の答えも見られ、止めれば、書けた分が残る', async () => {
     const asked = await ok(start('長い話をして'));
     let partly: Chat | null = null;

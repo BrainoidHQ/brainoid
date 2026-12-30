@@ -98,16 +98,17 @@ async function spendingOf(db: Queryable, payerId: string): Promise<Spending> {
   };
 }
 
+interface ForAll {
+  total: number;
+  free: number;
+}
+
 /** いくつかが同時に始まっても、上限を超えて受け付けないように、1つずつ順に数える。 */
 export const lockBudget = (tx: Queryable) =>
   tx.execute(sql`select pg_advisory_xact_lock(${ASK_LOCK})`);
 
-/** 全員を合わせた分が、もうないか。無料プランの人には、無料プランの人だけを合わせた上限もある。 */
-async function spentByAll(
-  tx: Queryable,
-  env: AskingEnv,
-  plan: Plan,
-): Promise<'total' | 'free' | null> {
+/** 全員を合わせた分の残り。無料プランの人には、無料プランの人だけを合わせた上限もある。 */
+async function leftForAll(tx: Queryable, env: AskingEnv, plan: Plan): Promise<ForAll> {
   const isPaying = sql`exists (
     select 1 from ${planGrants} where ${planGrants.userId} = ${agentRuns.payerId} and ${isGoing()}
   )`;
@@ -122,23 +123,30 @@ async function spentByAll(
     ) as spent
   `);
   const { total = 0, free = 0 } = rows[0] ?? {};
-  if (Number(total) >= env.AI_TOTAL_MONTHLY_USD * DOLLAR) {
-    log.error('AIの、全体での月の上限に達しました');
-    return 'total';
-  }
-  if (plan === 'ai' || Number(free) < env.AI_FREE_TOTAL_MONTHLY_USD * DOLLAR) return null;
-  log.error('AIの、無料プランの人を合わせた月の上限に達しました');
-  return 'free';
+  return {
+    total: env.AI_TOTAL_MONTHLY_USD * DOLLAR - Number(total),
+    free:
+      plan === 'ai'
+        ? Number.POSITIVE_INFINITY
+        : env.AI_FREE_TOTAL_MONTHLY_USD * DOLLAR - Number(free),
+  };
 }
 
 const monthlyLimit = (env: AskingEnv, plan: Plan) =>
   (plan === 'ai' ? env.AI_PLAN_MONTHLY_USD : env.AI_FREE_MONTHLY_USD) * DOLLAR;
 
 /**
- * 費用を引かれる人の分が、残っているか。なければ、どの上限に達したか。
+ * 1回の上限の、この割合も残っていなければ、使い切ったとみなす。
+ * 始めても、読める量も書ける量も足りず、費用だけがかかる。
+ */
+const LEAST_SHARE = 0.2;
+
+/**
+ * 費用を引かれる人の分が、残っているか。残っていれば、1回に使ってよい費用。なければ、どの上限に達したか。
  * いま働いているものが先に取っている分で足りないだけなら、それが終わるまで'wait'。
  */
-export type Budget = 'open' | 'wait' | 'month' | 'day' | 'total' | 'free';
+export type Budget =
+  { state: 'open'; cost: number } | { state: 'wait' | 'month' | 'day' | 'total' | 'free' };
 
 async function budgetOf(
   tx: Queryable,
@@ -146,15 +154,27 @@ async function budgetOf(
   payerId: string,
   plan: Plan,
   isAgent: boolean,
+  /** 1回の上限。残りがこれより少なければ、残りまでにして、どの上限も超えないようにする。 */
+  cost: number,
 ): Promise<Budget> {
+  const isShort = (left: number) => left <= 0 || left < cost * LEAST_SHARE;
   const { month, monthHeld, activeCount, day, dayHeld } = await spendingOf(tx, payerId);
   const inMonth = monthlyLimit(env, plan);
   const inDay = isAgent ? env.AI_AGENT_DAILY_USD * DOLLAR : Number.POSITIVE_INFINITY;
-  if (month - monthHeld >= inMonth) return 'month';
-  if (day - dayHeld >= inDay) return 'day';
-  const byAll = await spentByAll(tx, env, plan);
-  if (byAll) return byAll;
-  return month >= inMonth || day >= inDay || activeCount >= ACTIVE_MAX ? 'wait' : 'open';
+  if (isShort(inMonth - month + monthHeld)) return { state: 'month' };
+  if (isShort(inDay - day + dayHeld)) return { state: 'day' };
+  const forAll = await leftForAll(tx, env, plan);
+  if (isShort(forAll.total)) {
+    log.error('AIの、全体での月の上限に達しました');
+    return { state: 'total' };
+  }
+  if (isShort(forAll.free)) {
+    log.error('AIの、無料プランの人を合わせた月の上限に達しました');
+    return { state: 'free' };
+  }
+  const own = Math.min(inMonth - month, inDay - day);
+  if (isShort(own) || activeCount >= ACTIVE_MAX) return { state: 'wait' };
+  return { state: 'open', cost: Math.floor(Math.min(cost, own, forAll.total, forAll.free)) };
 }
 
 /** エージェントを働かせてよいか。費用は、承認した人から引く。 */
@@ -163,7 +183,8 @@ export async function agentBudget(
   env: AskingEnv,
   approvedBy: string,
 ): Promise<Budget> {
-  return budgetOf(tx, env, approvedBy, (await planOf(tx, approvedBy)).plan, true);
+  const { plan } = await planOf(tx, approvedBy);
+  return budgetOf(tx, env, approvedBy, plan, true, env.AI_AGENT_RUN_USD * DOLLAR);
 }
 
 /** 本人に見せる、プランとAIの残り。働いている途中の分は、使った量が決まるまで数えない。 */
@@ -230,27 +251,34 @@ const allSpent = (budget: 'total' | 'free') =>
       : `いまはAIを使えません。${NEXT_MONTH}`,
   );
 
-/** AIに聞いてよいか。費用は、聞いた人から引く。 */
-export async function requireBudget(tx: Queryable, env: AskingEnv, userId: string): Promise<void> {
+/** AIに聞いてよいか。費用は、聞いた人から引く。この1回に使ってよい費用を返す。 */
+export async function requireBudget(
+  tx: Queryable,
+  env: AskingEnv,
+  userId: string,
+): Promise<number> {
   const { plan } = await planOf(tx, userId);
-  const budget = await budgetOf(tx, env, userId, plan, false);
-  if (budget === 'month') throw new AppError('ai_limit', await monthSpent(tx, env, userId, plan));
-  if (budget === 'total' || budget === 'free') throw allSpent(budget);
-  if (budget === 'wait') {
-    throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
+  const budget = await budgetOf(tx, env, userId, plan, false, env.AI_REPLY_USD * DOLLAR);
+  if (budget.state === 'open') return budget.cost;
+  if (budget.state === 'month') {
+    throw new AppError('ai_limit', await monthSpent(tx, env, userId, plan));
   }
+  if (budget.state === 'total' || budget.state === 'free') throw allSpent(budget.state);
+  throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
 }
 
-/** エージェントに頼んでよいか。費用は、頼んだ人ではなく、承認した人から引く。 */
+/** エージェントに頼んでよいか。費用は、頼んだ人ではなく、承認した人から引く。この1回に使ってよい費用を返す。 */
 export async function requireAgentBudget(
   tx: Queryable,
   env: AskingEnv,
   approvedBy: string,
   userId: string,
-): Promise<void> {
+  usd = env.AI_AGENT_RUN_USD,
+): Promise<number> {
   const { plan } = await planOf(tx, approvedBy);
-  const budget = await budgetOf(tx, env, approvedBy, plan, true);
-  if (budget === 'month') {
+  const budget = await budgetOf(tx, env, approvedBy, plan, true, usd * DOLLAR);
+  if (budget.state === 'open') return budget.cost;
+  if (budget.state === 'month') {
     throw new AppError(
       'ai_limit',
       approvedBy === userId
@@ -258,16 +286,14 @@ export async function requireAgentBudget(
         : 'このエージェントを承認した人が、使えるAIの分を使い切っています。分が戻ると、また動かせます',
     );
   }
-  if (budget === 'day') {
+  if (budget.state === 'day') {
     throw new AppError(
       'ai_limit',
       'エージェントが1日に使える分を、使い切りました。明日から、また動かせます',
     );
   }
-  if (budget === 'total' || budget === 'free') throw allSpent(budget);
-  if (budget === 'wait') {
-    throw new AppError('ai_busy', '実行中のエージェントが終わってから、もう一度試してください');
-  }
+  if (budget.state === 'total' || budget.state === 'free') throw allSpent(budget.state);
+  throw new AppError('ai_busy', '実行中のエージェントが終わってから、もう一度試してください');
 }
 
 /**

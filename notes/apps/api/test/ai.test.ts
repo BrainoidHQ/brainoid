@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { $type } from '../../../packages/document/test/client.ts';
 import type { Model } from '../src/ai/model.ts';
 import { NoteParticipant } from '../src/ai/participant.ts';
+import { priceOf } from '../src/ai/pricing.ts';
 import { claimRun } from '../src/ai/runs.ts';
 import { work as answer } from '../src/ai/work.ts';
 import { createWorker } from '../src/ai/worker.ts';
@@ -476,6 +477,26 @@ describe('費用の上限', () => {
     // 出力は1トークンで10。渡した文章の分を引いた残りに、収まっている。
     expect(turn?.maxTokens).toBeLessThan(6_000);
     expect(turn?.maxTokens).toBeGreaterThan(1_000);
+  });
+
+  it('長い文章を渡すと料金が上がるモデルでは、上がった料金で上限に収める', async () => {
+    const note = await write('問い', QUESTION);
+    const { id } = await ask(note);
+    await setCost(40_000);
+    const model: ScriptedModel = {
+      ...scripted(
+        [
+          { read: 'https://example.com/long.pdf', tokens: 100_000 },
+          { tool: 'search_notes', input: { query: '続き' } },
+        ],
+        ['はい'],
+      ),
+      price: priceOf('claude-haiku-5-5', 'global'),
+    };
+    await answer(database.db, model, id);
+    // 続きを聞くと、読んだ分だけで62,500かかる。
+    expect(model.turns).toHaveLength(1);
+    expect(await spent()).toBeLessThan(40_000);
   });
 
   it('途中で止めても、使った分は数える', async () => {

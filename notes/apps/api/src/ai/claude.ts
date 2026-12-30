@@ -218,6 +218,8 @@ function toWebTools({
       // コードを書いて結果を絞る新しい版は、Google Cloudでは使えない。
       type: 'web_search_20250305',
       name: 'web_search',
+      // やり取りの全体での数。道具の結果を返して続けた回も、同じ番のうちとして、前の回から続けて数えられる。
+      // 途中で書き換えると、前の回の考えた跡と合わなくなって断られるので、始めに渡したままにする。
       max_uses: webSearch.maxUses,
       user_location: { type: 'approximate', timezone: webSearch.timeZone },
     });

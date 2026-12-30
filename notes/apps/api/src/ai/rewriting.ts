@@ -14,7 +14,6 @@ import { runInPrivate } from './private-talk.ts';
 import { buildRewritePrompt, REWRITE_SYSTEM } from './prompt.ts';
 import {
   type AskingDependencies,
-  DOLLAR,
   giveUpAbandoned,
   handOver,
   listActive,
@@ -59,7 +58,7 @@ export async function requestRewrite(
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     requireRoom(await listActive(tx, project.id));
-    await requireBudget(tx, env, userId);
+    const cost = await requireBudget(tx, env, userId);
     const [created] = await tx
       .insert(agentRuns)
       .values({
@@ -69,7 +68,7 @@ export async function requestRewrite(
         payerId: userId,
         question: randomUUID(),
         purpose: 'rewrite',
-        cost: env.AI_REPLY_USD * DOLLAR,
+        cost,
       })
       .returning();
     const run = created as Run;

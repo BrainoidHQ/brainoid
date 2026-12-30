@@ -544,6 +544,11 @@ describe('Claude', () => {
     // 検索は1,000回で10ドル。地域を選んでも、割増にはならない。
     const searches = { ...USAGE, input: 0, cacheRead: 0, searches: 3 };
     expect(costOf(searches, priceOf('claude-sonnet-5-6', 'us'))).toBe(30_000);
+    // 長い文章を渡した回だけ、料金が上がるモデルがある。安く読み直した分も、長さに入る。
+    const short = { ...USAGE, input: 10_000, cacheWrite: 0, cacheRead: 90_000, output: 1_000 };
+    expect(costOf(short, priceOf('claude-haiku-5-5', 'global'))).toBe(2_400);
+    const long = { ...short, cacheRead: 91_000, searches: 1 };
+    expect(costOf(long, priceOf('claude-haiku-5-5', 'global'))).toBe(2_410 * 5 + 10_000);
   });
 });
 

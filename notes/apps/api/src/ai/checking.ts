@@ -22,7 +22,6 @@ import {
   type AskingDependencies,
   active,
   announce,
-  DOLLAR,
   giveUpAbandoned,
   handOver,
   lockBudget,
@@ -145,7 +144,8 @@ export async function requestCheck(
     await giveUpAbandoned(tx);
     const same = await findRun(tx, noteId, [question]);
     if (same) return { run: same, isNew: false };
-    await requireAgentBudget(tx, deps.env, userId, userId);
+    const limit = Math.min(CHECK_USD, deps.env.AI_AGENT_RUN_USD);
+    const cost = await requireAgentBudget(tx, deps.env, userId, userId, limit);
     const [created] = await tx
       .insert(agentRuns)
       .values({
@@ -156,7 +156,7 @@ export async function requestCheck(
         payerId: userId,
         question,
         checked: { ...permission, impossible: null },
-        cost: Math.min(CHECK_USD, deps.env.AI_AGENT_RUN_USD) * DOLLAR,
+        cost,
       })
       .returning();
     return { run: created as Run, isNew: true };

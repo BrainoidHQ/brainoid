@@ -9,7 +9,6 @@ import { findReadyAgent } from './agents.ts';
 import {
   type AskingDependencies,
   announce,
-  DOLLAR,
   giveUpAbandoned,
   handOver,
   listActive,
@@ -51,7 +50,7 @@ export async function askForReply(
     const same = current.find((one) => one.noteId === noteId && one.question === question);
     if (same) return { run: same, isNew: false };
     requireRoom(current);
-    await (agent
+    const cost = await (agent
       ? requireAgentBudget(tx, env, agent.approvedBy, userId)
       : requireBudget(tx, env, userId));
     const [created] = await tx
@@ -63,7 +62,7 @@ export async function askForReply(
         userId,
         payerId: agent?.approvedBy ?? userId,
         question,
-        cost: (agent ? env.AI_AGENT_RUN_USD : env.AI_REPLY_USD) * DOLLAR,
+        cost,
       })
       .returning();
     return { run: created as Run, isNew: true };

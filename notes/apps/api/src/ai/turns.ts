@@ -10,7 +10,6 @@ import {
   type AskingDependencies,
   agentBudget,
   announce,
-  DOLLAR,
   finishRun,
   giveUpAbandoned,
   lockBudget,
@@ -118,15 +117,15 @@ async function takeTurn(
     await lockBudget(tx);
     const budget = await agentBudget(tx, env, agent.approvedBy);
     // 番を進めずに、次の回にもう一度確かめる。
-    if (budget === 'wait') return null;
+    if (budget.state === 'wait') return null;
     await moveOn();
-    if (budget !== 'open') {
+    if (budget.state !== 'open') {
       // 黙って休まず、なぜ働かなかったかを残す。
       const run = await startRun(tx, agent, agent.approvedBy, 0);
       if (run) await finishRun(tx, run, { status: 'failed', problem: 'limit', cost: 0 });
       return null;
     }
-    return startRun(tx, agent, agent.approvedBy, env.AI_AGENT_RUN_USD * DOLLAR);
+    return startRun(tx, agent, agent.approvedBy, budget.cost);
   });
 }
 
@@ -178,9 +177,9 @@ async function takeArrival(
     if (!arrival) return null;
 
     await lockBudget(tx);
-    if ((await agentBudget(tx, env, agent.approvedBy)) !== 'open') return null;
-    const cost = env.AI_AGENT_RUN_USD * DOLLAR;
-    const run = await startRun(tx, agent, agent.approvedBy, cost, arrival);
+    const budget = await agentBudget(tx, env, agent.approvedBy);
+    if (budget.state !== 'open') return null;
+    const run = await startRun(tx, agent, agent.approvedBy, budget.cost, arrival);
     if (!run) return null;
     await tx
       .update(agentArrivals)

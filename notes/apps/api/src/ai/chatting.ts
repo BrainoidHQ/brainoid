@@ -26,7 +26,6 @@ import {
 } from './prompt.ts';
 import {
   type AskingDependencies,
-  DOLLAR,
   giveUpAbandoned,
   handOver,
   listActive,
@@ -154,7 +153,7 @@ export async function askInChat(
       throw new AppError('ai_busy', 'いまの答えが終わってから、続けて聞いてください');
     }
     requireRoom(current);
-    await requireBudget(tx, env, userId);
+    const cost = await requireBudget(tx, env, userId);
     const id = chatId ? await continueChat(tx, chatId) : await startChat(tx);
     const [created] = await tx
       .insert(agentRuns)
@@ -164,7 +163,7 @@ export async function askInChat(
         payerId: userId,
         question: id,
         purpose: 'chat',
-        cost: env.AI_REPLY_USD * DOLLAR,
+        cost,
       })
       .returning();
     const run = created as Run;
@@ -251,7 +250,7 @@ export async function answerInChat(
   // 前の答えにあるURLは、そのとき確かめてあるので、続けて使ってよい。
   const urls = new SeenUrls();
   urls.learnNoted(linksIn(asked.question));
-  for (const { answer } of history) urls.learnNoted(linksIn(answer));
+  for (const { urls: noted } of history) urls.learnNoted(noted);
 
   let written = '';
   const reads = new Set<string>();
@@ -308,11 +307,12 @@ export async function answerInChat(
 const linksIn = (markdown: string) => referencesOf(parseMarkdown(markdown)).links;
 
 /** 新しいものから、量の上限まで。並べる順は、話した順に戻す。 */
-function recent(turns: readonly PastTurn[]): PastTurn[] {
-  const kept: PastTurn[] = [];
+function recent(turns: readonly PastTurn[]): (PastTurn & { urls: string[] })[] {
+  const kept: (PastTurn & { urls: string[] })[] = [];
   let left = HISTORY_CHARACTERS;
   for (const { question, answer } of turns.toReversed()) {
-    const turn = { question, answer: answer.slice(0, ANSWER_CHARACTERS) };
+    // URLは、切る前の答えから読む。途中で切ると、コードの中に書いてあったURLを、リンクと取り違える。
+    const turn = { question, answer: answer.slice(0, ANSWER_CHARACTERS), urls: linksIn(answer) };
     left -= question.length + turn.answer.length;
     if (left < 0) break;
     kept.unshift(turn);

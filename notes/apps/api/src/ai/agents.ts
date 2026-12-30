@@ -28,7 +28,6 @@ import {
   type AskingDependencies,
   active,
   announce,
-  DOLLAR,
   giveUpAbandoned,
   handOver,
   isNoteRun,
@@ -326,8 +325,8 @@ export async function runAgentNow(
     requireOwner(current);
     await lockBudget(tx);
     await giveUpAbandoned(tx);
-    await requireAgentBudget(tx, deps.env, approvedBy, userId);
-    return startRun(tx, agent, userId, deps.env.AI_AGENT_RUN_USD * DOLLAR);
+    const cost = await requireAgentBudget(tx, deps.env, approvedBy, userId);
+    return startRun(tx, agent, userId, cost);
   });
   if (!run) return;
   await handOver(deps.db, enqueue, run);

@@ -1,6 +1,6 @@
 import type { ReplyProblem } from '@brainoid/contract';
 import type { Model, StartOptions, ToolCall, ToolResult } from './model.ts';
-import { costOf, NO_USAGE, type Price, type Usage } from './pricing.ts';
+import { costOf, NO_USAGE, type Price, rateFor, type Usage } from './pricing.ts';
 import type { WebSource } from './web.ts';
 
 const OUTPUT_MAX = 8_000;
@@ -42,6 +42,7 @@ export class Talk {
   private readonly options: TalkOptions;
   /** 終わった回の合計と、いまの回。 */
   private spent: Usage = NO_USAGE;
+  private spentCost = 0;
   private current: Usage = NO_USAGE;
   private currentText = 0;
   /** 次の回に渡す文章の、およそのトークン数。 */
@@ -134,33 +135,40 @@ export class Talk {
   private affordable({ searches, reads }: WebUses): number {
     const { limit, model, webReading } = this.options;
     const { price } = model;
-    const articles = reads * (webReading?.maxTokens ?? 0);
-    const next = costOf({ ...NO_USAGE, cacheWrite: this.context + articles }, price);
-    const left = limit - costOf(this.spent, price) - next - searchCost(searches, price);
-    return Math.min(OUTPUT_MAX, Math.floor(left / price.output));
+    const found = reads * (webReading?.maxTokens ?? 0) + searches * TOKENS_PER_SEARCH;
+    const prompt = this.context + found;
+    const next = costOf({ ...NO_USAGE, cacheWrite: prompt, searches }, price);
+    const left = limit - this.spentCost - next;
+    return Math.min(OUTPUT_MAX, Math.floor(left / (price.output * rateFor(prompt, price))));
   }
 
   private settle(): void {
     const total = this.total();
     this.context += total.output - this.spent.output;
+    this.spentCost = this.cost();
     this.spent = total;
     this.current = NO_USAGE;
     this.currentText = 0;
   }
 
   /** 途中で止めた回は、出力の数が届かない。書いた文字の数より少なくは見積もらない。 */
+  private latest(): Usage {
+    return { ...this.current, output: Math.max(this.current.output, this.currentText) };
+  }
+
   total(): Usage {
-    const { spent, current } = this;
+    const { spent } = this;
+    const latest = this.latest();
     return {
-      input: spent.input + current.input,
-      cacheWrite: spent.cacheWrite + current.cacheWrite,
-      cacheRead: spent.cacheRead + current.cacheRead,
-      output: spent.output + Math.max(current.output, this.currentText),
-      searches: spent.searches + current.searches,
+      input: spent.input + latest.input,
+      cacheWrite: spent.cacheWrite + latest.cacheWrite,
+      cacheRead: spent.cacheRead + latest.cacheRead,
+      output: spent.output + latest.output,
+      searches: spent.searches + latest.searches,
     };
   }
 
   cost(): number {
-    return costOf(this.total(), this.options.model.price);
+    return this.spentCost + costOf(this.latest(), this.options.model.price);
   }
 }
