@@ -11,6 +11,7 @@ interface SaveStateProps {
 
 /** すぐに直ることは、知らせない。 */
 const PATIENCE_MS = 2_500;
+const OUTDATED = 'Brainoid Notesが新しくなりました。続きを書くには、開き直してください';
 
 /** 保存がうまくいっている間は何も出さない。困ったときだけ、何が起きて、どうすればよいかを出す。 */
 export function SaveState({ editor, status, schema }: SaveStateProps) {
@@ -65,6 +66,8 @@ function describeProblem(
         message: 'このノートは、もう開けません。削除されたか、参加者から外れています',
         rescue: unsaved,
       };
+    case 'outdated':
+      return { message: OUTDATED, rescue: unsaved };
     case 'signed-out':
       return { message: 'ログインの期限が切れました。もう一度ログインしてください', rescue: false };
     case 'rejected':
@@ -83,7 +86,7 @@ function describeProblem(
   const isNewer = ['schema-newer', 'layout-newer', 'requires-feature'].includes(schema.cause.code);
   return {
     message: isNewer
-      ? 'Brainoid Notesが新しくなりました。続きを書くには、開き直してください'
+      ? OUTDATED
       : 'このノートを読み取れないので、書けないようにしています。開き直しても直らなければ、履歴から前の版に戻してください',
     rescue: false,
   };

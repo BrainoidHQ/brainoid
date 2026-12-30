@@ -6,6 +6,7 @@ import {
   CLOSE,
   type ClientMessage,
   clientMessageSchema,
+  DOCUMENT_FORMAT,
   decodeUpdate,
   MAX_UPDATE_BYTES,
   type PresenceUser,
@@ -279,7 +280,12 @@ export class SyncServer {
 
   private async open(ws: WebSocket, message: ClientMessage & { type: 'open' }) {
     const { db } = this.database;
-    const { noteId } = message;
+    const { noteId, format } = message;
+    if (format !== DOCUMENT_FORMAT) {
+      // 画面のほうが新しければ、入れ替わる途中なので、少し待てば新しいサーバーにつながる。
+      ws.close(format < DOCUMENT_FORMAT ? CLOSE.outdated : CLOSE.tryAgain);
+      return null;
+    }
     const user = await findUser(db, await this.verify(message.token));
     if (ws.readyState !== ws.OPEN) return null;
     if (!user) {

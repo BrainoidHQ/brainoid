@@ -1,8 +1,10 @@
 import {
   type AgentPermission,
+  DOCUMENT_FORMAT,
   type ImpossiblePart,
   NOTE_KINDS,
   type NoteChange,
+  type NoteFacts,
   type NoteProperty,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
@@ -18,10 +20,12 @@ import {
   date,
   index,
   integer,
+  json,
   jsonb,
   pgEnum,
   pgTable,
   primaryKey,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -35,6 +39,11 @@ const bytes = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>(
   fromDriver: (value) => new Uint8Array(value),
 });
 const sequence = () => bigint({ mode: 'number' });
+/** 本文の形式の番号。書いたサーバーの番号が入る。 */
+const documentFormat = () =>
+  smallint()
+    .notNull()
+    .$defaultFn(() => DOCUMENT_FORMAT);
 
 const id = () =>
   uuid()
@@ -249,6 +258,8 @@ export const notes = pgTable(
     excerpt: text().notNull().default(''),
     /** 本文の最初の画像。カバー画像になるプロパティがないときに使う。本文から作る写し。 */
     image: text(),
+    /** いまの本文の形式。新しいサーバーが移したあとは、古いサーバーからは書き込めない。 */
+    format: documentFormat(),
     /** 最後に保存した更新の通し番号。更新はこの行を押さえて、1つずつ順に足す。 */
     lastSeq: sequence().notNull().default(0),
     /** この番号までを、excerpt、image、links、note_snapshotsに反映した。 */
@@ -316,6 +327,7 @@ export const noteUpdates = pgTable(
     noteId: noteId(),
     seq: sequence().notNull(),
     update: bytes().notNull(),
+    format: documentFormat(),
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** AIが書いた分なら、そのときの agent_runs の番号。 */
     runId: uuid(),
@@ -364,7 +376,9 @@ export const noteSnapshots = pgTable(
     id: id(),
     noteId: noteId(),
     seq: sequence().notNull(),
+    /** いまの本文を早く開くためだけに使う。前の版は、下の2つから読む。形式が変わっても読めるように。 */
     state: bytes().notNull(),
+    facts: json().$type<NoteFacts>().notNull(),
     markdown: text().notNull(),
     userIds: uuid().array().notNull(),
     /** AIが書いた分を含む。 */

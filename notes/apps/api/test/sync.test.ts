@@ -1,6 +1,7 @@
 import {
   CLOSE,
   type CreatedInvite,
+  DOCUMENT_FORMAT,
   decodeFrame,
   encodeUpdate,
   type Me,
@@ -357,7 +358,15 @@ describe('誰が開けるか', () => {
       const socket = new WebSocket(on.url);
       socket.onopen = async () => {
         const token = await signToken(alice, { exp: 1 });
-        socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
+        socket.send(
+          JSON.stringify({
+            type: 'open',
+            token,
+            noteId: note.id,
+            format: DOCUMENT_FORMAT,
+            since: null,
+          }),
+        );
       };
       socket.onclose = (event) => resolve(event.code);
     });
@@ -500,7 +509,15 @@ describe('壊れた相手', () => {
       socket.onopen = resolve;
     });
     const token = await signToken(alice);
-    socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
+    socket.send(
+      JSON.stringify({
+        type: 'open',
+        token,
+        noteId: note.id,
+        format: DOCUMENT_FORMAT,
+        since: null,
+      }),
+    );
     const next = async (type: ServerMessage['type']) => {
       await until(() => messages.some((message) => message.type === type), type);
       return messages.splice(0).find((message) => message.type === type);
@@ -570,7 +587,13 @@ describe('壊れた相手', () => {
     await new Promise((resolve) => {
       socket.onopen = resolve;
     });
-    const hello = JSON.stringify({ type: 'open', token: 'x', noteId: note.id, since: null });
+    const hello = JSON.stringify({
+      type: 'open',
+      token: 'x',
+      noteId: note.id,
+      format: DOCUMENT_FORMAT,
+      since: null,
+    });
     return { socket, closed, asked, hello };
   }
 

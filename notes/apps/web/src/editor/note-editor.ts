@@ -1,3 +1,4 @@
+import { DOCUMENT_FORMAT } from '@brainoid/contract';
 import {
   $commandBeingTyped,
   $linkBeingTyped,
@@ -8,7 +9,6 @@ import {
   FactsStore,
   type LinkBeingTyped,
   registerReferences,
-  SCHEMA_VERSION,
 } from '@brainoid/document';
 import { registerRichText } from '@lexical/rich-text';
 import { createYBinding, type createYDoc, type YCollabBinding, type YStatus } from '@lexical/y';
@@ -109,7 +109,7 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
 
   const collab = createYBinding(editor, {
     doc,
-    schemaVersion: SCHEMA_VERSION,
+    schemaVersion: DOCUMENT_FORMAT,
     synced: false,
     onStatus: options.onStatus,
   });

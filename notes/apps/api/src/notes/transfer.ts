@@ -2,11 +2,12 @@ import {
   type ImportNotes,
   type ImportResult,
   MAX_NOTE_BYTES,
+  NO_FACTS,
   noteKey,
   type ProjectSummary,
 } from '@brainoid/contract';
 import { formatNoteFile, parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
-import { createDocument, readFacts } from '@brainoid/document/server';
+import { createDocument } from '@brainoid/document/server';
 import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
 import { strToU8, Zip, ZipDeflate } from 'fflate';
 import type { Database, Queryable } from '../db/client.ts';
@@ -86,12 +87,12 @@ export async function exportNote(
 
 async function readLatest(db: Queryable, noteId: string) {
   const [row] = await db
-    .select({ state: noteSnapshots.state, markdown: noteSnapshots.markdown })
+    .select({ facts: noteSnapshots.facts, markdown: noteSnapshots.markdown })
     .from(noteSnapshots)
     .where(eq(noteSnapshots.noteId, noteId))
     .orderBy(desc(noteSnapshots.seq))
     .limit(1);
-  return { facts: timed(() => readFacts(row?.state ?? null)), markdown: row?.markdown ?? '' };
+  return row ?? { facts: NO_FACTS, markdown: '' };
 }
 
 /** すべてのノートを1つのzipにして、作りながら送る。ノートが多くても、メモリに溜めない。 */

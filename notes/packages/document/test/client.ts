@@ -1,3 +1,4 @@
+import { DOCUMENT_FORMAT } from '@brainoid/contract';
 import { $createHeadingNode } from '@lexical/rich-text';
 import { createYBinding, createYDoc, describeStorage } from '@lexical/y';
 import * as Y from '@y/y';
@@ -16,7 +17,6 @@ import {
   formatMarkdown,
   MAX_INDENT,
   registerReferences,
-  SCHEMA_VERSION,
 } from '../src/index.ts';
 import { $createCodeLineNode, $createQuoteLineNode } from '../src/nodes.ts';
 import { $lines, $placeCaret, $textsBetween } from '../src/positions.ts';
@@ -41,7 +41,7 @@ export class Client {
     this.edit(() => $getRoot().append($createParagraphNode()));
     this.binding = createYBinding(this.editor, {
       doc: this.doc,
-      schemaVersion: SCHEMA_VERSION,
+      schemaVersion: DOCUMENT_FORMAT,
       synced: false,
       history: false,
       onStatus: (status) => {

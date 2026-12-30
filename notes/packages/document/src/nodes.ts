@@ -15,14 +15,7 @@ import {
 } from 'lexical';
 import { type ReferenceTarget, scanReferences } from './references.ts';
 
-/**
- * 本文の構造の版。ノードの種類やフィールドを足す・消す・変えるときに1つ上げる。
- *
- * 文書には「書き込んだ中で最も新しい版」が記録され、それより古い版のクライアントは
- * 読み取り専用で開く。古い画面が新しい本文を壊さないための仕組みなので、
- * リリースごとではなく、構造が変わったときだけ上げること。
- */
-export const SCHEMA_VERSION = 1;
+// ノードの種類やフィールドを足す・消す・変えるときは、DOCUMENT_FORMATを上げること（手順はREADME）。
 
 export const MAX_INDENT = 16;
 

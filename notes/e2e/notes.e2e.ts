@@ -474,6 +474,48 @@ test('切れている間に書いて閉じても、次に開いたときに保�
   expect(problems).toEqual([]);
 });
 
+test('本文の形式が変わる前の画面には、開き直すように伝え、書いた分は開き直すと保存される', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  // 前の画面は、前の番号を名乗る。
+  let isOld = false;
+  await page.routeWebSocket(/\/sync$/, (screen) => {
+    const server = screen.connectToServer();
+    screen.onMessage((message) => {
+      const isHello = isOld && typeof message === 'string';
+      server.send(isHello ? message.replace(/"format":\d+/, '"format":0') : message);
+    });
+  });
+  await openNote(page, '電車');
+  await body(page).click();
+  await page.keyboard.type('前の画面で書いた。');
+  await expect.poll(() => stored('電車')).toBe('前の画面で書いた。');
+  await sync?.stop();
+  sync = null;
+  await page.keyboard.type('入れ替わる間に書いた。');
+  isOld = true;
+  sync = await startSync();
+  // 画面がまだ入れ替わっていなければ、開き直しても古いままなので、案内しない。
+  await expect(page.getByText('オフラインです。変更はこの端末に残り、')).toBeVisible();
+  await page.route(
+    (url) => url.pathname === '/',
+    async (route) => {
+      if (route.request().isNavigationRequest()) return route.continue();
+      return route.fulfill({ body: '<script type="module" src="/assets/new.js"></script>' });
+    },
+  );
+  await expect(page.getByRole('alert')).toContainText('Brainoid Notesが新しくなりました');
+  await expect(body(page)).toHaveAttribute('contenteditable', 'false');
+  await expectAccessible(page);
+  expect(await stored('電車')).toBe('前の画面で書いた。');
+  isOld = false;
+  await page.getByRole('button', { name: '開き直す' }).click();
+  await expect.poll(() => stored('電車')).toBe('前の画面で書いた。入れ替わる間に書いた。');
+  await expect(lines(page)).toHaveText(['前の画面で書いた。入れ替わる間に書いた。']);
+  expect(problems).toEqual([]);
+});
+
 test('参加者から外れた人の画面は、その場で止まる', async ({ browser }) => {
   const alice = await start(browser);
   const bob = await invite(browser, alice.page);

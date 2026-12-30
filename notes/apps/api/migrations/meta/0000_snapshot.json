@@ -1,5 +1,5 @@
 {
-  "id": "479e8733-b028-49d2-b25e-f6b70f59b2cc",
+  "id": "dad86bfc-2b9c-47dd-97d8-67009edda7b6",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -1671,6 +1671,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "facts": {
+          "name": "facts",
+          "type": "json",
+          "primaryKey": false,
+          "notNull": true
+        },
         "markdown": {
           "name": "markdown",
           "type": "text",
@@ -1768,6 +1774,12 @@
         "update": {
           "name": "update",
           "type": "bytea",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format": {
+          "name": "format",
+          "type": "smallint",
           "primaryKey": false,
           "notNull": true
         },
@@ -1898,6 +1910,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "format": {
+          "name": "format",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
         },
         "last_seq": {
           "name": "last_seq",

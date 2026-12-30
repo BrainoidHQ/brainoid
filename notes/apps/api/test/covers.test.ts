@@ -94,9 +94,7 @@ describe('カバー画像', () => {
   it('前からあるノートは、起動したときの作り直しで入る', async () => {
     await add({ 前から: `![](${image('a.png')})`, 画像がない: '文' });
     await database.pool.query('update notes set image = null');
-    await database.pool.query(
-      `update note_search set seq = -1 where body like '%https://%'`, // 0007_covers.sqlと同じ
-    );
+    await database.pool.query(`update note_search set seq = -1 where body like '%https://%'`);
     const ids = await findUnsearchable(database.db);
     expect(ids).toHaveLength(1);
     for (const id of ids) await indexNote(database.db, id);

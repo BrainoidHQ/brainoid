@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import {
   isTypeRelation,
   NO_FACTS,
@@ -31,7 +32,7 @@ import { timed } from '../limits/work.ts';
 import { recordWriting } from '../limits/writing.ts';
 import { log } from '../log.ts';
 import { type PropertyChange, recordArrival, recordChanges } from './arrivals.ts';
-import { loadDocument } from './content.ts';
+import { holdNote, loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepNotes } from './keeping.ts';
 
@@ -52,7 +53,7 @@ export async function indexNote(
   isImported = false,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const [note] = await tx.select().from(notes).where(eq(notes.id, noteId)).for('update');
+    const note = await holdNote(tx, noteId);
     if (!note) return;
     const [search] = await tx
       .select({ seq: noteSearch.seq })
@@ -76,7 +77,7 @@ export async function indexNote(
       for (const warning of takeDocumentWarnings()) {
         log.warn({ noteId, warning }, '本文を読むときの警告');
       }
-      const version = await saveVersion(tx, noteId, seq, read.state, read.markdown);
+      const version = await saveVersion(tx, noteId, seq, read);
       ({ isByHuman, isRewritten } = version);
     }
     const { added, newType } = await saveLinks(
@@ -126,8 +127,7 @@ async function saveVersion(
   tx: Queryable,
   noteId: string,
   seq: number,
-  state: Bytes,
-  markdown: string,
+  { state, facts, markdown }: { state: Bytes; facts: NoteFacts; markdown: string },
 ): Promise<{ isByHuman: boolean; isRewritten: boolean }> {
   const [latest] = await tx
     .select()
@@ -149,6 +149,12 @@ async function saveVersion(
     .groupBy(noteUpdates.userId, byAi);
   const userIds = [...new Set(authors.flatMap(({ userId }) => userId ?? []))];
   const withAi = authors.some(({ byAi }) => byAi);
+  const isSameText = latest?.markdown === markdown && isDeepStrictEqual(latest.facts, facts);
+  if (latest && isSameText && !userIds.length && !withAi) {
+    // 本文の形式を移しただけなら、履歴には何も足さない。
+    await tx.update(noteSnapshots).set({ seq, state }).where(eq(noteSnapshots.id, latest.id));
+    return { isByHuman: false, isRewritten: false };
+  }
   const isSameVersion = latest && Date.now() - latest.startedAt.getTime() < VERSION_WINDOW_MS;
   // 版が増えると、1文字の編集でも、本文の全体がもう1つ残る。
   const kept = isSameVersion ? 0 : state.length + Buffer.byteLength(markdown);
@@ -164,6 +170,7 @@ async function saveVersion(
       .set({
         seq,
         state,
+        facts,
         markdown,
         userIds: merged,
         withAi: withAi || latest.withAi,
@@ -171,7 +178,7 @@ async function saveVersion(
       })
       .where(eq(noteSnapshots.id, latest.id));
   } else {
-    await tx.insert(noteSnapshots).values({ noteId, seq, state, markdown, userIds, withAi });
+    await tx.insert(noteSnapshots).values({ noteId, seq, state, facts, markdown, userIds, withAi });
   }
   const textOf = (written = '') => written.replace(/\s+/g, '');
   return {

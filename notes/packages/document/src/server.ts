@@ -1,12 +1,12 @@
-import { NO_FACTS, type NoteFacts, noteKey } from '@brainoid/contract';
+import { DOCUMENT_FORMAT, NO_FACTS, type NoteFacts, noteKey } from '@brainoid/contract';
 import { DEFAULT_ROOT_NAME } from '@lexical/y';
 import { createYWriter, editYState, readYState, seedYState } from '@lexical/y/headless';
-import { createYDoc } from '@lexical/y/server';
+import { createYDoc, prepareYRoom } from '@lexical/y/server';
 import * as Y from '@y/y';
 import { $getRoot, $isTextNode, type ElementNode } from 'lexical';
 import { FACTS_ROOT, FactsStore, hasFacts } from './facts.ts';
 import { $createLineNode, $readLines, type Line } from './lines.ts';
-import { $isReferenceNode, $isSyntaxNode, documentNodes, SCHEMA_VERSION } from './nodes.ts';
+import { $isReferenceNode, $isSyntaxNode, documentNodes } from './nodes.ts';
 import { $lines } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
 import { $addresseeOf, $findReference, replyMark } from './replies.ts';
@@ -70,7 +70,7 @@ const warnings: string[] = [];
 export const takeDocumentWarnings = (): string[] => warnings.splice(0);
 
 const config = {
-  schemaVersion: SCHEMA_VERSION,
+  schemaVersion: DOCUMENT_FORMAT,
   nodes: [...documentNodes],
   onWarn: (warning: { message: string }) => void warnings.push(warning.message),
 };
@@ -83,6 +83,38 @@ export function createDocument(lines: readonly Line[], facts: NoteFacts = NO_FAC
   if (!hasFacts(facts)) return state;
   const update = editDocument(state, undefined, (store) => store.replace(facts));
   return update ? Y.mergeUpdates([state, update]) : state;
+}
+
+/** 本文に重ねると、次の番号の形式になる更新を作る。変える所がなければnull。 */
+type Migration = (state: Bytes) => Bytes | null;
+
+/**
+ * 私たちが決めた形を変えたときの、移し方。鍵は、移す前の番号。
+ * `@lexical/y` が書く形式は、部品が自分で移すので、ここには要らない。
+ */
+const MIGRATIONS: Record<number, Migration | undefined> = {};
+
+/**
+ * 古い形式の本文を、今の形式に移す更新を作る。変える所がなければnull。
+ * 元の本文に重ねる更新なので、すでにある文字は動かず、消えない。
+ */
+export function migrateDocument(state: Bytes, from: number, migrations = MIGRATIONS): Bytes | null {
+  const document = new ServerDocument(state);
+  const added: Bytes[] = [];
+  const take = (update: Bytes | null | undefined) => {
+    const part = update ? document.apply(update) : null;
+    if (part) added.push(part);
+  };
+  const layout = prepareYRoom(state, { incarnation: '' });
+  if (layout.changed) {
+    if (layout.write.pending) throw new InvalidUpdateError('前提になる更新が抜けています');
+    take(layout.write.state as Bytes);
+  }
+  for (let format = from; format < DOCUMENT_FORMAT; format++) {
+    take(migrations[format]?.(document.encode()));
+  }
+  document.destroy();
+  return added.length > 1 ? (Y.mergeUpdates(added) as Bytes) : (added[0] ?? null);
 }
 
 /** まだ何も書かれていない本文は、読み書きの前に最初の空行を用意する。 */

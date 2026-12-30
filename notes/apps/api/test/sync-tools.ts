@@ -116,6 +116,8 @@ export class Writer extends Client {
   status: ConnectionStatus = { state: 'connecting', unsaved: false };
   peers: readonly Peer[] = [];
   ready = false;
+  /** 開き直せば、新しい画面になるか。 */
+  isReplaced = true;
   noteChanges = 0;
   relatedChanges = 0;
   replyChanges = 0;
@@ -129,6 +131,7 @@ export class Writer extends Client {
       doc: this.doc,
       store,
       getToken: () => signToken(who),
+      isReplaced: async () => this.isReplaced,
       onReady: () => {
         this.markSynced();
         this.ready = true;

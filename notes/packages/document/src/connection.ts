@@ -1,6 +1,7 @@
 import {
   CLOSE,
   type ClientMessage,
+  DOCUMENT_FORMAT,
   decodeFrame,
   encodeUpdate,
   MAX_UPDATE_BYTES,
@@ -30,6 +31,8 @@ export type ConnectionState =
   | 'limited'
   /** ノートが消えたか、参加者でなくなった。 */
   | 'gone'
+  /** 画面が古い。書いた分は手元に控え、開き直してから送る。 */
+  | 'outdated'
   | 'signed-out'
   /** 書いた内容をサーバーが受け取れない。画面の内容を控えてから、開き直してもらう。 */
   | 'rejected'
@@ -58,6 +61,8 @@ export interface ConnectionOptions {
   store: UnsentStore;
   /** ログインしていなければnull。通信の失敗なら例外にする。 */
   getToken(forceRefresh: boolean): Promise<string | null>;
+  /** 開き直すと、いまより新しい画面になるか。確かめられなければ例外にする。 */
+  isReplaced(): Promise<boolean>;
   /** サーバーの本文が、初めて手元に揃った。ここから書き始めてよい。 */
   onReady?(): void;
   onStatus?(status: ConnectionStatus): void;
@@ -277,7 +282,8 @@ export class NoteConnection {
     try {
       const [token] = await Promise.all([this.options.getToken(this.refreshToken), opened]);
       if (this.socket !== socket) return;
-      if (token) this.sendMessage({ type: 'open', token, noteId, since: this.seq });
+      if (token)
+        this.sendMessage({ type: 'open', token, noteId, format: DOCUMENT_FORMAT, since: this.seq });
       else this.end('signed-out');
     } catch {
       this.drop(socket);
@@ -330,6 +336,10 @@ export class NoteConnection {
       this.end('gone');
       return;
     }
+    if (code === CLOSE.outdated) {
+      void this.waitForNewScreen();
+      return;
+    }
     if (code === CLOSE.unauthenticated) {
       if (this.refreshToken) {
         this.end('signed-out');
@@ -343,6 +353,17 @@ export class NoteConnection {
     }
     if (this.paused && !this.queue.length) this.report('offline');
     else this.retryLater(code === CLOSE.limited);
+  }
+
+  /**
+   * この画面では、もうつなげない。同期サーバーのほうが先に入れ替わるので、
+   * 開き直せば新しい画面になるとわかるまでは、切れているときと同じに扱う。
+   */
+  private async waitForNewScreen(): Promise<void> {
+    const isReplaced = await this.options.isReplaced().catch(() => false);
+    if (this.ended) return;
+    if (isReplaced) this.end('outdated');
+    else this.retryLater(false);
   }
 
   private retryLater(limited: boolean): void {

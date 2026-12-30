@@ -2,6 +2,7 @@ import {
   type Agent,
   CLOSE,
   type CreatedInvite,
+  DOCUMENT_FORMAT,
   type Me,
   type NoteKind,
   type NoteSummary,
@@ -265,7 +266,15 @@ describe('利用を止める', () => {
         const socket = new WebSocket(line.url);
         const token = await signToken(who);
         socket.onopen = () =>
-          socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
+          socket.send(
+            JSON.stringify({
+              type: 'open',
+              token,
+              noteId: note.id,
+              format: DOCUMENT_FORMAT,
+              since: null,
+            }),
+          );
         socket.onmessage = () => opened.push(who.name);
         socket.onclose = ({ code }) => closed.push([who.name, code]);
       }

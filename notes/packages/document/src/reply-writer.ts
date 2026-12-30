@@ -1,4 +1,4 @@
-import { AI_NAME, isAiName } from '@brainoid/contract';
+import { AI_NAME, DOCUMENT_FORMAT, isAiName } from '@brainoid/contract';
 import { createYBinding } from '@lexical/y';
 import { createYDoc } from '@lexical/y/server';
 import * as Y from '@y/y';
@@ -21,7 +21,6 @@ import {
   $isReferenceNode,
   documentNodes,
   MAX_INDENT,
-  SCHEMA_VERSION,
   SyntaxNode,
 } from './nodes.ts';
 import { $caret, $leaves, $placeCaret, $splitAt } from './positions.ts';
@@ -79,7 +78,7 @@ export class ReplyWriter {
     registerReferences(this.editor);
     this.binding = createYBinding(this.editor, {
       doc: this.doc,
-      schemaVersion: SCHEMA_VERSION,
+      schemaVersion: DOCUMENT_FORMAT,
       synced: true,
       history: false,
       onStatus: (status) => {

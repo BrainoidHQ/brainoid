@@ -1,5 +1,7 @@
-import { type Bytes, ServerDocument } from '@brainoid/document/server';
-import { and, asc, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { DOCUMENT_FORMAT } from '@brainoid/contract';
+import { type Bytes, migrateDocument, ServerDocument } from '@brainoid/document/server';
+import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
+import { publish } from '../bus.ts';
 import type { Queryable } from '../db/client.ts';
 import {
   noteSnapshots,
@@ -13,6 +15,14 @@ import { noteNotFound } from '../http/errors.ts';
 import { timed } from '../limits/work.ts';
 
 /** 本文の保存と読み出し。画面からの更新も、サーバーの編集も、必ずここを通る。 */
+
+/**
+ * 本文が、このサーバーより新しい形式になっている。新しい版に入れ替わる途中で、古いサーバーに起きる。
+ * 読んでも書いても壊すので、何もしない。少し待つと、新しいサーバーにつながる。
+ */
+export class NewerFormatError extends Error {
+  override readonly name = 'NewerFormatError';
+}
 
 export interface StoredUpdate {
   seq: number;
@@ -50,17 +60,27 @@ export async function appendUpdate(
     with note as (
       update ${notes} set last_seq = last_seq + 1, updated_at = ${updatedAt}
       where ${notes.id} = ${noteId} and ${notes.deletedAt} is null and ${isAllowed}
+        and ${notes.format} = ${DOCUMENT_FORMAT}
       returning id, last_seq
     ), saved as (
-      insert into ${noteUpdates} (note_id, seq, update, user_id, run_id)
-      select id, last_seq, ${value}, ${userId}, ${runId}::uuid from note
+      insert into ${noteUpdates} (note_id, seq, update, format, user_id, run_id)
+      select id, last_seq, ${value}, ${DOCUMENT_FORMAT}, ${userId}, ${runId}::uuid from note
       returning seq
     )
     select seq, pg_notify('brainoid', json_build_object(
       'type', 'updates', 'noteId', ${noteId}::text, 'seq', seq
     )::text) from saved
   `);
-  return rows[0] ? Number(rows[0].seq) : null;
+  if (rows[0]) return Number(rows[0].seq);
+  await checkFormat(db, noteId);
+  return null;
+}
+
+/** このサーバーが読める形式か。古い形式なら、移せばよいのでfalse。 */
+async function checkFormat(db: Queryable, noteId: string): Promise<boolean> {
+  const [note] = await db.select({ format: notes.format }).from(notes).where(eq(notes.id, noteId));
+  if (note && note.format > DOCUMENT_FORMAT) throw new NewerFormatError();
+  return !note || note.format === DOCUMENT_FORMAT;
 }
 
 export async function updatesAfter(
@@ -69,12 +89,14 @@ export async function updatesAfter(
   seq: number,
   limit = 1_000,
 ): Promise<StoredUpdate[]> {
-  return db
-    .select({ seq: noteUpdates.seq, update: noteUpdates.update })
+  const rows = await db
+    .select({ seq: noteUpdates.seq, update: noteUpdates.update, format: noteUpdates.format })
     .from(noteUpdates)
     .where(and(eq(noteUpdates.noteId, noteId), gt(noteUpdates.seq, seq)))
     .orderBy(asc(noteUpdates.seq))
     .limit(limit);
+  if (rows.some(({ format }) => format > DOCUMENT_FORMAT)) throw new NewerFormatError();
+  return rows;
 }
 
 export interface LoadedDocument {
@@ -82,8 +104,14 @@ export interface LoadedDocument {
   seq: number;
 }
 
-/** いちばん新しい写しに、その後の更新を重ねて、今の本文を作る。 */
+/** 今の本文を読む。古い形式なら、先に今の形式に移す。 */
 export async function loadDocument(db: Queryable, noteId: string): Promise<LoadedDocument> {
+  if (!(await checkFormat(db, noteId))) await db.transaction((tx) => holdNote(tx, noteId));
+  return readUpdates(db, noteId);
+}
+
+/** いちばん新しい写しに、その後の更新を重ねる。 */
+async function readUpdates(db: Queryable, noteId: string): Promise<LoadedDocument> {
   const [snapshot] = await db
     .select({ seq: noteSnapshots.seq, state: noteSnapshots.state })
     .from(noteSnapshots)
@@ -102,12 +130,36 @@ export async function loadDocument(db: Queryable, noteId: string): Promise<Loade
   }
 }
 
-export async function lockNote(tx: Queryable, noteId: string) {
-  const [note] = await tx
-    .select()
-    .from(notes)
-    .where(and(eq(notes.id, noteId), isNull(notes.deletedAt)))
-    .for('update');
-  if (!note) throw noteNotFound();
+type NoteRow = typeof notes.$inferSelect;
+
+/**
+ * ノートの行を押さえて返す。本文が古い形式なら、ここで今の形式に移す。
+ * 移すための更新を1つ足すだけなので、元の更新は残る。同じノートを2台が同時に移すこともない。
+ */
+export async function holdNote(tx: Queryable, noteId: string): Promise<NoteRow | undefined> {
+  const [note] = await tx.select().from(notes).where(eq(notes.id, noteId)).for('update');
+  if (!note || note.format === DOCUMENT_FORMAT) return note;
+  if (note.format > DOCUMENT_FORMAT) throw new NewerFormatError();
+  const { document } = await readUpdates(tx, noteId);
+  const update = timed(() =>
+    note.lastSeq > 0 ? migrateDocument(document.encode(), note.format) : null,
+  );
+  document.destroy();
+  const seq = update ? note.lastSeq + 1 : note.lastSeq;
+  const [moved] = await tx
+    .update(notes)
+    .set({ format: DOCUMENT_FORMAT, lastSeq: seq })
+    .where(eq(notes.id, noteId))
+    .returning();
+  if (update) {
+    await tx.insert(noteUpdates).values({ noteId, seq, update });
+    await publish(tx, { type: 'updates', noteId, seq });
+  }
+  return moved;
+}
+
+export async function lockNote(tx: Queryable, noteId: string): Promise<NoteRow> {
+  const note = await holdNote(tx, noteId);
+  if (!note || note.deletedAt) throw noteNotFound();
   return note;
 }

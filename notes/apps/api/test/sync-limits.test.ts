@@ -1,6 +1,7 @@
 import {
   CLOSE,
   type CreatedInvite,
+  DOCUMENT_FORMAT,
   encodeUpdate,
   type Me,
   type NoteSummary,
@@ -81,7 +82,15 @@ async function talk(line: Line, who: Person | null) {
   await until(() => isOpen || code !== null, 'つながるか、断られる');
   if (who && isOpen) {
     const token = await signToken(who);
-    socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
+    socket.send(
+      JSON.stringify({
+        type: 'open',
+        token,
+        noteId: note.id,
+        format: DOCUMENT_FORMAT,
+        since: null,
+      }),
+    );
     await until(() => code !== null || messages.some(({ type }) => type === 'synced'), '開く');
   }
   let id = 0;

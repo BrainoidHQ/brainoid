@@ -321,7 +321,7 @@ GitHubのActionsで「Notes: stagingかprodへ進める」を選び、mainで、
 - **「mainの中に見つかりません」と出て進めない**：1つ前の環境が応答していないか、`SOURCE_APP_URL` が違います。`<SOURCE_APP_URL>/api/ready` を開き、`version` が出るか確かめます。
 - **「イメージを写す」で止まる**：`not found` なら、1つ前の環境の配備が最後まで通っていません。そちらをやり直します。権限の失敗なら、5の手順1の `next_deployer` を確かめます。
 - **ログインの小窓が開いてすぐ「ログインできませんでした」と出る**：2の手順4の「承認済みドメイン」に、Notesのドメインが入っているか確かめます。
-- **手で前の版に戻す**：`gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-notes` を `brainoid-notes-sync` に変えます。次の配備で、最新の版に切り替わります。
+- **手で前の版に戻す**：`gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <版の名前>=100`。同期サーバーなら `brainoid-notes` を `brainoid-notes-sync` に変えます。次の配備で、最新の版に切り替わります。本文の形式を変えた版（READMEの「本文の形式を変えるとき」）から戻すと、戻すまでに開いたノートは、新しい版を配備し直すまで開けません。
 - **「オフラインです」と出続ける**：`<SYNC_URL>/health` を開いて応答するか確かめ、Cloud Runの `brainoid-notes-sync` のログを見ます。書いた分は、書いた人のブラウザに残っているので、直ると送られます。
 - **多くの人に「短い間に多くの操作がありました」と出る**：Cloud Runの `brainoid-notes` のログで「使いすぎている人を断りました」を探し、同じ `uid` が続いていないか見ます。続いていれば、アカウントの画面の「利用者を開く」で `uid` の値を探すと、だれかがわかり、利用を止められます。だれも多く使っていないのに出るなら、相手のIPアドレスを見分けられず、全員をまとめて数えています。Cloud Runの手前に別の装置を足していないか確かめ、足したなら `CLIENT_IP_HEADER` を合わせます。
 - **AIが「つながりません」と言う**：Cloud Runの `brainoid-notes-worker` のログを見ます。403か404なら、モデルがまだ有効になっていません。`ai_anthropic` を入れたあとで `Token exchange failed` とあれば、Claude Consoleの「Workload identity」の履歴に、断られた理由が出ています。3の「記事も丸ごと読めるようにする」の手順4の値と見比べます。クレジットが切れていないかも確かめます。

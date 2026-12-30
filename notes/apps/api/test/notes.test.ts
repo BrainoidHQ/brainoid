@@ -114,8 +114,8 @@ describe('ノート', () => {
   it('新しく書いた順に並び、100件ずつ、抜けも重なりもなく読める', async () => {
     const titles = Array.from({ length: 250 }, (_, n) => `ノート${n}`);
     await database.pool.query(
-      `insert into notes (id, project_id, title, title_key, updated_at)
-       select gen_random_uuid(), (select id from projects), t, t, now() - (n / 7) * interval '1 microsecond'
+      `insert into notes (id, project_id, title, title_key, format, updated_at)
+       select gen_random_uuid(), (select id from projects), t, t, 1, now() - (n / 7) * interval '1 microsecond'
        from unnest($1::text[]) with ordinality as x(t, n)`,
       [titles],
     );

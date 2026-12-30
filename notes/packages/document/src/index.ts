@@ -40,7 +40,6 @@ export {
   documentNodes,
   MAX_INDENT,
   ReferenceNode,
-  SCHEMA_VERSION,
 } from './nodes.ts';
 export { formatNoteFile, type NoteFile, readNoteFile } from './note-file.ts';
 export {

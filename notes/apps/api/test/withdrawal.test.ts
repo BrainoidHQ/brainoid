@@ -3,6 +3,7 @@ import {
   type Chat,
   CLOSE,
   type CreatedInvite,
+  DOCUMENT_FORMAT,
   type Me,
   type Member,
   type NoteSummary,
@@ -178,7 +179,15 @@ describe('退会', () => {
       const socket = new WebSocket(line.url);
       socket.onopen = async () => {
         const token = await signToken(alice);
-        socket.send(JSON.stringify({ type: 'open', token, noteId: note.id, since: null }));
+        socket.send(
+          JSON.stringify({
+            type: 'open',
+            token,
+            noteId: note.id,
+            format: DOCUMENT_FORMAT,
+            since: null,
+          }),
+        );
       };
       socket.onmessage = () => {
         opened = true;

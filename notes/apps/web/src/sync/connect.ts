@@ -2,17 +2,21 @@ import type { NoteKind } from '@brainoid/contract';
 import { type ConnectionOptions, NoteConnection } from '@brainoid/document';
 import { createYDoc } from '@lexical/y';
 import { ApiError, api, currentIdentity } from '../api.ts';
+import { isReplaced } from '../replaced.ts';
 import { listUnsent, openUnsentStore } from './unsent.ts';
 import { syncUrl } from './url.ts';
 
 /** この間、画面が隠れていたら切る。戻ってきたら、続きから受け取る。 */
 const HIDDEN_LIMIT_MS = 5 * 60 * 1000;
 
-export function connectNote(options: Omit<ConnectionOptions, 'url' | 'getToken'>): NoteConnection {
+export function connectNote(
+  options: Omit<ConnectionOptions, 'url' | 'getToken' | 'isReplaced'>,
+): NoteConnection {
   let writer: string | undefined;
   const connection = new NoteConnection({
     ...options,
     url: syncUrl(),
+    isReplaced,
     async getToken(forceRefresh) {
       const identity = await currentIdentity(forceRefresh);
       writer ??= identity?.uid;

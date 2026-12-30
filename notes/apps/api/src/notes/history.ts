@@ -7,7 +7,7 @@ import {
   WITHDRAWN_NAME,
 } from '@brainoid/contract';
 import { parseMarkdown } from '@brainoid/document';
-import { $setLines, readFacts } from '@brainoid/document/server';
+import { $setLines } from '@brainoid/document/server';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { Database, Queryable } from '../db/client.ts';
@@ -52,12 +52,12 @@ export async function getVersion(
 ): Promise<NoteVersionContent> {
   await getNote(db, project, noteId);
   const [row] = await db
-    .select({ ...columns, state: noteSnapshots.state, markdown: noteSnapshots.markdown })
+    .select({ ...columns, facts: noteSnapshots.facts, markdown: noteSnapshots.markdown })
     .from(noteSnapshots)
     .where(and(eq(noteSnapshots.noteId, noteId), eq(noteSnapshots.id, versionId)));
   if (!row) throw new AppError('not_found', 'この版は、もう残っていません');
   const [version] = await withNames(db, [row]);
-  return { ...(version as NoteVersion), facts: readFacts(row.state), markdown: row.markdown };
+  return { ...(version as NoteVersion), facts: row.facts, markdown: row.markdown };
 }
 
 /** 前の版の内容で、新しく書き直す。戻す前の内容も、履歴に残る。 */
