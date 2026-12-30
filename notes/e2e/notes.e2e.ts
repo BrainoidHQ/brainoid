@@ -647,7 +647,7 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
   await page.keyboard.type('[[／etc/hosts]]と[[ロゴ．icon]]を見る ');
   await expect(page.locator('.ref-note:not(.missing)')).toHaveText([/etc/, /ロゴ/]);
 
-  // 先頭の「---」の間に書かれたものは、欄に入り、書き出すと元の形に戻る。
+  // 先頭の「---」の間に書かれたものは、欄に入り、書き出すとOKFの形になる。
   await openNote(page, 'こころ');
   await expect(lines(page)).toHaveText(['先生の話']);
   await expect(page.locator('.facts')).toContainText('型本');
@@ -655,9 +655,31 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
   await page.getByLabel('ノートの操作').click();
   const saved = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Markdownで保存' }).click();
-  expect(await readFile(await (await saved).path(), 'utf8')).toBe(
-    '---\ntype: 本\n著者: "[[夏目漱石]]"\n---\n\n# こころ\n\n先生の話\n',
+  const file = await readFile(await (await saved).path(), 'utf8');
+  expect(file.replace(/, at: ".*"/, '')).toBe(
+    '---\ntype: 本\ntitle: こころ\nx-brainoid-kind: note\n著者: "[[夏目漱石]]"\n' +
+      'generated: { by: "process:brainoid-notes-import" }\n---\n\n' +
+      '先生の話\n\n# プロパティ\n\n- 著者: [夏目漱石](夏目漱石.md)\n',
   );
+
+  // 書き出したファイルを取り込むと、元に戻る。一覧のファイルは、ノートにならない。
+  await page.goto('/projects/notes/settings');
+  const markdown = (name: string, text: string) => ({
+    name,
+    mimeType: 'text/markdown',
+    buffer: Buffer.from(text),
+  });
+  await page
+    .getByLabel('ファイルを選んで取り込む')
+    .setInputFiles([
+      markdown('index.md', '---\nokf_version: "0.3"\n---\n\n# 本\n\n- [こころ](こころ.md)\n'),
+      markdown('名前.md', file.replace('title: こころ', 'title: 写し')),
+    ]);
+  await page.getByRole('button', { name: '1件のノートを取り込む' }).click();
+  await expect(page.getByText('1件のノートを取り込みました。')).toBeVisible();
+  await openNote(page, '写し');
+  await expect(lines(page)).toHaveText(['先生の話']);
+  await expect(page.locator('.facts')).toContainText('著者夏目漱石');
   expect(problems).toEqual([]);
 });
 

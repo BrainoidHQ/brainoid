@@ -69,6 +69,11 @@ export function Transfer({ project }: { project: ProjectSummary }) {
         {'Cosense（Scrapbox）が書き出したJSONと、Markdownのファイルを取り込めます。' +
           '同じタイトルのノートがあれば、そのノートは変えません。'}
       </p>
+      <p>
+        {'書き出すと、すべてのノートのMarkdownが、1つのzipになります。' +
+          'AIやほかの道具に渡しやすい、Open Knowledge Format（OKF）の形です。' +
+          '書いた人のユーザー名も入ります。'}
+      </p>
       <div className="transfer">
         <label className="button">
           ファイルを選んで取り込む

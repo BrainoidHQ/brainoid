@@ -6,7 +6,7 @@ import {
   noteTitleSchema,
   type ProjectSummary,
 } from '@brainoid/contract';
-import type { Peer } from '@brainoid/document';
+import { noteFileName, type Peer } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -318,7 +318,7 @@ function NoteMenu({ project, note, onChanged }: NoteMenuProps) {
   const save = useMutation({
     mutationFn: async () => {
       const markdown = await api.getMarkdown(slug, note.id);
-      saveFile(new Blob([markdown], { type: 'text/markdown' }), `${note.title}.md`);
+      saveFile(new Blob([markdown], { type: 'text/markdown' }), noteFileName(note.title));
     },
   });
   const remove = useMutation({

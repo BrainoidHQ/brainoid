@@ -12,7 +12,7 @@ import {
   type SearchPage,
   WITHDRAWN_NAME,
 } from '@brainoid/contract';
-import { type FactsStore, lineText, parseMarkdown, readNoteFile } from '@brainoid/document';
+import { type FactsStore, parseMarkdown, readNoteFile } from '@brainoid/document';
 import { $setLines } from '@brainoid/document/server';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -60,12 +60,15 @@ const write = (note: NoteSummary, markdown: string) =>
 /** タイトルの下の欄を書き換える。 */
 const fill = (note: NoteSummary, edit: (facts: FactsStore) => void) =>
   editNote(database.db, note.id, me.id, () => {}, edit);
-const markdownOf = async (note: NoteSummary) => {
+/** 書き出したファイル。 */
+const fileOf = async (note: NoteSummary) => {
   const response = await rawRequest(`/api${root}/notes/${note.id}/markdown`, {
     headers: { Authorization: `Bearer ${await signToken(alice)}` },
   });
   return response.text();
 };
+/** 書き出したファイルの、本文だけ。 */
+const markdownOf = async (note: NoteSummary) => readNoteFile(await fileOf(note)).rest;
 const rename = (note: NoteSummary, title: string) =>
   call<NoteSummary>(alice, 'PATCH', `${root}/notes/${note.id}`, { title });
 const versions = (note: NoteSummary) =>
@@ -269,7 +272,7 @@ describe('本文の反映', () => {
     const path = `${root}/notes/${note.id}/versions/${oldest.id}`;
     expect((await ok(call<NoteVersionContent>(alice, 'GET', path))).markdown).toBe('1つめ');
     await ok(call(alice, 'POST', `${path}/restore`));
-    expect(await markdownOf(note)).toBe('# 履歴\n\n1つめ\n');
+    expect(await markdownOf(note)).toBe('1つめ');
     const contents = await Promise.all(
       (await versions(note)).map(async ({ id }) => {
         const version = `${root}/notes/${note.id}/versions/${id}`;
@@ -296,7 +299,7 @@ describe('本文の反映', () => {
     const facts = { type: '漫画', properties: [{ name: '著者', values: ['A'] }] };
     expect((await ok(call<NoteVersionContent>(alice, 'GET', path))).facts).toEqual(facts);
     await ok(call(alice, 'POST', `${path}/restore`));
-    expect(readNoteFile(await markdownOf(note)).facts).toEqual(facts);
+    expect(readNoteFile(await fileOf(note)).facts).toEqual(facts);
   });
 
   it('10分以内の編集は、1つの版にまとまる', async () => {
@@ -362,9 +365,9 @@ describe('削除', () => {
       versions: 1,
       updates: 2,
     });
-    expect(await markdownOf(kept)).toBe('# 残る\n\n今の本文\n');
+    expect(await markdownOf(kept)).toBe('今の本文');
     await write(kept, '続き');
-    expect(await markdownOf(kept)).toBe('# 残る\n\n続き\n');
+    expect(await markdownOf(kept)).toBe('続き');
   });
 
   it('まだ写しに入っていない更新は、どれだけ古くても消さない', async () => {
@@ -375,11 +378,20 @@ describe('削除', () => {
     const later = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
     expect(await purgeExpired(database.db, later)).toMatchObject({ updates: 0 });
     await indexNote(database.db, note.id);
-    expect(await markdownOf(note)).toBe('# 未反映\n\n本文\n');
+    expect(await markdownOf(note)).toBe('本文');
   });
 });
 
 describe('取り込みと書き出し', () => {
+  const exportFiles = async (): Promise<Record<string, string>> => {
+    const response = await rawRequest(`/api${root}/export`, {
+      headers: { Authorization: `Bearer ${await signToken(alice)}` },
+    });
+    expect(response.headers.get('Content-Type')).toBe('application/zip');
+    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    return Object.fromEntries(Object.entries(files).map(([name, file]) => [name, strFromU8(file)]));
+  };
+
   it('まとめて入れて、同じものを取り出せる。2回目は増えない', async () => {
     const notes = [
       { title: 'A/B: テスト?', markdown: '- 1\n- 2', updatedAt: '2020-01-02T03:04:05.000Z' },
@@ -395,23 +407,76 @@ describe('取り込みと書き出し', () => {
     });
     expect((await list()).at(-1)).toMatchObject({ updatedAt: '2020-01-02T03:04:05.000Z' });
 
-    const response = await rawRequest(`/api${root}/export`, {
-      headers: { Authorization: `Bearer ${await signToken(alice)}` },
-    });
-    expect(response.headers.get('Content-Type')).toBe('application/zip');
-    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
+    const { 'index.md': index = '', ...files } = await exportFiles();
     const names = Object.keys(files);
     expect(names).toHaveLength(3);
     expect(new Set(names.map((name) => name.toLowerCase())).size).toBe(3);
-    for (const name of names) expect(name).not.toMatch(/[\\/:*?"<>|]/);
+    for (const name of names) {
+      expect(name).not.toMatch(/[\\/:*?"<>|]/);
+      const path = name.replace(/[ ()]/g, (sign) => `%${sign.charCodeAt(0).toString(16)}`);
+      expect(index).toContain(`](${path})`);
+    }
     // 取り出したものを、そのまま入れ直せる。
-    const texts = Object.values(files).map((file) => strFromU8(file));
-    const lines = texts.map((text) => parseMarkdown(text).map(lineText)).sort();
-    expect(lines).toEqual([
-      ['A/B: テスト?', '', '1', '2', ''],
-      ['a/b_ テスト_', '', '別のノート', ''],
-      ['空', '', '', ''],
+    const read = Object.values(files).map((file) => readNoteFile(file));
+    expect(read.map(({ title, rest }) => [title, rest]).sort()).toEqual([
+      ['A/B: テスト?', '- 1\n- 2'],
+      ['a/b_ テスト_', '**別のノート**'],
+      ['空', ''],
     ]);
+  });
+
+  it('zipは、OKFの形になる。リンクは、相手のファイルに着く', async () => {
+    const book = await create('A/B');
+    await create('a_b');
+    await create('index');
+    const old = await create('旧名');
+    await write(book, '[[a_b]] [[A:B]] [[Index]] [[旧名]] `[[a_b]]`');
+    await fill(book, (facts) => {
+      facts.setType('本');
+      facts.add('著者', ['[[宮沢賢治]]']);
+      facts.add('description', ['[[a_b]]の本']);
+    });
+    await ok(call(alice, 'PATCH', `${root}/notes/${old.id}`, { title: '新名' }));
+    // 書き換えを待っている、古い名前のリンクが残っていても、今の名前のファイルにつなぐ。
+    await write(book, '[[a_b]] [[A:B]] [[Index]] [[旧名]] `[[a_b]]`');
+
+    const files = await exportFiles();
+    expect(Object.keys(files).sort()).toEqual(
+      ['A_B.md', 'a_b (2).md', 'index.md', 'index_.md', '新名.md'].sort(),
+    );
+    // まだないノートへのリンクも、似た名前のノートには着かない。
+    expect(files['A_B.md']).toContain(
+      '\n[a\\_b](a_b%20%282%29.md) [A:B](A_B%20%283%29.md) [Index](index_.md) [新名](新名.md) `[[a_b]]`\n',
+    );
+    expect(files['A_B.md']).toContain('\n\n# プロパティ\n\n- 著者: [宮沢賢治](宮沢賢治.md)\n');
+    expect(files['index.md']).toMatch(/^---\nokf_version: "0\.3"\ntitle: Notes\n---\n\n# 本\n/);
+    expect(files['index.md']).toContain(
+      '\n- [A/B](A_B.md) - [a\\_b](a_b%20%282%29.md)の本\n\n# ノート\n\n',
+    );
+  });
+
+  it('いまの内容を、だれが書いたかを付ける', async () => {
+    const generated = async (note: NoteSummary) =>
+      (await fileOf(note)).match(/^generated: \{ by: "(.*)", at: "(.*)" \}$/m)?.slice(1);
+    const note = await create('人');
+    expect(await generated(note)).toBeUndefined();
+    await write(note, '書いた');
+    const { updatedAt } = (await find('人')) as NoteSummary;
+    expect(await generated(note)).toEqual([`human:${me.username}`, updatedAt]);
+
+    const at = '2020-01-02T03:04:05.000Z';
+    const notes = [{ title: '取り込み', markdown: 'もとの文章', updatedAt: at }];
+    await ok(call(alice, 'POST', `${root}/import`, { notes }));
+    const imported = (await find('取り込み')) as NoteSummary;
+    expect(await generated(imported)).toEqual(['process:brainoid-notes-import', at]);
+    await write(imported, '直した');
+    expect((await generated(imported))?.[0]).toBe(`human:${me.username}`);
+
+    // 人とAIが続けて書いたときは、人だけが書いたものと取り違えないように、AIとする。
+    await database.pool.query('update note_snapshots set with_ai = true');
+    await database.pool.query('update notes set is_provisional = true');
+    expect((await generated(imported))?.[0]).toBe('brainoid-notes/ai');
+    expect(await fileOf(imported)).toContain('\nstatus: draft\n');
   });
 
   it('種類も、書き出して取り込むと戻る', async () => {
@@ -422,30 +487,36 @@ describe('取り込みと書き出し', () => {
       facts.add('著者', ['[[人物]]', '[[団体]]']);
     });
     await ok(call(alice, 'PATCH', `${root}/notes/${note.id}`, { kind: 'class' }));
-    const file = await markdownOf(note);
-    expect(file).toBe(
-      '---\nkind: class\ntype: もの\n著者:\n  - "[[人物]]"\n  - "[[団体]]"\n---\n\n# 本\n\n紙の本も\n',
+    const file = await fileOf(note);
+    expect(file.replace(/\ngenerated: .*/, '')).toBe(
+      '---\ntype: もの\ntitle: 本\nx-brainoid-kind: class\n著者:\n  - "[[人物]]"\n  - "[[団体]]"\n---\n\n' +
+        '紙の本も\n\n# プロパティ\n\n- 著者: [人物](人物.md)、[団体](団体.md)\n',
     );
-    const { kind, facts } = readNoteFile(file);
+    const { title, kind, facts, rest } = readNoteFile(file);
+    expect([title, rest]).toEqual(['本', '紙の本も']);
     const notes = [{ title: '写し', kind, facts, markdown: '紙の本も\n出版社:: [[会社]]' }];
     await ok(call(alice, 'POST', `${root}/import`, { notes }));
     const copy = await find('写し');
     expect(copy?.kind).toBe('class');
     // 本文に書いてある「名前:: 値」の行も、欄に入る。
-    expect(copy && (await markdownOf(copy))).toBe(
-      file.replace('---\n\n# 本', '出版社: "[[会社]]"\n---\n\n# 写し'),
-    );
+    expect(copy && readNoteFile(await fileOf(copy))).toEqual({
+      title: '写し',
+      kind,
+      facts: {
+        ...facts,
+        properties: [...facts.properties, { name: '出版社', values: ['[[会社]]'] }],
+      },
+      rest,
+    });
   });
 
   it('50件を超えても、全部入る', async () => {
     const notes = Array.from({ length: 100 }, (_, n) => ({ title: `p${n}`, markdown: `${n}` }));
     await ok(call(alice, 'POST', `${root}/import`, { notes }));
     await ok(call(alice, 'POST', `${root}/import`, { notes: [{ title: 'last', markdown: 'x' }] }));
-    const response = await rawRequest(`/api${root}/export`, {
-      headers: { Authorization: `Bearer ${await signToken(alice)}` },
-    });
-    const files = unzipSync(new Uint8Array(await response.arrayBuffer()));
-    expect(Object.keys(files)).toHaveLength(101);
+    const files = await exportFiles();
+    expect(Object.keys(files)).toHaveLength(102);
+    expect(files['index.md']?.match(/^- /gm)).toHaveLength(101);
   });
 });
 

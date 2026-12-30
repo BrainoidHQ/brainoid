@@ -6,15 +6,28 @@ import {
   noteKey,
   type ProjectSummary,
 } from '@brainoid/contract';
-import { formatNoteFile, parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
+import {
+  conceptType,
+  type FindFile,
+  formatIndexFile,
+  formatNoteFile,
+  type IndexEntry,
+  noteFileName,
+  parseMarkdown,
+  takeFacts,
+  type Writer,
+  withoutTaken,
+} from '@brainoid/document';
 import { createDocument } from '@brainoid/document/server';
-import { and, asc, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { strToU8, Zip, ZipDeflate } from 'fflate';
+import { usernamesOf } from '../auth/usernames.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { noteSnapshots, notes, noteUpdates } from '../db/schema.ts';
+import { agentRuns, noteAliases, noteSnapshots, notes, noteUpdates } from '../db/schema.ts';
+import { noteNotFound } from '../http/errors.ts';
 import { asNow, timed } from '../limits/work.ts';
 import { indexNote } from './indexing.ts';
-import { getNote } from './notes.ts';
+import { getNote, inProject } from './notes.ts';
 
 /** 1つのノートに入れられる、行と、行の中の部分（リンクや太字など）の、おおよその数。 */
 const IMPORT_PIECES_MAX = 30_000;
@@ -74,55 +87,125 @@ export async function importNotes(
   return result;
 }
 
-/** 1つのノートをMarkdownにする。1行目の見出しがタイトルになり、そのまま取り込み直せる。 */
+/** 1つのノートを、OKFの形のMarkdownにする。そのまま取り込み直せる。 */
 export async function exportNote(
   db: Database,
   project: ProjectSummary,
   noteId: string,
 ): Promise<string> {
-  const note = await getNote(db, project, noteId);
+  await getNote(db, project, noteId);
   await indexNote(db, noteId);
-  return formatNoteFile({ ...note, ...(await readLatest(db, noteId)) });
+  const note = await readLatest(db, noteId);
+  if (!note) throw noteNotFound();
+  // ほかのノートも、同じ場所に、それぞれの名前で保存されているものとしてつなぐ。
+  return timed(() => formatNoteFile(note, (title) => ({ title, file: noteFileName(title) })));
 }
 
+/** 写しにある、いまの内容と、それを書いた人。 */
 async function readLatest(db: Queryable, noteId: string) {
+  const isWritten = or(isNotNull(noteUpdates.userId), isNotNull(noteUpdates.runId));
   const [row] = await db
-    .select({ facts: noteSnapshots.facts, markdown: noteSnapshots.markdown })
-    .from(noteSnapshots)
-    .where(eq(noteSnapshots.noteId, noteId))
+    .select({
+      title: notes.title,
+      kind: notes.kind,
+      excerpt: notes.excerpt,
+      isProvisional: notes.isProvisional,
+      updatedAt: notes.updatedAt,
+      facts: noteSnapshots.facts,
+      markdown: noteSnapshots.markdown,
+      userIds: noteSnapshots.userIds,
+      withAi: noteSnapshots.withAi,
+      /** 取り込んだまま、だれも書き足していない。 */
+      isAsImported: sql<boolean>`${notes.isImported} and ${notExists(
+        db
+          .select({ seq: noteUpdates.seq })
+          .from(noteUpdates)
+          .where(and(eq(noteUpdates.noteId, notes.id), gt(noteUpdates.seq, 1), isWritten)),
+      )}`,
+    })
+    .from(notes)
+    .leftJoin(noteSnapshots, eq(noteSnapshots.noteId, notes.id))
+    .where(and(eq(notes.id, noteId), isNull(notes.deletedAt)))
     .orderBy(desc(noteSnapshots.seq))
     .limit(1);
-  return row ?? { facts: NO_FACTS, markdown: '' };
+  if (!row) return null;
+  const { facts, markdown, userIds, withAi, isAsImported, ...note } = row;
+  const userId = userIds?.at(-1);
+  let writer: Writer | null = null;
+  if (isAsImported) writer = { kind: 'import' };
+  // 人とAIが続けて書いた版もある。人だけが書いたものと取り違えないように、AIを先に見る。
+  else if (withAi) writer = { kind: 'ai', model: (await lastModel(db, noteId)) ?? 'ai' };
+  else if (userId) {
+    const [username] = (await usernamesOf(db, [userId])).get(userId) ?? [];
+    writer = { kind: 'human', username: username ?? 'unknown' };
+  }
+  return { ...note, facts: facts ?? NO_FACTS, markdown: markdown ?? '', writer };
 }
 
-/** すべてのノートを1つのzipにして、作りながら送る。ノートが多くても、メモリに溜めない。 */
+/** 最後に書いたAIのモデル。 */
+async function lastModel(db: Queryable, noteId: string): Promise<string | null> {
+  const [run] = await db
+    .select({ model: agentRuns.model })
+    .from(noteUpdates)
+    .innerJoin(agentRuns, eq(agentRuns.id, noteUpdates.runId))
+    .where(eq(noteUpdates.noteId, noteId))
+    .orderBy(desc(noteUpdates.seq))
+    .limit(1);
+  return run?.model ?? null;
+}
+
+/**
+ * すべてのノートを、OKFの形の1つのzipにして、作りながら送る。ノートが多くても、本文はメモリに溜めない。
+ * 最後に、すべてのノートの一覧（index.md）を足す。
+ */
 export function exportProject(
   db: Database,
   project: ProjectSummary,
   /** 送り終えるか、相手が切ったときに呼ぶ。 */
   onEnd: () => void,
 ): ReadableStream<Uint8Array> {
-  const used = new Set<string>();
-  let after = '00000000-0000-0000-0000-000000000000';
+  let files: ProjectFiles | null = null;
+  let done = 0;
+  const entries: (IndexEntry & { updatedAt: Date })[] = [];
   let zip: Zip;
+  const add = (name: string, text: string, updatedAt: Date) => {
+    const file = new ZipDeflate(name, { level: 6 });
+    file.mtime = updatedAt;
+    zip.add(file);
+    file.push(strToU8(text), true);
+  };
   // 作るのは、呼び終えてから、読まれるたびに少しずつになる。
   const withPayer = asNow();
   const pull = async () => {
-    const batch = await db
-      .select({ id: notes.id, title: notes.title, kind: notes.kind, updatedAt: notes.updatedAt })
-      .from(notes)
-      .where(and(eq(notes.projectId, project.id), isNull(notes.deletedAt), gt(notes.id, after)))
-      .orderBy(asc(notes.id))
-      .limit(50);
-    for (const note of batch) {
-      await indexNote(db, note.id);
-      const file = new ZipDeflate(fileName(note.title, used), { level: 6 });
-      file.mtime = note.updatedAt;
-      zip.add(file);
-      file.push(strToU8(formatNoteFile({ ...note, ...(await readLatest(db, note.id)) })), true);
-      after = note.id;
+    files ??= await nameFiles(db, project);
+    const { ids, names, find } = files;
+    // 何も送らずに終えると、続きを読んでもらえない。送れるものが見つかるまで進む。
+    for (let added = 0; done < ids.length && added < 50; ) {
+      const id = ids[done++] as string;
+      await indexNote(db, id);
+      const note = await readLatest(db, id);
+      const file = names.get(id);
+      // 書き出している間に消されたノート。
+      if (!note || !file) continue;
+      added++;
+      const { title, kind, facts, excerpt, updatedAt } = note;
+      add(
+        file,
+        timed(() => formatNoteFile(note, find)),
+        updatedAt,
+      );
+      const written = facts.properties.find(({ name }) => name === 'description')?.values[0];
+      const type = conceptType(kind, facts);
+      entries.push({ type, title, file, description: written ?? excerpt, updatedAt });
     }
-    if (batch.length < 50) zip.end();
+    if (done < ids.length) return;
+    entries.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+    add(
+      'index.md',
+      timed(() => formatIndexFile(project.name, entries, find)),
+      new Date(),
+    );
+    zip.end();
   };
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -142,13 +225,51 @@ export function exportProject(
   });
 }
 
-/** どのOSでも使えるファイル名にする。同じ名前になったら、番号を付ける。 */
-function fileName(title: string, used: Set<string>): string {
-  // biome-ignore lint/suspicious/noControlCharactersInRegex: ファイル名に使えない文字を除くため
-  const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.|[. ]+$/g, '_');
-  const short = [...base].slice(0, 80).join('');
-  let name = `${short}.md`;
-  for (let n = 2; used.has(name.toLowerCase()); n++) name = `${short} (${n}).md`;
-  used.add(name.toLowerCase());
-  return name;
+interface ProjectFiles {
+  ids: string[];
+  /** ノートのIDから、ファイルの名前。 */
+  names: Map<string, string>;
+  find: FindFile;
+}
+
+/** どのノートを、どのファイルにするかを先に決める。まだ書き出していないノートへのリンクも書けるように。 */
+async function nameFiles(db: Queryable, project: ProjectSummary): Promise<ProjectFiles> {
+  const rows = await db
+    .select({ id: notes.id, title: notes.title, titleKey: notes.titleKey })
+    .from(notes)
+    .where(inProject(project))
+    .orderBy(asc(notes.id));
+  const aliases = await db
+    .select({ aliasKey: noteAliases.aliasKey, noteId: noteAliases.noteId })
+    .from(noteAliases)
+    .where(eq(noteAliases.projectId, project.id));
+
+  const used = new Set<string>();
+  /** 同じ名前になったら、番号を付ける。 */
+  const toFile = (title: string) => {
+    const name = noteFileName(title);
+    let file = name;
+    for (let n = 2; used.has(file.toLowerCase()); n++) file = name.replace(/\.md$/, ` (${n}).md`);
+    used.add(file.toLowerCase());
+    return { title, file };
+  };
+  const byId = new Map(rows.map(({ id, title }) => [id, toFile(title)]));
+  const byKey = new Map<string, ReturnType<FindFile>>();
+  for (const { aliasKey, noteId } of aliases) {
+    const renamed = byId.get(noteId);
+    if (renamed) byKey.set(aliasKey, renamed);
+  }
+  // 前の名前を、いまはほかのノートが使っていれば、そちらにつなぐ。
+  for (const { id, titleKey } of rows) byKey.set(titleKey, byId.get(id) as ReturnType<FindFile>);
+  return {
+    ids: rows.map(({ id }) => id),
+    names: new Map([...byId].map(([id, { file }]) => [id, file])),
+    // まだないノートにも、ほかのノートのファイルに着いてしまわないように、別の名前を決めておく。
+    find: (title) => {
+      const key = noteKey(title);
+      const found = byKey.get(key) ?? toFile(title);
+      byKey.set(key, found);
+      return found;
+    },
+  };
 }

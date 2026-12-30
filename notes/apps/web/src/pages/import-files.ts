@@ -9,6 +9,7 @@ import {
   type CosenseExport,
   convertCosensePage,
   formatMarkdown,
+  isIndexFile,
   lineText,
   parseMarkdown,
   readNoteFile,
@@ -29,7 +30,8 @@ export async function readImportFiles(
     try {
       const text = await file.text();
       if (file.name.endsWith('.json')) found.push(...readCosense(text));
-      else found.push(readMarkdown(file, text));
+      // 書き出したものに付く、すべてのノートの一覧。ノートではない。
+      else if (!isIndexFile(text)) found.push(readMarkdown(file, text));
     } catch {
       failed.push(file.name);
     }
@@ -59,13 +61,18 @@ function readCosense(text: string): ImportNote[] {
   }));
 }
 
-/** 1行目が見出しなら、それをタイトルにする。なければファイル名を使う。 */
+/** タイトルが書かれていなければ、1行目の見出しか、ファイル名を使う。 */
 function readMarkdown(file: File, text: string): ImportNote {
-  const { kind, facts, rest } = readNoteFile(text.replace(/^\uFEFF/, ''));
+  const { title: written, kind, facts, rest } = readNoteFile(text.replace(/^\uFEFF/, ''));
   const lines = parseMarkdown(rest);
   const [first] = lines;
-  let title = file.name.replace(/\.[^.]+$/, '');
-  if (first?.kind === 'heading' && first.level === 1 && lineText(first).trim()) {
+  let title = written ?? file.name.replace(/\.[^.]+$/, '');
+  if (
+    written === null &&
+    first?.kind === 'heading' &&
+    first.level === 1 &&
+    lineText(first).trim()
+  ) {
     title = lineText(first);
     lines.shift();
     if (lines[0] && !lineText(lines[0]).trim()) lines.shift();

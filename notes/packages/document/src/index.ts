@@ -20,6 +20,7 @@ export {
   withoutTaken,
 } from './fact-lines.ts';
 export { definitionsOf, FACTS_ORIGIN, FactsStore, toName } from './facts.ts';
+export { type FindFile, noteFileName } from './file-links.ts';
 export { imageSource, imageText, readImage } from './images.ts';
 export {
   $createLineNode,
@@ -41,7 +42,17 @@ export {
   MAX_INDENT,
   ReferenceNode,
 } from './nodes.ts';
-export { formatNoteFile, type NoteFile, readNoteFile } from './note-file.ts';
+export {
+  conceptType,
+  formatIndexFile,
+  formatNoteFile,
+  type IndexEntry,
+  isIndexFile,
+  type NoteFile,
+  OKF_VERSION,
+  readNoteFile,
+  type Writer,
+} from './note-file.ts';
 export {
   $insertBelowPassage,
   $isPassageUnchanged,
