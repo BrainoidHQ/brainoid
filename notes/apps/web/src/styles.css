@@ -831,7 +831,7 @@ button.public-mark.danger {
   margin: 0;
 }
 
-.facts .fact-hint {
+.facts .fact-help {
   color: var(--quiet);
   font-size: 0.8125rem;
 }

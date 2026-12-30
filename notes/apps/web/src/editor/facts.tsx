@@ -103,12 +103,12 @@ export function Facts({ slug, kind, facts, editor, taken, children }: FactsProps
         )}
       </div>
       {kind === 'class' && !rows.length && (
-        <p className="fact-hint">
+        <p className="fact-help">
           この型のノートに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
         </p>
       )}
       {type !== null && typeClass === null && !rows.length && (
-        <p className="fact-hint">
+        <p className="fact-help">
           <Link to={notePath(slug, type)}>「{type}」のノート</Link>
           の種類を「クラス」にすると、ここに出すプロパティを決められます
         </p>

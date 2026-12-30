@@ -169,6 +169,7 @@ test('値を直す、消す、欄を消す', async ({ browser }) => {
   await openNote(page, '銀河鉄道の夜');
   await chooseType(page, '本');
   await expect(facts(page)).toContainText('種類を「クラス」にすると');
+  await facts(page).getByRole('link', { name: '「本」のノート' }).click({ trial: true });
   await addProperty(page, '感想');
   await page.keyboard.type('よかった');
   await options(page).filter({ hasText: '文字のまま' }).click();
