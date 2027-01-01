@@ -7,7 +7,8 @@ import { $getRoot, $isTextNode, type ElementNode } from 'lexical';
 import { $adoptNotation } from './adoption.ts';
 import { maskedLine } from './fact-lines.ts';
 import { FACTS_ROOT, FactsStore, hasFacts } from './facts.ts';
-import { $createLineNode, $readLines, type Line } from './lines.ts';
+import { $createLineNode, $readLines, type Line, lineText } from './lines.ts';
+import { formatMarkdown } from './markdown.ts';
 import { $isReferenceNode, $isSyntaxNode, documentNodes } from './nodes.ts';
 import { $lines, $textLines } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
@@ -201,6 +202,20 @@ export function $setLines(lines: readonly Line[]): void {
   $getRoot()
     .clear()
     .append(...content.map((line) => $createLineNode({ ...line, spans: [...line.spans] })));
+}
+
+/**
+ * 本文の最後に足す。もう同じ行で終わっていれば、何もしない。
+ * 電波が途切れて、届いたかわからないまま送り直しても、2つにならない。
+ */
+export function $appendLines(lines: readonly Line[]): void {
+  if (!lines.length) return;
+  const written = $readLines();
+  if (formatMarkdown(written.slice(-lines.length)) === formatMarkdown([...lines])) return;
+  const last = written.at(-1);
+  // 書き終えたあとの空行は、使ってしまう。
+  if (last?.kind === 'text' && !lineText(last)) $getRoot().getLastChild()?.remove();
+  $getRoot().append(...lines.map((line) => $createLineNode(line)));
 }
 
 /** 改名したノートへのリンクを、新しい名前に書き換える。 */

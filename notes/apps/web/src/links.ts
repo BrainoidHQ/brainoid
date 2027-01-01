@@ -5,6 +5,8 @@
 
 /** いまのプランと、使ったAIの量が出る場所。 */
 export const PLAN_PATH = '/account#plan';
+/** 読んでいるWebのページを保存する画面。`?url=…&title=…` を付けて、ほかのアプリから開く。 */
+export const SAVE_PATH = '/save';
 /** 運営する人だけが開ける場所。ほかの画面からは、つながない。 */
 export const ADMIN_PATH = '/admin';
 export const COUPONS_PATH = `${ADMIN_PATH}/coupons`;

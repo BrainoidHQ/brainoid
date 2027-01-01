@@ -3,6 +3,7 @@ import { type FormEvent, type ReactNode, useState } from 'react';
 import { useLocation } from 'react-router';
 import { describeSignInError, PROVIDER_NAMES, useSession } from '../auth.tsx';
 import { getContactEmail } from '../contact.ts';
+import { SAVE_PATH } from '../links.ts';
 import { ContactLink } from '../parts/contact-link.tsx';
 import { Logo } from '../parts/logo.tsx';
 import { TermsLinks } from '../parts/terms-links.tsx';
@@ -27,6 +28,8 @@ export function SignIn() {
         <p role="status">退会しました。使っていただき、ありがとうございました。</p>
       ) : isClosed ? (
         <p>このURLは、公開されていません。参加している人は、ログインすると開けます。</p>
+      ) : pathname === SAVE_PATH ? (
+        <p>ログインすると、このまま、Web記事の保存を続けられます。</p>
       ) : (
         <p>書いて、つなげて、話せるノート。</p>
       )}

@@ -11,7 +11,7 @@ import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { PROVIDER_NAMES, useSession } from '../auth.tsx';
-import { projectPath, settingsPath } from '../links.ts';
+import { projectPath, SAVE_PATH, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
@@ -81,6 +81,13 @@ export function AccountPage() {
           </button>
           <span role="status">{save.isSuccess && '保存しました'}</span>
         </form>
+      </section>
+      <section>
+        <h2>Web記事の保存</h2>
+        <p>
+          スマホの共有ボタンや、パソコンのブックマークから、読んでいるページをノートにできます。
+          <Link to={SAVE_PATH}>使い始める方法</Link>
+        </p>
       </section>
       <SignInMethods />
       {serverHasAi() && <PlanSection />}

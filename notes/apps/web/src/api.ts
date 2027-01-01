@@ -43,6 +43,8 @@ import type {
   Rewrite,
   RewriteRequest,
   Role,
+  SavedPage,
+  SavePage,
   SearchPage,
   TaskList,
   TickTask,
@@ -207,6 +209,11 @@ export const api = {
     ),
   tickTask: (slug: string, ticked: TickTask) =>
     request<void>('POST', `${project(slug)}/tasks/tick`, ticked),
+  /** このURLのページを、もう保存してあるノート。なければnull。 */
+  findPage: (slug: string, url: string) =>
+    request<NoteSummary | null>('GET', `${project(slug)}/pages?${new URLSearchParams({ url })}`),
+  savePage: (slug: string, page: SavePage) =>
+    request<SavedPage>('POST', `${project(slug)}/pages`, page),
   getCollection: (slug: string, title: string, by: string) =>
     request<NoteCollection>(
       'GET',

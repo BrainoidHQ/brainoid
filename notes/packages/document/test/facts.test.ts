@@ -1,9 +1,4 @@
-import {
-  NO_FACTS,
-  type NoteFacts,
-  PROPERTY_IMAGE_MAX,
-  PROPERTY_VALUE_MAX,
-} from '@brainoid/contract';
+import { NO_FACTS, type NoteFacts, PROPERTY_URL_MAX, PROPERTY_VALUE_MAX } from '@brainoid/contract';
 import { createYDoc } from '@lexical/y';
 import * as Y from '@y/y';
 import { describe, expect, it } from 'vitest';
@@ -96,8 +91,16 @@ describe('型とプロパティの欄', () => {
     store.add('写真', [image, `${image}の説明`, '長'.repeat(PROPERTY_VALUE_MAX + 1)]);
     expect(store.read()).toEqual(facts(null, { 写真: [image] }));
     expect(readFactLine(textLine(`写真:: ${image}`))?.values).toEqual([image]);
-    store.add('写真', [`![](${url}?${'a'.repeat(PROPERTY_IMAGE_MAX)})`]);
+    store.add('写真', [`![](${url}?${'a'.repeat(PROPERTY_URL_MAX)})`]);
     expect(store.read()).toEqual(facts(null, { 写真: [image] }));
+  });
+
+  it('URLだけの値は、長くても入る', () => {
+    const [store] = open().stores;
+    const url = `https://e.com/${encodeURIComponent('宮沢賢治の作品'.repeat(12))}`;
+    expect(url.length).toBeGreaterThan(PROPERTY_VALUE_MAX);
+    store.add('URL', [url, `${url} の説明`, `${url}${'a'.repeat(PROPERTY_URL_MAX)}`]);
+    expect(store.read()).toEqual(facts(null, { URL: [url] }));
   });
 
   it('ほかの画面から、違う形のものが届いても、読めるものだけを読む', () => {

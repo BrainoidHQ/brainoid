@@ -4,6 +4,7 @@ import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router';
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
+import { SAVE_PATH } from './links.ts';
 import { AccountPage } from './pages/account.tsx';
 import { AdminPage, Admins } from './pages/admin/admin.tsx';
 import { CouponsPage } from './pages/admin/coupons.tsx';
@@ -19,6 +20,7 @@ import { NoteListRoute } from './pages/note-list.tsx';
 import { ProjectsPage } from './pages/projects.tsx';
 import { ProvisionalRoute } from './pages/provisional.tsx';
 import { PublicPlace } from './pages/public-place.tsx';
+import { SavePage } from './pages/save.tsx';
 import { InviteRequired, SIGNING_IN, SignIn, Stopped, WITHDRAWN } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
 import { Logo } from './parts/logo.tsx';
@@ -42,6 +44,7 @@ export function App() {
       <Route element={<Members />}>
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path={SAVE_PATH} element={<SavePage />} />
         <Route path="/admin" element={<Admins />}>
           <Route index element={<AdminPage />} />
           <Route path="coupons" element={<CouponsPage />} />

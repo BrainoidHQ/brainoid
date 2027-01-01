@@ -69,6 +69,15 @@ export {
 } from './note-file.ts';
 export { countNumbers } from './numbers.ts';
 export {
+  pageKey,
+  readPageUrl,
+  readShared,
+  type SharedPage,
+  sharedHost,
+  siteOf,
+  toPageTitle,
+} from './pages.ts';
+export {
   $insertBelowPassage,
   $isPassageUnchanged,
   $replacePassage,

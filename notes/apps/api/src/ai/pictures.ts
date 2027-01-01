@@ -2,7 +2,7 @@ import { lookup } from 'node:dns';
 import type { IncomingMessage } from 'node:http';
 import { get } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
-import { PROPERTY_IMAGE_MAX } from '@brainoid/contract';
+import { PROPERTY_URL_MAX } from '@brainoid/contract';
 import { imageText } from '@brainoid/document';
 
 /**
@@ -202,5 +202,5 @@ function imageUrl(source: string | undefined, page: URL): string | null {
   if (url.protocol === 'http:') url.protocol = 'https:';
   // ( ) などは、画像の書き方の記号とぶつかる。
   const href = url.href.replace(/[()*~]/g, (letter) => `%${letter.charCodeAt(0).toString(16)}`);
-  return isOpenable(url) && href.length < PROPERTY_IMAGE_MAX - 10 && imageText(href) ? href : null;
+  return isOpenable(url) && href.length < PROPERTY_URL_MAX - 10 && imageText(href) ? href : null;
 }

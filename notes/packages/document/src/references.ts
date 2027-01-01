@@ -111,6 +111,12 @@ function toReference(match: RegExpExecArray): Reference | null {
 /** 文の終わりの句読点は、URLに含めない。 */
 const trimUrl = (url: string) => trimEndOf(url, ".,;:!?'");
 
+/** URLだけが書かれた文字か。 */
+export function isUrl(text: string): boolean {
+  const found = matchReference(text, 0);
+  return found?.target.kind === 'url' && found.target.url === text;
+}
+
 const ANY_URL = new RegExp(URL_BODY, 'gu');
 
 /** 文字として書かれた、すべてのURL。コードや [[ ]] の中のように、リンクにならないものも含む。 */

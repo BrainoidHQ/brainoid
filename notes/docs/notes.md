@@ -110,6 +110,25 @@ Every open line of a checklist is a task. Open the note named `やること` (ta
 - Checklists in notes of the kind Agent or Class are instructions and examples, so they are not collected. Neither are provisional notes written by an agent.
 - Public pages never show collected tasks.
 
+## Saving web pages
+
+The save screen at `/save` turns the web page you are reading into a note of the type "Web article" (`Web記事`). The note gets the title of the page, its address in the property `URL`, and, if you write one, a comment (`ひとこと`) as its text. The article itself is not copied, and the server never visits the page.
+
+Open `/save` without an address to see how to reach it from the share button of an iPhone, through the Shortcuts app, and from a bookmark on a computer. The account page links to it.
+
+| Parameter | Contents                                                                                       |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `url`     | The address of the page                                                                        |
+| `title`   | The title of the page. If it is missing, the person types one                                  |
+| `text`    | Shared text. It is searched for an address if `url` has none, and the rest becomes the comment |
+
+- **Nothing is saved until the person presses Save (`保存`).** Otherwise, a link on another site could create notes. Someone who is not signed in signs in first and continues with the same page.
+- **A page is saved once per project.** If a note already has the address, the screen shows that note and only adds the comment to it. Small differences do not matter: `www.`, `http`, the place after `#`, and parameters that only count visits, such as `utm_source`, which are also left out when saving.
+- If another note has the title, the name of the site is added: `Title（example.com）`. `[` and `]` become `（` and `）`, because titles cannot contain them.
+- The project chosen last time is selected again in the same browser. The first time, a person with several projects chooses one.
+- To have AI fill in the author and the date, write an agent with the trigger [`[[Web記事]]にノートが追加されたら`](ai.md#runs-when-a-note-is-added).
+- The address and the title are part of the URL of the save screen, so they appear in access logs.
+
 ## Import
 
 You can import Markdown files and JSON exports from other note-taking tools, up to 200 MB at a time.

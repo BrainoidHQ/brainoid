@@ -282,19 +282,30 @@ export async function createNote(
   return withAccess(db, project, userId, async (tx) => {
     const existing = await findByCurrentTitle(tx, project, title);
     if (existing) return existing;
-    const [created] = await tx
-      .insert(notes)
-      .values({ projectId: project.id, title, titleKey: noteKey(title), kind, createdBy: userId })
-      .onConflictDoNothing()
-      .returning(summaryColumns);
-    if (created) {
-      await saveSearch(tx, { ...created, projectId: project.id }, 0, '');
-      return toSummary(created);
-    }
+    const created = await insertNote(tx, project, userId, title, kind);
+    if (created) return created;
     const winner = await findByCurrentTitle(tx, project, title);
     if (!winner) throw new Error('ノートを作れませんでした');
     return winner;
   });
+}
+
+/** 呼んだ側のトランザクションの中で作る。同じタイトルのノートがあれば、何もせずにnull。 */
+export async function insertNote(
+  tx: Queryable,
+  project: ProjectSummary,
+  userId: string,
+  title: string,
+  kind: NoteKind = 'note',
+): Promise<NoteSummary | null> {
+  const [created] = await tx
+    .insert(notes)
+    .values({ projectId: project.id, title, titleKey: noteKey(title), kind, createdBy: userId })
+    .onConflictDoNothing()
+    .returning(summaryColumns);
+  if (!created) return null;
+  await saveSearch(tx, { ...created, projectId: project.id }, 0, '');
+  return toSummary(created);
 }
 
 /** タイトルを変え、このノートへのリンクも書き換える。 */

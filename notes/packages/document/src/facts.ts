@@ -4,14 +4,14 @@ import {
   noteKey,
   noteTitleSchema,
   PROPERTIES_MAX,
-  PROPERTY_IMAGE_MAX,
+  PROPERTY_URL_MAX,
   PROPERTY_VALUE_MAX,
   PROPERTY_VALUES_MAX,
   type PropertyDefinition,
 } from '@brainoid/contract';
 import type * as Y from '@y/y';
 import { readImage } from './images.ts';
-import { isRelationName, linkedTitles, renameLinks } from './references.ts';
+import { isRelationName, isUrl, linkedTitles, renameLinks } from './references.ts';
 
 /**
  * ノートの型とプロパティ。本文には混ぜず、同じ文書の中の、別の場所に置く。
@@ -241,4 +241,4 @@ function toValue(value: string): string | null {
 /** 欄に収まる長さか。長い文は、本文に書いてもらう。 */
 export const isShortEnough = (value: string): boolean =>
   value.length <= PROPERTY_VALUE_MAX ||
-  (value.length <= PROPERTY_IMAGE_MAX && readImage(value) !== null);
+  (value.length <= PROPERTY_URL_MAX && (readImage(value) !== null || isUrl(value)));

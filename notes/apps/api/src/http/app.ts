@@ -24,6 +24,7 @@ import {
   type PublicNote,
   type PublicNoteList,
   requestRewriteSchema,
+  savePageSchema,
   stopPersonSchema,
   stopPublicationSchema,
   tickTaskSchema,
@@ -74,6 +75,7 @@ import {
   restoreNote,
   suggestTitles,
 } from '../notes/notes.ts';
+import { findPage, savePage } from '../notes/pages.ts';
 import { addPresetClass, listPresetClasses } from '../notes/preset-classes.ts';
 import { keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
 import { listPublicNotes, readPublicNote } from '../notes/public.ts';
@@ -525,6 +527,13 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       const ticked = await readJson(c, tickTaskSchema);
       await tickTask(db, c.get('project'), c.get('user').id, ticked);
       return c.body(null, 204);
+    })
+    .get('/pages', fresh, async (c) =>
+      c.json(await findPage(db, c.get('project'), c.req.query('url') ?? '')),
+    )
+    .post('/pages', limited.changing(2), writing, fresh, async (c) => {
+      const page = await readJson(c, savePageSchema);
+      return c.json(await savePage(db, c.get('project'), c.get('user').id, page));
     })
     .get('/search', fresh, async (c) => {
       const project = c.get('project');

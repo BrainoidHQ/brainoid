@@ -488,6 +488,26 @@ label :is(input, select, textarea) {
   padding-left: 1.25rem;
 }
 
+/* ほかのアプリに貼ってもらう文字。狭い画面では、ボタンを下に送る。 */
+.to-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: calc(var(--line) / 4);
+}
+
+.to-copy > code {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  background: var(--hover);
+  font-family: ui-monospace, "SFMono-Regular", "Cascadia Mono", "BIZ UDGothic", monospace;
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
 dialog {
   width: min(26rem, calc(100vw - 2.5rem));
   padding: var(--line) 1.5rem 1.25rem;

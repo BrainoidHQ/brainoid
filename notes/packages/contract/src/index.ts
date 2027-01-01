@@ -470,12 +470,12 @@ export const isTypeRelation = (name: string) => TYPE_RELATIONS.includes(noteKey(
 
 /** プロパティの値1つの長さ。これより長いものは、本文に書いてもらう。 */
 export const PROPERTY_VALUE_MAX = 300;
-/** 画像だけの値の長さ。日本語の名前の画像は、URLにすると長くなる。 */
-export const PROPERTY_IMAGE_MAX = 2_000;
+/** 画像か、URLだけの値の長さ。日本語の名前は、URLにすると長くなる。 */
+export const PROPERTY_URL_MAX = 2_000;
 const propertyValueSchema = z
   .string()
-  .max(PROPERTY_IMAGE_MAX)
-  .refine((value) => value.length <= PROPERTY_VALUE_MAX || value.startsWith('!['));
+  .max(PROPERTY_URL_MAX)
+  .refine((value) => value.length <= PROPERTY_VALUE_MAX || /^(?:!\[|https?:\/\/)/.test(value));
 export const PROPERTIES_MAX = 100;
 export const PROPERTY_VALUES_MAX = 100;
 
@@ -509,6 +509,29 @@ export interface NoteClass {
 export const findPresetClass = (title: string) =>
   PRESET_CLASSES.find((preset) => noteKey(preset.title) === noteKey(title));
 export const addPresetClassSchema = z.strictObject({ title: noteTitleSchema });
+
+// ---- Webのページの保存 ----
+
+/** 保存したページのノートに付ける型。最初から用意してあるクラスの1つ。 */
+export const PAGE_CLASS = 'Web記事';
+/** そのノートの、ページのURLが入る欄。 */
+export const PAGE_URL = 'URL';
+/** 保存するときに添える「ひとこと」の長さ。 */
+export const MEMO_MAX = 2_000;
+
+export const savePageSchema = z.strictObject({
+  url: z.string().max(10_000, 'URLが長すぎます'),
+  /** ページの題名のまま。ノートのタイトルに使えない文字は、保存するときに直す。 */
+  title: z.string().max(10_000, 'タイトルが長すぎます'),
+  memo: z.string().trim().max(MEMO_MAX, `ひとことは${MEMO_MAX}文字までです`),
+});
+export type SavePage = z.infer<typeof savePageSchema>;
+
+export interface SavedPage {
+  note: NoteSummary;
+  /** 同じURLのノートがあって、そこへ「ひとこと」を足したのなら、false。 */
+  isNew: boolean;
+}
 
 /** 開いても何もないリンクを見分ける。ノートがなくても、ほかのノートから指されていれば、一覧が出る。 */
 export const existingTitlesSchema = z.strictObject({
