@@ -24,7 +24,14 @@ export interface StartOptions {
   webSearch?: WebSearch;
   /** 入れると、記事を丸ごと読める。読めないモデルでは、何も起きない。 */
   webReading?: WebReading;
+  /** 入れると、答えの文章が、このJSON Schemaどおりの形になる。 */
+  answer?: object;
+  /** 考える量。省くと、画面の前で待っている人のために、控えめにする。 */
+  effort?: Effort;
 }
+
+export const EFFORTS = ['low', 'medium', 'high'] as const;
+export type Effort = (typeof EFFORTS)[number];
 
 export interface WebSearch {
   maxUses: number;

@@ -395,7 +395,7 @@ const note = (title: string, relation: string, text: string) =>
 /** 本文に区切りと同じ文字が書かれていても、資料の外に出られないようにする。 */
 export const clean = (text: string) =>
   text.replace(
-    /<(?=\/?(?:note|change|question|request|selection|history|titles|linked_from|instructions|written|fillable|reply|memo|members|calendar|transcript|speakers|minutes|title)\b)/g,
+    /<(?=\/?(?:note|change|question|request|selection|history|titles|linked_from|instructions|written|fillable|reply|memo|members|calendar|transcript|speakers|minutes|title|types|names|empty|decided)\b)/g,
     '＜',
   );
 

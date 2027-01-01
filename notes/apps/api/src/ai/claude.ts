@@ -43,7 +43,12 @@ interface OnAnthropic {
   workspaceId: string;
 }
 
-type ClaudeOptions = (OnGoogleCloud | OnAnthropic) & {
+/** 開発者が `ant auth login` でログインしたClaude。手元で測るときだけに使い、サーバーでは使わない。 */
+interface SignedIn {
+  provider: 'signed-in';
+}
+
+type ClaudeOptions = (OnGoogleCloud | OnAnthropic | SignedIn) & {
   model: string;
   /** 動かす場所。globalなら、空いている地域で動く。 */
   location: string;
@@ -63,20 +68,21 @@ type History = (
   | { role: 'assistant'; content: ContentBlock[] }
 )[];
 
-/** どちらにつなぐときも、鍵は持たない。Google Cloudのサービスアカウントとして名乗る。 */
+/** サーバーは、どちらにつなぐときも鍵を持たない。Google Cloudのサービスアカウントとして名乗る。 */
 export function createClaude(options: ClaudeOptions): Model {
   const { model, location, provider } = options;
   const price = priceOf(model, location);
   const claude = connect(options);
   const canReadArticles = provider === 'anthropic';
   // Google Cloudでは、つなぎ先のURLが地域を決める。
-  const region = provider === 'anthropic' ? { inference_geo: location } : {};
+  const region = provider === 'google-cloud' ? {} : { inference_geo: location };
 
   return {
     name: model,
     price,
     canReadArticles,
-    start({ system, prompt, tools, webSearch, webReading }): Conversation {
+    start(request): Conversation {
+      const { system, prompt, tools, webSearch, webReading, answer, effort = 'low' } = request;
       const history: History = [{ role: 'user', content: [{ type: 'text', text: prompt }] }];
       const ownTools: ToolUnion[] = tools.map(toToolParam);
       const webTools = toWebTools({
@@ -99,9 +105,13 @@ export function createClaude(options: ClaudeOptions): Model {
             ...(offered.length
               ? { tools: offered, tool_choice: { type: mayUseTools ? 'auto' : 'none' } as const }
               : {}),
-            // 考える量は控えめに。書いている人は、画面の前で待っている。
             thinking: { type: 'adaptive' },
-            output_config: { effort: 'low' },
+            output_config: {
+              effort,
+              ...(answer
+                ? { format: { type: 'json_schema' as const, schema: { ...answer } } }
+                : {}),
+            },
             ...region,
           },
           { signal },
@@ -182,6 +192,10 @@ function connect(options: ClaudeOptions): Pick<Messages, 'stream'> {
   if (options.provider === 'google-cloud') {
     const { projectId } = options;
     return new AnthropicVertex({ projectId, region: location, maxRetries: 2, ...client }).messages;
+  }
+  // ログインしたときの身分証明は、SDKが探す。続けて何十回も頼むので、混んでいると言われたら、長めに待ち直す。
+  if (options.provider === 'signed-in') {
+    return new Anthropic({ baseURL: ANTHROPIC, maxRetries: 6 }).messages;
   }
   const { organizationId, federationRuleId, serviceAccountId, workspaceId } = options;
   const account = new GoogleAuth(client && { authClient: client.authClient });

@@ -69,12 +69,14 @@ export class Talk {
   }
 
   private startOptions(): StartOptions {
-    const { system, prompt, tools, webSearch, webReading } = this.options;
+    const { system, prompt, tools, webSearch, webReading, answer, effort } = this.options;
     const { searches, reads } = this.web;
     return {
       system,
       prompt,
       tools,
+      ...(answer ? { answer } : {}),
+      ...(effort ? { effort } : {}),
       ...(webSearch && searches > 0 ? { webSearch: { ...webSearch, maxUses: searches } } : {}),
       ...(webReading && reads > 0 ? { webReading: { ...webReading, maxUses: reads } } : {}),
     };

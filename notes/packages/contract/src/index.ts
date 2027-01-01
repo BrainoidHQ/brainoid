@@ -360,8 +360,10 @@ export const updateNoteSchema = z
 
 // ---- 型とプロパティ ----
 
+/** 型のつながりに付ける名前。 */
+export const TYPE_NAME = '型';
 /** ノートの型を表す名前。プロパティの名前には使えない。 */
-export const TYPE_RELATIONS: readonly string[] = ['type', '型'];
+export const TYPE_RELATIONS: readonly string[] = ['type', TYPE_NAME];
 export const isTypeRelation = (name: string) => TYPE_RELATIONS.includes(noteKey(name));
 
 /** プロパティの値1つの長さ。これより長いものは、本文に書いてもらう。 */
