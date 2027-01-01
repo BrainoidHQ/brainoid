@@ -35,5 +35,6 @@ alert_email          = "you@example.com"
 #   service_account_id = "svac_..."
 #   workspace_id       = "wrkspc_..."
 # }
-# domain = "staging.example.com"
+# domain         = "staging.example.com"
+# account_domain = "account.staging.example.com"
 # next_deployer = "brainoid-notes-deployer@my-brainoid-prod.iam.gserviceaccount.com"

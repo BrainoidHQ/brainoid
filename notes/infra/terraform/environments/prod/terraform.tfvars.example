@@ -4,6 +4,8 @@ project_id = "my-brainoid-prod"
 github_repository_id = "123456789"
 # Notesを開くドメイン。使い始めたら変えない。docs/setup-google-cloud.md の「Prepare the domain for prod」
 domain         = "notes.example.com"
+# ログインとアカウントの画面を開くドメイン。Notesとは別の名前にする
+account_domain = "account.example.com"
 allowed_emails = ["you@example.com"]
 # クーポンを作れる人。docs/setup-google-cloud.md の「Invite your first users」
 admin_emails = ["you@example.com"]

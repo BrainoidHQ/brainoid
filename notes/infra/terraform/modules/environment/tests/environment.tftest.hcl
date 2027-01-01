@@ -50,6 +50,21 @@ run "without_domain" {
     error_message = "独自ドメインがなければ、run.appのURLで使えること"
   }
   assert {
+    condition     = output.account_url == "https://account---brainoid-notes-123456789.asia-northeast1.run.app"
+    error_message = "Accountは、同じサービスに付けた札のURLで使えること"
+  }
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
+      if contains(["APP_URL", "ACCOUNT_URL"], env.name)
+    } == { APP_URL = output.app_url, ACCOUNT_URL = output.account_url }
+    error_message = "製品ごとの住所が、APIに渡ること"
+  }
+  assert {
+    condition     = contains(google_apikeys_key.web.restrictions[0].browser_key_restrictions[0].allowed_referrers, "${output.account_url}/*")
+    error_message = "ログインの画面から、ログインのAPIを使えること"
+  }
+  assert {
     condition     = google_cloud_run_v2_service.app.ingress == "INGRESS_TRAFFIC_ALL" && length(google_compute_backend_service.app) == 0
     error_message = "ロードバランサーなしで直接開けること"
   }
@@ -185,10 +200,32 @@ run "domain_is_not_a_url" {
   command = plan
 
   variables {
-    domain = "https://notes.example.com/"
+    domain         = "https://notes.example.com/"
+    account_domain = "account.example.com"
   }
 
   expect_failures = [var.domain]
+}
+
+run "account_needs_its_own_domain" {
+  command = plan
+
+  variables {
+    domain         = "notes.example.com"
+    account_domain = "notes.example.com"
+  }
+
+  expect_failures = [var.account_domain]
+}
+
+run "both_domains_or_none" {
+  command = plan
+
+  variables {
+    domain = "notes.example.com"
+  }
+
+  expect_failures = [var.account_domain]
 }
 
 run "contact_is_one_address" {
@@ -593,14 +630,22 @@ run "with_domain" {
   command = plan
 
   variables {
-    domain        = "notes.example.com"
-    alert_email   = "ops@example.com"
-    min_instances = 1
+    domain         = "notes.example.com"
+    account_domain = "account.example.com"
+    alert_email    = "ops@example.com"
+    min_instances  = 1
   }
 
   assert {
-    condition     = output.app_url == "https://notes.example.com"
+    condition     = output.app_url == "https://notes.example.com" && output.account_url == "https://account.example.com"
     error_message = "独自ドメインのURLになること"
+  }
+  assert {
+    condition = (
+      google_compute_managed_ssl_certificate.app[0].managed[0].domains == tolist(["notes.example.com"]) &&
+      google_compute_managed_ssl_certificate.account[0].managed[0].domains == tolist(["account.example.com"])
+    )
+    error_message = "証明書を、ドメインごとに分けること"
   }
   assert {
     condition     = google_cloud_run_v2_service.app.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
@@ -625,7 +670,7 @@ run "with_domain" {
     error_message = "同期の道が、同期サーバーに向かうこと"
   }
   assert {
-    condition     = google_monitoring_uptime_check_config.ready["api"].monitored_resource[0].labels.host == "notes.example.com" && google_monitoring_uptime_check_config.ready["sync"].http_check[0].path == "/sync/health"
+    condition     = google_monitoring_uptime_check_config.ready["api"].monitored_resource[0].labels.host == "notes.example.com" && google_monitoring_uptime_check_config.ready["account"].monitored_resource[0].labels.host == "account.example.com" && google_monitoring_uptime_check_config.ready["sync"].http_check[0].path == "/sync/health"
     error_message = "利用者と同じURLを見張ること"
   }
   assert {

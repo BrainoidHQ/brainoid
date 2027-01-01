@@ -8,10 +8,12 @@ resource "google_apikeys_key" "web" {
   display_name = "Brainoid Notes web"
   restrictions {
     browser_key_restrictions {
+      # ログインの画面は、Accountにだけある。下の2つは、Notesの画面でログインしていた版に戻しても使えるように残す。
       allowed_referrers = distinct([
+        "https://${local.auth_domain}/*",
+        "${local.account_url}/*",
         "${local.app_url}/*",
         "${local.run_url}/*",
-        "https://${local.auth_domain}/*",
       ])
     }
     api_targets {

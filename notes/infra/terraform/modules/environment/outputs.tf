@@ -2,8 +2,13 @@ output "app_url" {
   value = local.app_url
 }
 
+output "account_url" {
+  description = "ログインの画面のURL。ここのドメインを、Identity Platformの承認済みドメインに足す"
+  value       = local.account_url
+}
+
 output "domain_ip_address" {
-  description = "独自ドメインのAレコードに書く値"
+  description = "domainとaccount_domainの、両方のAレコードに書く値"
   value       = one(google_compute_global_address.web[*].address)
 }
 

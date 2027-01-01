@@ -78,6 +78,11 @@ variable "domain" {
   default = null
 }
 
+variable "account_domain" {
+  type    = string
+  default = null
+}
+
 variable "alert_email" {
   type    = string
   default = null
@@ -116,6 +121,7 @@ module "environment" {
   terms                = var.terms
   ai_balance           = var.ai_balance
   domain               = var.domain
+  account_domain       = var.account_domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack
   ai_anthropic         = var.ai_anthropic
@@ -133,6 +139,10 @@ module "environment" {
 
 output "app_url" {
   value = module.environment.app_url
+}
+
+output "account_url" {
+  value = module.environment.account_url
 }
 
 output "domain_ip_address" {

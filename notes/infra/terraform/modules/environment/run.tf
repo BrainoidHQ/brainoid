@@ -35,7 +35,7 @@ locals {
     AI_YEN_PER_USD = tostring(var.ai_balance.yen_per_usd)
     AI_TRIAL_YEN   = tostring(var.ai_balance.trial_yen)
   }) : {}
-  # APIと同期サーバーの両方が、ログインを確かめる。片方だけに渡すと、ログインできても書けない。
+  # 同期サーバーは、もうAUTH_PROJECT_IDを読まない。1つ前の版に戻しても起動するように、しばらく渡しておく。
   auth_env = {
     AUTH_PROJECT_ID   = var.project_id
     SIGN_IN_PROVIDERS = join(",", var.sign_in_providers)
@@ -110,6 +110,8 @@ resource "google_cloud_run_v2_service" "app" {
       dynamic "env" {
         for_each = merge(local.database_env, local.files_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, {
           DB_USER        = google_sql_user.api.name
+          APP_URL        = local.app_url
+          ACCOUNT_URL    = local.account_url
           AUTH_API_KEY   = google_apikeys_key.web.key_string
           AUTH_DOMAIN    = local.auth_domain
           SYNC_URL       = replace(local.sync_url, "https://", "wss://")

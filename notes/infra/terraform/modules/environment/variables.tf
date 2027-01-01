@@ -102,6 +102,20 @@ variable "domain" {
   }
 }
 
+variable "account_domain" {
+  description = "ログインとアカウントの画面（Brainoid Account）を開くドメイン。domainを書くなら、別の名前で必ず書く。同じサーバーが、ドメインを見て答え分ける"
+  type        = string
+  default     = null
+  validation {
+    condition     = var.account_domain == null ? true : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.account_domain))
+    error_message = "account.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
+  }
+  validation {
+    condition     = (var.account_domain == null) == (var.domain == null) && (var.domain == null || var.account_domain != var.domain)
+    error_message = "domainとaccount_domainは、両方を、別々の名前で書いてください。片方だけでは動きません。"
+  }
+}
+
 variable "database_tier" {
   type = string
 }

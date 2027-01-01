@@ -71,6 +71,7 @@ resource "google_compute_url_map" "app" {
   project         = var.project_id
   name            = local.name
   default_service = google_compute_backend_service.app[0].id
+  # ほかのドメイン（Account）は、上の行のとおり、いつもAPIへ向かう。
   host_rule {
     hosts        = [var.domain]
     path_matcher = "app"
@@ -95,12 +96,26 @@ resource "google_compute_managed_ssl_certificate" "app" {
   depends_on = [google_project_service.this]
 }
 
+# ドメインごとに分ける。1つの証明書に名前を足すと、作り直しになり、開いているNotesも止まる。
+resource "google_compute_managed_ssl_certificate" "account" {
+  count   = local.with_domain
+  project = var.project_id
+  name    = "${local.name}-account"
+  managed {
+    domains = [var.account_domain]
+  }
+  depends_on = [google_project_service.this]
+}
+
 resource "google_compute_target_https_proxy" "app" {
-  count            = local.with_domain
-  project          = var.project_id
-  name             = local.name
-  url_map          = google_compute_url_map.app[0].id
-  ssl_certificates = [google_compute_managed_ssl_certificate.app[0].id]
+  count   = local.with_domain
+  project = var.project_id
+  name    = local.name
+  url_map = google_compute_url_map.app[0].id
+  ssl_certificates = [
+    google_compute_managed_ssl_certificate.app[0].id,
+    google_compute_managed_ssl_certificate.account[0].id,
+  ]
 }
 
 resource "google_compute_global_forwarding_rule" "https" {

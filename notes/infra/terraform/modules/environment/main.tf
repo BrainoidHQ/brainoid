@@ -7,9 +7,11 @@ locals {
   name     = "brainoid-notes"
   database = "brainoid_notes"
   # Cloud RunのURLはプロジェクト番号から決まるので、作る前から分かる。
-  run_suffix  = "${data.google_project.this.number}.${var.region}.run.app"
-  run_url     = "https://${local.name}-${local.run_suffix}"
-  app_url     = var.domain == null ? local.run_url : "https://${var.domain}"
+  run_suffix = "${data.google_project.this.number}.${var.region}.run.app"
+  run_url    = "https://${local.name}-${local.run_suffix}"
+  app_url    = var.domain == null ? local.run_url : "https://${var.domain}"
+  # ドメインがなければ、同じサービスに付けた account という札のURLで開く。札は infra/deploy.sh が付ける。
+  account_url = var.domain == null ? "https://account---${local.name}-${local.run_suffix}" : "https://${var.account_domain}"
   worker_url  = "https://${local.name}-worker-${local.run_suffix}"
   sync_url    = var.domain == null ? "https://${local.name}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"
   auth_domain = "${var.project_id}.firebaseapp.com"
