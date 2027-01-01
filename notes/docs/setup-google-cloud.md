@@ -58,16 +58,16 @@ Commit the generated `.terraform.lock.hcl`. Git ignores `terraform.tfvars`, beca
 
 ## 2. Enable Google sign-in
 
-Do this step in the Google Cloud console. A project has only one set of sign-in settings, and it is shared with other products. Skip anything that is already done.
+A project has only one set of sign-in settings, and it is shared with other products. Skip anything that is already done. The domains are managed in [`infra`](../../infra/README.md) at the root of the repository, with OpenTofu. The rest is done in the Google Cloud console, because it cannot be changed from there or contains secrets.
 
 > [!WARNING]
 > Do not delete existing domains or clients. Other products use them.
 
-1. In **Google Auth Platform**, register the app name and contact details. The app name appears when people sign in to any of the products, so choose a name such as "Brainoid". While the publishing status is **Testing**, only registered test users can sign in. Change it to **In production** once you know who will use the service.
-2. Under **Clients**, create a client of the type **Web application**. Set the authorized redirect URI to `https://<project-id>.firebaseapp.com/__/auth/handler`.
-3. Open **Identity Platform** and enable it if necessary. Under **Providers**, add Google, and enter the client ID and secret from the previous step.
-4. In **Identity Platform**, go to **Settings** > **Security** and add the domain of Brainoid Account to **Authorized domains**. It is the URL printed by `terraform output account_url`, without `https://`. People sign in only there, so the domain of Notes is not needed.
-5. On the **Providers** page, open the application setup details and check that `authDomain` is `<project-id>.firebaseapp.com`. If it differs, change `auth_domain` in `infra/terraform/modules/environment/main.tf` and the redirect URI from step 2 to match it.
+1. Follow [Set up a new environment](../../infra/README.md#set-up-a-new-environment) in the guide to `infra`. It enables Identity Platform and sets the domains where people can sign in. In `authorized_domains`, include the domain of Brainoid Account. It is the URL printed by `terraform output account_url` in step 1, without `https://`. People sign in only there, so the domain of Notes is not needed.
+2. In the console, open **Google Auth Platform** and register the app name and contact details. The app name appears when people sign in to any of the products, so choose a name such as "Brainoid". While the publishing status is **Testing**, only registered test users can sign in. Change it to **In production** once you know who will use the service.
+3. Under **Clients**, create a client of the type **Web application**. Set the authorized redirect URI to `https://<project-id>.firebaseapp.com/__/auth/handler`. The client secret is shown only once, so keep the page open until you finish the next item.
+4. In another tab, open **Identity Platform**. Under **Providers**, add Google, and copy the client ID and secret from the previous item into it.
+5. On the **Providers** page, open the application setup details and check that `authDomain` is `<project-id>.firebaseapp.com`. If it differs, change `auth_domain` in `infra/terraform/modules/environment/main.tf` and the redirect URI from item 3 to match it.
 
 ## 3. Enable the AI model
 
@@ -222,7 +222,7 @@ To add `staging` in between later, do both steps for `staging`, and then do them
 
 2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the two domains.
 3. Open `https://<domain>` in a browser for each of them. A domain is ready when the certificate error is gone and the Cloud Run sample page appears. The certificate can take several tens of minutes.
-4. Add the domain of Account to **Authorized domains**, as in item 4 of step 2. Add the values from `terraform output github_variables` to the GitHub variables without changing them.
+4. Add the domain of Account to `authorized_domains`, as in item 1 of step 2. Add the values from `terraform output github_variables` to the GitHub variables without changing them.
 
 **Promote the first version only after the sample page appears at both.** Before that, the deployment cannot check that the server responds, and fails.
 
@@ -338,7 +338,7 @@ Each environment has its own users and projects, and nothing moves from `dev` to
    - If people will publish notes, also set `contact_email`, the address for reporting problems. It appears below public notes where anyone can see it, so check first that it receives mail.
    - If people should accept your terms of service and privacy policy, also set `terms`, as described in [Ask users to accept your terms](#ask-users-to-accept-your-terms).
 
-2. Check that the publishing status from item 1 of step 2 is **In production**. While it is **Testing**, Google refuses to sign your users in.
+2. Check that the publishing status from item 2 of step 2 is **In production**. While it is **Testing**, Google refuses to sign your users in.
 3. Add `/admin` to the URL of Notes in `prod` to open the admin page. Open "Coupons" (`クーポンを開く`), choose the period and the number of people, and create a coupon. Send the link to the people you invite. You can see the link only now.
 4. They open the link, sign in, and choose "Use coupon" (`クーポンを使う`). This registers them, and they can create their own projects.
 
@@ -472,7 +472,7 @@ Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 
 ### Sign-in and sync
 
 **The sign-in window opens and closes at once with `ログインできませんでした` ("could not sign in").**
-Check that the domain of Brainoid Account is in **Authorized domains**, as in item 4 of step 2. If only GitHub fails, check that it is enabled under **Providers** in Identity Platform, and that its callback URL is `https://<project-id>.firebaseapp.com/__/auth/handler`.
+Check that the domain of Brainoid Account is in `authorized_domains`, as in item 1 of step 2, and that the change was applied. If only GitHub fails, check that it is enabled under **Providers** in Identity Platform, and that its callback URL is `https://<project-id>.firebaseapp.com/__/auth/handler`.
 
 **`オフラインです` ("offline") does not go away.**
 Open `<SYNC_URL>/health` and check that it responds, and look at the logs of `brainoid-notes-sync` in Cloud Run. What people wrote stays in their browsers and is sent once the problem is fixed.

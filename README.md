@@ -10,7 +10,7 @@ Brainoid is a family of open source products, developed together in one reposito
 
 ## Getting started
 
-Each product runs, tests, and deploys from its own directory, with its own tools and dependency versions. To run a product on your machine, follow its `README.md`:
+Each product runs, tests, and deploys from its own directory, with its own tools and dependency versions. Settings in Google Cloud that the products share, such as sign-in, are in [`infra`](infra/). To run a product on your machine, follow its `README.md`:
 
 - [Brainoid Notes](notes/README.md#getting-started)
 

@@ -1,0 +1,37 @@
+name: "Infra: CI"
+
+# すべての製品で共用する構成（infra/）を確かめる。Google Cloudにはつながない。
+# 1分もかからないので、infra/ を変えていないpull requestでも飛ばさない。on の paths で絞ると、必須にしたときにマージできなくなる。
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths:
+      - infra/**
+      - .github/workflows/infra-ci.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: infra-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.14
+      - run: tofu fmt -check -recursive infra
+      - run: |
+          tofu init -backend=false
+          tofu test
+        working-directory: infra/modules/sign-in
+      - run: |
+          for environment in dev staging prod; do
+            tofu -chdir="infra/environments/$environment" init -backend=false -lockfile=readonly
+            tofu -chdir="infra/environments/$environment" validate
+          done

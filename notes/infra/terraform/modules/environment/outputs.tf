@@ -3,7 +3,7 @@ output "app_url" {
 }
 
 output "account_url" {
-  description = "ログインの画面のURL。ここのドメインを、Identity Platformの承認済みドメインに足す"
+  description = "ログインの画面のURL。ここのドメインを、リポジトリの根の infra/ の authorized_domains に足す"
   value       = local.account_url
 }
 

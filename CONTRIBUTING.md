@@ -66,7 +66,7 @@ Add `!` after the scope when a change needs action from the people who run the p
 
 ## Adding a product
 
-A product lives in one directory and is run, tested, and deployed from there. GitHub settings are shared by the whole repository, so their names start with the name of the product. The exception is what applies to every product, such as `dco.yml`.
+A product lives in one directory and is run, tested, and deployed from there. GitHub settings are shared by the whole repository, so their names start with the name of the product. The exception is what applies to every product, such as `dco.yml` and `infra-ci.yml`.
 
 | What                               | Where or how                                           | Example for Notes      |
 | ---------------------------------- | ------------------------------------------------------ | ---------------------- |
@@ -85,7 +85,7 @@ GitHub environments that require approval before an infrastructure change end wi
 
 Products share Google Cloud projects. Three rules keep one product from breaking another:
 
-- Change settings that exist only once in a project, such as sign-in, in the console and not in Terraform. Terraform would delete the settings of the other products.
+- Settings that exist only once in a project, such as sign-in, belong in [`infra/`](infra/README.md), not in the Terraform of a product. Otherwise, one product would delete the settings of the others.
 - Grant permissions only on the services and databases of the product. Grant a permission on the whole project only when it cannot be narrowed, such as the permission to call AI models.
 - Sign-in is shared, so each product must check for itself whether a signed-in person may use it.
 

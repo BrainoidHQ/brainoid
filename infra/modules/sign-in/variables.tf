@@ -1,0 +1,17 @@
+variable "project_id" {
+  description = "Google CloudのプロジェクトID。環境ごとに分ける"
+  type        = string
+}
+
+variable "authorized_domains" {
+  description = "ログインの画面を置いてよいドメイン。ここにないものは消えるので、すべての製品の分を書く"
+  type        = list(string)
+  validation {
+    condition     = contains(var.authorized_domains, "${var.project_id}.firebaseapp.com")
+    error_message = "<プロジェクトID>.firebaseapp.com も書いてください。ログインの小窓が、ここを通って戻ってきます。"
+  }
+  validation {
+    condition     = alltrue([for domain in var.authorized_domains : can(regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", domain))])
+    error_message = "account.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
+  }
+}
