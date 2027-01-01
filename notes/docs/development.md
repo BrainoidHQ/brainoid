@@ -1,6 +1,6 @@
 # Development
 
-This document covers changes that need extra care. To run the app and its tests, see the [README](../README.md#getting-started). Run commands at the top of the repository. Paths that start with `account/` are from there too, and all others are in `notes/`.
+This document covers changes that need extra care. To run the app and its tests, see the [README](../README.md#getting-started). Run commands at the top of the repository. Paths that start with `account/` or `shared/` are from there too, and all others are in `notes/`.
 
 - [Two addresses on your machine](#two-addresses-on-your-machine)
 - [Upgrading Lexical and Yjs](#upgrading-lexical-and-yjs)
@@ -18,7 +18,7 @@ Notes runs at `http://localhost:5173` and Account at `http://account.localhost:5
 
 Open Notes at `localhost`, not at `127.0.0.1`. The server answers only at the addresses in `APP_URL` and `ACCOUNT_URL`, and at any other address it sends you to Notes.
 
-Pages of Account are in `apps/web/src/account`. They import nothing about notes or projects, and pages of Notes never load Firebase.
+Pages of Account are in `account/web`, and what both products use is in `shared/web`. Neither imports anything about notes or projects, and pages of Notes never load Firebase. `apps/web` builds the pages of both products, because one server sends them.
 
 ## Upgrading Lexical and Yjs
 

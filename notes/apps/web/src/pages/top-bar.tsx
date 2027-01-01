@@ -1,11 +1,11 @@
 import type { Me } from '@brainoid/contract';
+import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
+import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, matchPath, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { canAsk } from '../ai.ts';
 import { chatPath, newNotePath, searchPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
-import { Logo } from '../parts/logo.tsx';
-import { accountUrl } from '../urls.ts';
 import { useProject } from './in-project.tsx';
 
 /** どの画面でも上にある帯。プロジェクトの中では、探すことと新しく書くことを、いつでも始められる。 */

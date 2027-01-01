@@ -1,10 +1,11 @@
 import type { ProjectSummary } from '@brainoid/contract';
+import { ApiError } from '@brainoid/shared-web/api.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router';
-import { ApiError, api } from '../api.ts';
+import { api } from '../api.ts';
 import { isPreview, projectPath } from '../links.ts';
-import { Notice } from '../parts/notice.tsx';
 import { PublicPlace } from './public-place.tsx';
 
 export const useProject = (slug: string) =>

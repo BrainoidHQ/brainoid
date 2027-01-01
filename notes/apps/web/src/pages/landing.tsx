@@ -1,11 +1,11 @@
+import { serverHasAi, usesBalance } from '@brainoid/shared-web/ai.ts';
+import { getContactEmail } from '@brainoid/shared-web/contact.ts';
+import { ContactLink } from '@brainoid/shared-web/parts/contact-link.tsx';
+import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
+import { TermsLinks } from '@brainoid/shared-web/parts/terms-links.tsx';
+import { getTerms } from '@brainoid/shared-web/terms.ts';
 import type { ReactNode } from 'react';
-import { serverHasAi, usesBalance } from '../ai.ts';
-import { getContactEmail } from '../contact.ts';
-import { ContactLink } from '../parts/contact-link.tsx';
-import { Logo } from '../parts/logo.tsx';
-import { TermsLinks } from '../parts/terms-links.tsx';
 import { isInviteOnly } from '../signup.ts';
-import { getTerms } from '../terms.ts';
 import {
   AgentSample,
   LinkingSample,

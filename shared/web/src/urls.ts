@@ -1,4 +1,4 @@
-import type { PublicConfig } from '@brainoid/contract';
+import type { PublicConfig } from '@brainoid/shared-contract';
 
 let urls: PublicConfig['urls'] = { notes: location.origin, account: location.origin };
 

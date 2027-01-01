@@ -1,10 +1,11 @@
 import { isActiveReply, type Reply, type ReplyProblem, type ReplyStatus } from '@brainoid/contract';
+import { ApiError } from '@brainoid/shared-web/api.ts';
+import { formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ApiError, api } from '../api.ts';
+import { api } from '../api.ts';
 import { notePath } from '../links.ts';
-import { formatYen } from '../parts/format.ts';
 import type { AskedLine } from './ask-watch.ts';
 
 /** AIやエージェントへの頼みごとと、返事の状態。返事の文章は本文として届くので、ここでは扱わない。 */

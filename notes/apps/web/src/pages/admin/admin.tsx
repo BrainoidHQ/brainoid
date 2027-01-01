@@ -1,7 +1,7 @@
+import { usesBalance } from '@brainoid/shared-web/ai.ts';
+import { useMe } from '@brainoid/shared-web/members.tsx';
 import { Link, Navigate, Outlet } from 'react-router';
-import { usesBalance } from '../../ai.ts';
 import { COUPONS_PATH, PEOPLE_PATH, PUBLICATIONS_PATH } from '../../links.ts';
-import { useMe } from '../../members.tsx';
 
 /**
  * 運営する人だけを通す。ほかの人には、ない場所を開いたときと同じに見せる。

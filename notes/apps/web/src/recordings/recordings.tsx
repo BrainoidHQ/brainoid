@@ -1,11 +1,11 @@
 import { isMakingMinutes, type Member, type Recording } from '@brainoid/contract';
+import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import { formatLength, formatTime } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
 import { api } from '../api.ts';
-import { Confirm } from '../parts/confirm.tsx';
-import { formatLength, formatTime } from '../parts/format.ts';
 import { Menu } from '../parts/menu.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { recordingsKey, stopSending, useSending } from './files.ts';
 import { Questions } from './questions.tsx';
 import { TranscriptDialog } from './transcript.tsx';

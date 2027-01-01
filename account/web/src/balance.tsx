@@ -6,12 +6,12 @@ import {
   AUTO_RESERVE_YEN,
   type UseLine,
 } from '@brainoid/account/contract';
+import { formatDate, formatDay, formatTime, formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router';
-import { formatDate, formatDay, formatTime, formatYen } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
-import { notesUrl } from '../urls.ts';
 import { accountApi, balanceKey, noticeKey } from './api.ts';
 
 /** AIの残高と、今月の使いみち。自動で動くAIの上限も、ここで決める。 */

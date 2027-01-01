@@ -1,16 +1,15 @@
 import type { Person } from '@brainoid/account/contract';
-import type { PublicConfig } from '@brainoid/contract';
+import type { PublicConfig } from '@brainoid/shared-contract';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router';
 import { prepareAi } from './ai.ts';
-import { ApiError, api, isBriefWait } from './api.ts';
+import { ApiError, isBriefWait, sessionApi } from './api.ts';
 import { prepareContact } from './contact.ts';
 import { prepareLogin } from './login.tsx';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
-import { prepareSignup } from './signup.ts';
 import { prepareTerms } from './terms.ts';
 import { prepareUrls } from './urls.ts';
 import './styles.css';
@@ -51,10 +50,12 @@ export async function boot(
   if (!container) throw new Error('#rootがありません');
   const root = createRoot(container);
   try {
-    const [config, person] = await Promise.all([api.config(), prepareLogin(() => queries.clear())]);
+    const [config, person] = await Promise.all([
+      sessionApi.config(),
+      prepareLogin(() => queries.clear()),
+    ]);
     prepareUrls(config.urls);
     prepareAi(config);
-    prepareSignup(config.inviteOnly);
     prepareContact(config.contactEmail);
     prepareTerms(config);
     const app = await open(config, person);

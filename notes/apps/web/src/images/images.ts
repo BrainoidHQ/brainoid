@@ -1,6 +1,7 @@
 import { type ImageView, VIEWED_FILES_MAX } from '@brainoid/contract';
+import { ApiError, patiently } from '@brainoid/shared-web/api.ts';
 import { useCallback, useSyncExternalStore } from 'react';
-import { ApiError, api, patiently } from '../api.ts';
+import { api } from '../api.ts';
 import { holdWindow, put } from '../sending.ts';
 import { type Prepared, prepareImage, UnusableImage } from './shrink.ts';
 

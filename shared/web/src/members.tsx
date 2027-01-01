@@ -1,12 +1,12 @@
-import type { Me } from '@brainoid/contract';
+import type { Me } from '@brainoid/shared-contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { useOutletContext } from 'react-router';
-import { ApiError, api } from './api.ts';
+import { Agreement } from './agreement.tsx';
+import { ApiError, sessionApi } from './api.ts';
 import { isReopening, SignOutButton, usePerson, useSignOut } from './login.tsx';
-import { Agreement } from './pages/agreement.tsx';
-import { InviteRequired, Stopped } from './pages/sign-in.tsx';
 import { Notice } from './parts/notice.tsx';
+import { InviteRequired, Stopped } from './refused.tsx';
 
 /** 登録している本人。Membersの中でだけ使える。 */
 export const useMe = () => useOutletContext<Me>();
@@ -27,7 +27,7 @@ export function Members({ guest, outside = (shown) => shown, children }: Members
   const { mutate: signOut } = useSignOut();
   const session = useQuery({
     queryKey: ['session', person?.uid],
-    queryFn: api.openSession,
+    queryFn: sessionApi.openSession,
     enabled: person !== null,
     staleTime: Number.POSITIVE_INFINITY,
   });

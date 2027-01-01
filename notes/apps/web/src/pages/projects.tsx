@@ -1,12 +1,12 @@
 import type { ProjectSummary } from '@brainoid/contract';
+import { formatDate } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { serverHasFiles } from '../images/available.ts';
 import { FILES_PATH, projectPath, SAVE_PATH } from '../links.ts';
-import { formatDate } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
 import { StorageBar } from './files.tsx';
 
 /** 使っているプロジェクト。削除したものと、プロジェクトによらない使い方も、下に置く。 */

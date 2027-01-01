@@ -1,16 +1,20 @@
+import { BalanceNotice } from '@brainoid/account-web/balance-notice.tsx';
 import type { Me } from '@brainoid/contract';
+import { Agreement } from '@brainoid/shared-web/agreement.tsx';
+import { usesBalance } from '@brainoid/shared-web/ai.ts';
+import { usePerson } from '@brainoid/shared-web/login.tsx';
+import { Members } from '@brainoid/shared-web/members.tsx';
+import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
+import { Rescue } from '@brainoid/shared-web/parts/rescue.tsx';
+import { TermsNotice } from '@brainoid/shared-web/parts/terms-notice.tsx';
+import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { Link, matchPath, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
-import { BalanceNotice } from './account/balance-notice.tsx';
-import { usesBalance } from './ai.ts';
 import { SAVE_PATH, WITHDRAWN_PATH } from './links.ts';
-import { usePerson } from './login.tsx';
-import { Members } from './members.tsx';
 import { AdminPage, Admins } from './pages/admin/admin.tsx';
 import { CouponsPage } from './pages/admin/coupons.tsx';
 import { PeoplePage } from './pages/admin/people.tsx';
 import { PublicationsPage } from './pages/admin/publications.tsx';
-import { Agreement } from './pages/agreement.tsx';
 import { FilePage, FilesPage } from './pages/files.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
@@ -24,12 +28,8 @@ import { PublicPlace } from './pages/public-place.tsx';
 import { SavePage } from './pages/save.tsx';
 import { SignIn, SignInLink } from './pages/sign-in.tsx';
 import { TopBar } from './pages/top-bar.tsx';
-import { Logo } from './parts/logo.tsx';
-import { Rescue } from './parts/rescue.tsx';
-import { TermsNotice } from './parts/terms-notice.tsx';
 import { signedInAt } from './signing-in.ts';
 import { forgetUnsent } from './sync/unsent.ts';
-import { accountUrl } from './urls.ts';
 
 // 編集画面は大きいので、一覧を先に出してから読み込む。
 const loadNote = () => import('./pages/note.tsx');

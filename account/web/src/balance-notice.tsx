@@ -1,7 +1,8 @@
 import type { BalanceNotice as Kind } from '@brainoid/account/contract';
+import { BALANCE_PATH } from '@brainoid/shared-web/links.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { accountApi, BALANCE_PATH, noticeKey } from './api.ts';
+import { accountApi, noticeKey } from './api.ts';
 
 const MESSAGES: Record<Kind, string> = {
   low: 'AIの残高が少なくなりました。自動で動くAIは休んでいます。ノートは、このまま書き続けられます。',

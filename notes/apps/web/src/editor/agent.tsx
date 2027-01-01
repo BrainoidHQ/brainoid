@@ -14,15 +14,16 @@ import {
   SCHEDULE_EXAMPLES,
 } from '@brainoid/contract';
 import { $readLines, type AgentNote, type FactsStore, readAgent } from '@brainoid/document';
+import { ApiError } from '@brainoid/shared-web/api.ts';
+import { formatTime } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
-import { ApiError, api } from '../api.ts';
+import { api } from '../api.ts';
 import { notePath } from '../links.ts';
-import { formatTime } from '../parts/format.ts';
 import { ProvisionalMark } from '../parts/note-lines.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { Impossible, useInstructionCheck } from './agent-check.tsx';
 import { AgentCost } from './agent-cost.tsx';
 import { compareLines } from './compare-lines.ts';

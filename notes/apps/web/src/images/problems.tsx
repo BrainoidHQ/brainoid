@@ -1,5 +1,5 @@
-import { ApiError } from '../api.ts';
-import { Notice } from '../parts/notice.tsx';
+import { ApiError } from '@brainoid/shared-web/api.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { type Problem, useProblems } from './images.ts';
 import { UnusableImage } from './shrink.ts';
 

@@ -13,11 +13,12 @@ import {
   $selectedPassage,
   type Passage,
 } from '@brainoid/document';
+import { ApiError } from '@brainoid/shared-web/api.ts';
 import type { YCollabBinding } from '@lexical/y';
 import { useQuery } from '@tanstack/react-query';
 import { type LexicalEditor, PASTE_TAG } from 'lexical';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { api } from '../api.ts';
 import { CopyButton } from '../parts/copy-button.tsx';
 import { MarkdownView } from '../parts/markdown-view.tsx';
 import { caretPosition } from './note-editor.ts';

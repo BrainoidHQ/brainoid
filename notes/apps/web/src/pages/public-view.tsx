@@ -1,16 +1,17 @@
 import { noteKey, type PublicNote, type PublicProject } from '@brainoid/contract';
+import { ApiError } from '@brainoid/shared-web/api.ts';
+import { getContactEmail } from '@brainoid/shared-web/contact.ts';
+import { ContactLink } from '@brainoid/shared-web/parts/contact-link.tsx';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { type ReactNode, useMemo } from 'react';
 import { Link, Navigate, useLocation } from 'react-router';
-import { ApiError, api } from '../api.ts';
-import { getContactEmail } from '../contact.ts';
+import { api } from '../api.ts';
 import { isPreview, notePath, previewPath, projectPath } from '../links.ts';
-import { ContactLink } from '../parts/contact-link.tsx';
 import { MarkdownView } from '../parts/markdown-view.tsx';
 import { MoreButton } from '../parts/more-button.tsx';
 import { NoteGrid } from '../parts/note-grid.tsx';
 import { PublicLinks } from '../parts/note-link.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { FactList } from '../parts/value-text.tsx';
 
 /**

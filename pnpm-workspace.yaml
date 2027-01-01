@@ -4,6 +4,7 @@ packages:
   - notes/e2e
   - account/*
   - drive/*
+  - shared/*
 saveExact: true
 engineStrict: true
 # インストール時に任意のスクリプトを実行させない。必要なものだけ true にする。

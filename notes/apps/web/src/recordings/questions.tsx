@@ -7,10 +7,10 @@ import {
   speakerLabel,
 } from '@brainoid/contract';
 import { scanReferences } from '@brainoid/document';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api.ts';
-import { Notice } from '../parts/notice.tsx';
 import { useToday } from '../parts/today.ts';
 import { recordingsKey } from './files.ts';
 import { PersonForm } from './person-form.tsx';

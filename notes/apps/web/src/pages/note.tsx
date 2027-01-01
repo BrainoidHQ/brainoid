@@ -7,6 +7,9 @@ import {
   type ProjectSummary,
 } from '@brainoid/contract';
 import { fileUrl, linkStored, noteFileName, type Peer } from '@brainoid/document';
+import { useMe } from '@brainoid/shared-web/members.tsx';
+import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -16,12 +19,9 @@ import { KindPicker } from '../editor/kind-picker.tsx';
 import { type InsertImages, NoteBody } from '../editor/note-body.tsx';
 import { chooseImages } from '../images/images.ts';
 import { connectionsKey, historyPath, notePath, projectPath, WANTS_NEW } from '../links.ts';
-import { useMe } from '../members.tsx';
 import { Avatar } from '../parts/avatar.tsx';
-import { Confirm } from '../parts/confirm.tsx';
 import { saveFile } from '../parts/download.ts';
 import { Menu } from '../parts/menu.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { TitleField } from '../parts/title-field.tsx';
 import { RecordingDialog } from '../recordings/dialog.tsx';
 import { Recordings } from '../recordings/recordings.tsx';

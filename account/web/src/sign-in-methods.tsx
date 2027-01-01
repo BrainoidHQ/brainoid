@@ -1,8 +1,8 @@
 import type { Person, SignInProvider } from '@brainoid/account/contract';
+import { PROVIDER_NAMES, usePerson } from '@brainoid/shared-web/login.tsx';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { PROVIDER_NAMES, usePerson } from '../login.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { getServices, type SignInMethod } from './services.ts';
 
 /** ログインに使うサービスを、足したり外したりする。選べるのが1つだけなら、何も出さない。 */

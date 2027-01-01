@@ -1,5 +1,13 @@
 import type { StorageUse, StoredFile } from '@brainoid/contract';
 import { fileUrl } from '@brainoid/document';
+import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import {
+  formatDate,
+  formatDay,
+  formatMegabytes,
+  formatTime,
+} from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -12,10 +20,7 @@ import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { forgetImages } from '../images/images.ts';
 import { FILES_PATH, notePath, projectPath, TRASH_PATH } from '../links.ts';
-import { Confirm } from '../parts/confirm.tsx';
-import { formatDate, formatDay, formatMegabytes, formatTime } from '../parts/format.ts';
 import { MoreButton } from '../parts/more-button.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { BROKEN_IMAGE } from '../parts/picture.tsx';
 
 /** 入れた画像と録音の一覧と、1つのファイルの画面。容量は人ごとに数えるので、プロジェクトの外に置く。 */

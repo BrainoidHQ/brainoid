@@ -1,12 +1,12 @@
 import { GIVEN_MONTHS } from '@brainoid/account/contract';
+import { describePerson, SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
+import { formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { AgreementNote } from '@brainoid/shared-web/parts/terms-links.tsx';
+import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
-import { describePerson, SignOutButton, usePerson } from '../login.tsx';
-import { formatDay, formatYen } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
-import { AgreementNote } from '../parts/terms-links.tsx';
-import { notesUrl } from '../urls.ts';
 import { accountApi, balanceKey } from './api.ts';
 import { SignInButtons } from './sign-in-buttons.tsx';
 

@@ -4,6 +4,8 @@ import {
   type SignInProvider,
   type SignInServices,
 } from '@brainoid/account/contract';
+import { Explained } from '@brainoid/shared-web/api.ts';
+import { announceLogin } from '@brainoid/shared-web/login.tsx';
 import { FirebaseError, initializeApp } from 'firebase/app';
 import {
   browserPopupRedirectResolver,
@@ -24,8 +26,7 @@ import {
   unlink,
   updateProfile,
 } from 'firebase/auth';
-import { api, Explained } from '../api.ts';
-import { announceLogin } from '../login.tsx';
+import { accountApi } from './api.ts';
 
 /**
  * ログインに使うサービス（GoogleやGitHub）とのやり取り。Identity Platformを通す。
@@ -94,7 +95,7 @@ function createServices(config: SignInServices) {
   }
 
   async function start(provider: SignInProvider, attempt: () => Promise<UserCredential>) {
-    await api.signIn(await enter(provider, attempt));
+    await accountApi.signIn(await enter(provider, attempt));
     await announceLogin();
   }
 
@@ -105,7 +106,7 @@ function createServices(config: SignInServices) {
     await attempt(user).catch((error: unknown) => {
       throw explain(error);
     });
-    await api.signInAgain(await user.getIdToken(true));
+    await accountApi.signInAgain(await user.getIdToken(true));
     await announceLogin();
   }
 
@@ -129,7 +130,7 @@ function createServices(config: SignInServices) {
               )
             : openWindow(provider, email),
         );
-        await api.signInAgain(token);
+        await accountApi.signInAgain(token);
       } catch (error) {
         await signOut(auth);
         throw error;

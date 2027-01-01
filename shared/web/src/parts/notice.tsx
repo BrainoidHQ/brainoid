@@ -1,8 +1,7 @@
 import { Link } from 'react-router';
-import { BALANCE_PATH } from '../account/api.ts';
 import { usesBalance } from '../ai.ts';
 import { ApiError, Explained } from '../api.ts';
-import { FILES_PATH } from '../links.ts';
+import { BALANCE_PATH, FILES_PATH } from '../links.ts';
 
 interface NoticeProps {
   error: unknown;

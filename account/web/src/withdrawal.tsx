@@ -1,14 +1,14 @@
-import { WITHDRAWN_NAME } from '@brainoid/contract';
+import { WITHDRAWN_NAME } from '@brainoid/shared-contract';
+import { settingsPath, WITHDRAWN_PATH } from '@brainoid/shared-web/links.ts';
+import { usePerson } from '@brainoid/shared-web/login.tsx';
+import { useMe } from '@brainoid/shared-web/members.tsx';
+import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import { formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { notesUrl, openNotesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { api } from '../api.ts';
-import { settingsPath, WITHDRAWN_PATH } from '../links.ts';
-import { usePerson } from '../login.tsx';
-import { useMe } from '../members.tsx';
-import { Confirm } from '../parts/confirm.tsx';
-import { formatYen } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
-import { notesUrl, openNotesUrl } from '../urls.ts';
+import { accountApi } from './api.ts';
 import { getServices } from './services.ts';
 
 /** 退会。何が消えるかを見せて、ログインし直してもらってから消す。 */
@@ -17,13 +17,13 @@ export function Withdrawal() {
   const person = usePerson();
   const [asking, setAsking] = useState(false);
   const preview = useMutation({
-    mutationFn: api.previewWithdrawal,
+    mutationFn: accountApi.previewWithdrawal,
     onSuccess: ({ blocking }) => setAsking(!blocking.length),
   });
   const withdraw = useMutation({
     mutationFn: async () => {
       if (person) await getServices().signInAgain(person);
-      await api.withdraw();
+      await accountApi.withdraw();
     },
     // 送らないまま残っていた文章は、Notesの住所にあるので、そちらで消す。
     onSuccess: () => location.replace(openNotesUrl(`${WITHDRAWN_PATH}#${me.id}`)),

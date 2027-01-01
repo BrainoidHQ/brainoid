@@ -225,6 +225,43 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
+  account/web:
+    dependencies:
+      '@brainoid/account':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-web':
+        specifier: workspace:*
+        version: link:../../shared/web
+      '@tanstack/react-query':
+        specifier: 5.108.10
+        version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
+      firebase:
+        specifier: 13.5.1
+        version: 13.5.1(@types/react@19.3.4)(react@19.3.1)(supports-color@7.2.0)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-router:
+        specifier: 8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+
   drive/core:
     dependencies:
       drizzle-orm:
@@ -343,6 +380,9 @@ importers:
       '@brainoid/account':
         specifier: workspace:*
         version: link:../../../account/core
+      '@brainoid/account-web':
+        specifier: workspace:*
+        version: link:../../../account/web
       '@brainoid/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -352,6 +392,9 @@ importers:
       '@brainoid/drive':
         specifier: workspace:*
         version: link:../../../drive/core
+      '@brainoid/shared-web':
+        specifier: workspace:*
+        version: link:../../../shared/web
       '@lexical/rich-text':
         specifier: 0.54.0
         version: 0.54.0(typescript@7.1.2)
@@ -361,9 +404,6 @@ importers:
       '@tanstack/react-query':
         specifier: 5.108.10
         version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
-      firebase:
-        specifier: 13.5.1
-        version: 13.5.1(@types/react@19.3.4)(react@19.3.1)(supports-color@7.2.0)
       highlight.js:
         specifier: 11.13.0
         version: 11.13.0
@@ -425,6 +465,9 @@ importers:
       '@brainoid/drive':
         specifier: workspace:*
         version: link:../../../drive/core
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../../shared/contract
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -466,6 +509,49 @@ importers:
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  shared/contract:
+    devDependencies:
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  shared/web:
+    dependencies:
+      '@brainoid/account':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@tanstack/react-query':
+        specifier: 5.108.10
+        version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      react-router:
+        specifier: 8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
 packages:
 

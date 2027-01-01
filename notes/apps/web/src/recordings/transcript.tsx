@@ -1,9 +1,9 @@
 import { type Member, type Recording, speakerLabel, type Utterance } from '@brainoid/contract';
+import { formatLength, formatPosition, formatTime } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../api.ts';
-import { formatLength, formatPosition, formatTime } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
 import { recordingsKey } from './files.ts';
 import { PersonForm } from './person-form.tsx';
 

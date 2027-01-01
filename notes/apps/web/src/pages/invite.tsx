@@ -1,11 +1,11 @@
+import { describePerson, SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { AgreementNote } from '@brainoid/shared-web/parts/terms-links.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { projectPath } from '../links.ts';
-import { describePerson, SignOutButton, usePerson } from '../login.tsx';
-import { Notice } from '../parts/notice.tsx';
-import { AgreementNote } from '../parts/terms-links.tsx';
 import { SignInLink } from './sign-in.tsx';
 
 export function InvitePage() {

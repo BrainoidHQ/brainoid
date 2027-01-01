@@ -1,11 +1,11 @@
 import type { NoteOrigin, ProjectSummary } from '@brainoid/contract';
+import { formatDay, formatTime } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.ts';
 import { notePath, projectPath } from '../links.ts';
-import { formatDay, formatTime } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
 import { FactList } from '../parts/value-text.tsx';
 import { InProject } from './in-project.tsx';
 

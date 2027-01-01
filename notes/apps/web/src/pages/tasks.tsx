@@ -8,12 +8,12 @@ import {
   type Task,
 } from '@brainoid/contract';
 import { scanReferences } from '@brainoid/document';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { api, type TaskQuery } from '../api.ts';
 import { connectionsKey, notePath } from '../links.ts';
-import { Notice } from '../parts/notice.tsx';
 import { useToday } from '../parts/today.ts';
 import { ValueText } from '../parts/value-text.tsx';
 import { Related } from './related.tsx';

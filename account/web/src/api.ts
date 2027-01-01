@@ -5,14 +5,29 @@ import type {
   CouponPreview,
   CreateCoupon,
   CreatedCoupon,
+  LoginDevice,
+  SignInServices,
   UsedCoupon,
   UsePage,
 } from '@brainoid/account/contract';
-import { request } from '../api.ts';
-import { getTerms } from '../terms.ts';
+import type { Me, ProfileUpdate, Withdrawal } from '@brainoid/shared-contract';
+import { request } from '@brainoid/shared-web/api.ts';
+import { getTerms } from '@brainoid/shared-web/terms.ts';
 
-/** AIの残高の問い合わせ。Accountの画面が使うので、ノートやプロジェクトのことは何も読み込まない。 */
+/** Accountの問い合わせ。ノートやプロジェクトのことは、何も読み込まない。 */
 export const accountApi = {
+  // ログインと端末、本人のこと、退会は、Accountの住所でだけ答える。tokenは、サービスでログインした証拠。
+  getSignInServices: () => request<SignInServices>('GET', '/login/services'),
+  signIn: (token: string) => request<void>('POST', '/login', { token }),
+  signInAgain: (token: string) => request<void>('POST', '/login/again', { token }),
+  listDevices: () => request<LoginDevice[]>('GET', '/login/devices'),
+  signOutDevice: (id: string) => request<void>('DELETE', `/login/devices/${id}`),
+  signOutOthers: () => request<void>('DELETE', '/login/devices'),
+  updateProfile: (profile: ProfileUpdate) => request<Me>('PUT', '/account/profile', profile),
+  changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
+  previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
+  withdraw: () => request<void>('DELETE', '/account'),
+
   getBalance: () => request<AiAccount>('GET', '/account/balance'),
   listUses: (after: string) =>
     request<UsePage>('GET', `/account/balance/uses?${new URLSearchParams({ after })}`),
@@ -37,5 +52,3 @@ export const accountApi = {
 
 export const balanceKey = ['account', 'balance'];
 export const noticeKey = ['account', 'notice'];
-/** 残高が出る場所。Notesの画面から開くと、Accountの同じ場所へ移る（app.tsx）。 */
-export const BALANCE_PATH = '/account#balance';

@@ -1,7 +1,7 @@
 import type { Person, SignInProvider } from '@brainoid/account/contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useSyncExternalStore } from 'react';
-import { api, onSignedOut, speakAs } from './api.ts';
+import { onSignedOut, sessionApi, speakAs } from './api.ts';
 
 /**
  * ログインしている人。ログインの画面はAccountにだけあり、ここでは、cookieがだれのものかを聞くだけ。
@@ -44,13 +44,13 @@ function adopt(next: Person | null): void {
 
 /** ほかのタブでログアウトしたか、入れ替わったかを確かめる。つながらなければ、いまのまま続ける。 */
 export async function checkLogin(): Promise<void> {
-  const state = await api.getLogin().catch(() => null);
+  const state = await sessionApi.getLogin().catch(() => null);
   if (state) adopt(state.person);
 }
 
 /** 画面を出す前に呼ぶ。だれかがわかるまで、何も見せない。forgetは、人が変わったときに、読んだものを捨てる。 */
 export async function prepareLogin(forget: () => void): Promise<Person | null> {
-  adopt((await api.getLogin()).person);
+  adopt((await sessionApi.getLogin()).person);
   onChange = forget;
   onSignedOut(() => void checkLogin());
   otherTabs.onmessage = () => void checkLogin();
@@ -88,7 +88,7 @@ export function useSignOut() {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: async () => {
-      await api.signOut();
+      await sessionApi.signOut();
       await announceLogin();
     },
     onSuccess: () => queries.clear(),

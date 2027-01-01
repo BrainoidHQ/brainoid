@@ -4,9 +4,10 @@ import {
   type ImpossiblePart,
   isActiveReply,
 } from '@brainoid/contract';
+import { ApiError } from '@brainoid/shared-web/api.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { ApiError, api } from '../api.ts';
+import { api } from '../api.ts';
 
 /**
  * 承認する前に、エージェントにできないことが指示に書かれていないかを確かめる。

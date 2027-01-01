@@ -1,0 +1,21 @@
+/* アカウントの画面の、AIの残高。 */
+.balance .amount {
+  color: var(--ink);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: calc(var(--line) * 2);
+}
+
+.balance h3 {
+  margin-top: var(--line);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.balance .points + p {
+  margin-top: calc(var(--line) / 2);
+}
+
+.balance .meta {
+  font-variant-numeric: tabular-nums;
+}

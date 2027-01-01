@@ -1,5 +1,5 @@
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import type { UseInfiniteQueryResult } from '@tanstack/react-query';
-import { Notice } from './notice.tsx';
 
 /** 一覧の続きを読む。読めなかったことも、ここで伝える。 */
 export function MoreButton({ list }: { list: UseInfiniteQueryResult<unknown> }) {

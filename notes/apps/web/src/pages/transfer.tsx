@@ -1,15 +1,16 @@
 import { type DeletedNote, noteKey, type ProjectSummary } from '@brainoid/contract';
+import { ApiError, patiently } from '@brainoid/shared-web/api.ts';
+import { formatDate, formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { ApiError, api, patiently } from '../api.ts';
+import { api } from '../api.ts';
 import { canAddImages } from '../images/available.ts';
 import { inTurn, upload } from '../images/images.ts';
 import { prepareImage, UnusableImage } from '../images/shrink.ts';
 import { notePath } from '../links.ts';
 import { saveFile } from '../parts/download.ts';
-import { formatDate, formatMegabytes } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
 import { holdWindow } from '../sending.ts';
 import {
   type ImportImage,

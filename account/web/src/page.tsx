@@ -1,15 +1,16 @@
+import type { Me } from '@brainoid/shared-contract';
+import { serverHasAi } from '@brainoid/shared-web/ai.ts';
+import { SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
+import { useMe } from '@brainoid/shared-web/members.tsx';
+import { formatDay } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { TermsLinks } from '@brainoid/shared-web/parts/terms-links.tsx';
+import { NextTerms } from '@brainoid/shared-web/parts/terms-notice.tsx';
+import { getNextTerms, getTerms } from '@brainoid/shared-web/terms.ts';
+import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { serverHasAi } from '../ai.ts';
-import { api } from '../api.ts';
-import { SignOutButton, usePerson } from '../login.tsx';
-import { useMe } from '../members.tsx';
-import { formatDay } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
-import { TermsLinks } from '../parts/terms-links.tsx';
-import { NextTerms } from '../parts/terms-notice.tsx';
-import { getNextTerms, getTerms } from '../terms.ts';
-import { notesUrl } from '../urls.ts';
+import { accountApi } from './api.ts';
 import { BalanceSection } from './balance.tsx';
 import { Devices } from './devices.tsx';
 import { SignInMethods } from './sign-in-methods.tsx';
@@ -56,7 +57,7 @@ export function AccountPage() {
   );
 }
 
-function useSaving<T>(save: (input: T) => ReturnType<typeof api.openSession>) {
+function useSaving<T>(save: (input: T) => Promise<Me>) {
   const queries = useQueryClient();
   return useMutation({
     mutationFn: save,
@@ -68,7 +69,7 @@ function useSaving<T>(save: (input: T) => ReturnType<typeof api.openSession>) {
 function Profile() {
   const me = useMe();
   const person = usePerson();
-  const save = useSaving(api.updateProfile);
+  const save = useSaving(accountApi.updateProfile);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -113,7 +114,7 @@ function Profile() {
 
 function Username() {
   const me = useMe();
-  const save = useSaving(api.changeUsername);
+  const save = useSaving(accountApi.changeUsername);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

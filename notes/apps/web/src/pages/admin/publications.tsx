@@ -1,11 +1,11 @@
 import { type Publication, type PublicationStop, STOP_REASON_MAX } from '@brainoid/contract';
+import { formatDate } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../../api.ts';
 import { ADMIN_PATH, notePath, previewPath, readNoteUrl } from '../../links.ts';
-import { formatDate } from '../../parts/format.ts';
-import { Notice } from '../../parts/notice.tsx';
 
 const stopsKey = ['publication-stops'];
 const EXAMPLE = '/projects/…/notes/…';

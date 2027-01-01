@@ -86,13 +86,13 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | Path                | Contents                                                                       |
 | ------------------- | ------------------------------------------------------------------------------ |
 | `apps/api`          | The API, sync, and AI servers. Also serves the web app and runs scheduled jobs |
-| `apps/web`          | The web apps: Brainoid Notes, and Brainoid Account in `src/account`            |
+| `apps/web`          | The web app. Its build also includes the pages of Brainoid Account             |
 | `packages/contract` | Types and validation shared by the API and the web app                         |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
 | `e2e`               | End-to-end tests in a browser                                                  |
 | `infra`             | Google Cloud infrastructure and deployment scripts                             |
 
-The server also uses two other products: [`account/core`](../account/) for sign-in and the AI balance, and [`drive/core`](../drive/) for images and recordings. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
+The server and the web app also use directories next to `notes/`: [`account`](../account/) for sign-in, the AI balance, and the account page, [`drive`](../drive/) for images and recordings, and [`shared`](../shared/) for what the pages of every product have in common. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
 
 GitHub reads its settings only from the top of the repository, so the workflows and Dependabot settings are in `.github/workflows/notes-*.yml` and `.github/dependabot.yml`.
 

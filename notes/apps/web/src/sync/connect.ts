@@ -1,8 +1,9 @@
 import type { NoteKind } from '@brainoid/contract';
 import { type ConnectionOptions, NoteConnection } from '@brainoid/document';
+import { ApiError } from '@brainoid/shared-web/api.ts';
+import { isReplaced } from '@brainoid/shared-web/replaced.ts';
 import { createYDoc } from '@lexical/y';
-import { ApiError, api } from '../api.ts';
-import { isReplaced } from '../replaced.ts';
+import { api } from '../api.ts';
 import { listUnsent, openUnsentStore } from './unsent.ts';
 import { syncUrl } from './url.ts';
 

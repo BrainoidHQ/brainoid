@@ -1,4 +1,4 @@
-import type { PublicConfig, Terms } from '@brainoid/contract';
+import type { PublicConfig, Terms } from '@brainoid/shared-contract';
 
 let current: Terms | null = null;
 let next: Terms | null = null;

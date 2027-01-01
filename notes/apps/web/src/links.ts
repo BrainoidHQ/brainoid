@@ -1,10 +1,18 @@
+import { FILES_PATH, projectPath } from '@brainoid/shared-web/links.ts';
+
+/** ほかの製品の画面や、共通の部品からも開く場所。 */
+export {
+  FILES_PATH,
+  projectPath,
+  settingsPath,
+  WITHDRAWN_PATH,
+} from '@brainoid/shared-web/links.ts';
+
 /**
  * 画面のURL。人が決める名前は、プロジェクトなら `/projects/`、ノートなら `notes/` のすぐ下にだけ置く。
  * ほかの場所は、名前とぶつかる心配をせずに、あとから足せる。
  */
 
-/** 退会したあとに、Accountから戻ってくる場所。`#` の後ろに、退会した人の番号を付ける。 */
-export const WITHDRAWN_PATH = '/withdrawn';
 /** 読んでいるWebのページを保存する画面。`?url=…&title=…` を付けて、ほかのアプリから開く。 */
 export const SAVE_PATH = '/save';
 /** 運営する人だけが開ける場所。ほかの画面からは、つながない。 */
@@ -13,13 +21,11 @@ export const COUPONS_PATH = `${ADMIN_PATH}/coupons`;
 export const PEOPLE_PATH = `${ADMIN_PATH}/people`;
 export const PUBLICATIONS_PATH = `${ADMIN_PATH}/publications`;
 
-export const projectPath = (slug: string) => `/projects/${slug}`;
 export const searchPath = (slug: string, words: string) =>
   words ? `${projectPath(slug)}?${new URLSearchParams({ q: words })}` : projectPath(slug);
 export const notePath = (slug: string, title: string) =>
   `${projectPath(slug)}/notes/${encodeURIComponent(title)}`;
 export const newNotePath = (slug: string) => `${projectPath(slug)}/new`;
-export const settingsPath = (slug: string) => `${projectPath(slug)}/settings`;
 export const provisionalPath = (slug: string) => `${projectPath(slug)}/provisional`;
 /** AIに聞くチャット。IDを省くと、新しい会話。 */
 export const chatPath = (slug: string, chatId?: string) =>
@@ -27,8 +33,6 @@ export const chatPath = (slug: string, chatId?: string) =>
 export const historyPath = (slug: string, noteId: string) =>
   `${projectPath(slug)}/history/${noteId}`;
 
-/** 入れた画像と録音の一覧と、容量を空ける場所。プロジェクトではなく、人ごとに分かれる。 */
-export const FILES_PATH = '/files';
 export const TRASH_PATH = `${FILES_PATH}?in=trash`;
 
 /**

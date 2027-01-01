@@ -1,12 +1,12 @@
 import { FILE_BYTES_MAX, type NoteSummary, RECORDING_SECONDS_MAX } from '@brainoid/contract';
+import { usesBalance } from '@brainoid/shared-web/ai.ts';
+import { BALANCE_PATH } from '@brainoid/shared-web/links.ts';
+import { formatLength, formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { BALANCE_PATH } from '../account/api.ts';
-import { usesBalance } from '../ai.ts';
 import { api } from '../api.ts';
-import { formatLength, formatMegabytes } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
 import { ACCEPTED, readSeconds, recordingsKey, sendRecording, typeOf } from './files.ts';
 
 interface RecordingDialogProps {

@@ -4,9 +4,9 @@ import {
   type NoteSummary,
   type SearchResult,
 } from '@brainoid/contract';
+import { formatDate } from '@brainoid/shared-web/parts/format.ts';
 import { Link } from 'react-router';
 import { notePath } from '../links.ts';
-import { formatDate } from './format.ts';
 
 /** ノートの一覧。1行に、タイトルと、本文の書き出しか見つかった場所。 */
 export function NoteLines(props: { slug: string; notes: readonly (NoteSummary | SearchResult)[] }) {

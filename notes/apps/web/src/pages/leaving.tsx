@@ -1,9 +1,9 @@
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { settingsPath } from '../links.ts';
-import { Notice } from '../parts/notice.tsx';
-import { accountUrl } from '../urls.ts';
 
 /** 同意しない人が、書いたものを持って出られるようにする。 */
 export function Leaving() {

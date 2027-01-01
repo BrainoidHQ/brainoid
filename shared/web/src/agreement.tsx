@@ -1,12 +1,12 @@
-import type { Me } from '@brainoid/contract';
+import type { Me } from '@brainoid/shared-contract';
 import { useMutation } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
-import { api } from '../api.ts';
-import { describePerson, SignOutButton, usePerson } from '../login.tsx';
-import { formatDay } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
-import { TermsLinks, TermsPoints } from '../parts/terms-links.tsx';
-import { getTerms } from '../terms.ts';
+import { sessionApi } from './api.ts';
+import { describePerson, SignOutButton, usePerson } from './login.tsx';
+import { formatDay } from './parts/format.ts';
+import { Notice } from './parts/notice.tsx';
+import { TermsLinks, TermsPoints } from './parts/terms-links.tsx';
+import { getTerms } from './terms.ts';
 
 interface AgreementProps {
   /**
@@ -22,7 +22,7 @@ export function Agreement({ leaving, onAgreed }: AgreementProps) {
   const isMember = leaving !== undefined;
   const terms = getTerms();
   const agree = useMutation({
-    mutationFn: (version: string) => api.agree(version),
+    mutationFn: (version: string) => sessionApi.agree(version),
     onSuccess: onAgreed,
   });
   const title = isMember ? '新しい利用規約への同意' : '利用規約への同意';

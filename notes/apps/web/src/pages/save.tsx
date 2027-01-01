@@ -1,12 +1,12 @@
 import { MEMO_MAX, type ProjectSummary } from '@brainoid/contract';
 import { readPageUrl, readShared, type SharedPage } from '@brainoid/document';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { connectionsKey, notePath, SAVE_PATH } from '../links.ts';
 import { CopyButton } from '../parts/copy-button.tsx';
-import { Notice } from '../parts/notice.tsx';
 
 /**
  * 読んでいるWebのページを、「Web記事」のノートにする。スマホの共有ボタンや、PCのブックマークから開く。

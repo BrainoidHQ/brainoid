@@ -12,7 +12,7 @@ Brainoid is a family of open source products, developed together in one reposito
 
 ## Getting started
 
-The products look separate, but for now one server in [`notes/apps/api`](notes/apps/api/) runs all of them. They share one set of tools and dependency versions, and you run every command at the top of the repository. Settings in Google Cloud that the products share, such as sign-in, are in [`infra`](infra/).
+The products look separate, but for now one server in [`notes/apps/api`](notes/apps/api/) runs all of them. They share one set of tools and dependency versions, and you run every command at the top of the repository. What their pages have in common, such as buttons and error messages, is in [`shared`](shared/), and settings in Google Cloud that they share, such as sign-in, are in [`infra`](infra/).
 
 To run Brainoid on your machine, follow [Getting started](notes/README.md#getting-started) in Brainoid Notes.
 

@@ -1,11 +1,11 @@
 import { AUTO_LIMIT_MAX } from '@brainoid/account/contract';
+import { accountApi, balanceKey } from '@brainoid/account-web/api.ts';
+import { useAutoLimit } from '@brainoid/account-web/balance.tsx';
 import { type Schedule, timesPerMonth } from '@brainoid/contract';
+import { usesBalance } from '@brainoid/shared-web/ai.ts';
+import { formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useQuery } from '@tanstack/react-query';
-import { accountApi, balanceKey } from '../account/api.ts';
-import { useAutoLimit } from '../account/balance.tsx';
-import { usesBalance } from '../ai.ts';
-import { formatYen } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
 
 /** まだ動いたことがないときの、1回の費用の目安（円）。Webを調べると、読む量が増える。 */
 const TYPICAL_YEN = { web: 50, notes: 10 };

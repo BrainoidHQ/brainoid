@@ -1,4 +1,4 @@
-import type { Terms } from '@brainoid/contract';
+import type { Terms } from '@brainoid/shared-contract';
 import { useState } from 'react';
 import { getNextTerms } from '../terms.ts';
 import { accountUrl } from '../urls.ts';

@@ -6,15 +6,15 @@ import {
   type Coupon,
   GIVEN_MONTHS,
 } from '@brainoid/account/contract';
+import { accountApi } from '@brainoid/account-web/api.ts';
+import { formatDate, formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router';
-import { accountApi } from '../../account/api.ts';
 import { ADMIN_PATH } from '../../links.ts';
-import { formatDate, formatYen } from '../../parts/format.ts';
 import { FreshLink } from '../../parts/fresh-link.tsx';
-import { Notice } from '../../parts/notice.tsx';
-import { accountUrl } from '../../urls.ts';
 
 const queryKey = ['coupons'];
 

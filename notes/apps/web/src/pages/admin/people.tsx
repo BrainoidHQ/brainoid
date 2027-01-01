@@ -1,4 +1,5 @@
 import { GIFT_MAX, GIVEN_MONTHS } from '@brainoid/account/contract';
+import { accountApi } from '@brainoid/account-web/api.ts';
 import {
   PEOPLE_MAX,
   type PeopleView,
@@ -6,18 +7,22 @@ import {
   STOP_REASON_MAX,
   USAGE_DAYS,
 } from '@brainoid/contract';
+import { getContactEmail } from '@brainoid/shared-web/contact.ts';
+import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import {
+  formatDate,
+  formatDollars,
+  formatMegabytes,
+  formatYen,
+} from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { accountApi } from '../../account/api.ts';
 import { api } from '../../api.ts';
-import { getContactEmail } from '../../contact.ts';
 import { ADMIN_PATH } from '../../links.ts';
 import { Avatar } from '../../parts/avatar.tsx';
 import { Choice, Choices } from '../../parts/choice.tsx';
-import { Confirm } from '../../parts/confirm.tsx';
-import { formatDate, formatDollars, formatMegabytes, formatYen } from '../../parts/format.ts';
-import { Notice } from '../../parts/notice.tsx';
 
 const queryKey = ['people'];
 const VIEWS: [PeopleView, string][] = [

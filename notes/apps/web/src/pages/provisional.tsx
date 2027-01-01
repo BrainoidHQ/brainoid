@@ -1,11 +1,11 @@
 import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { notePath, projectPath, provisionalPath } from '../links.ts';
 import { NoteLines } from '../parts/note-lines.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { InProject } from './in-project.tsx';
 
 export function ProvisionalRoute() {

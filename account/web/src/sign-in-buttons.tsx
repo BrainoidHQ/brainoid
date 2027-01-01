@@ -1,8 +1,8 @@
 import { SIGN_IN_PROVIDERS, type SignInProvider } from '@brainoid/account/contract';
+import { PROVIDER_NAMES } from '@brainoid/shared-web/login.tsx';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
-import { PROVIDER_NAMES } from '../login.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { getServices } from './services.ts';
 
 /** サービスを選んでログインする。済むと、画面がその人のものになる。 */

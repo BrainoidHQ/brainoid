@@ -1,17 +1,17 @@
 import type { LoginDevice } from '@brainoid/account/contract';
+import { formatTime } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api.ts';
-import { formatTime } from '../parts/format.ts';
-import { Notice } from '../parts/notice.tsx';
+import { accountApi } from './api.ts';
 
 const KEY = ['devices'];
 
 /** ログインしている端末。なくした端末や、心当たりのない端末を、ここから切る。 */
 export function Devices() {
   const queries = useQueryClient();
-  const devices = useQuery({ queryKey: KEY, queryFn: api.listDevices });
+  const devices = useQuery({ queryKey: KEY, queryFn: accountApi.listDevices });
   const onSuccess = () => queries.invalidateQueries({ queryKey: KEY });
-  const signOutOthers = useMutation({ mutationFn: api.signOutOthers, onSuccess });
+  const signOutOthers = useMutation({ mutationFn: accountApi.signOutOthers, onSuccess });
   const others = devices.data?.filter(({ isCurrent }) => !isCurrent) ?? [];
   return (
     <section>
@@ -45,7 +45,7 @@ interface DeviceLineProps {
 
 function DeviceLine({ device, onSuccess }: DeviceLineProps) {
   const { id, name, seenAt, isCurrent } = device;
-  const signOut = useMutation({ mutationFn: () => api.signOutDevice(id), onSuccess });
+  const signOut = useMutation({ mutationFn: () => accountApi.signOutDevice(id), onSuccess });
   return (
     <li>
       <div className="line">

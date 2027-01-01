@@ -1,4 +1,4 @@
-import type { Terms } from '@brainoid/contract';
+import type { Terms } from '@brainoid/shared-contract';
 import { getTerms } from '../terms.ts';
 
 export function TermsLinks({ terms }: { terms: Terms }) {

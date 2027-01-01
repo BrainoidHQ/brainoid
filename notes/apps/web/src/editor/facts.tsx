@@ -27,6 +27,7 @@ import {
   readImage,
   toName,
 } from '@brainoid/document';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import {
@@ -44,7 +45,6 @@ import { chooseImages, refuseImage, sendImage } from '../images/images.ts';
 import { checkImage, imagesIn } from '../images/shrink.ts';
 import { connectionsKey, notePath } from '../links.ts';
 import { ChoiceField, type FieldChoice } from '../parts/choice-field.tsx';
-import { Notice } from '../parts/notice.tsx';
 import { ValueText } from '../parts/value-text.tsx';
 import { useSteadyText } from './steady-text.ts';
 import { type Tidied, TidiedMark, TidiedNote } from './tidied.tsx';
