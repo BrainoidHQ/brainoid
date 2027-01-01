@@ -118,6 +118,27 @@ test('保存先は、初めは選んでもらい、次からは前に保存し�
   await context.close();
 });
 
+test('Androidの共有ボタンに出すための設定を、ブラウザが読み取れる', async ({ browser }) => {
+  const { context, page, problems } = await start(browser);
+  const devtools = await context.newCDPSession(page);
+  const { data = '', errors } = await devtools.send('Page.getAppManifest');
+  expect(errors).toEqual([]);
+  const { icons, share_target: target } = JSON.parse(data);
+  for (const { src } of icons) {
+    const icon = await page.request.get(src);
+    expect(icon.headers()['content-type']).toBe('image/png');
+  }
+  // URLは、本文の欄に入って届く。
+  const { title, text } = target.params;
+  const shared = new URLSearchParams({ [title]: '記事の題名', [text]: 'https://example.com/a' });
+  await page.goto(`${target.action}?${shared}`);
+  await expect(page.getByLabel('タイトル')).toHaveValue('記事の題名');
+  await expect(page.getByLabel('URL')).toHaveValue('https://example.com/a');
+  await expect(page.getByLabel('ひとこと')).toHaveValue('');
+  expect(problems).toEqual([]);
+  await context.close();
+});
+
 test('何も届かずに開くと、共有ボタンとブックマークから開く方法を見せる', async ({ browser }) => {
   const { context, page, problems } = await start(browser);
   await page.goto('/account');

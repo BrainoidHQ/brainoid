@@ -114,7 +114,7 @@ Every open line of a checklist is a task. Open the note named `やること` (ta
 
 The save screen at `/save` turns the web page you are reading into a note of the type "Web article" (`Web記事`). The note gets the title of the page, its address in the property `URL`, and, if you write one, a comment (`ひとこと`) as its text. The article itself is not copied, and the server never visits the page.
 
-Open `/save` without an address to see how to reach it from the share button of an iPhone, through the Shortcuts app, and from a bookmark on a computer. The account page links to it.
+Open `/save` without an address to see how to reach it from the share button of a phone and from a bookmark on a computer. The account page links to it. An iPhone needs a shortcut in the Shortcuts app, because Safari does not let web apps appear in the share sheet. On Android, Chrome adds Brainoid Notes to the share sheet once it is installed on the home screen (`apps/web/public/manifest.webmanifest`).
 
 | Parameter | Contents                                                                                       |
 | --------- | ---------------------------------------------------------------------------------------------- |

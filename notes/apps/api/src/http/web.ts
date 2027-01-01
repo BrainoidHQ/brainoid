@@ -4,6 +4,9 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import type { Env, Hono } from 'hono';
 import { AppError } from './errors.ts';
 
+/** 決まったURLで配るファイル。 */
+const FILES = ['/favicon.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
+
 /**
  * 画面のファイルを配る。APIと同じイメージに入れるので、画面とAPIの版がずれず、
  * 前の版に戻すときも一緒に戻る。CDNを前に置けば、そのままキャッシュされる。
@@ -25,7 +28,7 @@ export function serveWeb<E extends Env>(app: Hono<E>, directory: string): void {
       throw new AppError('not_found', 'ファイルがありません');
     },
   );
-  app.get('/favicon.svg', serveStatic({ root }));
+  for (const path of FILES) app.get(path, serveStatic({ root }));
 
   // それ以外のURLは画面側で振り分ける。
   app.get('*', (c) => {
