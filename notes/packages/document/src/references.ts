@@ -34,6 +34,9 @@ export interface Reference {
 // * と ~~ は書式の記号なので含めない。`**https://...**` の閉じる記号を飲み込まないため。
 const URL_CHARACTER = String.raw`(?:[\w\-.:/?#@!$&'+,;=%]|~(?!~))`;
 const URL_BODY = String.raw`https?://(?:${URL_CHARACTER}|\(${URL_CHARACTER}*\))+`;
+// 入れた画像などの、ファイルの場所。ふつうの文の中の「/files/…」と取り違えないように、リンクと画像の行き先でだけ読む。
+const FILE_URL = `/files/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}`;
+const PLACE = `(?:${URL_BODY}|${FILE_URL})`;
 
 // メールアドレスの途中の @ は、メンションにしない。日本語入力のままの「＠」でもよい。
 const AT = String.raw`(?<![\w.+\-])[@＠]`;
@@ -42,8 +45,8 @@ const MENTIONED = String.raw`[\w\-]+|[\p{L}\p{M}\p{N}_\-]+`;
 
 const SOURCE = [
   String.raw`(?<at>${AT})?\[\[(?<title>[^[\]\n]{1,${NOTE_TITLE_MAX + 100}})\]\]`,
-  String.raw`!\[(?<alt>[^[\]\n]*)\]\((?<image>${URL_BODY})\)`,
-  String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${URL_BODY})\)`,
+  String.raw`!\[(?<alt>[^[\]\n]*)\]\((?<image>${PLACE})\)`,
+  String.raw`\[(?<label>[^[\]\n]+)\]\((?<href>${PLACE})\)`,
   String.raw`(?<!\w)(?<bare>${URL_BODY})`,
   `${AT}(?<name>${MENTIONED})`,
 ].join('|');
@@ -116,6 +119,13 @@ export function isUrl(text: string): boolean {
   const found = matchReference(text, 0);
   return found?.target.kind === 'url' && found.target.url === text;
 }
+
+const FILES = '/files/';
+const ONLY_FILE_URL = new RegExp(`^${FILE_URL}$`, 'u');
+/** 入れたファイルを指すURLと、そこから読み取る番号。だれが見られるかは、開くときにサーバーが確かめる。 */
+export const fileUrl = (id: string) => FILES + id;
+export const fileIdOf = (url: string): string | null =>
+  ONLY_FILE_URL.test(url) ? url.slice(FILES.length) : null;
 
 const ANY_URL = new RegExp(URL_BODY, 'gu');
 

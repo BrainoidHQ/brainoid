@@ -3,6 +3,7 @@
  * ほかの場所は、名前とぶつかる心配をせずに、あとから足せる。
  */
 
+export const ACCOUNT_PATH = '/account';
 /** 読んでいるWebのページを保存する画面。`?url=…&title=…` を付けて、ほかのアプリから開く。 */
 export const SAVE_PATH = '/save';
 /** 運営する人だけが開ける場所。ほかの画面からは、つながない。 */
@@ -24,6 +25,10 @@ export const chatPath = (slug: string, chatId?: string) =>
   `${projectPath(slug)}/chat${chatId ? `/${chatId}` : ''}`;
 export const historyPath = (slug: string, noteId: string) =>
   `${projectPath(slug)}/history/${noteId}`;
+
+/** 入れた画像と録音の一覧と、容量を空ける場所。プロジェクトではなく、人ごとに分かれる。 */
+export const FILES_PATH = '/files';
+export const TRASH_PATH = `${FILES_PATH}?in=trash`;
 
 /**
  * 一般公開したノートと一覧は、参加者が書く画面と同じURLで読める。

@@ -14,6 +14,7 @@ import { CouponsPage } from './pages/admin/coupons.tsx';
 import { PeoplePage } from './pages/admin/people.tsx';
 import { PublicationsPage } from './pages/admin/publications.tsx';
 import { Agreement, isLeaving } from './pages/agreement.tsx';
+import { FilePage, FilesPage } from './pages/files.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { Landing } from './pages/landing.tsx';
@@ -47,6 +48,8 @@ export function App() {
         <Route index element={<ProjectsPage />} />
         <Route path="/account" element={<AccountPage />} />
         <Route path={SAVE_PATH} element={<SavePage />} />
+        <Route path="/files" element={<FilesPage />} />
+        <Route path="/files/:fileId" element={<FilePage />} />
         <Route path="/admin" element={<Admins />}>
           <Route index element={<AdminPage />} />
           <Route path="coupons" element={<CouponsPage />} />

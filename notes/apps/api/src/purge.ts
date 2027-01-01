@@ -1,6 +1,11 @@
 import { expireCredits } from '@brainoid/account';
 import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
-import { removeFiles, removeProjectFiles, removeUnfinishedFiles } from '@brainoid/drive';
+import {
+  removeFiles,
+  removeOldTrash,
+  removeProjectFiles,
+  removeUnfinishedFiles,
+} from '@brainoid/drive';
 import { and, desc, eq, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import {
@@ -24,6 +29,8 @@ export interface Purged {
   projects: number;
   notes: number;
   recordings: number;
+  /** ごみ箱に入れて30日たったファイル。 */
+  trashed: number;
   invites: number;
   versions: number;
   updates: number;
@@ -74,6 +81,7 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
           .returning({ id: recordings.id });
       }),
     ),
+    trashed: await count(removeOldTrash(db, now)),
     invites: await count(
       db
         .delete(projectInvites)

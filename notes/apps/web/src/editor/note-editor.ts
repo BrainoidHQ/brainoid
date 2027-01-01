@@ -61,6 +61,8 @@ interface NoteEditorOptions {
   /** この名前の、エージェントのノートがあるか。 */
   isAgent(title: string): boolean;
   onAsk(request: AskedLine): void;
+  /** 画像のファイルを貼ったか、落とした。 */
+  onImages: ((files: File[]) => void) | undefined;
   /** 本文に、AIの返事か、頼んだ行が出てきた。 */
   onAiUsed(): void;
   /** AIの返事のアイコンを押した。 */
@@ -157,6 +159,7 @@ export function createNoteEditor(options: NoteEditorOptions): NoteEditor {
       onCrossed: (text) => repeats.expect(text),
       $takeRequest: () => asks?.$take() ?? null,
       onAsk: options.onAsk,
+      onImages: options.onImages,
       $takeFact: (line) => {
         const name = $takeFactLine(line, facts);
         if (name !== null) $onUpdate(() => options.onFactTaken(name));

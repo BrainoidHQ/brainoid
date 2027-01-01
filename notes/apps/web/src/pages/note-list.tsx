@@ -106,7 +106,7 @@ function Recent({ slug, form }: { slug: string; form: ListForm }) {
         </Link>
       )}
       {form === 'grid' ? (
-        <NoteGrid pathOf={(title) => notePath(slug, title)} notes={notes} />
+        <NoteGrid slug={slug} pathOf={(title) => notePath(slug, title)} notes={notes} />
       ) : (
         <NoteLines slug={slug} notes={notes} />
       )}

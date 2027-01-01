@@ -66,8 +66,16 @@ describe('Cloud Storageの、期限つきのURL', () => {
   });
 
   it('開くURLは、10分だけ使える', async () => {
-    const url = await storage.linkTo('project/file');
+    const url = await storage.linkTo('project/file', { type: 'image/png' });
     expect(new URL(url).searchParams.get('X-Goog-Expires')).toBe('600');
+    expect(isSigned('GET', url, {})).toBe(true);
+  });
+
+  it('保存するURLは、ファイルの名前も決める', async () => {
+    const url = await storage.linkTo('project/file', { type: 'image/png', saveAs: "猫's (1).png" });
+    expect(new URL(url).searchParams.get('response-content-disposition')).toBe(
+      "attachment; filename*=UTF-8''%E7%8C%AB%27s%20%281%29.png",
+    );
     expect(isSigned('GET', url, {})).toBe(true);
   });
 });

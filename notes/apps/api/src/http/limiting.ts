@@ -13,8 +13,8 @@ import { AppError } from './errors.ts';
 const HOUR_MS = 60 * 60 * 1000;
 /** 取り込みは、本文を丸ごとメモリに載せる。1台で同時に進めるのは1つだけにする。 */
 const IMPORT_WAIT_MS = 3_000;
-/** 1つの返事は、Cloud Runが30秒で打ち切る。送り終えた合図が来なくても、この時間で終わったとみなす。 */
-const EXPORT_LIMIT_MS = 60_000;
+/** 画像の多い書き出しは、Cloud Runが打ち切る15分まで続く。送り終えた合図が来なくても、この時間で終わったとみなす。 */
+const EXPORT_LIMIT_MS = 15 * 60_000;
 
 /** 短い間に多くのことをした相手に、いつ試せばよいかを伝える。 */
 function tooMany(waitMs: number): AppError {

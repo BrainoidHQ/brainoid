@@ -8,7 +8,9 @@ import {
 } from '@brainoid/contract';
 import {
   CELL_BREAK,
+  fileIdOf,
   formatMarkdown,
+  isShowable,
   type Line,
   lineText,
   linkedTitles,
@@ -23,6 +25,7 @@ import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import {
   links,
+  noteFiles,
   noteProperties,
   noteSearch,
   noteSnapshots,
@@ -99,6 +102,11 @@ export async function indexNote(
         await recordChanges(tx, note, noteKey(facts.type), changes);
       }
     }
+    await saveFiles(
+      tx,
+      noteId,
+      timed(() => findFilesIn(facts, lines)),
+    );
     await saveSearch(tx, note, note.lastSeq, bodyText(withFacts(withoutImages(facts), lines)));
     await saveTasks(
       tx,
@@ -340,6 +348,30 @@ async function announceLinks(
   }
 }
 
+// ---- 入れた画像 ----
+
+/** 欄と本文にある、入れた画像の番号と、それを画像として見せているか。 */
+function findFilesIn({ properties }: NoteFacts, lines: readonly Line[]): Map<string, boolean> {
+  const found = new Map<string, boolean>();
+  const texts = [...properties.flatMap(({ values }) => values), ...lines.map(maskedLine)];
+  for (const { target } of texts.flatMap(scanReferences)) {
+    if (target.kind !== 'image' && target.kind !== 'url') continue;
+    const fileId = fileIdOf(target.url);
+    if (fileId) found.set(fileId, target.kind === 'image' || found.get(fileId) === true);
+  }
+  return found;
+}
+
+async function saveFiles(
+  tx: Queryable,
+  noteId: string,
+  found: ReadonlyMap<string, boolean>,
+): Promise<void> {
+  await tx.delete(noteFiles).where(eq(noteFiles.noteId, noteId));
+  const rows = [...found].map(([fileId, isShown]) => ({ noteId, fileId, isShown }));
+  if (rows.length) await tx.insert(noteFiles).values(rows);
+}
+
 // ---- やること ----
 
 /** やることの写しを入れ替え、増えたか減った行が並ぶところに知らせる。saveSearchの後に呼ぶ。 */
@@ -386,7 +418,10 @@ const bodyText = (lines: readonly Line[]): string =>
     .map((line) =>
       readableText(line)
         .replace(/\[\[([^\]]+)\]\]/g, '$1')
-        .replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, '$1 $2')
+        // 入れた画像の番号を探す人はいない。
+        .replace(/!?\[([^\]]*)\]\(([^)]*)\)/g, (_, label: string, url: string) =>
+          fileIdOf(url) ? label : `${label} ${url}`,
+        )
         .trim(),
     )
     .filter(Boolean)
@@ -417,7 +452,7 @@ const withoutImages = ({ type, properties }: NoteFacts): NoteFacts => ({
 function firstImage(lines: readonly Line[]): string | null {
   for (const line of lines) {
     for (const { target } of scanReferences(maskedLine(line))) {
-      if (target.kind === 'image' && target.url.startsWith('https://')) return target.url;
+      if (target.kind === 'image' && isShowable(target.url)) return target.url;
     }
   }
   return null;

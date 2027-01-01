@@ -34,6 +34,7 @@ import { jobOf } from '../ai/spending.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, recordings, users } from '../db/schema.ts';
+import { reportUnerased } from '../files/files.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { loadDocument } from '../notes/content.ts';
@@ -54,7 +55,7 @@ export interface RecordingDependencies extends AskingDependencies {
 type Row = typeof recordings.$inferSelect;
 
 function requireDrive({ drive }: RecordingDependencies): Drive {
-  if (drive) return drive;
+  if (drive?.holds('recordings')) return drive;
   throw new AppError('not_found', 'このサーバーでは、録音を預かれません');
 }
 
@@ -182,7 +183,7 @@ export async function startRecording(
     // 送り終えるのに何分もかかるので、ここでは取り置かずに戻し、議事録を頼んだときに取る。
     const reserved = await requireWhole(tx, deps, userId, input.seconds, false);
     await cancel(tx, jobOf(reserved.id));
-    const file = { projectId: project.id, userId, name, type, size };
+    const file = { projectId: project.id, userId, shelf: 'recordings', name, type, size } as const;
     const { id: fileId, upload } = await drive.start(tx, file);
     const [row] = await tx
       .insert(recordings)
@@ -375,6 +376,3 @@ export async function eraseRecording(
   // すぐに消す。置き場につながらなくても、1日1回の片付けで、もう一度消す。
   await drive?.sweep(db, reportUnerased);
 }
-
-export const reportUnerased = (err: unknown, fileId: string) =>
-  log.error({ err, fileId }, 'ファイルの中身を消せませんでした。あとで、もう一度消します');

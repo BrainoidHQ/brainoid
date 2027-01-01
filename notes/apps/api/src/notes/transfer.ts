@@ -19,13 +19,15 @@ import {
   withoutTaken,
 } from '@brainoid/document';
 import { createDocument, leastSizeOf } from '@brainoid/document/server';
+import { type Drive, listProjectFiles, type StoredFile } from '@brainoid/drive';
 import { and, asc, desc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
-import { strToU8, Zip, ZipDeflate } from 'fflate';
+import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import { usernamesOf } from '../auth/usernames.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, noteAliases, noteSnapshots, notes, noteUpdates } from '../db/schema.ts';
-import { noteNotFound } from '../http/errors.ts';
+import { AppError, noteNotFound } from '../http/errors.ts';
 import { asNow, timed } from '../limits/work.ts';
+import { log } from '../log.ts';
 import { withAccess } from '../projects/access.ts';
 import { getProject } from '../projects/projects.ts';
 import { isOpenableBy } from './content.ts';
@@ -163,19 +165,35 @@ async function lastModel(db: Queryable, noteId: string): Promise<string | null> 
   return run?.model ?? null;
 }
 
+/** zipの決まりで、これより大きいものは、ふつうの形では作れない（4GB）。ノートの分を空けておく。 */
+const IMAGES_MAX_BYTES = 3.5 * 1024 ** 3;
+
 /**
- * すべてのノートを、OKFの形の1つのzipにして、作りながら送る。ノートが多くても、本文はメモリに溜めない。
- * 最後に、すべてのノートの一覧（index.md）を足す。送っている間に、読む人が外されたら、そこで打ち切る。
+ * すべてのノートと、入れた画像を、OKFの形の1つのzipにして、作りながら送る。多くても、メモリには溜めない。
+ * ノートの後に、すべてのノートの一覧（index.md）と、画像（files/）を足す。
+ * 送っている間に、読む人が外されたら、そこで打ち切る。
  */
-export function exportProject(
-  db: Database,
+export async function exportProject(
+  { db, drive }: { db: Database; drive: Drive | null },
   project: ProjectSummary,
   userId: string,
   /** 送り終えるか、相手が切ったときに呼ぶ。 */
   onEnd: () => void,
-): ReadableStream<Uint8Array> {
+): Promise<ReadableStream<Uint8Array>> {
+  const images = nameImages(await listProjectFiles(db, project.id, 'images'));
+  if (images.reduce((sum, { file }) => sum + file.size, 0) > IMAGES_MAX_BYTES) {
+    onEnd();
+    throw new AppError(
+      'too_large',
+      '画像が多すぎて、1つのzipにできません。いらない画像をごみ箱に入れてから、もう一度試してください',
+    );
+  }
+  const pathOf = new Map(images.map(({ file, path }) => [file.id, path]));
+  const findStored = (id: string) => pathOf.get(id) ?? null;
   let files: ProjectFiles | null = null;
   let done = 0;
+  let image: { entry: ZipPassThrough; reader: ReadableStreamDefaultReader<Uint8Array> } | null =
+    null;
   const entries: (IndexEntry & { updatedAt: Date })[] = [];
   let zip: Zip;
   const add = (name: string, text: string, updatedAt: Date) => {
@@ -184,9 +202,37 @@ export function exportProject(
     zip.add(file);
     file.push(strToU8(text), true);
   };
+  /** 次の画像を送り始める。もうなければfalse。 */
+  const openImage = async (): Promise<boolean> => {
+    for (let next = images.shift(); drive && next; next = images.shift()) {
+      await getProject(db, userId, project.slug);
+      const { file, path } = next;
+      const body = await drive.read(file).catch((err: unknown) => {
+        // 書き出している間に消された画像は飛ばす。
+        log.warn({ err, fileId: file.id }, '画像を書き出せませんでした');
+        return null;
+      });
+      if (!body) continue;
+      const entry = new ZipPassThrough(path);
+      entry.mtime = inZip(file.createdAt);
+      zip.add(entry);
+      image = { entry, reader: body.getReader() };
+      return true;
+    }
+    return false;
+  };
+  const sendImages = async () => {
+    if (!image && !(await openImage())) return zip.end();
+    if (!image) return;
+    const { done: isLast, value } = await image.reader.read();
+    image.entry.push(value ?? new Uint8Array(), isLast);
+    if (isLast) image = null;
+  };
   // 作るのは、呼び終えてから、読まれるたびに少しずつになる。
   const withPayer = asNow();
+  let isNotesDone = false;
   const pull = async () => {
+    if (isNotesDone) return sendImages();
     files ??= await nameFiles(db, project);
     const { ids, names, find } = files;
     // 何も送らずに終えると、続きを読んでもらえない。送れるものが見つかるまで進む。
@@ -204,7 +250,7 @@ export function exportProject(
       const { title, kind, facts, excerpt, updatedAt } = note;
       add(
         file,
-        timed(() => formatNoteFile(note, find)),
+        timed(() => formatNoteFile(note, find, findStored)),
         updatedAt,
       );
       const written = facts.properties.find(({ name }) => name === 'description')?.values[0];
@@ -218,7 +264,7 @@ export function exportProject(
       timed(() => formatIndexFile(project.name, entries, find)),
       new Date(),
     );
-    zip.end();
+    isNotesDone = true;
   };
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -233,12 +279,28 @@ export function exportProject(
         controller.close();
       });
     },
-    cancel: onEnd,
+    cancel: async (reason) => {
+      onEnd();
+      await image?.reader.cancel(reason);
+    },
     pull: () =>
       withPayer(pull).catch((error: unknown) => {
         onEnd();
         throw error;
       }),
+  });
+}
+
+/** 画像を、入れたときの名前で置く場所。同じ名前になったら、番号を付ける。 */
+function nameImages(files: readonly StoredFile[]): { file: StoredFile; path: string }[] {
+  const used = new Set<string>();
+  return files.map((file) => {
+    const base = noteFileName(file.name.replace(/\.[^.]*$/, '')).replace(/\.md$/, '');
+    const extension = file.type.replace(/^image\//, '').replace('jpeg', 'jpg');
+    let path = `files/${base}.${extension}`;
+    for (let n = 2; used.has(path.toLowerCase()); n++) path = `files/${base} (${n}).${extension}`;
+    used.add(path.toLowerCase());
+    return { file, path };
   });
 }
 

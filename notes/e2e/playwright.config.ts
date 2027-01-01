@@ -22,8 +22,8 @@ const shared = {
 export const AUTH_ACCOUNTS_URL = `http://127.0.0.1:${AUTH_PORT}/emulator/v1/projects/demo-brainoid/accounts`;
 /** 定価の1ドル分を250円とする。お試しは、試験の途中で使い切らない額にする。 */
 const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250' };
-/** 録音の置き場。録音を受け取るサーバーと、文字にするワーカーで共有する。 */
-const FILES_DIR = join(tmpdir(), 'brainoid-e2e-files');
+/** 録音と画像の置き場。受け取るサーバーと、録音を文字にするワーカーで共有する。 */
+export const FILES_DIR = join(tmpdir(), 'brainoid-e2e-files');
 /** 使い始める前に、同意してもらう規約。 */
 export const TERMS = {
   version: '2026-01-15',

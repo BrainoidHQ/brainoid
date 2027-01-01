@@ -1,6 +1,7 @@
 import { dayOf, dayTitle, type Recording } from '@brainoid/contract';
 import { useSyncExternalStore } from 'react';
-import { ApiError, api, offline } from '../api.ts';
+import { api } from '../api.ts';
+import { holdWindow, put } from '../sending.ts';
 
 /** 録音のファイルを読み、送るところ。 */
 
@@ -92,8 +93,7 @@ function update(id: string, sending: Sending | null): void {
   if (sending) sendings.set(id, sending);
   else sendings.delete(id);
   for (const listener of listeners) listener();
-  const isBusy = [...sendings.values()].some(({ error }) => !error);
-  window.onbeforeunload = isBusy ? (event) => event.preventDefault() : null;
+  holdWindow(id, sending !== null && !sending.error);
 }
 
 /** 録音を消すときは、送るのもやめる。 */
@@ -142,7 +142,12 @@ export async function sendRecording(
     };
     show(isSent ? 1 : 0);
     try {
-      if (!isSent) await put(upload, file, show, signal);
+      if (!isSent) {
+        await put(upload, file, (loaded) => show(loaded / file.size), {
+          signal,
+          expired: '時間がたったので、送れません。録音を選び直してください',
+        });
+      }
       isSent = true;
       if (signal.aborted) return;
       await api.requestMinutes(slug, noteId, id);
@@ -154,31 +159,4 @@ export async function sendRecording(
   };
   void attempt();
   return recording;
-}
-
-/** fetchでは、どこまで送ったかがわからない。 */
-function put(
-  { url, headers }: { url: string; headers: Record<string, string> },
-  file: File,
-  onProgress: (progress: number) => void,
-  signal: AbortSignal,
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open('PUT', url);
-    for (const [name, value] of Object.entries(headers)) request.setRequestHeader(name, value);
-    request.upload.onprogress = ({ loaded }) => onProgress(Math.min(1, loaded / file.size));
-    request.onerror = () => reject(offline());
-    request.onabort = () => reject(signal.reason);
-    signal.addEventListener('abort', () => request.abort());
-    request.onload = () => {
-      // 412は、もう届いている。届いた知らせだけが、途中で切れていた。
-      if (request.status < 300 || request.status === 412) resolve();
-      else if (request.status < 500 && request.status !== 408 && request.status !== 429) {
-        // 送り先は、1時間で使えなくなる。
-        reject(new ApiError('internal', '時間がたったので、送れません。録音を選び直してください'));
-      } else reject(new ApiError('internal', '録音を送れませんでした。もう一度試してください'));
-    };
-    request.send(file);
-  });
 }

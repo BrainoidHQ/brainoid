@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { linkFiles, noteFileName, unlinkFiles } from '../src/file-links.ts';
-import { formatMarkdown, type Line, parseMarkdown } from '../src/index.ts';
+import {
+  linkFiles,
+  linkStored,
+  noteFileName,
+  unlinkFiles,
+  unlinkStored,
+} from '../src/file-links.ts';
+import { fileUrl, formatMarkdown, type Line, parseMarkdown } from '../src/index.ts';
 import { random } from './random.ts';
 
 const find = (title: string) => ({ title, file: noteFileName(title) });
@@ -114,5 +120,50 @@ describe('ファイルへのリンク', () => {
       const markdown = formatMarkdown(lines);
       expect(parseMarkdown(unlinkFiles(link(markdown)))).toEqual(parseMarkdown(markdown));
     }
+  });
+});
+
+describe('一緒に書き出した画像', () => {
+  const id = '0198c0de-0000-7000-8000-00000000000a';
+  const other = '0198c0de-0000-7000-8000-00000000000b';
+  const url = fileUrl(id);
+  const path = 'files/旅 (1).jpg';
+  const save = (markdown: string) => linkStored(markdown, (one) => (one === id ? path : null));
+  const load = (markdown: string) => unlinkStored(markdown, (one) => (one === path ? id : null));
+
+  it.each([
+    [`![](${url})`, '![](files/旅%20%281%29.jpg)'],
+    [`図は![空 \\*](${url})。`, '図は![空 \\*](files/旅%20%281%29.jpg)。'],
+    [`| ![a\\|b](${url}) |\n| --- |`, '| ![a\\|b](files/旅%20%281%29.jpg) |\n| --- |'],
+    [`[写真](${url})`, '[写真](files/旅%20%281%29.jpg)'],
+  ])('%s', (markdown, saved) => {
+    expect(save(markdown)).toBe(saved);
+    expect(load(saved)).toBe(markdown.replace('\\*', '*'));
+  });
+
+  it('一緒に書き出していない画像と、コードの中は、そのまま残す', () => {
+    for (const markdown of [
+      `![](${fileUrl(other)})`,
+      `\`![](${url})\``,
+      `\`\`\`\n![](${url})\n\`\`\``,
+      '![](https://e.com/a.png)',
+    ]) {
+      expect(save(markdown)).toBe(markdown);
+    }
+  });
+
+  it('ほかの道具の書き方も読み、外のURLは、ファイルを探さない', () => {
+    const asked: string[] = [];
+    const find = (one: string) => {
+      asked.push(one);
+      return one.endsWith('.png') ? id : null;
+    };
+    expect(unlinkStored('![図](../images/a%20b.png "題")', find)).toBe(`![図](${url})`);
+    expect(unlinkStored('![](<images/a b.png>)', find)).toBe(`![](${url})`);
+    expect(unlinkStored('[](a.png)', find)).toBe(`[a.png](${url})`);
+    expect(unlinkStored('![](a.txt) ![](https://e.com/a.png) ![](//e.com/a.png)', find)).toBe(
+      '![](a.txt) ![](https://e.com/a.png) ![](//e.com/a.png)',
+    );
+    expect([...new Set(asked)]).toEqual(['../images/a b.png', 'images/a b.png', 'a.png', 'a.txt']);
   });
 });

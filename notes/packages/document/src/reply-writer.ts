@@ -246,7 +246,7 @@ export class ReplyWriter {
     const places = scanReferences(text).flatMap(({ target, start, end }) => {
       if (start >= to || end <= from) return [];
       if (target.kind === 'url' && this.isUnwanted(target)) {
-        return [start + text.slice(start).search(/https?:/) + 1];
+        return [start + text.slice(start).search(/https?:|\/files\//) + 1];
       }
       const isFigure =
         target.kind === 'image' || target.kind === 'icon' || addresseeOf(target) !== null;

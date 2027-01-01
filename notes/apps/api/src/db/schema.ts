@@ -403,6 +403,21 @@ export const links = pgTable(
   ],
 );
 
+/** 欄と本文にある、入れた画像の写し。番号はpackages/driveのもので、外部キーは付けない。 */
+export const noteFiles = pgTable(
+  'note_files',
+  {
+    noteId: noteId(),
+    fileId: uuid().notNull(),
+    /** 画像として見せているか。リンクだけなら、ノートを一般公開しても見せない。 */
+    isShown: boolean().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.noteId, table.fileId] }),
+    index('note_files_file_idx').on(table.fileId),
+  ],
+);
+
 /** 終わっていないチェックリストの行の写し。「やること」と、日付のノートに集めて見せる。 */
 export const noteTasks = pgTable(
   'note_tasks',

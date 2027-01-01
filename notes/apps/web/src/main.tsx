@@ -7,6 +7,7 @@ import { ApiError, api, isBriefWait } from './api.ts';
 import { App } from './app.tsx';
 import { AuthProvider, connectAuth } from './auth.tsx';
 import { prepareContact } from './contact.ts';
+import { prepareImages } from './images/available.ts';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
 import { prepareSignup } from './signup.ts';
@@ -53,6 +54,7 @@ try {
     ai,
     recordings,
     usesBalance,
+    images,
     inviteOnly,
     contactEmail,
     ...terms
@@ -60,6 +62,7 @@ try {
   const auth = connectAuth(config);
   syncWith(syncUrl);
   prepareAi({ ai, recordings, usesBalance });
+  prepareImages(images, recordings);
   prepareSignup(inviteOnly);
   prepareContact(contactEmail);
   prepareTerms(terms);

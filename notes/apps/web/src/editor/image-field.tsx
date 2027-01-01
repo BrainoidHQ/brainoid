@@ -1,16 +1,21 @@
 import { $insertImage, imageText } from '@brainoid/document';
 import type { LexicalEditor } from 'lexical';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
+import { chooseImages } from '../images/images.ts';
+import { imagesIn } from '../images/shrink.ts';
 
 interface ImageFieldProps {
   editor: LexicalEditor;
   left: number;
   top: number;
+  /** 端末の画像を入れる。画像を預からないサーバーならundefined。 */
+  onImages: ((files: File[]) => void) | undefined;
   onClose: () => void;
 }
 
-/** 「/」のメニューで「画像」を選んだ場所に出る、URLを入れる欄。 */
-export function ImageField({ editor, left, top, onClose }: ImageFieldProps) {
+/** 「/」のメニューで「画像」を選んだ場所に出る、端末の画像を選ぶボタンと、URLを入れる欄。 */
+export function ImageField({ editor, left, top, onImages, onClose }: ImageFieldProps) {
+  const field = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const [isWrong, setWrong] = useState(false);
 
@@ -40,10 +45,36 @@ export function ImageField({ editor, left, top, onClose }: ImageFieldProps) {
       onKeyDown={(event) => {
         if (event.key === 'Escape') finish();
       }}
+      // ボタンに焦点があるときも、続けて貼り付ければ入る。
+      onPaste={(event) => {
+        const images = onImages ? imagesIn(event.clipboardData) : [];
+        const isInField = event.target === field.current;
+        if (!images.length && isInField) return;
+        event.preventDefault();
+        if (images.length) {
+          finish();
+          onImages?.(images);
+          return;
+        }
+        setUrl(event.clipboardData.getData('text/plain').trim());
+        field.current?.focus();
+      }}
     >
+      {onImages && (
+        <button
+          type="button"
+          className="primary"
+          // biome-ignore lint/a11y/noAutofocus: 「画像」を選んだ人が、続けて押すボタン
+          autoFocus
+          onClick={() => chooseImages(onImages)}
+        >
+          写真や画像を選ぶ
+        </button>
+      )}
       <input
+        ref={field}
         // biome-ignore lint/a11y/noAutofocus: 「画像」を選んだ人が、続けてURLを貼る欄
-        autoFocus
+        autoFocus={!onImages}
         aria-label="画像のURL"
         aria-invalid={isWrong}
         placeholder="画像のURLを貼り付け"

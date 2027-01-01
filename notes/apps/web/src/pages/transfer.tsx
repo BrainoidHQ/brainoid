@@ -1,43 +1,55 @@
-import type { DeletedNote, ProjectSummary } from '@brainoid/contract';
+import { type DeletedNote, noteKey, type ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ChangeEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { api, isBriefWait } from '../api.ts';
+import { ApiError, api, patiently } from '../api.ts';
+import { canAddImages } from '../images/available.ts';
+import { inTurn, upload } from '../images/images.ts';
+import { prepareImage, UnusableImage } from '../images/shrink.ts';
 import { notePath } from '../links.ts';
 import { saveFile } from '../parts/download.ts';
-import { formatDate } from '../parts/format.ts';
+import { formatDate, formatMegabytes } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
-import { type ImportNote, readImportFiles, splitIntoBatches } from './import-files.ts';
+import { holdWindow } from '../sending.ts';
+import {
+  type ImportImage,
+  type ImportNote,
+  readImportFiles,
+  splitIntoBatches,
+} from './import-files.ts';
 
-/** 多くのノートを続けて取り込むと、ときどき待たされる。続きから、自分で送り直す。 */
-const WAIT_MAX_MS = 60_000;
-const WAIT_TIMES = 20;
+const IMPORTING = 'import';
 
-async function importBatch(slug: string, batch: ImportNote[]) {
-  for (let times = 0; ; times++) {
-    try {
-      return await api.importNotes(slug, batch);
-    } catch (error) {
-      if (times >= WAIT_TIMES || !isBriefWait(error, WAIT_MAX_MS)) throw error;
-      const wait = Math.max(error.retryAfterMs, 1_000);
-      await new Promise((resolve) => setTimeout(resolve, wait));
-    }
-  }
+/** 途中で容量が足りなくなると、画像のないノートが残る。取り込む前に確かめる。 */
+async function requireRoom(images: readonly ImportImage[]) {
+  if (!images.length) return;
+  const { used, limit } = await api.getStorageUse();
+  const needed = images.reduce((sum, { size }) => sum + size, 0);
+  if (needed <= limit - used) return;
+  const room = formatMegabytes(Math.max(0, limit - used));
+  throw new ApiError(
+    'storage_full',
+    `画像を入れる容量が足りません。画像は合わせて${formatMegabytes(needed)}、空いているのは${room}です`,
+  );
 }
 
 /** ほかの道具からの取り込みと、すべてのノートの書き出し。 */
 export function Transfer({ project }: { project: ProjectSummary }) {
   const queries = useQueryClient();
   const [notes, setNotes] = useState<ImportNote[]>([]);
+  const [images, setImages] = useState<ImportImage[]>([]);
   const [done, setDone] = useState(0);
+  const [sent, setSent] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
 
   const load = useMutation({
     mutationFn: async () => {
       const total = { created: 0, skipped: [] as string[], tooLong: [] as string[] };
       setDone(0);
+      await requireRoom(images);
       for (const batch of splitIntoBatches(notes)) {
-        const result = await importBatch(project.slug, batch);
+        // 多くのノートを続けて取り込むと、ときどき待たされる。続きから、自分で送り直す。
+        const result = await patiently(() => api.importNotes(project.slug, batch));
         total.created += result.created;
         total.skipped.push(...result.skipped);
         total.tooLong.push(...result.tooLong);
@@ -45,10 +57,52 @@ export function Transfer({ project }: { project: ProjectSummary }) {
       }
       return total;
     },
-    onSuccess: () => setNotes([]),
+    onSuccess: ({ skipped, tooLong }) => {
+      setNotes([]);
+      // 取り込まなかったノートの画像は、送らない。
+      const left = new Set([...skipped, ...tooLong].map(noteKey));
+      const needed = images.filter(({ titles }) =>
+        titles.some((title) => !left.has(noteKey(title))),
+      );
+      if (needed.length) send.mutate(needed);
+      else setImages([]);
+    },
     // 途中で止まっても、入った分は残る。一覧は、どちらの場合も読み直す。
     onSettled: () => queries.invalidateQueries({ queryKey: ['projects', project.slug] }),
   });
+  /** 取り込んだノートの画像を送る。送れなかったものは残し、もう一度送れるようにする。 */
+  const send = useMutation({
+    mutationFn: async (needed: ImportImage[]) => {
+      const unusable: string[] = [];
+      const failed = new Map<ImportImage, unknown>();
+      setSent(0);
+      holdWindow(IMPORTING, true);
+      await Promise.all(
+        needed.map((image) =>
+          inTurn(async () => {
+            let name = '';
+            try {
+              const file = await image.read();
+              ({ name } = file);
+              await upload(project.slug, image.id, await prepareImage(file), () => {});
+            } catch (error) {
+              if (error instanceof UnusableImage) unusable.push(name);
+              else failed.set(image, error);
+            }
+            setSent((count) => count + 1);
+          }),
+        ),
+      );
+      setImages([...failed.keys()]);
+      const [problem] = failed.values();
+      return { sent: needed.length - unusable.length - failed.size, unusable, problem };
+    },
+    onSettled: () => {
+      holdWindow(IMPORTING, false);
+      return queries.invalidateQueries({ queryKey: ['files'] });
+    },
+  });
+  const isBusy = load.isPending || send.isPending;
   const save = useMutation({
     mutationFn: async () => saveFile(await api.exportProject(project.slug), `${project.slug}.zip`),
   });
@@ -57,8 +111,10 @@ export function Transfer({ project }: { project: ProjectSummary }) {
     const files = [...(event.currentTarget.files ?? [])];
     event.currentTarget.value = '';
     load.reset();
+    send.reset();
     const read = await readImportFiles(files);
     setNotes(read.notes);
+    setImages(read.images);
     setProblem(read.problem);
   }
 
@@ -66,11 +122,13 @@ export function Transfer({ project }: { project: ProjectSummary }) {
     <section>
       <h2>取り込みと書き出し</h2>
       <p>
-        {'Cosense（Scrapbox）が書き出したJSONと、Markdownのファイルを取り込めます。' +
+        {'ここで書き出したzipと、Cosense（Scrapbox）が書き出したJSONと、Markdownのファイルを取り込めます。' +
           '同じタイトルのノートがあれば、そのノートは変えません。'}
+        {canAddImages() &&
+          'ノートで使っている画像も、zipに入っているか、一緒に選べば、取り込みます。'}
       </p>
       <p>
-        {'書き出すと、すべてのノートのMarkdownが、1つのzipになります。' +
+        {`書き出すと、すべてのノートのMarkdown${canAddImages() ? 'と、ノートに入れた画像' : ''}が、1つのzipになります。` +
           'AIやほかの道具に渡しやすい、Open Knowledge Format（OKF）の形です。' +
           '書いた人のユーザー名も入ります。'}
       </p>
@@ -80,9 +138,9 @@ export function Transfer({ project }: { project: ProjectSummary }) {
           <input
             type="file"
             multiple
-            accept=".json,.md,.markdown,.txt"
+            accept=".zip,.json,.md,.markdown,.txt,.png,.jpg,.jpeg,.gif,.webp,.avif"
             onChange={choose}
-            disabled={load.isPending}
+            disabled={isBusy}
           />
         </label>
         <button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
@@ -99,7 +157,7 @@ export function Transfer({ project }: { project: ProjectSummary }) {
           <span role="status">
             {load.isPending
               ? `${notes.length}件のうち、${done}件まで取り込みました`
-              : `${notes.length}件のノートを読み取りました`}
+              : `${notes.length}件のノート${images.length ? `と、${images.length}枚の画像` : ''}を読み取りました`}
           </span>
           <button
             type="button"
@@ -120,7 +178,28 @@ export function Transfer({ project }: { project: ProjectSummary }) {
             `長すぎて取り込めなかったノートがあります：${load.data.tooLong.join('、')}。分けてから、もう一度選んでください。`}
         </p>
       )}
-      <Notice error={load.error ?? save.error} />
+      {send.isPending && (
+        <p role="status">
+          {send.variables.length}枚の画像のうち、{sent}
+          枚まで送りました。終わるまで、この画面を開いておいてください。
+        </p>
+      )}
+      {send.data && (
+        <p role="status">
+          {send.data.sent}枚の画像を入れました。
+          {send.data.unusable.length > 0 &&
+            `このブラウザーでは開けない画像がありました：${send.data.unusable.join('、')}。`}
+        </p>
+      )}
+      {send.data && images.length > 0 && (
+        <div className="ready">
+          <span role="alert">{images.length}枚の画像を送れませんでした</span>
+          <button type="button" onClick={() => send.mutate(images)}>
+            もう一度送る
+          </button>
+        </div>
+      )}
+      <Notice error={load.error ?? save.error ?? send.data?.problem} />
     </section>
   );
 }

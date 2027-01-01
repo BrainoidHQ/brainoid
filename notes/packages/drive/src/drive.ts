@@ -1,9 +1,9 @@
 import type { Upload } from '@brainoid/contract';
-import { and, asc, eq, inArray, isNotNull, isNull, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { PgTransaction } from 'drizzle-orm/pg-core';
 import { v7 } from 'uuid';
-import { files } from './schema.ts';
+import { files, type Shelf } from './schema.ts';
 import type { FileSource, FileStorage } from './storage.ts';
 
 /** トランザクションの中でも外でも使える。預ける側の書き込みと、まとめて済ませられる。 */
@@ -12,32 +12,94 @@ export type Queryable = NodePgDatabase<any> | PgTransaction<any, any, any>;
 
 const DAY = 24 * 60 * 60 * 1000;
 const BATCH = 200;
+/** ごみ箱に残しておく日数。 */
+export const TRASH_DAYS = 30;
 
 export interface NewFile {
+  /** 画面が先に決めた番号。省くと、ここで決める。 */
+  id?: string;
   projectId: string;
   userId: string;
+  shelf: Shelf;
   name: string;
   type: string;
   size: number;
+  small?: { type: string; size: number } | null;
 }
+
+export type StoredFile = Omit<typeof files.$inferSelect, 'key' | 'removedAt'>;
+
+/** この人の枠が、もういっぱい。leftは、あと何バイト入るか。 */
+export class StorageFull extends Error {
+  readonly left: number;
+
+  constructor(left: number) {
+    super('容量の枠が足りません');
+    this.left = left;
+  }
+}
+/** その番号は、もう使われている。 */
+export class FileExists extends Error {}
 
 /**
  * ファイルを預かる。
  * だれが見てよいかは、ここでは確かめない。呼ぶ側が、ファイルの付いているもの（ノートなど）を見てよい人かを確かめる。
  */
 export class Drive {
-  private readonly storage: FileStorage;
+  private readonly shelves: Partial<Record<Shelf, FileStorage>>;
+  /** 1人が入れておける、合わせた大きさ。 */
+  readonly bytesPerPerson: number;
 
-  constructor(storage: FileStorage) {
-    this.storage = storage;
+  constructor(shelves: Partial<Record<Shelf, FileStorage>>, bytesPerPerson: number) {
+    this.shelves = shelves;
+    this.bytesPerPerson = bytesPerPerson;
   }
 
-  /** 入れ始める。中身は、返した送り先に送る。1日たっても届かなければ、やめたとみなして消す。 */
-  async start(tx: Queryable, file: NewFile): Promise<{ id: string; upload: Upload }> {
-    const id = v7();
-    const key = `${file.projectId}/${id}`;
-    await tx.insert(files).values({ ...file, id, key });
-    return { id, upload: await this.storage.uploadTo(key, file) };
+  holds(shelf: Shelf): boolean {
+    return this.shelves[shelf] !== undefined;
+  }
+
+  private at({ shelf }: { shelf: Shelf }): FileStorage {
+    const storage = this.shelves[shelf];
+    if (storage) return storage;
+    throw new Error(`${shelf} の置き場が、設定されていません`);
+  }
+
+  /**
+   * 入れ始める。中身は、返した送り先に送る。1日たっても届かなければ、やめたとみなして消す。
+   * 枠が足りなければStorageFullになる。送っている途中のものも、ごみ箱のものも、枠に数える。
+   * 返事が届かずに、同じファイルをもう一度入れ始めたときは、送り先だけを作り直す。
+   */
+  async start(
+    tx: Queryable,
+    { small = null, id = v7(), ...file }: NewFile,
+  ): Promise<{ id: string; upload: Upload; small: Upload | null }> {
+    // 同時に入れ始めても、合わせて枠を超えないように、1人ずつ順に数える。
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${`drive.files ${file.userId}`}, 0))`,
+    );
+    const key = keyOf({ ...file, id });
+    const row = { ...file, smallType: small?.type ?? null, smallSize: small?.size ?? null };
+    const before = await find(tx, id);
+    const isSame =
+      before?.uploadedAt === null &&
+      (Object.keys(row) as (keyof typeof row)[]).every((name) => before[name] === row[name]);
+    if (!isSame) {
+      const left = this.bytesPerPerson - (await usedBy(tx, file.userId)).used;
+      if (file.size + (small?.size ?? 0) > left) throw new StorageFull(Math.max(0, left));
+      const added = await tx
+        .insert(files)
+        .values({ ...row, id, key })
+        .onConflictDoNothing()
+        .returning({ id: files.id });
+      if (!added.length) throw new FileExists();
+    }
+    const storage = this.at(file);
+    return {
+      id,
+      upload: await storage.uploadTo(key, file),
+      small: small && (await storage.uploadTo(smallOf(key), small)),
+    };
   }
 
   /** 中身が届いたことを確かめる。まだ届いていないか、伝えた大きさと違えばfalse。 */
@@ -45,7 +107,12 @@ export class Drive {
     const file = await find(db, id);
     if (!file) return false;
     if (file.uploadedAt) return true;
-    if ((await this.storage.sizeOf(file.key)) !== file.size) return false;
+    const storage = this.at(file);
+    const sizes = await Promise.all([
+      storage.sizeOf(file.key),
+      file.smallSize === null ? null : storage.sizeOf(smallOf(file.key)),
+    ]);
+    if (sizes[0] !== file.size || sizes[1] !== file.smallSize) return false;
     await db.update(files).set({ uploadedAt: new Date() }).where(eq(files.id, id));
     return true;
   }
@@ -53,13 +120,35 @@ export class Drive {
   /** 短い間だけ開けるURL。中身がなければnull。 */
   async linkTo(db: Queryable, id: string): Promise<string | null> {
     const file = await find(db, id);
-    return file?.uploadedAt ? this.storage.linkTo(file.key) : null;
+    return file?.uploadedAt ? this.at(file).linkTo(file.key, file) : null;
+  }
+
+  /** 保存してもらうためのURL。中身がなければnull。 */
+  async downloadLinkTo(db: Queryable, id: string): Promise<string | null> {
+    const file = await find(db, id);
+    if (!file?.uploadedAt) return null;
+    return this.at(file).linkTo(file.key, { type: file.type, saveAs: file.name });
+  }
+
+  /** 縮小版を見るためのURL。縮小版がなければ、元のファイルのもの。 */
+  linkToSmall(file: Pick<StoredFile, 'id' | 'projectId' | 'shelf' | 'type' | 'smallType'>) {
+    return this.at(file).linkTo(shownKey(file), { type: file.smallType ?? file.type });
+  }
+
+  /** 縮小版の中身。縮小版がなければ、元のファイル。 */
+  readSmall(file: Pick<StoredFile, 'id' | 'projectId' | 'shelf' | 'smallType'>) {
+    return this.at(file).read(shownKey(file));
+  }
+
+  /** 元のファイルの中身。 */
+  read(file: Pick<StoredFile, 'id' | 'projectId' | 'shelf'>) {
+    return this.at(file).read(keyOf(file));
   }
 
   /** ほかのプログラムに、中身を読ませるときに渡す。中身がなければnull。 */
   async sourceOf(db: Queryable, id: string): Promise<FileSource | null> {
     const file = await find(db, id);
-    return file?.uploadedAt ? this.storage.sourceOf(file.key) : null;
+    return file?.uploadedAt ? this.at(file).sourceOf(file.key) : null;
   }
 
   /**
@@ -79,6 +168,8 @@ export class Drive {
         key: files.key,
         uploadedAt: files.uploadedAt,
         createdAt: files.createdAt,
+        shelf: files.shelf,
+        smallSize: files.smallSize,
       })
       .from(files)
       .where(isNotNull(files.removedAt))
@@ -86,18 +177,156 @@ export class Drive {
       .orderBy(sql`${files.uploadedAt} is null`, asc(files.createdAt))
       .limit(BATCH);
     let count = 0;
-    for (const { id, key, uploadedAt, createdAt } of waiting) {
+    for (const file of waiting) {
       try {
-        await this.storage.remove(key);
-        if (!uploadedAt && now.getTime() - createdAt.getTime() < DAY) continue;
-        await db.delete(files).where(eq(files.id, id));
+        const storage = this.at(file);
+        if (file.smallSize !== null) await storage.remove(smallOf(file.key));
+        await storage.remove(file.key);
+        if (!file.uploadedAt && now.getTime() - file.createdAt.getTime() < DAY) continue;
+        await db.delete(files).where(eq(files.id, file.id));
         count++;
       } catch (error) {
-        onError(error, id);
+        onError(error, file.id);
       }
     }
     return count;
   }
+}
+
+const keyOf = ({ projectId, id }: Pick<StoredFile, 'projectId' | 'id'>) => `${projectId}/${id}`;
+const smallOf = (key: string) => `${key}.small`;
+const shownKey = (file: Pick<StoredFile, 'projectId' | 'id' | 'smallType'>) =>
+  file.smallType === null ? keyOf(file) : smallOf(keyOf(file));
+
+// ---- 探す ----
+
+const isKept = isNull(files.removedAt);
+const shown = {
+  id: files.id,
+  projectId: files.projectId,
+  userId: files.userId,
+  shelf: files.shelf,
+  name: files.name,
+  type: files.type,
+  size: files.size,
+  smallType: files.smallType,
+  smallSize: files.smallSize,
+  createdAt: files.createdAt,
+  uploadedAt: files.uploadedAt,
+  trashedAt: files.trashedAt,
+};
+
+/** ごみ箱のものも、送っている途中のものも含む。 */
+export const findFiles = (db: Queryable, ids: readonly string[]): Promise<StoredFile[]> =>
+  ids.length
+    ? db
+        .select(shown)
+        .from(files)
+        .where(and(inArray(files.id, [...ids]), isKept))
+    : Promise.resolve([]);
+
+/** 届いていて、ごみ箱にもない、プロジェクトのファイル。入れた順。 */
+export const listProjectFiles = (
+  db: Queryable,
+  projectId: string,
+  shelf: Shelf,
+): Promise<StoredFile[]> =>
+  db
+    .select(shown)
+    .from(files)
+    .where(
+      and(
+        eq(files.projectId, projectId),
+        eq(files.shelf, shelf),
+        isNotNull(files.uploadedAt),
+        isNull(files.trashedAt),
+        isKept,
+      ),
+    )
+    .orderBy(asc(files.createdAt), asc(files.id));
+
+interface Wanted {
+  userId: string;
+  isTrashed: boolean;
+  /** この続きから。 */
+  after: { at: Date; id: string } | null;
+  limit: number;
+}
+
+/** この人の枠を使っている、届いたファイル。入れたのが（ごみ箱なら、捨てたのが）新しい順。 */
+export function listFilesOf(
+  db: Queryable,
+  { userId, isTrashed, after, limit }: Wanted,
+): Promise<StoredFile[]> {
+  const at = isTrashed ? files.trashedAt : files.createdAt;
+  return db
+    .select(shown)
+    .from(files)
+    .where(
+      and(
+        eq(files.userId, userId),
+        isNotNull(files.uploadedAt),
+        isTrashed ? isNotNull(files.trashedAt) : isNull(files.trashedAt),
+        isKept,
+        after ? or(lt(at, after.at), and(eq(at, after.at), lt(files.id, after.id))) : undefined,
+      ),
+    )
+    .orderBy(desc(at), desc(files.id))
+    .limit(limit);
+}
+
+/** この人の枠で使っている大きさ。縮小版も、ごみ箱も含む。 */
+export async function usedBy(
+  db: Queryable,
+  userId: string,
+): Promise<{ used: number; trashed: number }> {
+  const bytes = sql`${files.size} + coalesce(${files.smallSize}, 0)`;
+  const [sum] = await db
+    .select({
+      used: sql`coalesce(sum(${bytes}), 0)`.mapWith(Number),
+      trashed:
+        sql`coalesce(sum(${bytes}) filter (where ${files.trashedAt} is not null), 0)`.mapWith(
+          Number,
+        ),
+    })
+    .from(files)
+    .where(and(eq(files.userId, userId), isKept));
+  return sum ?? { used: 0, trashed: 0 };
+}
+
+async function find(db: Queryable, id: string) {
+  const [file] = await db
+    .select({ ...shown, key: files.key })
+    .from(files)
+    .where(and(eq(files.id, id), isKept));
+  return file ?? null;
+}
+
+// ---- 消す ----
+
+/** ごみ箱に入れる。30日の間は、元に戻せる。 */
+export async function trashFile(tx: Queryable, id: string): Promise<void> {
+  await tx
+    .update(files)
+    .set({ trashedAt: new Date() })
+    .where(and(eq(files.id, id), isNull(files.trashedAt), isKept));
+}
+
+export async function restoreFile(tx: Queryable, id: string): Promise<void> {
+  await tx
+    .update(files)
+    .set({ trashedAt: null })
+    .where(and(eq(files.id, id), isKept));
+}
+
+/** ごみ箱に入れて30日たったファイルを消す。 */
+export async function removeOldTrash(tx: Queryable, now: Date): Promise<string[]> {
+  return mark(tx, lt(files.trashedAt, new Date(now.getTime() - TRASH_DAYS * DAY)));
+}
+
+/** この人の枠にある、ごみ箱のファイルを消す。 */
+export async function removeTrashOf(tx: Queryable, userId: string): Promise<void> {
+  await mark(tx, and(eq(files.userId, userId), isNotNull(files.trashedAt)));
 }
 
 /** ファイルを消す。すぐに開けなくなる。中身は、sweep() が消す。 */
@@ -116,24 +345,25 @@ export async function removeUnfinishedFiles(tx: Queryable, now: Date): Promise<s
   return mark(tx, and(isNull(files.uploadedAt), lt(files.createdAt, limit)));
 }
 
-/** 退会した人がみんなのプロジェクトに入れたファイルは残し、だれが入れたかだけを消す。 */
-export async function forgetUploader(tx: Queryable, userId: string): Promise<void> {
-  await tx.update(files).set({ userId: null }).where(eq(files.userId, userId));
-}
-
-async function find(db: Queryable, id: string) {
-  const [file] = await db
-    .select({ key: files.key, size: files.size, uploadedAt: files.uploadedAt })
-    .from(files)
-    .where(and(eq(files.id, id), isNull(files.removedAt)));
-  return file ?? null;
+/**
+ * 抜けた人や退会した人が入れたファイルは、プロジェクトに残し、所有者の枠に移す。
+ * 所有者の枠を超えても、消えるものはなく、新しく入れられなくなるだけにする。
+ */
+export async function handOverFiles(
+  tx: Queryable,
+  { projectId, from, to }: { projectId: string; from: string; to: string | null },
+): Promise<void> {
+  await tx
+    .update(files)
+    .set({ userId: to })
+    .where(and(eq(files.projectId, projectId), eq(files.userId, from)));
 }
 
 async function mark(tx: Queryable, which: Parameters<typeof and>[0]): Promise<string[]> {
   const marked = await tx
     .update(files)
     .set({ removedAt: new Date() })
-    .where(and(which, isNull(files.removedAt)))
+    .where(and(which, isKept))
     .returning({ id: files.id });
   return marked.map(({ id }) => id);
 }

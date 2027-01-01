@@ -1,6 +1,6 @@
 import { noteKey } from '@brainoid/contract';
 import { closingFence, codeReader, FENCE, splitIndent } from './markdown.ts';
-import { matchReference, noteLink } from './references.ts';
+import { fileIdOf, fileUrl, matchReference, noteLink } from './references.ts';
 
 /**
  * 書き出したファイルの名前と、ファイルどうしのリンク。
@@ -67,6 +67,37 @@ export const unlinkFiles = (markdown: string): string =>
     if (!isFileOf(path, title)) return null;
     const text = noteLink(isCell ? title.replaceAll('|', '\\|') : title);
     return { end: index + whole.length, text };
+  });
+
+/** 入れた画像への行き先を、一緒に書き出したファイルの場所にする。findがnullを返したものは、そのまま残す。 */
+export const linkStored = (markdown: string, find: (id: string) => string | null): string =>
+  rewriteLinks(markdown, (row, index) => {
+    const reference = matchReference(row, index);
+    const target = reference?.target;
+    if (target?.kind !== 'url' && target?.kind !== 'image') return null;
+    const path = find(fileIdOf(target.url) ?? '');
+    if (!reference || path === null) return null;
+    const before = row.slice(index, reference.end - target.url.length - 1);
+    return { end: reference.end, text: `${before}${encodePath(path)})` };
+  });
+
+const LOCAL_LINK =
+  /(!?)\[((?:\\.|[^\\[\]\n])*)\]\((?:<([^<>\n]+)>|((?:[^()\s<>]|\([^()\s<>]*\))+))(?:\s+"[^"\n]*")?\)/y;
+
+/** linkStoredの逆。ほかの道具が書いた `![図](../images/図.png)` も読む。findは、ファイルの場所から番号を決める。 */
+export const unlinkStored = (markdown: string, find: (path: string) => string | null): string =>
+  rewriteLinks(markdown, (row, index, isCell) => {
+    LOCAL_LINK.lastIndex = index;
+    const [whole, mark = '', shown = '', quoted, plain] = LOCAL_LINK.exec(row) ?? [];
+    const path = quoted ?? plain;
+    if (whole === undefined || path === undefined || /^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(path)) {
+      return null;
+    }
+    const id = find(decodePath(path));
+    if (id === null) return null;
+    const label = shown.replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(/[[\]]/g, '');
+    const text = `${mark}[${label || (mark ? '' : path)}](${fileUrl(id)})`;
+    return { end: index + whole.length, text: isCell ? text.replaceAll('|', '\\|') : text };
   });
 
 function isFileOf(path: string, title: string): boolean {

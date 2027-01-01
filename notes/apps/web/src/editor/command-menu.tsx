@@ -12,6 +12,7 @@ import {
 } from '@brainoid/document';
 import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
+import { canAddImages } from '../images/available.ts';
 import { useToday } from '../parts/today.ts';
 import { type Choice, ChoiceList } from './choice-list.tsx';
 import type { OpenTyping } from './note-editor.ts';
@@ -24,7 +25,7 @@ interface CommandMenuProps {
   canAsk: boolean;
   /** 「録音」を選んだ。なければ、メニューに出さない。 */
   onRecord: (() => void) | undefined;
-  /** 「画像」を選んだ。URLを書く欄を開く。 */
+  /** 「画像」を選んだ。画像を選ぶか、URLを書く欄を開く。 */
   onImage: () => void;
   /** 「日付」を選んだ。日付を選ぶ欄を開く。 */
   onDay: () => void;
@@ -129,7 +130,7 @@ function listInline(
     text('ノートへのリンク', '[[', () => '[[', 'りんく', 'リンク', 'link', 'note'),
     {
       name: '画像',
-      hint: 'URLを貼り付け',
+      hint: canAddImages() ? '写真やURL' : 'URLを貼り付け',
       words: ['がぞう', 'gazou', 'しゃしん', '写真', 'image', 'img', 'photo'],
       $run: () => $onUpdate(onImage),
     },

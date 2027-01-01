@@ -13,7 +13,7 @@ import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Avatar } from './avatar.tsx';
 import { type CodeToken, languageLabel, loadTokenizer, type Tokenize } from './code-tokens.ts';
 import { CopyButton } from './copy-button.tsx';
-import { NoteLink } from './note-link.tsx';
+import { NoteLink, UrlLink, urlLabel } from './note-link.tsx';
 import { Picture } from './picture.tsx';
 
 interface MarkdownViewProps {
@@ -258,9 +258,11 @@ function ReferenceText({ slug, hasFigures, reference, children }: ReferenceTextP
   const { target } = reference;
   if (target.kind === 'mention') return children;
   if (hasFigures && target.kind === 'icon') return <Icon name={target.name} />;
-  if (hasFigures && target.kind === 'image') return <Picture url={target.url} alt={target.alt} />;
+  if (hasFigures && target.kind === 'image' && slug !== null) {
+    return <Picture slug={slug} url={target.url} alt={target.alt} />;
+  }
   if (target.kind === 'icon') return target.name;
-  const label = target.kind === 'image' ? target.alt || target.url : children;
+  const label = target.kind === 'image' ? target.alt || urlLabel(target.url) : children;
   if (slug === null) return <span className="ref">{label}</span>;
   if (target.kind === 'note') {
     return (
@@ -269,11 +271,7 @@ function ReferenceText({ slug, hasFigures, reference, children }: ReferenceTextP
       </NoteLink>
     );
   }
-  return (
-    <a href={target.url} target="_blank" rel="noreferrer">
-      {label}
-    </a>
-  );
+  return <UrlLink url={target.url}>{label}</UrlLink>;
 }
 
 const Icon = ({ name }: { name: string }) => (

@@ -73,7 +73,11 @@ export async function openAs(browser: Browser): Promise<Visitor> {
   page.on('pageerror', (error) => problems.push(String(error)));
   page.on('console', (message) => {
     // 403や404、接続が切れたことは、ブラウザが必ず記録する。画面の表示は各テストで確かめる。
-    const isNetwork = /^Failed to load resource|^WebSocket connection to/.test(message.text());
+    // 開けない画像の中身は、試験の記録を取るPlaywrightが、画面の代わりに読みに行って止められる。
+    const isNetwork =
+      /^Failed to load resource|^WebSocket connection to|^Connecting to 'blob:/.test(
+        message.text(),
+      );
     if (message.type() === 'error' && !isNetwork) problems.push(message.text());
   });
   return { context, page, problems };

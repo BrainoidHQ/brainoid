@@ -35,7 +35,7 @@ Notes can be published one at a time. A public note keeps its URL (`/projects/<p
 - **Deleting a note ends its publication.** A restored note stays private. While a project is deleted, none of its notes can be read.
 - **Search engines are asked not to list public notes.** Both the page and the API send `noindex`.
 
-As inside the app, the reader's browser loads images directly from the sites that host them.
+- **Readers see only the smaller copy of an [image that was added to a note](notes.md#images)**, in the text and in the properties. It does not contain the location where a photo was taken. They cannot open the original, and an image is readable only while a public note shows it. For images on other sites, the reader's browser connects directly to the sites that host them, as inside the app.
 
 ### Stopping a public page
 
@@ -78,7 +78,7 @@ People delete their account with "Delete account" (`退会する`) on the accoun
 | Name, email address, photo, records of consent, conversations with AI, and rewriting suggestions | Deleted                                                                                                                                                                                                                               |
 | Projects with no other members, including deleted ones that could still be restored              | Deleted with their notes and history                                                                                                                                                                                                  |
 | Projects with other members where this person is the only owner                                  | The account cannot be deleted while such a project exists. First make someone else an owner, or delete the project                                                                                                                    |
-| Recordings they added to shared notes                                                            | Kept with the note, without their name. The owners of the project can delete them                                                                                                                                                     |
+| Images and recordings they added to shared notes                                                 | Kept with the note, without their name. They count toward the [space](notes.md#storage) of an owner of the project, and the owners can delete them                                                                                    |
 | Text written in shared notes                                                                     | Kept. In the history and as the creator of a note, the name becomes "Former user" (`退会した人`)                                                                                                                                      |
 | Invitation links they created                                                                    | Stop working                                                                                                                                                                                                                          |
 | Agents they approved                                                                             | Pause until a current owner approves them again                                                                                                                                                                                       |
@@ -139,6 +139,7 @@ Limits for each person and each network keep heavy use by a few from stopping th
 | Connections to the sync server, and data sent to it      | 300 connections in a row for each IP address. 50 open pages and 200 MB for each person                  | Disconnected. The page waits about a minute and reconnects        |
 | Size of one note                                         | 1 MB, or about 300,000 characters of ordinary Japanese text                                             | Only that update is refused. Making the note smaller still works  |
 | Amount written per day: updates, history, and imports    | 300 MB for each person                                                                                  | Nothing can be added until the next day, in Japan time            |
+| Images and recordings that are kept                      | 1 GB for each person, in all projects together (`storage_gb_per_person`)                                | Nothing can be added until the person deletes something           |
 | AI costs, and AI requests at the same time               | See [AI and agents](ai.md) and [AI balances](#ai-balances). 5 requests at the same time for each person | Only AI stops                                                     |
 
 - **Refused text is not lost.** The web app keeps it in the browser, waits, and sends it again.

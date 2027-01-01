@@ -39,6 +39,7 @@ export const ERROR_CODES = [
   'invite_invalid',
   'coupon_invalid',
   'too_large',
+  'storage_full',
   'too_many_requests',
   'internal',
 ] as const;
@@ -161,6 +162,8 @@ export interface PublicConfig {
   ai: boolean;
   /** 録音から議事録を作れるか。ファイルの置き場がなければ、何も出さない。 */
   recordings: boolean;
+  /** 画像をノートに入れられるか。画像の置き場がなければ、URLの画像だけになる。 */
+  images: boolean;
   /** 招待かクーポンがないと、登録できないか。 */
   inviteOnly: boolean;
   /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
@@ -907,6 +910,7 @@ export interface NoteVersionContent extends NoteVersion {
   markdown: string;
 }
 export * from './days.ts';
+export * from './files.ts';
 export * from './preset-classes.ts';
 export * from './recordings.ts';
 export * from './schedule.ts';

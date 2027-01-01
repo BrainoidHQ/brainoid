@@ -29,12 +29,18 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
     refresh();
     root.addEventListener('focus', refresh);
     root.addEventListener('blur', refresh);
+    // 上の画像が見えると、行が下がる。
+    root.addEventListener('load', refresh, true);
+    const resize = new ResizeObserver(refresh);
+    resize.observe(root);
     const stop = mergeRegister(
       editor.registerUpdateListener(refresh),
       editor.registerEditableListener(refresh),
     );
     return () => {
       stop();
+      resize.disconnect();
+      root.removeEventListener('load', refresh, true);
       root.removeEventListener('focus', refresh);
       root.removeEventListener('blur', refresh);
     };

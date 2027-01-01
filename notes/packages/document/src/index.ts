@@ -22,8 +22,8 @@ export {
   withoutTaken,
 } from './fact-lines.ts';
 export { definitionsOf, FACTS_ORIGIN, FactsStore, toName } from './facts.ts';
-export { type FindFile, noteFileName } from './file-links.ts';
-export { imageSource, imageText, readImage } from './images.ts';
+export { type FindFile, linkStored, noteFileName, unlinkStored } from './file-links.ts';
+export { imageSource, imageText, isShowable, readImage } from './images.ts';
 export {
   $createLineNode,
   $readLine,
@@ -106,6 +106,8 @@ export {
 export { HIDDEN_NAME, hideNames, type NoteText, namesIn } from './publishing.ts';
 export { $relationRange, registerReferences } from './reference-sync.ts';
 export {
+  fileIdOf,
+  fileUrl,
   findRelation,
   iconLink,
   isRelationName,
@@ -169,6 +171,7 @@ export {
   $countLines,
   $insertDivider,
   $insertImage,
+  $insertImages,
   $insertMarkdown,
   $linkBeingTyped,
   $mentionBeingTyped,
@@ -179,6 +182,7 @@ export {
   $onEnter,
   $onSpace,
   $onTab,
+  $removeImage,
   $removeRepeatedLine,
   $takeCommand,
   $turnIntoImage,

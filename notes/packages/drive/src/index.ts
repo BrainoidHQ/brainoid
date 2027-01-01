@@ -2,22 +2,41 @@ import type { Hono } from 'hono';
 import { CloudStorage, STORAGE_ORIGIN } from './cloud.ts';
 import { Drive } from './drive.ts';
 import { LocalStorage } from './local.ts';
+import type { Shelf } from './schema.ts';
+import type { FileStorage } from './storage.ts';
 
 export {
   Drive,
-  forgetUploader,
+  FileExists,
+  findFiles,
+  handOverFiles,
+  listFilesOf,
+  listProjectFiles,
   type NewFile,
   removeFiles,
+  removeOldTrash,
   removeProjectFiles,
+  removeTrashOf,
   removeUnfinishedFiles,
+  restoreFile,
+  StorageFull,
+  type StoredFile,
+  TRASH_DAYS,
+  trashFile,
+  usedBy,
 } from './drive.ts';
+export type { Shelf } from './schema.ts';
 export type { FileSource, FileStorage } from './storage.ts';
 
+const GB = 1024 ** 3;
+
 export interface DriveSettings {
-  /** Cloud Storageのバケット。 */
-  bucket?: string | undefined;
+  /** Cloud Storageのバケット。書いていないものは、預からない。 */
+  buckets?: Partial<Record<Shelf, string | undefined>>;
   /** 手元と試験で使う、このPCの中のフォルダ。 */
   folder?: string | undefined;
+  /** 1人が入れておける、合わせた大きさ（GB）。 */
+  gbPerPerson?: number;
 }
 
 export interface OpenedDrive {
@@ -32,11 +51,20 @@ export interface OpenedDrive {
 export const LOCAL_FILES = '/local-files';
 
 /** 置き場の設定がなければnull。ファイルに関わるものは、画面に何も出なくなる。 */
-export function openDrive({ bucket, folder }: DriveSettings): OpenedDrive | null {
-  if (bucket) {
-    return { drive: new Drive(new CloudStorage(bucket)), origin: STORAGE_ORIGIN, routes: null };
+export function openDrive({
+  buckets = {},
+  folder,
+  gbPerPerson = 1,
+}: DriveSettings): OpenedDrive | null {
+  const limit = gbPerPerson * GB;
+  const clouds: Partial<Record<Shelf, FileStorage>> = {};
+  if (buckets.recordings) clouds.recordings = new CloudStorage(buckets.recordings);
+  if (buckets.images) clouds.images = new CloudStorage(buckets.images);
+  if (Object.keys(clouds).length) {
+    return { drive: new Drive(clouds, limit), origin: STORAGE_ORIGIN, routes: null };
   }
   if (!folder) return null;
   const local = new LocalStorage(folder, `/api${LOCAL_FILES}`);
-  return { drive: new Drive(local), origin: null, routes: local.routes() };
+  const drive = new Drive({ recordings: local, images: local }, limit);
+  return { drive, origin: null, routes: local.routes() };
 }

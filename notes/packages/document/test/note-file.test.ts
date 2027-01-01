@@ -75,6 +75,25 @@ generated: { by: "human:alice", at: "2026-12-30T07:00:00.000Z" }
     expect(edited.rest).toContain('- 著者: [[宮沢賢治]]、[[藤原嘉藤治]]（編）と、ほか');
   });
 
+  it('入れた画像は、一緒に書き出したファイルを指す', () => {
+    const url = '/files/0198c0de-0000-7000-8000-00000000000a';
+    const file = formatNoteFile(
+      {
+        title: 'メモ',
+        kind: 'note',
+        facts: withProperty('表紙', `![](${url})`),
+        markdown: `![図](${url})`,
+        isProvisional: false,
+        writer: null,
+        updatedAt: new Date('2026-12-30T07:00:00Z'),
+      },
+      find,
+      () => 'files/図.png',
+    );
+    expect(file).toContain('\n表紙: "![](files/図.png)"\n');
+    expect(file).toContain('\n\n![図](files/図.png)\n');
+  });
+
   it('型のないノートのtypeには、種類の名前を入れ、読み込むと、型なしに戻る', () => {
     for (const [kind, type] of [
       ['note', 'ノート'],

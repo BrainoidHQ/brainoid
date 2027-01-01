@@ -1,6 +1,7 @@
 import { $createHeadingNode, $isHeadingNode } from '@lexical/rich-text';
 import {
   $createParagraphNode,
+  $getRoot,
   $getSelection,
   $isElementNode,
   $isParagraphNode,
@@ -33,6 +34,7 @@ import {
   $isDividerLineNode,
   $isNumberLineNode,
   $isQuoteLineNode,
+  $isReferenceNode,
   $isTableCellNode,
   $isTableRowNode,
   $isTaskLineNode,
@@ -539,6 +541,39 @@ export function $insertImage(url: string): boolean {
   if ($isParagraphNode(next) && !next.getTextContentSize()) $placeCaret(next, 0);
   else $splitLine(line);
   return true;
+}
+
+/**
+ * 選んだ範囲と置き換えて、画像を続けて入れる。本文にカーソルがなければ、終わりに入れる。
+ * コードの中には入れられないので、falseを返す。
+ */
+export function $insertImages(urls: readonly string[]): boolean {
+  $removeSelection();
+  if (!$caret()) {
+    const last = $getRoot().getLastChild();
+    if (!$isParagraphNode(last) || last.getTextContentSize()) {
+      $getRoot().append($createParagraphNode());
+    }
+    $getRoot().selectEnd();
+  }
+  return urls.every($insertImage);
+}
+
+/** 送れなかった画像を、本文から外す。画像だけの行は、行ごとなくす。 */
+export function $removeImage(url: string): void {
+  for (const reference of new Set(
+    $getRoot()
+      .getAllTextNodes()
+      .map((node) => node.getParent()),
+  )) {
+    if (!$isReferenceNode(reference)) continue;
+    const target = reference.getTarget();
+    if (target?.kind !== 'image' || target.url !== url) continue;
+    const line = reference.getParent();
+    reference.remove();
+    const isEmpty = $isParagraphNode(line) && !line.getTextContentSize();
+    if (isEmpty && $getRoot().getChildrenSize() > 1) line.remove();
+  }
 }
 
 /** カーソルのすぐ前に貼ったURLを、画像に変える。「[名前](」に続けて貼ったURLは、リンクの行き先なので変えない。 */

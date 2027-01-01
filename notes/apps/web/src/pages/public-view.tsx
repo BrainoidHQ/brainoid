@@ -30,6 +30,9 @@ export function PublicView({ title, ...props }: PublicViewProps) {
   return title === undefined ? <OpenList {...props} /> : <OpenNote title={title} {...props} />;
 }
 
+/** 一覧には、本文の中のリンクがない。 */
+const NO_LINKS: ReadonlyMap<string, string> = new Map();
+
 const isClosed = (error: unknown) => error instanceof ApiError && error.code === 'not_found';
 
 function OpenNote({ slug, title, frame, children }: PublicViewProps & { title: string }) {
@@ -92,7 +95,13 @@ function OpenList({ slug, frame, children }: Omit<PublicViewProps, 'title'>) {
           <nav className="bar">
             <h1>{project.name}</h1>
           </nav>
-          <NoteGrid pathOf={pathOf} notes={list.data?.pages.flatMap(({ notes }) => notes) ?? []} />
+          <PublicLinks value={NO_LINKS}>
+            <NoteGrid
+              slug={project.slug}
+              pathOf={pathOf}
+              notes={list.data?.pages.flatMap(({ notes }) => notes) ?? []}
+            />
+          </PublicLinks>
           <MoreButton list={list} />
           <Footer />
         </>,

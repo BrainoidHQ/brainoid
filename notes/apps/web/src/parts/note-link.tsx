@@ -1,9 +1,13 @@
 import { noteKey } from '@brainoid/contract';
+import { fileIdOf } from '@brainoid/document';
 import { createContext, type ReactNode, useContext } from 'react';
 import { Link } from 'react-router';
 import { linkPath } from '../links.ts';
 
-/** 一般公開したノートを読む画面で、行き先も公開しているリンク。`noteKey` から、行き先を引く。 */
+/**
+ * 一般公開したノートを読む画面で、行き先も公開しているリンク。`noteKey` から、行き先を引く。
+ * 参加者の画面ではnull。入れた画像を受け取る場所も、これで決める。
+ */
 export const PublicLinks = createContext<ReadonlyMap<string, string> | null>(null);
 
 interface NoteLinkProps {
@@ -19,3 +23,17 @@ export function NoteLink({ slug, title, children }: NoteLinkProps) {
   const path = publicLinks.get(noteKey(title));
   return path ? <Link to={path}>{children}</Link> : children;
 }
+
+/** URLへのリンク。入れたファイルなら、ファイルの画面を開く。一般公開したノートでは、あることだけを文字で見せる。 */
+export function UrlLink({ url, children }: { url: string; children: ReactNode }) {
+  const isPublic = useContext(PublicLinks) !== null;
+  if (fileIdOf(url)) return isPublic ? children : <Link to={url}>{children}</Link>;
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {children}
+    </a>
+  );
+}
+
+/** 文字の代わりに、行き先を見せるとき。入れたファイルの番号は、読んでもわからない。 */
+export const urlLabel = (url: string) => (fileIdOf(url) ? '画像' : url);

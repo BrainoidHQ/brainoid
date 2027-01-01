@@ -87,10 +87,11 @@ test('画像のURLを貼ると画像になり、「/」の一覧からも入れ�
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Delete');
   await page.keyboard.type('/がぞう');
-  await expect(options(page)).toHaveText(['画像URLを貼り付け']);
+  await expect(options(page)).toHaveText(['画像写真やURL']);
   await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: '写真や画像を選ぶ' })).toBeFocused();
   const url = page.getByLabel('画像のURL');
-  await expect(url).toBeFocused();
+  await url.click();
   await expectAccessible(page);
   await page.keyboard.type('表紙');
   await page.keyboard.press('Enter');

@@ -25,6 +25,7 @@ import {
   type PublicNoteList,
   requestRewriteSchema,
   savePageSchema,
+  startImageSchema,
   startRecordingSchema,
   stopPersonSchema,
   stopPublicationSchema,
@@ -34,8 +35,9 @@ import {
   updateNoteSchema,
   updateProfileSchema,
   updateProjectSchema,
+  viewImagesSchema,
 } from '@brainoid/contract';
-import { LOCAL_FILES, type OpenedDrive, openDrive } from '@brainoid/drive';
+import { type Drive, LOCAL_FILES, type OpenedDrive, openDrive, StorageFull } from '@brainoid/drive';
 import { sql } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -71,7 +73,17 @@ import { findUser, isAdmin, openSession, toMe, type User, updateProfile } from '
 import type { Identity, VerifyToken } from '../auth/verify.ts';
 import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
-import type { ServerEnv } from '../env.ts';
+import { driveSettings, type ServerEnv } from '../env.ts';
+import {
+  emptyTrash,
+  finishImage,
+  getFile,
+  getStorageUse,
+  listOwnFiles,
+  moveFile,
+  startImage,
+  viewImages,
+} from '../files/files.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { log } from '../log.ts';
 import { findClass, suggestProperties } from '../notes/classes.ts';
@@ -94,7 +106,7 @@ import {
 import { findPage, savePage } from '../notes/pages.ts';
 import { addPresetClass, listPresetClasses } from '../notes/preset-classes.ts';
 import { keepNote, listProvisional, undoRun } from '../notes/provisional.ts';
-import { listPublicNotes, readPublicNote } from '../notes/public.ts';
+import { findPublicImage, listPublicNotes, readPublicNote } from '../notes/public.ts';
 import { listPublished, publishNote, unpublishNote } from '../notes/publishing.ts';
 import { collectNotes, findRelated } from '../notes/related.ts';
 import { searchNotes } from '../notes/search.ts';
@@ -167,7 +179,7 @@ export function createApp({
   verify,
   env,
   enqueue = createQueue(env),
-  files = openDrive({ bucket: env.RECORDINGS_BUCKET, folder: env.FILES_DIR }),
+  files = openDrive(driveSettings(env)),
   limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
@@ -235,7 +247,8 @@ export function createApp({
       },
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
-      recordings: files !== null,
+      recordings: enqueue !== null && files?.drive.holds('recordings') === true,
+      images: files?.drive.holds('images') === true,
       inviteOnly: env.SIGNUP_MODE === 'invite',
       contactEmail: env.CONTACT_EMAIL ?? null,
       terms: current,
@@ -311,6 +324,18 @@ export function createApp({
     respondInPublic(c, await readPublicNote(db, c.req.param('slug'), c.req.query('title') ?? '')),
   );
 
+  // 公開中のノートに貼った画像。見えるのは縮小版だけで、撮影した場所は入っていない。
+  api.get('/public/projects/:slug/images/:fileId', visiting, async (c) => {
+    const drive = imageDrive(files);
+    const file = await findPublicImage(db, c.req.param('slug'), readId(c.req.param('fileId')));
+    return c.body(await drive.readSmall(file), 200, {
+      'Content-Type': file.smallType ?? file.type,
+      'Content-Length': String(file.smallSize ?? file.size),
+      'Cache-Control': 'private, max-age=300',
+      'X-Robots-Tag': 'noindex',
+    });
+  });
+
   api.post('/session', authenticated, async (c) => {
     const join = () => limited.countSignup(c);
     const user = await openSession(db, c.get('identity'), env, undefined, join);
@@ -323,6 +348,33 @@ export function createApp({
     const user = await openSession(db, c.get('identity'), env, version, join);
     return c.json(await toMe(db, user, env));
   });
+
+  // ファイルの容量は、プロジェクトではなく、人ごとに数える。
+  const own = new Hono<Env>()
+    .use(authenticated, registered)
+    .get('/', async (c) => {
+      const isTrashed = c.req.query('in') === 'trash';
+      const [drive, userId, after] = [needDrive(files), c.get('user').id, c.req.query('after')];
+      return c.json(await listOwnFiles(db, drive, userId, isTrashed, after));
+    })
+    .get('/use', async (c) => c.json(await getStorageUse(db, needDrive(files), c.get('user').id)))
+    .delete('/trash', limited.changing(5), async (c) => {
+      await emptyTrash(db, needDrive(files), c.get('user').id);
+      return c.body(null, 204);
+    })
+    .get('/:fileId', async (c) => {
+      const fileId = readId(c.req.param('fileId'));
+      return c.json(await getFile(db, needDrive(files), c.get('user').id, fileId));
+    })
+    .put('/:fileId/trash', limited.changing(1), async (c) => {
+      await moveFile(db, c.get('user').id, readId(c.req.param('fileId')), 'trash');
+      return c.body(null, 204);
+    })
+    .delete('/:fileId/trash', limited.changing(1), async (c) => {
+      await moveFile(db, c.get('user').id, readId(c.req.param('fileId')), 'project');
+      return c.body(null, 204);
+    });
+  api.route('/files', own);
 
   // AIの残高。いずれAccountだけのサーバーに移すので、この下にまとめ、ノートのことは何も受け取らない。
   const balance = new Hono<Env>()
@@ -561,9 +613,9 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
       const requireRoom = () => limited.requireRoom(db, user);
       return c.json(await importNotes(db, c.get('project'), user.id, notes, requireRoom));
     })
-    .get('/export', limited.changing(30), (c) => {
+    .get('/export', limited.changing(30), async (c) => {
       const leave = limited.startExport(c.get('identity').uid);
-      const zip = exportProject(db, c.get('project'), c.get('user').id, leave);
+      const zip = await exportProject(asking, c.get('project'), c.get('user').id, leave);
       return c.body(zip, 200, { 'Content-Type': 'application/zip' });
     })
     .get('/notes/:noteId', async (c) =>
@@ -670,6 +722,20 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
       const noteId = readId(c.req.param('noteId'));
       const rewriteId = readId(c.req.param('rewriteId'));
       await dropRewrite(db, c.get('project'), c.get('user').id, noteId, rewriteId);
+      return c.body(null, 204);
+    })
+    .post('/images', limited.changing(1), async (c) => {
+      const input = await readJson(c, startImageSchema);
+      const drive = imageDrive(asking);
+      return c.json(await startImage(db, drive, c.get('project'), c.get('user').id, input), 201);
+    })
+    .post('/images/view', async (c) => {
+      const { ids } = await readJson(c, viewImagesSchema);
+      return c.json(await viewImages(db, imageDrive(asking), c.get('project'), ids));
+    })
+    .post('/images/:fileId/finish', async (c) => {
+      const fileId = readId(c.req.param('fileId'));
+      await finishImage(db, imageDrive(asking), c.get('project'), c.get('user').id, fileId);
       return c.body(null, 204);
     })
     .get('/recording-allowance', async (c) =>
@@ -798,6 +864,17 @@ const recordingAt = (c: Context) => ({
   recordingId: readId(c.req.param('recordingId') ?? ''),
 });
 
+function needDrive(files: { drive: Drive | null } | null): Drive {
+  if (files?.drive) return files.drive;
+  throw new AppError('not_found', 'このサーバーでは、ファイルを預かれません');
+}
+
+function imageDrive(files: { drive: Drive | null } | null): Drive {
+  const drive = needDrive(files);
+  if (drive.holds('images')) return drive;
+  throw new AppError('not_found', 'このサーバーでは、画像を預かれません');
+}
+
 async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
   const value: unknown = await c.req.json().catch((error: unknown) => {
     if (error instanceof AppError) throw error;
@@ -833,7 +910,8 @@ function readId(value: string): string {
   return result.data;
 }
 
-function respondWithError(c: Context, error: unknown): Response {
+function respondWithError(c: Context, thrown: unknown): Response {
+  const error = thrown instanceof StorageFull ? storageFull(thrown) : thrown;
   const known = error instanceof AppError;
   if (!known) {
     log.error(
@@ -854,6 +932,14 @@ function respondWithError(c: Context, error: unknown): Response {
   return c.json(body, shown.status);
 }
 
+function storageFull({ left }: StorageFull): AppError {
+  const mb = Math.floor(left / 1024 / 1024);
+  return new AppError(
+    'storage_full',
+    `容量がいっぱいで、入れられません（残り${mb}MB）。いらない画像や録音を消すと、また入れられます`,
+  );
+}
+
 /** filesは、画面がファイルの中身を直接やりとりする相手。 */
 function securityHeaders(env: ServerEnv, files: string | null) {
   const authOrigin = `https://${env.AUTH_DOMAIN}`;
@@ -868,7 +954,8 @@ function securityHeaders(env: ServerEnv, files: string | null) {
       scriptSrc: ["'self'", 'https://apis.google.com'],
       styleSrc: ["'self'"],
       // 本文に貼られた画像は、どこにあるか決められない。httpsだけを許す。
-      imgSrc: ["'self'", 'data:', 'https:'],
+      // blob:は、送り終える前の画像を、先に見せるため。
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
       fontSrc: ["'self'"],
       manifestSrc: ["'self'"],
       connectSrc: [

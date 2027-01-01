@@ -316,9 +316,10 @@ describe('読んでいる途中に外された人には、読めたものを渡�
     const notes = Array.from({ length: 100 }, (_, n) => ({ title: `ノート${n}`, markdown: '文' }));
     await ok(call(alice, 'POST', `${root}/import`, { notes }));
     let isEnded = false;
-    const reader = exportProject(database.db, project, bobId, () => {
+    const zip = await exportProject({ db: database.db, drive: null }, project, bobId, () => {
       isEnded = true;
-    }).getReader();
+    });
+    const reader = zip.getReader();
     expect((await reader.read()).done).toBe(false);
     await ok(call(alice, 'DELETE', `${root}/members/${bobId}`));
     const rest = async () => {

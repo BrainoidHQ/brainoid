@@ -19,6 +19,7 @@ import {
   iconLink,
   imageSource,
 } from '@brainoid/document';
+import { DRAG_DROP_PASTE } from '@lexical/rich-text';
 import type { YCollabBinding } from '@lexical/y';
 import {
   $addUpdateTag,
@@ -56,6 +57,7 @@ import {
   REMOVE_TEXT_COMMAND,
   UNDO_COMMAND,
 } from 'lexical';
+import { imagesIn } from '../images/shrink.ts';
 import type { AskedLine } from './ask-watch.ts';
 import { readPastedTable } from './pasted-table.ts';
 import { $deleteInCell, $moveInColumn } from './table-keys.ts';
@@ -71,6 +73,8 @@ interface KeyOptions {
   /** Enterを押した行が、メンションで頼む行なら、その行。 */
   $takeRequest: () => AskedLine | null;
   onAsk: (request: AskedLine) => void;
+  /** 画像のファイルを貼ったか、落とした。画像を預からないサーバーでは、ファイルを無視する。 */
+  onImages: ((files: File[]) => void) | undefined;
   /** 「著者:: 〇〇」の行なら、タイトルの下の欄に移す。 */
   $takeFact: (line: ElementNode) => boolean;
 }
@@ -134,6 +138,21 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       );
     });
   };
+  /** 画像のファイルなら、入れてtrueを返す。 */
+  const $takeImages = (data: DataTransfer): boolean => {
+    const { onImages } = options;
+    const images = onImages ? imagesIn(data) : [];
+    const names = images.map(({ name }) => name);
+    const texts = data
+      .getData('text/plain')
+      .split(/[\r\n]+/)
+      .filter(Boolean);
+    // Excelの表やWordの文章を写すと、同じものの画像も付いてくる。文字があれば、文字を使う。
+    // Macのファイルの一覧で写したときだけは、文字はファイルの名前になっている。
+    if (!images.length || !texts.every((text) => names.includes(text))) return false;
+    $onUpdate(() => onImages?.(images));
+    return true;
+  };
   /** 表をまたいで選んだ文字は、いつもの消し方では、セルどうしがつながってしまう。 */
   const $removeAcross = () => {
     if (!$isAcrossCells()) return false;
@@ -158,6 +177,7 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
         $removeAcross();
         return false;
       }
+      if ($takeImages(input.dataTransfer)) return true;
       // ブラウザのメニューからの貼り付けや、つづりの修正。
       $paste(input.dataTransfer.getData('text/plain') || (input.data ?? ''));
       return true;
@@ -220,6 +240,7 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       const data = 'clipboardData' in event ? event.clipboardData : null;
       if (!data) return false;
       event.preventDefault();
+      if ($takeImages(data)) return true;
       const text = readPastedTable(data) ?? data.getData('text/plain');
       separate();
       if (text) $paste(text);
@@ -231,7 +252,13 @@ export function registerKeys(editor: LexicalEditor, options: KeyOptions): () => 
       return true;
     }),
     on(DROP_COMMAND, (event) => {
+      // ファイルなら、落とした場所にカーソルを置いたうえで、DRAG_DROP_PASTEが届く。
+      if (event.dataTransfer?.files.length) return false;
       event.preventDefault();
+      return true;
+    }),
+    on(DRAG_DROP_PASTE, (files) => {
+      $onUpdate(() => options.onImages?.(files));
       return true;
     }),
   );

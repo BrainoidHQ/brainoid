@@ -2,7 +2,13 @@ import { type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, mapSpans, replaceText, type Span } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';
-import { type Reference, type ReferenceTarget, scanReferences, scanUrls } from './references.ts';
+import {
+  fileIdOf,
+  type Reference,
+  type ReferenceTarget,
+  scanReferences,
+  scanUrls,
+} from './references.ts';
 import { addresseeOf } from './replies.ts';
 
 /** エージェントのノートの読み取りと、エージェントが書いた文章の手入れ。 */
@@ -48,7 +54,9 @@ export function withoutFigures(spans: readonly Span[]): Span[] {
         text += span.text.slice(from, start);
         if (isRequest) text += span.text.slice(start + 1, end);
         if (target.kind === 'image') {
-          text += target.alt ? `[${target.alt}](${target.url})` : target.url;
+          // 入れた画像の場所は、文字のままでは押せない。
+          const label = target.alt || (fileIdOf(target.url) ? '画像' : '');
+          text += label ? `[${label}](${target.url})` : target.url;
         }
         from = end;
       }

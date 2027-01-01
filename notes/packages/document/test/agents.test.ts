@@ -64,6 +64,8 @@ describe('エージェントが書いた文章を整える', () => {
     expect(tidy('[[alice.icon]] 賛成 [[AI.icon]]')).toBe('賛成');
     expect(tidy('- ![猫](https://a.example/x.png)')).toBe('- [猫](https://a.example/x.png)');
     expect(tidy('`[[alice.icon]]`')).toBe('`[[alice.icon]]`');
+    const stored = '/files/0198c0de-0000-7000-8000-00000000000a';
+    expect(tidy(`![](${stored}) ![猫](${stored})`)).toBe(`[画像](${stored}) [猫](${stored})`);
   });
 
   it('AIやエージェントへのメンションは、名前とリンクだけにする。人へのメンションは残す', () => {

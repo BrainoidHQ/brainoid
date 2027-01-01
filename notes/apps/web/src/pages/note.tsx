@@ -6,15 +6,16 @@ import {
   noteTitleSchema,
   type ProjectSummary,
 } from '@brainoid/contract';
-import { noteFileName, type Peer } from '@brainoid/document';
+import { fileUrl, linkStored, noteFileName, type Peer } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canAsk, canRecord, keepsRecordings } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { KindPicker } from '../editor/kind-picker.tsx';
-import { NoteBody } from '../editor/note-body.tsx';
+import { type InsertImages, NoteBody } from '../editor/note-body.tsx';
+import { chooseImages } from '../images/images.ts';
 import { connectionsKey, historyPath, notePath, projectPath, WANTS_NEW } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { Confirm } from '../parts/confirm.tsx';
@@ -187,6 +188,10 @@ function OpenedNote({
     if (isOpen.current) onRenamed(latest);
   }
 
+  const setImagesReady = useCallback(
+    (insert: InsertImages | null) => setInsertImages(() => insert),
+    [],
+  );
   // まだないノートで選んだ種類。書き始めたときに、この種類で作る。
   const [draftKind, setDraftKind] = useState<NoteKind>('note');
   const changeKind = useMutation({
@@ -197,6 +202,7 @@ function OpenedNote({
     },
   });
   const [isRecording, setRecording] = useState(false);
+  const [insertImages, setInsertImages] = useState<InsertImages | null>(null);
   const kind = changeKind.isPending ? changeKind.variables.kind : (note?.kind ?? draftKind);
 
   function create(created: NoteSummary) {
@@ -234,6 +240,7 @@ function OpenedNote({
               project={project}
               note={note}
               onRecord={startRecording}
+              onImages={insertImages}
               onChanged={showLatest}
             />
           </>
@@ -272,6 +279,7 @@ function OpenedNote({
         onChanged={() => void refresh().catch(() => {})}
         onSaved={() => void queries.invalidateQueries({ queryKey: connectionsKey(slug) })}
         onPeers={setPeers}
+        onImagesReady={setImagesReady}
         kindPicker={
           <KindPicker
             kind={kind}
@@ -345,10 +353,12 @@ interface NoteMenuProps {
   note: NoteSummary;
   /** 録音を入れられなければundefined。 */
   onRecord: (() => void) | undefined;
+  /** 画像を入れられなければnull。 */
+  onImages: InsertImages | null;
   onChanged(note: NoteSummary): void;
 }
 
-function NoteMenu({ project, note, onRecord, onChanged }: NoteMenuProps) {
+function NoteMenu({ project, note, onRecord, onImages, onChanged }: NoteMenuProps) {
   const { slug } = project;
   const navigate = useNavigate();
   const queries = useQueryClient();
@@ -356,7 +366,11 @@ function NoteMenu({ project, note, onRecord, onChanged }: NoteMenuProps) {
   const close = () => setAsking(null);
   const save = useMutation({
     mutationFn: async () => {
-      const markdown = await api.getMarkdown(slug, note.id);
+      // ほかの道具で開いても、画像の場所をたどれるようにする。
+      const markdown = linkStored(
+        await api.getMarkdown(slug, note.id),
+        (id) => location.origin + fileUrl(id),
+      );
       saveFile(new Blob([markdown], { type: 'text/markdown' }), noteFileName(note.title));
     },
   });
@@ -371,6 +385,11 @@ function NoteMenu({ project, note, onRecord, onChanged }: NoteMenuProps) {
   return (
     <>
       <Menu label="ノートの操作">
+        {onImages && (
+          <button type="button" onClick={() => chooseImages(onImages)}>
+            画像を入れる
+          </button>
+        )}
         {onRecord && (
           <button type="button" onClick={onRecord}>
             録音から議事録を作る

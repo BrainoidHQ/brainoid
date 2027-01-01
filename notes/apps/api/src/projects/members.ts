@@ -5,6 +5,7 @@ import { usernamesOf } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { projectMembers, users } from '../db/schema.ts';
+import { handOverProjectFiles } from '../files/files.ts';
 import { AppError, projectNotFound } from '../http/errors.ts';
 import { revokeInvitesBy } from './invites.ts';
 import { getProject, lockProject, requireOwner } from './projects.ts';
@@ -69,6 +70,7 @@ export async function removeMember(
     if (targetId !== userId) requireOwner(project);
     await tx.delete(projectMembers).where(where);
     await revokeInvitesBy(tx, project, targetId);
+    await handOverProjectFiles(tx, targetId, [project.id]);
   });
 }
 

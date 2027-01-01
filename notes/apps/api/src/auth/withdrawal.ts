@@ -1,11 +1,12 @@
 import { balancesOf, closeAccount } from '@brainoid/account';
 import type { Withdrawal } from '@brainoid/contract';
-import { forgetUploader, removeProjectFiles } from '@brainoid/drive';
+import { removeProjectFiles } from '@brainoid/drive';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { active } from '../ai/runs.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, projectMembers, projects, rewrites, users } from '../db/schema.ts';
+import { handOverProjectFiles } from '../files/files.ts';
 import { AppError } from '../http/errors.ts';
 import { keepWriting } from '../limits/writing.ts';
 import { retireUsernames } from './usernames.ts';
@@ -79,7 +80,12 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
       tx,
       vanishing.map(({ id }) => id),
     );
-    await forgetUploader(tx, userId);
+    const gone = new Set(vanishing.map(({ id }) => id));
+    await handOverProjectFiles(
+      tx,
+      userId,
+      joined.flatMap(({ id }) => (gone.has(id) ? [] : [id])),
+    );
     await retireUsernames(tx, userId);
     await tx.delete(users).where(eq(users.id, userId));
     // 増減の記録は、だれのものかがすぐにはわからない形で残る。登録し直しても、お試しを2度は渡さない。

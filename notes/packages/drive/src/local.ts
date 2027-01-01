@@ -6,7 +6,14 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Upload } from '@brainoid/contract';
 import { type Context, Hono } from 'hono';
-import { type FileSource, type FileStorage, LINK_SECONDS, UPLOAD_SECONDS } from './storage.ts';
+import {
+  attachment,
+  type FileSource,
+  type FileStorage,
+  LINK_SECONDS,
+  type LinkedFile,
+  UPLOAD_SECONDS,
+} from './storage.ts';
 
 /** 手元と試験で使う、このPCの中の置き場。Cloud Storageと同じように、期限つきのURLで送り、開く。本番では使えない。 */
 export class LocalStorage implements FileStorage {
@@ -23,12 +30,12 @@ export class LocalStorage implements FileStorage {
   }
 
   async uploadTo(key: string, { type, size }: { type: string; size: number }): Promise<Upload> {
-    const url = this.sign({ method: 'PUT', key, size, until: after(UPLOAD_SECONDS) });
+    const url = this.sign({ method: 'PUT', key, type, size, until: after(UPLOAD_SECONDS) });
     return { url, headers: { 'content-type': type } };
   }
 
-  async linkTo(key: string): Promise<string> {
-    return this.sign({ method: 'GET', key, size: 0, until: after(LINK_SECONDS) });
+  async linkTo(key: string, { type, saveAs }: LinkedFile): Promise<string> {
+    return this.sign({ method: 'GET', key, type, size: 0, saveAs, until: after(LINK_SECONDS) });
   }
 
   async sizeOf(key: string): Promise<number | null> {
@@ -39,6 +46,12 @@ export class LocalStorage implements FileStorage {
     return { path: this.pathOf(key), headers: {} };
   }
 
+  async read(key: string): Promise<ReadableStream<Uint8Array>> {
+    return Readable.toWeb(
+      createReadStream(this.pathOf(key)),
+    ) as unknown as ReadableStream<Uint8Array>;
+  }
+
   async remove(key: string): Promise<void> {
     await rm(this.pathOf(key), { force: true });
   }
@@ -47,7 +60,7 @@ export class LocalStorage implements FileStorage {
   routes(): Hono {
     return new Hono()
       .put('/:ticket', async (c) => {
-        const ticket = this.read(c.req.param('ticket'), 'PUT');
+        const ticket = this.check(c.req.param('ticket'), 'PUT');
         const body = c.req.raw.body;
         if (!ticket || !body) return c.body(null, 403);
         const path = this.pathOf(ticket.key);
@@ -64,9 +77,9 @@ export class LocalStorage implements FileStorage {
         return c.body(null, 200);
       })
       .get('/:ticket', async (c) => {
-        const ticket = this.read(c.req.param('ticket'), 'GET');
+        const ticket = this.check(c.req.param('ticket'), 'GET');
         const size = ticket && (await this.sizeOf(ticket.key));
-        return ticket && size ? send(c, this.pathOf(ticket.key), size) : c.body(null, 404);
+        return ticket && size ? send(c, this.pathOf(ticket.key), size, ticket) : c.body(null, 404);
       });
   }
 
@@ -85,7 +98,7 @@ export class LocalStorage implements FileStorage {
     return createHmac('sha256', this.secret).update(text).digest();
   }
 
-  private read(value: string, method: Ticket['method']): Ticket | null {
+  private check(value: string, method: Ticket['method']): Ticket | null {
     const [text = '', seal = ''] = value.split('.');
     const [given, wanted] = [Buffer.from(seal, 'base64url'), this.seal(text)];
     if (given.length !== wanted.length || !timingSafeEqual(given, wanted)) return null;
@@ -97,14 +110,16 @@ export class LocalStorage implements FileStorage {
 interface Ticket {
   method: 'GET' | 'PUT';
   key: string;
+  type: string;
   size: number;
+  saveAs?: string | undefined;
   until: number;
 }
 
 const after = (seconds: number) => Date.now() + seconds * 1000;
 
 /** 再生する位置を変えると、画面は、途中からの分だけを頼んでくる。 */
-function send(c: Context, path: string, size: number): Response {
+function send(c: Context, path: string, size: number, { type, saveAs }: Ticket): Response {
   const [, from, to] = c.req.header('Range')?.match(/^bytes=(\d+)-(\d*)$/) ?? [];
   const start = Number(from ?? 0);
   const end = Math.min(to ? Number(to) : size - 1, size - 1);
@@ -115,7 +130,8 @@ function send(c: Context, path: string, size: number): Response {
   return c.body(stream, from === undefined ? 200 : 206, {
     'Accept-Ranges': 'bytes',
     'Content-Length': String(end - start + 1),
-    'Content-Type': 'application/octet-stream',
+    'Content-Type': type,
+    ...(saveAs === undefined ? {} : { 'Content-Disposition': attachment(saveAs) }),
     ...(from === undefined ? {} : { 'Content-Range': `bytes ${start}-${end}/${size}` }),
   });
 }

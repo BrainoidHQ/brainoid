@@ -39,11 +39,15 @@ If you change which lines are collected or what is stored about them, add a migr
 
 ## Files
 
-Files such as recordings are kept in Cloud Storage by `packages/drive`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a product of their own later.
+Images and recordings are kept in Cloud Storage by `packages/drive`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a product of their own later.
 
 - **The browser exchanges files directly with Cloud Storage** through signed URLs that expire. An upload accepts only the announced size, and a file that has arrived cannot be replaced.
 - **Deleting works in two steps.** The row is marked in the same transaction as the change that makes the file unnecessary. The file is then deleted from Cloud Storage, and the row goes last. If this stops partway, the daily cleanup (`jobs/purge.ts`) finishes it, so no file is left behind without a row.
-- **The bucket keeps no copies of deleted files.** Soft delete and versioning are off.
+- **The buckets keep no copies of deleted files.** Soft delete and versioning are off. The trash for images is a date in `drive.files`, and the daily cleanup empties it after 30 days.
+- **Recordings and images have separate buckets**, so that only the servers that need them can read them.
+- **Everything a person keeps counts toward one limit.** `Drive.start` adds up the sizes while it holds a lock for that person, so two uploads at the same time cannot pass the limit together. Uploads that have not finished and the trash count too.
+- **The text of a note holds only the number of an image**, as `![description](/files/<number>)`. The browser asks the API for the images it shows, and the API checks that the person is a member of the project that holds them before it signs a URL (`apps/api/src/files/files.ts`). Without sign-in, the API itself sends the smaller copy, and only while a public note shows it (`apps/api/src/notes/public.ts`).
+- **The browser makes the smaller copy** (`apps/web/src/images/shrink.ts`). No server opens an image that someone sent.
 - **Uploads that never finished** are removed by the daily cleanup.
 
 On your machine, `FILES_DIR` replaces Cloud Storage with a folder.

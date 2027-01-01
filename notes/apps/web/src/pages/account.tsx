@@ -7,7 +7,8 @@ import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { PROVIDER_NAMES, useSession } from '../auth.tsx';
-import { projectPath, SAVE_PATH, settingsPath } from '../links.ts';
+import { serverHasFiles } from '../images/available.ts';
+import { FILES_PATH, projectPath, SAVE_PATH, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay, formatYen } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
@@ -15,6 +16,7 @@ import { TermsLinks } from '../parts/terms-links.tsx';
 import { NextTerms } from '../parts/terms-notice.tsx';
 import { forgetUnsent } from '../sync/unsent.ts';
 import { getNextTerms, getTerms } from '../terms.ts';
+import { StorageBar } from './files.tsx';
 import { WITHDRAWN } from './sign-in.tsx';
 
 export function AccountPage() {
@@ -86,6 +88,15 @@ export function AccountPage() {
       </section>
       <SignInMethods />
       {serverHasAi() && <BalanceSection />}
+      {serverHasFiles() && (
+        <section>
+          <h2>画像と録音の容量</h2>
+          <StorageBar />
+          <p>
+            <Link to={FILES_PATH}>入れた画像と録音を見る</Link>
+          </p>
+        </section>
+      )}
       <DeletedProjects />
       <section className="leaving">
         <button type="button" className="quiet" onClick={signOut}>

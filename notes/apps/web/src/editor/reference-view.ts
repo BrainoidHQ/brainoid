@@ -10,6 +10,7 @@ import {
 import {
   $isReferenceNode,
   addresseeOf,
+  fileIdOf,
   imageSource,
   mention,
   type ReferenceTarget,
@@ -27,8 +28,9 @@ import {
   mergeRegister,
   type NodeKey,
 } from 'lexical';
+import { readImage, reportBroken, type Shown, watchImage } from '../images/images.ts';
 import { linkPath } from '../links.ts';
-import { BROKEN_IMAGE } from '../parts/picture.tsx';
+import { BROKEN_IMAGE, describeImage } from '../parts/picture.tsx';
 import { watchReferences } from './watch-references.ts';
 
 interface ReferenceViewOptions {
@@ -56,6 +58,8 @@ export class ReferenceView {
   private agents = new Set<string>();
   private replies = new Map<string, Reply>();
   private editing = new Set<NodeKey>();
+  /** 見せている、入れた画像。状態が変わったら、描き直す。 */
+  private readonly images = new Map<NodeKey, { id: string; stop: () => void }>();
   private readonly remove: () => void;
 
   constructor(editor: LexicalEditor, root: HTMLElement, options: ReferenceViewOptions) {
@@ -68,8 +72,10 @@ export class ReferenceView {
     };
     this.remove = mergeRegister(
       watchReferences(editor, (key, change) => {
-        if (change === 'destroyed') this.keys.delete(key);
-        else {
+        if (change === 'destroyed') {
+          this.keys.delete(key);
+          this.watchImage(key, null);
+        } else {
           this.keys.add(key);
           this.decorate(key);
         }
@@ -86,6 +92,7 @@ export class ReferenceView {
   dispose(): void {
     clearTimeout(this.checkTimer);
     this.remove();
+    for (const key of this.images.keys()) this.watchImage(key, null);
     this.root.removeEventListener('mousedown', this.keepCaret);
     this.root.removeEventListener('click', this.follow);
     this.root.removeEventListener('auxclick', this.follow);
@@ -143,8 +150,17 @@ export class ReferenceView {
     }
     delete element.dataset.reply;
     this.decorateMention(element, target);
-    element.dataset.href = target ? this.hrefOf(target) : '';
+    const imageId = target?.kind === 'image' ? fileIdOf(target.url) : null;
+    this.watchImage(key, imageId);
+    const image = imageId ? readImage(this.options.slug, imageId) : null;
+    element.dataset.href = target && (!image || isOpenable(image)) ? this.hrefOf(target) : '';
     applyHref(element);
+    if (image && imageId && target?.kind === 'image') {
+      showStoredImage(element.firstElementChild as HTMLElement, image, target.alt, (url) =>
+        reportBroken(this.options.slug, imageId, url),
+      );
+      return;
+    }
     if (target?.kind === 'note') {
       element.classList.toggle('missing', this.exists.get(noteKey(target.title)) === false);
       this.checkLater(target.title);
@@ -152,6 +168,16 @@ export class ReferenceView {
     if (target?.kind !== 'mention') {
       showFigure(element.firstElementChild as HTMLElement, target, this.people);
     }
+  }
+
+  private watchImage(key: NodeKey, id: string | null): void {
+    const before = this.images.get(key);
+    if (before?.id === id || (!before && id === null)) return;
+    before?.stop();
+    this.images.delete(key);
+    if (id === null) return;
+    const stop = watchImage(this.options.slug, id, () => this.decorate(key));
+    this.images.set(key, { id, stop });
   }
 
   /** AIやエージェントに頼んだ行は、あとで見てもすぐわかるように、強い印にする。人なら色だけ。いない名前には、何もしない。 */
@@ -333,6 +359,46 @@ function showFigure(
     figure.append(letter);
   }
   figure.title = label;
+}
+
+/** ファイルの画面に、見せるものがあるか。送っている途中のものや、ないものは、押しても何も起きない。 */
+const isOpenable = ({ state }: Shown): boolean => ['ready', 'trashed', 'broken'].includes(state);
+
+/** 入れた画像。送っている間も、手元の画像を見せながら、どこまで送ったかを添える。 */
+function showStoredImage(
+  figure: HTMLElement,
+  shown: Shown,
+  alt: string,
+  onBroken: (url: string) => void,
+): void {
+  const url = 'url' in shown ? shown.url : null;
+  const key = `stored ${url ?? ''} ${alt}`;
+  const document = figure.ownerDocument;
+  if (figure.dataset.shown !== key) {
+    figure.dataset.shown = key;
+    figure.classList.add('kept');
+    figure.title = alt;
+    figure.replaceChildren();
+    if (url) {
+      const image = document.createElement('img');
+      image.src = url;
+      image.alt = alt || '画像';
+      image.loading = 'lazy';
+      image.addEventListener('error', () => onBroken(url));
+      figure.append(image);
+    }
+  }
+  const message = describeImage(shown);
+  let label = figure.querySelector('.image-state');
+  if (message === null) label?.remove();
+  else {
+    if (!label) {
+      label = document.createElement('span');
+      label.className = 'image-state';
+      figure.append(label);
+    }
+    label.textContent = message;
+  }
 }
 
 function showAiFigure(figure: HTMLElement, reads: number): void {

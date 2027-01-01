@@ -6,7 +6,7 @@ import { createQueue } from './ai/queue.ts';
 import { createStandIn, standInPicture } from './ai/stand-in.ts';
 import { createWorker } from './ai/worker.ts';
 import { openDatabase } from './db/client.ts';
-import { parseDatabaseEnv, parseWorkerEnv } from './env.ts';
+import { driveSettings, parseDatabaseEnv, parseWorkerEnv } from './env.ts';
 import { log, run } from './log.ts';
 import { createListener } from './recordings/listening.ts';
 import { createStandInListener } from './recordings/stand-in.ts';
@@ -34,7 +34,7 @@ run(async () => {
         });
   const database = await openDatabase(parseDatabaseEnv(process.env));
   const enqueue = createQueue(env);
-  const opened = openDrive({ bucket: env.RECORDINGS_BUCKET, folder: env.FILES_DIR });
+  const opened = openDrive(driveSettings(env));
   const listener =
     env.AI_PROVIDER === 'stand-in'
       ? createStandInListener()

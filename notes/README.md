@@ -11,6 +11,7 @@ You write short notes and connect them with links. Several people can write in o
 - **More than plain text.** Write tables, checklists, numbered lists, and code blocks with syntax highlighting, with Markdown symbols or from a menu.
 - **Writing together.** Edit the same note at the same time, online or offline. Every change is kept in the browser until the server has saved it, and you can restore a note from its history.
 - **Types and properties.** Give a note a type, such as "Book", and fill in properties, such as "Author". Each type gets its own list, shown as a grid of cover images or as rows. Books, people, web articles, and meetings come with ready-made properties.
+- **Images.** Paste an image, drop it on a note, or choose a photo on your phone. Each person has 1 GB for images and recordings.
 - **Saving web pages.** Turn the page you are reading into a note from the share button of a phone or from a bookmark.
 - **Minutes from recordings.** Add the recording of a meeting, and AI writes the decisions and the next steps into the note. The next steps become ordinary tasks.
 - **AI in your notes.** Write `@AI` on a line to ask a question, have selected text rewritten, or chat about the whole project.
@@ -65,7 +66,7 @@ A stand-in that never connects to the outside answers AI requests, so they cost 
 
 An agent run by the stand-in creates one note, or fills in the empty properties of the note that was added. To use the real Claude, see `AI_PROVIDER` in `.env.example`.
 
-For a recording, the stand-in does not listen to the file. It always hears the same short conversation and writes the same minutes. Recordings are kept in `FILES_DIR`.
+For a recording, the stand-in does not listen to the file. It always hears the same short conversation and writes the same minutes. Images and recordings are kept in `FILES_DIR`.
 
 ## Commands
 
@@ -87,7 +88,7 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | `packages/account`  | The AI balance. It will be shared by other Brainoid products                   |
 | `packages/contract` | Types and validation shared by the API and the web app                         |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
-| `packages/drive`    | Where files such as recordings are kept                                        |
+| `packages/drive`    | Where images and recordings are kept                                           |
 | `e2e`               | End-to-end tests in a browser                                                  |
 | `infra`             | Google Cloud infrastructure and deployment scripts                             |
 

@@ -17,6 +17,8 @@ import {
 } from '@brainoid/contract';
 import {
   type FactsStore,
+  fileIdOf,
+  fileUrl,
   imageSource,
   imageText,
   linkedTitles,
@@ -36,6 +38,9 @@ import {
 } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
+import { canAddImages } from '../images/available.ts';
+import { chooseImages, refuseImage, sendImage } from '../images/images.ts';
+import { checkImage, imagesIn } from '../images/shrink.ts';
 import { connectionsKey, notePath } from '../links.ts';
 import { ChoiceField, type FieldChoice } from '../parts/choice-field.tsx';
 import { Notice } from '../parts/notice.tsx';
@@ -382,6 +387,21 @@ function Property(props: PropertyProps) {
         // 続けて次の値を足せるように、入力欄を残す。
         setEditing('');
       }}
+      onImage={(file) => {
+        const problem = checkImage(file);
+        if (problem) {
+          refuseImage(file, problem);
+          return;
+        }
+        const id = crypto.randomUUID();
+        const text = imageText(fileUrl(id)) ?? '';
+        // 送り終えるのを待たずに欄に入れ、入れられなかったら外す。
+        sendImage(slug, id, file, () => facts.edit(() => facts.removeValue(name, text)));
+        facts.edit(() => {
+          if (isChanging) facts.changeValue(name, editing, text);
+          else facts.add(name, [text]);
+        });
+      }}
       onEraseLast={() => {
         const last = values.at(-1);
         if (last !== undefined) facts.edit(() => facts.removeValue(name, last));
@@ -445,7 +465,7 @@ interface ValueProps {
 /** リンクは押すと開き、文字は押すと書き直せる。リンクの混じった文には、書き直すボタンを添える。 */
 function Value({ slug, value, isEditable, onEdit, onRemove }: ValueProps) {
   const isLink = /^\[\[[^[\]]+\]\]$/.test(value);
-  const isText = !linkedTitles(value).length && !/https?:\/\//.test(value);
+  const isText = !linkedTitles(value).length && !readImage(value) && !/https?:\/\//.test(value);
   const name = readImage(value) ? '画像' : isLink ? linkedTitles(value)[0] : value;
   return (
     <span className="fact-value">
@@ -488,16 +508,19 @@ interface ValueFieldProps {
   before: string;
   autoFocus: boolean;
   onPut(text: string): void;
+  /** 端末の画像を入れる。 */
+  onImage(file: File): void;
   /** 何も書いていないところで、さらに消そうとした。 */
   onEraseLast(): void;
   onClose(): void;
 }
 
 function ValueField(props: ValueFieldProps) {
-  const { slug, kind, name, definition, before, autoFocus, onPut, onEraseLast, onClose } = props;
-  // 画像は、記号を見せずに、URLだけを直してもらう。
+  const { slug, kind, name, definition, before, autoFocus } = props;
+  const { onPut, onImage, onEraseLast, onClose } = props;
+  // 画像は、記号を見せずに、URLだけを直してもらう。入れた画像の番号は、読んでもわからないので見せない。
   const imageBefore = readImage(before);
-  const original = imageBefore?.url ?? before;
+  const original = imageBefore ? (fileIdOf(imageBefore.url) ? '' : imageBefore.url) : before;
   const [draft, setDraft] = useState(original);
   const [isActive, setActive] = useState(autoFocus);
   const typed = draft.trim();
@@ -548,7 +571,14 @@ function ValueField(props: ValueFieldProps) {
     if (typed !== original) onPut(image ?? (title === null ? typed : noteLink(title)));
     onClose();
   }
-  return (
+  const addImages =
+    canAddImages() && takesImages(kind, definition)
+      ? (files: File[]) => {
+          for (const file of before ? files.slice(0, 1) : files) onImage(file);
+          onClose();
+        }
+      : undefined;
+  const field = (
     <ChoiceField
       label={before ? `${name}（${imageBefore ? '画像' : before}）` : name}
       placeholder={kind === 'class' ? '例：人物、日付' : describe(definition)}
@@ -571,6 +601,31 @@ function ValueField(props: ValueFieldProps) {
         onClose();
       }}
     />
+  );
+  if (!addImages) return field;
+  return (
+    <span
+      className="fact-image"
+      onPaste={(event) => {
+        const images = imagesIn(event.clipboardData);
+        if (!images.length || event.clipboardData.getData('text/plain')) return;
+        event.preventDefault();
+        addImages(images);
+      }}
+    >
+      {field}
+      {isImageField(definition) && (
+        <button
+          type="button"
+          className="quiet"
+          // 押した拍子に欄から離れると、書きかけの値が入ってしまう。
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => chooseImages(addImages)}
+        >
+          画像を選ぶ
+        </button>
+      )}
+    </span>
   );
 }
 
@@ -624,6 +679,11 @@ function whenChoices(
 const PLAIN_KINDS = ['日付', '数', '文字', '画像'];
 
 const isImageField = (definition: PropertyDefinition | null) => definition?.value === '画像';
+/** 画像を貼り付けられる欄か。何を入れるか決めていない欄でもよい。 */
+const takesImages = (kind: NoteKind, definition: PropertyDefinition | null) =>
+  kind !== 'class' &&
+  definition !== WHEN &&
+  (isImageField(definition) || !(definition?.value || definition?.target));
 
 /**
  * 書いたURLを、画像として入れるなら、その文字。画像の欄ではどのURLも、何を入れるか決めていない欄では、

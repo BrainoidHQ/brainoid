@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto';
 import type { Upload } from '@brainoid/contract';
 import { GoogleAuth } from 'google-auth-library';
-import { type FileSource, type FileStorage, LINK_SECONDS, UPLOAD_SECONDS } from './storage.ts';
+import {
+  attachment,
+  encodeStrictly,
+  type FileSource,
+  type FileStorage,
+  LINK_SECONDS,
+  type LinkedFile,
+  UPLOAD_SECONDS,
+} from './storage.ts';
 
 const HOST = 'storage.googleapis.com';
 export const STORAGE_ORIGIN = `https://${HOST}`;
@@ -37,8 +45,8 @@ export class CloudStorage implements FileStorage {
     return { url: await this.sign('PUT', key, UPLOAD_SECONDS, headers), headers };
   }
 
-  linkTo(key: string): Promise<string> {
-    return this.sign('GET', key, LINK_SECONDS);
+  linkTo(key: string, { saveAs }: LinkedFile): Promise<string> {
+    return this.sign('GET', key, LINK_SECONDS, {}, saveAs);
   }
 
   async sizeOf(key: string): Promise<number | null> {
@@ -54,6 +62,13 @@ export class CloudStorage implements FileStorage {
       path: STORAGE_ORIGIN + this.pathOf(key),
       headers: { Authorization: `Bearer ${await this.auth.getAccessToken()}` },
     };
+  }
+
+  async read(key: string): Promise<ReadableStream<Uint8Array>> {
+    const { path, headers } = await this.sourceOf(key);
+    const response = await fetch(path, { headers });
+    if (response.ok && response.body) return response.body;
+    throw new Error(`Cloud Storageが ${response.status} を返しました`);
   }
 
   async remove(key: string): Promise<void> {
@@ -77,6 +92,7 @@ export class CloudStorage implements FileStorage {
     key: string,
     seconds: number,
     headers: Record<string, string> = {},
+    saveAs?: string,
   ): Promise<string> {
     const { client_email: account } = await this.auth.getCredentials();
     if (!account) throw new Error('URLに署名する、サービスアカウントがありません');
@@ -93,8 +109,9 @@ export class CloudStorage implements FileStorage {
       ['X-Goog-Date', time],
       ['X-Goog-Expires', String(seconds)],
       ['X-Goog-SignedHeaders', names],
+      ...(saveAs === undefined ? [] : [['response-content-disposition', attachment(saveAs)]]),
     ]
-      .map(([name = '', value = '']) => `${name}=${encodeURIComponent(value)}`)
+      .map(([name = '', value = '']) => `${name}=${encodeStrictly(value)}`)
       .join('&');
     const path = this.pathOf(key);
     const request = [

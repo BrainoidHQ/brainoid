@@ -10,6 +10,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Names and links](#names-and-links)
 - [Days](#days)
 - [Tasks](#tasks)
+- [Images](#images)
 - [Recordings](#recordings)
 - [Import](#import)
 - [Export](#export)
@@ -19,7 +20,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 
 - **Line styles.** Change the style of a line in any of three ways: type a symbol at the start of the line, choose from the menu that opens with `/`, or select text and use the buttons that appear.
 - **Text styles.** Select text and use the buttons. A typed `**` stays as it is. Markdown symbols are read when you paste Markdown, and written when you export.
-- **Images.** Add an image by its `https` URL. If the URL is recognizable as an image, for example because it ends in `.jpg`, pasting it is enough. The first undo turns the image back into a link. For any other URL, choose Image (`画像`) from the `/` menu. Brainoid Notes does not store image files.
+- **Images.** Paste an image, drop it on the note, or choose Image (`画像`) from the `/` menu or the menu of the note. On a phone, this opens the photo library. See [Images](#images).
 - **Tables.** The first row is the header. Tab moves to the next cell and adds a row after the last one. Enter moves down, and leaves the table from an empty last row. To add, remove, or align rows and columns, use the `⋯` button beside the row, or type `/` in a cell. A cell holds one line of text, with links and text styles. Cells copied from a spreadsheet are pasted as a table.
 - **Code blocks.** Code is colored by its language. Point at a block to choose the language or copy the code. The colors are not saved in the note, and a block in a language that Brainoid Notes does not know stays in one color.
 
@@ -130,6 +131,27 @@ Open `/save` without an address to see how to reach it from the share button of 
 - To have AI fill in the author and the date, write an agent with the trigger [`[[Web記事]]にノートが追加されたら`](ai.md#runs-when-a-note-is-added).
 - The address and the title are part of the URL of the save screen, so they appear in access logs.
 
+## Images
+
+An image appears in the note at once, and for the other members as soon as it has been sent. Keep the page open until then. If the connection breaks, the note shows where the image belongs, and you can send it again from the message above the text.
+
+- **JPEG, PNG, GIF, WebP, AVIF, and HEIC files of up to 200 MB can be added.** The browser has to be able to open the file. Most browsers on a PC cannot open HEIC, the format of iPhone photos. On an iPhone, photos become JPEG when you choose them.
+- **The note shows a smaller copy**, 1,600 pixels on the long side. Click it to open the original, which is kept unchanged. The browser makes the copy before it sends anything, and the copy does not contain the location or other details that a camera stores in a photo.
+- **Every member can see the image and download the original**, including its location. Readers of a [public page](administration.md#public-pages) see only the smaller copy.
+- **A property that holds an image accepts files too**, such as the cover of a book.
+- **An image belongs to the project.** To use it again in another note of the project, copy it there. In another project, the copied text does not show the image.
+- **Removing an image from a note does not delete the file**, because the history and other notes may still show it. Open the image and choose "Move to trash" (`ごみ箱に入れる`). The person who added it and the owners of the project can do so.
+
+Images on other sites can be added by their `https` URL. Nothing is copied: the browser of each reader loads them from that site. If the URL is recognizable as an image, for example because it ends in `.jpg`, pasting it is enough. The first undo turns the image back into a link. For any other URL, enter it under Image (`画像`) in the `/` menu.
+
+### Storage
+
+Each person can keep 1 GB of images and recordings, in all projects together. The account page shows how much of it is used. "See images and recordings" (`入れた画像と録音を見る`) opens the list of them from the newest, with the notes that use each one.
+
+- **When the space is full, nothing new can be added.** What is already there stays, and everything else keeps working.
+- **Images in the trash still take up space.** They can be restored for 30 days and are then deleted. To make room at once, empty the trash, which cannot be undone.
+- **When someone leaves a project or deletes their account**, the files they added stay in the project and count toward the space of an owner.
+
 ## Recordings
 
 Choose "Minutes from a recording" (`録音から議事録`) under the project name, in the `/` menu, or in the menu of a note, and pick an audio or video file, such as a voice memo or a recording saved by a meeting app. [AI writes the minutes](ai.md#minutes-from-recordings) below what is already in the note. From the project page, it starts a new note named after the time of the meeting.
@@ -147,6 +169,7 @@ Tell everyone in the meeting that you are recording and that the recording will 
 
 You can import Markdown files and JSON exports from other note-taking tools, up to 200 MB at a time.
 
+- To import notes together with their images, choose the zip file of an export, or the Markdown files and the images at once. Images that no note uses are not added.
 - Properties are read from the YAML between the `---` lines at the top of a file, and from lines such as `Author:: …` in the text. Anything that cannot be read stays in the text.
 - `Name:: value` inside a list or a quote is copied to the properties and also stays in the text.
 - If a file names two types, the first becomes the type and the other stays in the text.
@@ -171,6 +194,7 @@ Exported files follow version 0.3 of the [Open Knowledge Format (OKF)](https://g
 - **Links in the text become links to files.** OKF does not read `[[ ]]` as a link, so `[[Jane Austen]]` becomes `[Jane Austen](Jane%20Austen.md)`. Links to other projects and icons of people have no file to point to, so they stay as text.
 - **Properties that contain links are repeated after the text**, under the heading `# プロパティ`, because OKF tools do not follow links in the front matter.
 - **Names that OKF defines are not used for properties.** A property named `status` is written as `x-brainoid-status`. `tags`, and a `description` with a single value, mean the same in OKF and are written unchanged.
+- **Images are saved next to the notes**, as the original files in the folder `files` of the zip file, and the text links to them. Images in the trash are left out, and so are recordings. A single note that is saved as Markdown links to the images on the service instead, and only members can open those links.
 - **Importing an exported file restores the note.** Import reverses all of the above and does not turn `index.md` into a note. Two things are not restored: the draft mark, and who wrote the note.
 
 ### Moving to a newer version of OKF

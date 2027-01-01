@@ -1,4 +1,4 @@
-import { type ReferenceTarget, scanReferences } from '@brainoid/document';
+import { fileIdOf, type ReferenceTarget, scanReferences } from '@brainoid/document';
 import type { Model, StartOptions, Tool } from './model.ts';
 
 /** 1つの頼みごとの中で、Webを検索してよい数。 */
@@ -53,7 +53,8 @@ export class SeenUrls {
   /** ノートのリンクになっているURL。 */
   learnNoted(urls: readonly string[]): void {
     this.learn(urls);
-    for (const url of urls) this.noted.set(pageOf(url), url);
+    // 入れた画像の場所は、外からは開けない。
+    for (const url of urls) if (!fileIdOf(url)) this.noted.set(pageOf(url), url);
   }
 
   /** Webで見つかったURL。 */

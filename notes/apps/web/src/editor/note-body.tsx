@@ -18,6 +18,8 @@ import type { LexicalEditor } from 'lexical';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api.ts';
+import { canAddImages } from '../images/available.ts';
+import { ImageProblems } from '../images/problems.tsx';
 import { recordingsKey } from '../recordings/files.ts';
 import { connectNote, createNoteFor } from '../sync/connect.ts';
 import { openUnsentStore } from '../sync/unsent.ts';
@@ -29,6 +31,7 @@ import { DayField } from './day-field.tsx';
 import { Facts, useTaken } from './facts.tsx';
 import { FormatBar } from './format-bar.tsx';
 import { ImageField } from './image-field.tsx';
+import { insertImages } from './image-insertion.ts';
 import { LineHint } from './line-hint.tsx';
 import { LinkSuggestions, suggestionsKey } from './link-suggestions.tsx';
 import { Mentions, useAgents } from './mentions.tsx';
@@ -43,6 +46,9 @@ import { type OpenRewrite, RewritePanel, readOpenRewrite } from './rewrite-panel
 import { SaveState } from './save-state.tsx';
 import { Suggestions } from './suggestions.tsx';
 import { TableMenu } from './table-menu.tsx';
+
+/** 端末の画像を、本文のカーソルの場所に入れる。 */
+export type InsertImages = (files: File[]) => void;
 
 interface NoteBodyProps {
   me: Me;
@@ -65,6 +71,8 @@ interface NoteBodyProps {
   /** つながりが変わったかもしれない。 */
   onSaved(): void;
   onPeers(peers: readonly Peer[]): void;
+  /** 画像を入れられるようになったら、入れる関数を渡す。入れられなくなったらnull。 */
+  onImagesReady(insert: InsertImages | null): void;
   /** 本文と同じ紙の上に置く、タイトル。 */
   children: ReactNode;
   /** 型とプロパティの欄の先頭に置く、種類のプルダウン。 */
@@ -99,6 +107,11 @@ export function NoteBody(props: NoteBodyProps) {
   const [taken, showTaken] = useTaken();
   const queries = useQueryClient();
   const connected = useRef<NoteConnection>(null);
+  const insertInto = useRef<InsertImages>(() => {});
+  insertInto.current = (files) => {
+    const note = opened.current;
+    if (note) insertImages(note.editor, note.collab, props.slug, files);
+  };
   const whenSaved = async () => connected.current?.whenSaved() ?? null;
   const replies = useReplies({
     slug: props.slug,
@@ -131,6 +144,7 @@ export function NoteBody(props: NoteBodyProps) {
       canAsk,
       isAgent: (name) => latestAgents.current.some((one) => noteKey(one) === noteKey(name)),
       onAsk: (request) => void latestReplies.current.ask(request),
+      onImages: canAddImages() ? (files) => insertInto.current(files) : undefined,
       onAiUsed: () => setAiUsed(true),
       onReply: (replyId, element) =>
         setOpenReply({ replyId, ...placeBelow(element, root.current) }),
@@ -174,8 +188,10 @@ export function NoteBody(props: NoteBodyProps) {
     void connection.done.then(() => latest.current.onSaved());
     opened.current = note;
     setEditor(note.editor);
+    if (canAddImages()) latest.current.onImagesReady((files) => insertInto.current(files));
     return () => {
       setEditor(null);
+      latest.current.onImagesReady(null);
       opened.current = null;
       connected.current = null;
       connection?.leave();
@@ -192,6 +208,8 @@ export function NoteBody(props: NoteBodyProps) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: 編集画面ができたときにも、返事の状態を渡す
   useEffect(() => opened.current?.references.setReplies(replies.list), [replies.list, editor]);
+
+  useEffect(keepDroppedFiles, []);
 
   const isStopped = ['gone', 'outdated', 'signed-out', 'rejected', 'too-large'].includes(
     status.state,
@@ -225,7 +243,17 @@ export function NoteBody(props: NoteBodyProps) {
           </button>
         </div>
       )}
-      <div className="sheet">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: 画像を落とせる場所を、本文の外の余白まで広げるだけ */}
+      <div
+        className="sheet"
+        onDrop={(event) => {
+          // 本文の上に落としたものは、もう、その場所に入っている。
+          const files = [...event.dataTransfer.files];
+          if (event.isDefaultPrevented() || !files.length || !canAddImages()) return;
+          event.preventDefault();
+          insertInto.current(files);
+        }}
+      >
         {props.children}
         <Facts
           slug={props.slug}
@@ -285,7 +313,12 @@ export function NoteBody(props: NoteBodyProps) {
             />
           )}
           {editor && imagePlace && (
-            <ImageField editor={editor} {...imagePlace} onClose={() => setImagePlace(null)} />
+            <ImageField
+              editor={editor}
+              {...imagePlace}
+              onImages={canAddImages() ? insertInto.current : undefined}
+              onClose={() => setImagePlace(null)}
+            />
           )}
           {editor && dayPlace && (
             <DayField editor={editor} {...dayPlace} onClose={() => setDayPlace(null)} />
@@ -341,8 +374,25 @@ export function NoteBody(props: NoteBodyProps) {
         />
       )}
       <ReplyBar replies={replies} />
+      <ImageProblems />
     </>
   );
+}
+
+/** ファイルを、紙の外に落としても、画面がそのファイルに入れ替わらないようにする。 */
+function keepDroppedFiles() {
+  const keep = (event: DragEvent) => {
+    if (!event.dataTransfer?.types.includes('Files') || event.defaultPrevented) return;
+    event.preventDefault();
+    const isOnPaper = event.target instanceof Element && event.target.closest('.sheet') !== null;
+    event.dataTransfer.dropEffect = isOnPaper && canAddImages() ? 'copy' : 'none';
+  };
+  window.addEventListener('dragover', keep);
+  window.addEventListener('drop', keep);
+  return () => {
+    window.removeEventListener('dragover', keep);
+    window.removeEventListener('drop', keep);
+  };
 }
 
 function placeBelow(element: HTMLElement, paper: HTMLElement | null) {

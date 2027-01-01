@@ -3,6 +3,7 @@ import {
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  $setSelection,
   createEditor,
   type LexicalEditor,
 } from 'lexical';
@@ -18,6 +19,7 @@ import {
   $countLines,
   $createLineNode,
   $insertImage,
+  $insertImages,
   $insertMarkdown,
   $isReferenceNode,
   $lines,
@@ -31,6 +33,7 @@ import {
   $onSpace,
   $onTab,
   $readLines,
+  $removeImage,
   $removeRepeatedLine,
   $requestAtCaret,
   $selectedFormats,
@@ -595,6 +598,54 @@ describe('画像', () => {
     expect(run(() => $insertImage('https://e.com/cover?id=1'))).toBe(true);
     expect(markdown()).toBe('![](https://e.com/cover?id=1)\n');
     expect(run(() => $insertImage('表紙'))).toBe(false);
+  });
+
+  const stored = ['1', '2'].map((n) => `/files/0198c0de-0000-7000-8000-00000000000${n}`);
+  const [first = '', second = ''] = stored;
+  const insert = () => run(() => $insertImages(stored));
+
+  it('いくつかの画像は、1行に1つずつ並べ、選んでいた文字と置き換える', () => {
+    open('前\n|\n後');
+    expect(insert()).toBe(true);
+    type('続き');
+    expect(markdown()).toBe(`前\n![](${first})\n![](${second})\n続き\n後`);
+    open('あいう');
+    select([0, 1], [0, 2]);
+    expect(insert()).toBe(true);
+    expect(markdown()).toBe(`あ![](${first})![](${second})う`);
+  });
+
+  it('カーソルがなければ、本文の終わりに入れる', () => {
+    for (const [before, after] of [
+      ['文', '文\n'],
+      ['文\n', '文\n'],
+      ['```\na\n```', '```\na\n```\n'],
+      ['| a |\n| --- |', '| a |\n| --- |\n\n'],
+    ] as const) {
+      open(before);
+      run(() => $setSelection(null));
+      expect(insert()).toBe(true);
+      expect(markdown()).toBe(`${after}![](${first})\n![](${second})\n`);
+    }
+    open('```\n|a\n```');
+    expect(insert()).toBe(false);
+    expect(markdown()).toBe('```\na\n```');
+  });
+
+  it('送れなかった画像を外すと、入れる前と同じ行に戻る', () => {
+    open('前\n|\n後');
+    insert();
+    type('続き');
+    run(() => $removeImage(first));
+    run(() => $removeImage(second));
+    expect(markdown()).toBe('前\n続き\n後');
+    expect(caretAt()).toBe(2);
+  });
+
+  it('送れなかった画像だけを、表の中からも外す', () => {
+    open(`文![](${first})字\n[残す](${first})\n- ![](${second})\n| ![](${first}) |\n| --- |`);
+    run(() => $removeImage(first));
+    expect(markdown()).toBe(`文字\n[残す](${first})\n- ![](${second})\n\n| |\n| --- |`);
   });
 });
 

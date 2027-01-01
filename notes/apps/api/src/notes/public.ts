@@ -15,12 +15,14 @@ import {
   namesIn,
   parseMarkdown,
 } from '@brainoid/document';
+import { findFiles, type StoredFile } from '@brainoid/drive';
 import { and, asc, desc, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { findUsernames } from '../auth/usernames.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import {
   links,
   noteAliases,
+  noteFiles,
   noteProperties,
   noteSnapshots,
   notes,
@@ -99,6 +101,35 @@ export async function findPublicNote(
     .orderBy(desc(isNow))
     .limit(1);
   return found ?? null;
+}
+
+/**
+ * 公開中のノートで、画像として見せているファイル。画像のほかのファイルは、リンクが書いてあっても、あることも伝えない。
+ * 開くたびに確かめるので、公開をやめると、すぐに見えなくなる。
+ */
+export async function findPublicImage(
+  db: Queryable,
+  slug: string,
+  fileId: string,
+): Promise<StoredFile> {
+  const [shown] = slugSchema.safeParse(slug).success
+    ? await db
+        .select({ projectId: notes.projectId })
+        .from(noteFiles)
+        .innerJoin(notes, and(eq(notes.id, noteFiles.noteId), isPublic))
+        .innerJoin(projects, eq(projects.id, notes.projectId))
+        .innerJoin(projectSlugs, eq(projectSlugs.projectId, projects.id))
+        .where(and(eq(noteFiles.fileId, fileId), noteFiles.isShown, hasSlug(slug)))
+        .limit(1)
+    : [];
+  const [file] = shown ? await findFiles(db, [fileId]) : [];
+  const isSeen =
+    file?.projectId === shown?.projectId &&
+    file?.shelf === 'images' &&
+    file.uploadedAt !== null &&
+    file.trashedAt === null;
+  if (!file || !isSeen) throw notPublic();
+  return file;
 }
 
 /**

@@ -11,7 +11,7 @@ import {
   PROPERTY_VALUES_MAX,
 } from '@brainoid/contract';
 import { isShortEnough, toName } from './facts.ts';
-import { type FindFile, fileLink, linkFiles, unlinkFiles } from './file-links.ts';
+import { type FindFile, fileLink, linkFiles, linkStored, unlinkFiles } from './file-links.ts';
 import { textLine } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
 import { linkedTitles } from './references.ts';
@@ -91,10 +91,18 @@ export function formatNoteFile(
     updatedAt: Date;
   },
   find: FindFile,
+  /** 入れた画像を、どのファイルとして一緒に書き出すか。書き出さないものはnull。 */
+  findStored: (id: string) => string | null = () => null,
 ): string {
-  const { facts, markdown } = note;
-  const parts = [markdown, linksIn(facts)].filter(Boolean).join('\n\n');
-  return `---\n${frontOf(note).join('\n')}\n---\n\n${linkFiles(parts, find)}\n`;
+  const stored = (text: string) => linkStored(text, findStored);
+  const { type, properties } = note.facts;
+  const facts = {
+    type,
+    properties: properties.map(({ name, values }) => ({ name, values: values.map(stored) })),
+  };
+  const parts = [note.markdown, linksIn(facts)].filter(Boolean).join('\n\n');
+  const front = frontOf({ ...note, facts }).join('\n');
+  return `---\n${front}\n---\n\n${stored(linkFiles(parts, find))}\n`;
 }
 
 function frontOf({

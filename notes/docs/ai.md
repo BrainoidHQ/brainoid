@@ -23,7 +23,7 @@ Write `@AI` on a line and press Enter, and the reply appears one level below tha
 
 - **AI only adds text.** It never changes or deletes text, so when a person writes at the same time, nothing from either side is lost. Delete the reply to stop it.
 - **AI acts only when asked.** Pressing Enter asks only on a line where you have just written the mention yourself. Existing lines, copied lines, and mentions written by AI do nothing. Shift+Enter breaks the line without asking.
-- **AI reads only the same project and the web.** It writes only its own reply. It cannot add images, because opening the note would then connect to another site. Images become links.
+- **AI reads only the same project and the web.** It writes only its own reply. It cannot add images, because opening the note would then connect to another site. Images become links. It does not see the images in a note either, only their descriptions.
 - **AI uses only URLs that already exist.** A reply can contain, and AI can open, only URLs from search results and links in the notes it read. Other URLs are removed. If AI could build its own URLs, it could send the contents of notes outside by putting them in a URL. AI cannot follow links inside articles either. These rules are in `apps/api/src/ai/web.ts`. A reply that used a web search always lists the pages it used as sources, even if AI forgets to.
 - **Costs are reserved in advance.** Replies and agents have a limit for each run, take the cost from a person's balance, and count toward monthly limits for the whole service. Agents that run by themselves also have a daily and a monthly limit for each person. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the balance counts as used up. When the job ends, only the actual cost is taken, and never more than was reserved. [AI balances](administration.md#ai-balances) explains who pays.
 
@@ -154,7 +154,7 @@ Changing these discards earlier warnings. There is one exception. Only the worke
 Two risks remain. In a project where they are not acceptable, turn off "Also search the web" (`Webも調べる`) when you approve an agent, and turn off AI in the project settings so that `@AI` cannot be used.
 
 - **Search terms leave the service.** This also applies to questions to `@AI`. AI is told not to put the contents of notes in search terms, but code cannot prevent it.
-- **The site that hosts an image can tell who viewed it.** The browser of everyone who opens the note loads the image directly from that site. The same is true of images that people add by URL.
+- **The site that hosts an image can tell who viewed it.** The browser of everyone who opens the note loads the image directly from that site. The same is true of images that people add by URL, but not of image files that they add to a note, which Brainoid Notes stores itself.
 
 ## Changing the model
 

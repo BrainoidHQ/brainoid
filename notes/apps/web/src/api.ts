@@ -8,6 +8,7 @@ import type {
   DeletedNote,
   ErrorBody,
   ErrorCode,
+  ImageView,
   ImportNotes,
   ImportResult,
   Invite,
@@ -42,8 +43,13 @@ import type {
   SavedPage,
   SavePage,
   SearchPage,
+  StartedImage,
   StartedRecording,
+  StartImage,
   StartRecording,
+  StorageUse,
+  StoredFileDetail,
+  StoredFileList,
   TaskList,
   TickTask,
   Transcript,
@@ -72,6 +78,21 @@ export const offline = () =>
 /** 少し待てば通るはずの断られ方か。長く待つものは、待たずに、そのまま伝える。 */
 export const isBriefWait = (error: unknown, limitMs: number): error is ApiError =>
   error instanceof ApiError && error.code === 'too_many_requests' && error.retryAfterMs <= limitMs;
+
+/** 続けて多くのことをして、少し待つように言われたら、待って送り直す。 */
+export async function patiently<T>(call: () => Promise<T>): Promise<T> {
+  for (let times = 0; ; times++) {
+    try {
+      return await call();
+    } catch (error) {
+      if (times >= WAIT_TIMES || !isBriefWait(error, WAIT_MAX_MS)) throw error;
+      const wait = Math.max(error.retryAfterMs, 1_000);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+}
+const WAIT_MAX_MS = 60_000;
+const WAIT_TIMES = 20;
 
 type GetToken = (forceRefresh?: boolean) => Promise<string | null>;
 let getToken: GetToken = async () => null;
@@ -304,6 +325,24 @@ export const api = {
     request<void>('PUT', `${note(slug, noteId)}/recordings/${id}/speakers/${speaker}`, { name }),
   eraseRecording: (slug: string, noteId: string, id: string, only: 'audio' | 'all') =>
     request<void>('DELETE', `${note(slug, noteId)}/recordings/${id}?only=${only}`),
+
+  startImage: (slug: string, input: StartImage) =>
+    request<StartedImage>('POST', `${project(slug)}/images`, input),
+  finishImage: (slug: string, id: string) =>
+    request<void>('POST', `${project(slug)}/images/${id}/finish`),
+  viewImages: (slug: string, ids: string[]) =>
+    request<ImageView[]>('POST', `${project(slug)}/images/view`, { ids }),
+  /** 自分の枠を使っているファイル。 */
+  listFiles: (place: 'kept' | 'trash', after: string | null) =>
+    request<StoredFileList>(
+      'GET',
+      `/files?${new URLSearchParams({ in: place, after: after ?? '' })}`,
+    ),
+  getFile: (id: string) => request<StoredFileDetail>('GET', `/files/${id}`),
+  trashFile: (id: string) => request<void>('PUT', `/files/${id}/trash`),
+  restoreFile: (id: string) => request<void>('DELETE', `/files/${id}/trash`),
+  emptyTrash: () => request<void>('DELETE', '/files/trash'),
+  getStorageUse: () => request<StorageUse>('GET', '/files/use'),
 
   listChats: (slug: string) => request<ChatSummary[]>('GET', `${project(slug)}/chats`),
   getChat: (slug: string, id: string) => request<Chat>('GET', `${project(slug)}/chats/${id}`),

@@ -1,14 +1,14 @@
 import type { NoteFacts } from '@brainoid/contract';
 import { readImage, scanReferences } from '@brainoid/document';
 import { Fragment, type ReactNode, useMemo } from 'react';
-import { NoteLink } from './note-link.tsx';
+import { NoteLink, UrlLink, urlLabel } from './note-link.tsx';
 import { Picture } from './picture.tsx';
 
 /** プロパティの値。中のリンクは押せる。画像は、人が画像として入れた値だけを見せ、ほかのURLはリンクにする。 */
 export function ValueText({ slug, text }: { slug: string; text: string }) {
   return useMemo(() => {
     const image = readImage(text);
-    if (image) return <Picture {...image} />;
+    if (image) return <Picture slug={slug} {...image} />;
     const parts: ReactNode[] = [];
     let from = 0;
     for (const { start, end, target } of scanReferences(text)) {
@@ -28,9 +28,9 @@ export function ValueText({ slug, text }: { slug: string; text: string }) {
       } else {
         const label = text.slice(start, end).match(/^!?\[([^\]]+)\]/)?.[1];
         parts.push(
-          <a key={start} href={target.url} target="_blank" rel="noreferrer">
-            {label ?? target.url}
-          </a>,
+          <UrlLink key={start} url={target.url}>
+            {label ?? urlLabel(target.url)}
+          </UrlLink>,
         );
       }
     }
