@@ -121,7 +121,7 @@ describe('利用者の一覧', () => {
       username: expect.stringMatching(/^user-/),
       email: bob.email,
       photoUrl: null,
-      plan: 'free',
+      balanceYen: 0,
       isAdmin: false,
       aiDollars: 3,
       writtenBytes: 0,
@@ -134,20 +134,23 @@ describe('利用者の一覧', () => {
     expect((await find('writing')).map(({ isAdmin }) => isAdmin)).toEqual([false, true, false]);
   });
 
-  it('プランは、期限の過ぎていないものだけを見る', async () => {
-    const grant = (userId: string, endsAt: string) =>
-      database.pool.query(
-        `with coupon as (
-           insert into coupons (id, token_hash, memo, people, expires_at)
-           values (gen_random_uuid(), gen_random_uuid()::text, '', 1, now()) returning id)
-         insert into plan_grants (id, user_id, coupon_id, ends_at)
-         select gen_random_uuid(), $1, id, ${endsAt} from coupon`,
-        [userId],
-      );
-    await grant(aliceId, "now() - interval '1 day'");
-    await grant(bobId, 'null');
-    const plans = Object.fromEntries((await find()).map(({ id, plan }) => [id, plan]));
-    expect(plans).toEqual({ [aliceId]: 'free', [bobId]: 'ai' });
+  it('残高は、期限の過ぎていないものだけを合わせる。1人ずつ足せる', async () => {
+    const add = (userId: string, yen: number, who = alice) =>
+      call(who, 'POST', `/admin/people/${userId}/balance`, { yen });
+    const balances = async () =>
+      Object.fromEntries((await find()).map(({ id, balanceYen }) => [id, balanceYen]));
+    expect(await balances()).toEqual({ [aliceId]: 0, [bobId]: 0 });
+    await ok(add(bobId, 1_000));
+    // お試しの1,250円も、はじめて残高に触れたときに入る。
+    expect(await balances()).toEqual({ [aliceId]: 0, [bobId]: 2_250 });
+    await database.pool.query(
+      "update account.credits set expires_at = now() - interval '1 second' where kind = 'trial'",
+    );
+    expect(await balances()).toEqual({ [aliceId]: 0, [bobId]: 1_000 });
+
+    await expectError(add(bobId, 1_000, bob), 403, 'forbidden');
+    for (const yen of [0, 10_001, 1.5]) await expectError(add(bobId, yen), 400, 'bad_request');
+    await expectError(add(crypto.randomUUID(), 1_000), 404, 'not_found');
   });
 
   it('名前、メールアドレス、ユーザー名の一部か、ログに残った番号で探せる', async () => {

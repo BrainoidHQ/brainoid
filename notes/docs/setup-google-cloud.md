@@ -12,7 +12,6 @@ This guide deploys Brainoid Notes to Google Cloud. There are three environments,
 - [Add GitHub sign-in](#add-github-sign-in)
 - [Receive alerts in Slack](#receive-alerts-in-slack)
 - [Invite your first users](#invite-your-first-users)
-- [Accept card payments](#accept-card-payments)
 - [Promote a version](#promote-a-version)
 - [Scale up prod](#scale-up-prod)
 - [Open sign-up to everyone](#open-sign-up-to-everyone)
@@ -84,20 +83,30 @@ To use Opus 5.6 instead, you must also agree on the same page to share inputs an
 
 ### Cost limits
 
+To charge each person for what they use, set a price in `terraform.tfvars`. [AI balances](administration.md#ai-balances) describes how balances behave.
+
+```hcl
+ai_balance = {
+  yen_per_usd = 250
+  trial_yen   = 300
+}
+```
+
+`yen_per_usd` is how many yen are taken from a balance for one dollar of AI. Set it above the exchange rate to cover tax and fees. `trial_yen` is given once to each new person. If you leave `ai_balance` out, people have no balance, and each of them can use AI up to `person_month`.
+
 `ai_limits_usd` limits the cost of AI. The defaults are:
 
-| Limit                                                        | Name                                     | Default                                          |
-| ------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
-| One reply                                                    | `reply`                                  | $0.30                                            |
-| One run of an agent                                          | `agent_run`                              | $0.50                                            |
-| Minutes from one recording                                   | Not set here. It follows from the length | About $0.42 per hour, plus $0.08                 |
-| One person per month, on the free plan                       | `free_month`                             | $0.50                                            |
-| One person per month, on the AI plan                         | `plan_month`                             | $5                                               |
-| All agents approved by one person, per day                   | `agent_day`                              | $1, counted as part of the monthly limit above   |
-| Everyone together, per month                                 | `total_month`                            | $10 for `dev`, $20 for `staging`, $50 for `prod` |
-| Everyone on the free plan together, per month, as part of it | `free_total_month`                       | 40% of `total_month`, which is $20 for `prod`    |
+| Limit                                                     | Name                                     | Default                                          |
+| --------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
+| One reply                                                 | `reply`                                  | $0.30                                            |
+| One run of an agent                                       | `agent_run`                              | $0.50                                            |
+| Minutes from one recording                                | Not set here. It follows from the length | About $0.42 per hour, plus $0.08                 |
+| One person per month, only without `ai_balance`           | `person_month`                           | $5                                               |
+| All agents that run by themselves for one person, per day | `agent_day`                              | $1                                               |
+| Everyone together, per month                              | `total_month`                            | $10 for `dev`, $20 for `staging`, $50 for `prod` |
+| The trials of everyone together, per month, as part of it | `trial_total_month`                      | 40% of `total_month`, which is $20 for `prod`    |
 
-When `total_month` is reached, AI stops for everyone, including people on the AI plan. As you give out more coupons, use the number of people × `plan_month` as a guide and adjust it. When `free_total_month` is reached, AI stops only for people on the free plan.
+When `total_month` is reached, AI stops for everyone who uses a trial or a received balance. As you give out more coupons, adjust it: coupons of 10,000 yen in total can cost up to $40 at 250 yen per dollar. When `trial_total_month` is reached, AI stops only for people who have nothing but the trial.
 
 An agent that looks up the news every morning is expected to cost about $0.20 per run, or about $6 per month. This covers three searches and reading the results, and the actual cost depends on how much the agent looks up. Web searches cost $10 per 1,000 and count toward the limits above.
 
@@ -325,7 +334,7 @@ Each environment has its own users and projects, and nothing moves from `dev` to
 3. Add `/admin` to the URL of Notes in `prod` to open the admin page. Open "Coupons" (`クーポンを開く`), choose the period and the number of people, and create a coupon. Send the link to the people you invite. You can see the link only now.
 4. They open the link, sign in, and choose "Use coupon" (`クーポンを使う`). This registers them, and they can create their own projects.
 
-Administrators do not get the AI plan automatically. Create a coupon for yourself and use it. The same applies to `dev`.
+If you set `ai_balance`, administrators start with the same trial as everyone else. To use AI more, add to your own balance from "People" (`利用者を開く`) on the admin page. The same applies to `dev`.
 
 If you sent a link to the wrong person, cancel it on the same page (`取り消す`).
 
@@ -358,64 +367,13 @@ To change the terms, keep the current version and add the new one below it:
     url         = "https://example.com/terms/2027-06-01"
     privacy_url = "https://example.com/privacy"
     points      = ["Only people aged 18 or over can use this service"]
-    changes     = "The price of the AI plan will change"
+    changes     = "The price of AI will change"
   },
 ```
 
 As soon as you apply this, a notice at the top of the screen shows the date, the text in `changes`, and links to the new documents. On that day, in Japan time, the new version takes effect and everyone is asked to accept it. Follow your own terms on how many days of notice to give. Keep the earlier documents readable at their URLs until then.
 
 People who do not accept can still open the project settings and their account page, where they can export their notes and delete their account.
-
-## Accept card payments
-
-People can pay for the AI plan by card, through [Stripe](https://stripe.com). This is optional: without it, nothing about payment appears on the screen. [Card payments](administration.md#card-payments) describes how payments behave. This section assumes that you have finished step 1.
-
-Do this for `dev` first. A **sandbox** in Stripe behaves like the real thing but moves no money, and you can use one as soon as you have a Stripe account, before your business details are reviewed. `dev` and `staging` accept only sandbox keys, and `prod` accepts only live keys.
-
-> [!IMPORTANT]
-> Anyone who has a Stripe key can act on your account. Copy keys only into the prompts of `infra/stripe.sh`. Do not put them in files, `terraform.tfvars`, chats, or issues.
-
-1. Create a [Stripe account](https://dashboard.stripe.com/register), and open a sandbox from the account picker in the Dashboard.
-2. On the [API keys](https://dashboard.stripe.com/apikeys) page, get two keys. Keep the page open so that you can copy them in item 3.
-   - **The setup key** creates the product and the pages, and is stored nowhere. In a sandbox, use the full-access key that already exists (`sk_test_...`).
-   - **The service key** stays in use. Select **Create secret key**, choose custom permissions, and search for and add only these four: `customer_write`, `subscription_write`, `checkout_session_write`, and `customer_portal_write`. It starts with `rk_test_`.
-3. In `notes/` on your computer, run the following and paste the two keys when it asks. What you paste does not appear on the screen. You need `gcloud`, `curl`, and `jq`, and the Owner role on the project.
-
-   ```sh
-   infra/stripe.sh dev <project-id>
-   ```
-
-   The script checks the permissions of the service key, creates what Stripe needs, and stores the service key and the key that verifies messages from Stripe in Secret Manager. Only the API server can read them. You can run it again at any time.
-
-4. Write the `payments` block that the script prints in `terraform.tfvars` and apply it. It contains no secrets. `yen` is the price per month, including tax.
-
-   ```hcl
-   payments = {
-     yen            = 980
-     portal         = "bpc_..."
-     disclosure_url = ""
-   }
-   ```
-
-5. In the Stripe Dashboard, set what happens after a payment fails. Under **Billing** > **Revenue recovery** > [Retries](https://dashboard.stripe.com/revenue_recovery/retries), retry for up to 1 week and then cancel the subscription. The AI plan continues for 7 days after a failure, so a longer period would charge people who are already back on the free plan.
-6. Open the account page as a person on the free plan and try the whole flow with [test cards](https://docs.stripe.com/testing): `4242 4242 4242 4242` succeeds, and `4000 0000 0000 0341` can be registered but fails when it is charged. Use any future date and any CVC. Sign up, cancel, undo the cancellation, change the card, and delete the account.
-
-### Take real payments
-
-For `prod`, repeat the steps above outside the sandbox, with these differences:
-
-- Activate your Stripe account first. Stripe asks about you, your business, and your bank account.
-- Publish a page with the disclosures that your law requires, and write its URL as `disclosure_url`. In Japan, this is the disclosure under the Act on Specified Commercial Transactions ([what to include](https://support.stripe.com/questions/how-to-create-and-display-a-commerce-disclosure-page)). Terraform refuses `payments` in `prod` without it. People see the link before they pay.
-- There is no ready-made setup key. Create one with `product_write`, `customer_portal_write`, and `webhook_write`, and expire it on the API keys page when the script has finished.
-- Live keys are shown only once. Paste them into the script right away.
-- Under **Settings** > **Business** > [Customer emails](https://dashboard.stripe.com/settings/emails), turn on **Successful payments** to send receipts. In the [revenue recovery settings](https://dashboard.stripe.com/revenue_recovery/emails), turn on the emails about failed payments and expiring cards.
-- Pay with your own card once, cancel, and refund the payment in the Dashboard. Do this before you invite people to pay.
-
-### Change the price or the keys
-
-- **To change the price,** edit `yen` and apply. People who already pay keep their price.
-- **To replace a key,** create a new service key and run `infra/stripe.sh` again. Servers read keys only when they start, so run the `gcloud` command that the script prints at the end. Then expire the old key on the API keys page. The script also replaces the key that verifies messages. If a message arrives in between and is refused, Stripe sends it again later.
-- **To stop accepting payments,** cancel the subscriptions in the Stripe Dashboard before you remove `payments`. Otherwise, Stripe keeps charging people who can no longer cancel here.
 
 ## Promote a version
 
@@ -450,9 +408,8 @@ At first, only people with an invitation or a coupon can sign up. Before you let
 1. [Scale up prod](#scale-up-prod). With the small setup, connections start to fail as soon as more people join.
 2. Set `alert_email` or `alert_slack`, so that you hear about heavy use and floods of requests.
 3. Set up a budget alert in Google Cloud Billing. It only informs you and does not stop costs.
-4. Set `free_total_month` and `total_month` in `ai_limits_usd` to amounts you are willing to pay.
-5. If you take card payments, go through [Take real payments](#take-real-payments) in `prod`, from paying to canceling.
-6. Add this line inside `module` in `infra/terraform/environments/prod/main.tf` and apply it:
+4. Set `trial_total_month` and `total_month` in `ai_limits_usd` to amounts you are willing to pay.
+5. Add this line inside `module` in `infra/terraform/environments/prod/main.tf` and apply it:
 
    ```hcl
    signup_mode = "open"
@@ -471,6 +428,16 @@ If you have done step 6, `dev` needs nothing. Merging to `main` applies the infr
 ### Upgrade to the version with recordings
 
 This version adds a bucket for recordings. If you have done step 6, GitHub Actions is not allowed to create it yet. Before you merge, run `infra/bootstrap-actions.sh` again for each environment to add the permission. It needs `terraform.tfvars`, and prints how to get it if it is missing.
+
+### Upgrade to the version with AI balances
+
+This version replaces the plans with [balances](administration.md#ai-balances). Before you deploy it, change `terraform.tfvars`:
+
+1. Add `ai_balance` ([Cost limits](#cost-limits)). Without it, each person gets `person_month` instead of a balance.
+2. Remove `payments`. If anyone pays by card, cancel their subscriptions in Stripe yourself. The app no longer talks to Stripe.
+3. In `ai_limits_usd`, rename `plan_month` to `person_month` and `free_total_month` to `trial_total_month`, and remove `free_month`.
+
+When the database is migrated, the time that is left on a plan becomes a balance, at 1,250 yen for every 30 days, and unused coupons are converted in the same way. Plans and coupons without an end are not converted. Add a balance for those people from "People" (`利用者を開く`) on the admin page, and create new coupons.
 
 ## Use your own domain for dev or staging
 
@@ -533,17 +500,6 @@ Look for `文字起こしの応答` ("response of the transcription") in the log
 
 **AI keeps saying that it is busy (`混み合っていて`).**
 The quota in Model Garden is used up. Request an increase. If you set `ai_anthropic`, check the current limits under **Limits** in the Claude Console.
-
-### Card payments
-
-**`いまは、支払いの画面を開けません` ("cannot open the payment page now") appears.**
-Search the logs of `brainoid-notes` in Cloud Run for `Stripeとのやり取りに失敗しました` ("failed to talk to Stripe"). The `requestId` finds the same request in the logs of the Stripe Dashboard. On 401 or 403, the service key was expired or lacks a permission. Run `infra/stripe.sh` again.
-
-**Someone paid but is still on the free plan.**
-Ask them to open the account page again, which makes the server ask Stripe. If that helps, messages from Stripe do not arrive: open [Webhooks](https://dashboard.stripe.com/webhooks) in the Stripe Dashboard and look at the failed deliveries of the destination `Brainoid Notes`.
-
-**The API does not start after you add `payments`.**
-Cloud Run says that a secret does not exist, or that the API may not read it. Run `infra/stripe.sh` for this environment, and apply again.
 
 ### Database
 

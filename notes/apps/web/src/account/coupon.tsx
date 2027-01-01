@@ -1,13 +1,13 @@
-import { PLAN_NAMES } from '@brainoid/contract';
+import { GIVEN_MONTHS } from '@brainoid/account/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
-import { formatDay, formatMonths } from '../parts/format.ts';
+import { SignInButton } from '../pages/sign-in.tsx';
+import { formatDay, formatYen } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { AgreementNote } from '../parts/terms-links.tsx';
-import { SignInButton } from './sign-in.tsx';
+import { accountApi, balanceKey } from './api.ts';
 
 /** もらったクーポンを使う。まだ登録していない人は、ここが登録の入口にもなる。 */
 export function CouponPage() {
@@ -18,26 +18,28 @@ export function CouponPage() {
   const queries = useQueryClient();
 
   const apply = useMutation({
-    mutationFn: () => api.applyCoupon(token),
-    onSuccess: () => queries.invalidateQueries({ queryKey: ['session'] }),
+    mutationFn: () => accountApi.applyCoupon(token),
+    onSuccess: async () => {
+      await queries.invalidateQueries({ queryKey: ['session'] });
+      await queries.invalidateQueries({ queryKey: balanceKey });
+    },
   });
   const coupon = useQuery({
     queryKey: ['coupon', token],
-    queryFn: () => api.previewCoupon(token),
+    queryFn: () => accountApi.previewCoupon(token),
     // 使ったあとに確かめ直すと、「もう使われています」と出てしまう。
     enabled: token !== '' && !apply.isSuccess,
   });
 
   if (apply.data) {
-    const { endsAt } = apply.data;
+    const { yen, balanceYen } = apply.data;
     return (
       <main className="door">
         <title>クーポン | Brainoid Notes</title>
-        <h1>{PLAN_NAMES.ai}を使えるようになりました</h1>
+        <h1>AIの残高が{formatYen(yen)}増えました</h1>
         <p>
-          {endsAt
-            ? `${formatDay(endsAt)}まで、無料で使えます。そのあとは${PLAN_NAMES.free}に戻り、書いたものはそのまま残ります。`
-            : '期限はありません。ずっと無料で使えます。'}
+          残高は{formatYen(Math.floor(balanceYen))}です。もらった分は、{GIVEN_MONTHS}
+          か月の間、使えます。いくら使ったかは、アカウントの画面で見られます。
         </p>
         <Link className="button primary" to="/">
           Brainoid Notesを開く
@@ -63,18 +65,14 @@ export function CouponPage() {
   }
   if (!coupon.data || account === undefined) return null;
 
-  const { months, expiresAt } = coupon.data;
+  const { yen, expiresAt } = coupon.data;
   return (
     <main className="door">
       <title>クーポン | Brainoid Notes</title>
-      <h1>
-        {months === null
-          ? `${PLAN_NAMES.ai}をずっと無料で使えるクーポン`
-          : `${PLAN_NAMES.ai}を${formatMonths(months)}無料で使えるクーポン`}
-      </h1>
+      <h1>AIの残高{formatYen(yen)}分のクーポン</h1>
       <p>
         Brainoid
-        Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は要りません。期限が来ても、自動で料金がかかることはありません。
+        Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は要りません。残高を使い切っても、自動で料金がかかることはありません。
       </p>
       <p>{formatDay(expiresAt)}までに使い始めてください。</p>
       {account ? (

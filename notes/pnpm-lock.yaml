@@ -208,6 +208,9 @@ importers:
       '@anthropic-ai/vertex-sdk':
         specifier: 1.2.3
         version: 1.2.3(supports-color@7.2.0)(zod@4.6.7)
+      '@brainoid/account':
+        specifier: workspace:*
+        version: link:../../packages/account
       '@brainoid/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -244,9 +247,6 @@ importers:
       pino:
         specifier: 10.4.0
         version: 10.4.0
-      stripe:
-        specifier: 23.4.0
-        version: 23.4.0(@types/node@24.19.5)
       uuid:
         specifier: 14.0.3
         version: 14.0.3
@@ -284,6 +284,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@brainoid/account':
+        specifier: workspace:*
+        version: link:../../packages/account
       '@brainoid/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -352,6 +355,31 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
       pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  packages/account:
+    dependencies:
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
         specifier: 8.23.1
         version: 8.23.1
       typescript:
@@ -3914,15 +3942,6 @@ packages:
   strip-json-comments@2.0.1:
     resolution: {integrity: sha512-4gB8na07fecVVkOI6Rs4e7T6NOTki5EmL7TUduTs6bu3EdnSycntVJ4re8kgZA+wx9IueI2Y11bfbgwtzuE0KQ==}
     engines: {node: '>=0.10.0'}
-
-  stripe@23.4.0:
-    resolution: {integrity: sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      '@types/node': '>=20'
-    peerDependenciesMeta:
-      '@types/node':
-        optional: true
 
   superstatic@12.0.0:
     resolution: {integrity: sha512-E5aZHsbn8r0Y3wd6GpFnjzt+5+F9xiP1sEhc5rnxTIl2YNbObNlubXJ7L/Swk/ZxtJjykK6yLjVBmFvY76mt2A==}
@@ -7752,10 +7771,6 @@ snapshots:
       ansi-regex: 5.0.1
 
   strip-json-comments@2.0.1: {}
-
-  stripe@23.4.0(@types/node@24.19.5):
-    optionalDependencies:
-      '@types/node': 24.19.5
 
   superstatic@12.0.0(supports-color@7.2.0):
     dependencies:

@@ -2,10 +2,11 @@ import type { Member, ProjectSummary } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { serverHasAi } from '../ai.ts';
+import { BALANCE_PATH } from '../account/api.ts';
+import { serverHasAi, usesBalance } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
-import { PLAN_PATH, projectPath, settingsPath } from '../links.ts';
+import { projectPath, settingsPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate } from '../parts/format.ts';
@@ -208,8 +209,8 @@ function Ai({ project }: { project: ProjectSummary }) {
             タイトルの下の種類で「エージェント」を選び、本文に指示を書くと、そのとおりに働くエージェントになります。所有者が承認するまで動きません。承認したエージェントには、「@」のメンションでも頼めます。
           </p>
           <p>
-            使った量は、聞いた人ごとに数えます。エージェントの分は、承認した人の分に入ります。
-            <Link to={PLAN_PATH}>自分の残りを見る</Link>
+            AIの費用は、聞いた人から引きます。エージェントが自動で動いた分は、承認した人から引きます。
+            <Link to={BALANCE_PATH}>{usesBalance() ? '自分の残高を見る' : '自分の残りを見る'}</Link>
           </p>
         </>
       ) : (

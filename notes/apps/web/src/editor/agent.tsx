@@ -24,6 +24,7 @@ import { formatTime } from '../parts/format.ts';
 import { ProvisionalMark } from '../parts/note-lines.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { Impossible, useInstructionCheck } from './agent-check.tsx';
+import { AgentCost } from './agent-cost.tsx';
 import { compareLines } from './compare-lines.ts';
 import { useReading } from './use-reading.ts';
 
@@ -182,7 +183,7 @@ interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'noteId' | 'agent
   /** ノートに起きることを待つなら、そのできごと。 */
   trigger: NoteTrigger | null;
   /** 前に承認したときに許したこと。 */
-  before: Pick<Agent, 'webSearch' | 'fillsProperties'>;
+  before: Pick<Agent, 'webSearch' | 'fillsProperties' | 'averageYen'>;
   isPending: boolean;
   onSend(send: (savedId: string) => Promise<void>): void;
 }
@@ -233,8 +234,11 @@ function Approval(props: ApprovalProps) {
         </p>
       )}
       <p>
-        承認すると、参加者はだれでも、ノートの中で「@」のメンションを使って頼めるようになります。使ったAIの量は、だれが頼んでも、承認した人の分から引きます。
+        承認すると、参加者はだれでも、ノートの中で「@」のメンションを使って頼めるようになります。AIの費用は、頼まれた分は頼んだ人から、自動で実行した分は承認した人から引きます。
       </p>
+      {(schedule || trigger) && (
+        <AgentCost schedule={schedule} averageYen={before.averageYen} webSearch={webSearch} />
+      )}
       <label className="check">
         <input
           type="checkbox"
@@ -333,7 +337,7 @@ const PROBLEMS: Record<ReplyProblem, string> = {
   refused: 'AIが、この指示では実行できませんでした。',
   too_long: '1回の上限に達したので、途中で終わりました。',
   interrupted: '途中で止まりました。',
-  limit: '費用の上限に達しているので、実行しませんでした。',
+  limit: '自動で動くAIの上限に達したか、残りが少ないので、実行しませんでした。',
 };
 
 function describeRun({ status, problem, summary }: AgentRun): string {

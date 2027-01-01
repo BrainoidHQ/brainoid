@@ -1,28 +1,26 @@
+import { cancel, chargesOf, leftOf, type Refusal, settle } from '@brainoid/account';
 import {
-  type AccountPlan,
   isActiveReply,
-  type PaymentState,
-  PLAN_NAMES,
-  type Plan,
   type ProjectSummary,
   type Reply,
   type ReplyProblem,
   type ReplyStatus,
 } from '@brainoid/contract';
-import { and, desc, eq, inArray, isNull, lt, ne, type SQLWrapper, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { v7 as uuidv7 } from 'uuid';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, cardPayments, notes, planGrants, users, withdrawnCosts } from '../db/schema.ts';
+import { agentRuns, notes } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { getNote } from '../notes/notes.ts';
-import { isGoing, isUsingPaid, paidStateOf, paymentOf, planOf } from '../plans/plans.ts';
 import { isStanding, withAccess } from '../projects/access.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
+import { ensureAccount, holdCost, jobOf, PRODUCT, policyOf, type Use } from './spending.ts';
 
-/** AIが働いた記録と、費用の上限。返事の文章は本文にだけあり、ここには残さない。 */
+/** AIが働いた記録と、その始まりと終わり。返事の文章は本文にだけあり、ここには残さない。 */
 
 export type Run = typeof agentRuns.$inferSelect;
 /** ノートの中で働いた記録。チャットの答えのほかは、どれもこれになる。 */
@@ -40,177 +38,45 @@ const ABANDONED = sql`now() - interval '5 minutes'`;
 const ASK_LOCK = 727_002;
 
 export const active = inArray(agentRuns.status, ['waiting', 'writing']);
-/** 全体の上限と、カードで払っていない人の上限は、日本時間の月の初めに戻る。 */
-export const monthStart = sql`date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`;
-/**
- * 1人が使った分を、いつから数えるか。カードで払っている人は、払い終えた1か月の始まり。ほかの人は、月の初め。
- * 次に払う日を過ぎれば、Stripeからの知らせを待たずに、次の1か月に移る。
- */
-export const usageStart = (userId: SQLWrapper | string) => sql`coalesce((
-  select case when ${cardPayments.state} = 'renewing' and ${cardPayments.at} <= now()
-    then ${cardPayments.at} else ${cardPayments.since} end
-  from ${cardPayments} where ${isUsingPaid(userId)}
-), ${monthStart})`;
-const dayStart = sql`date_trunc('day', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'`;
-
-/** ある人が使った分。monthは、usageStartから数える1か月。Heldは、いま働いているものが、1回の上限まで先に取っている分。 */
-interface Spending {
-  month: number;
-  monthHeld: number;
-  /** いま働いているものの数。 */
-  activeCount: number;
-  /** エージェントが、今日使った分。 */
-  day: number;
-  dayHeld: number;
-}
-
-/** だれが使ったかを、退会したあとも見分けるための文字。ログインの番号そのものは残さない。 */
-export const payerHash = sql`encode(sha256(convert_to(${users.authUid}, 'UTF8')), 'hex')`;
-
-async function spendingOf(db: Queryable, payerId: string): Promise<Spending> {
-  const start = sql`(select start from period)`;
-  const isThisMonth = sql`created_at >= ${start}`;
-  const isToday = sql`agent_id is not null and created_at >= ${dayStart}`;
-  // 退会して登録し直した人には、退会する前に使った分も数える。
-  const before = sql`(
-    select coalesce(sum(${withdrawnCosts.cost}), 0) from ${withdrawnCosts}
-    join ${users} on ${withdrawnCosts.payerHash} = ${payerHash}
-    where ${users.id} = ${payerId} and ${withdrawnCosts.createdAt} >= ${start}
-  )`;
-  const { rows } = await db.execute<Record<keyof Spending, string>>(sql`
-    with period as (select ${usageStart(payerId)} as start)
-    select
-      coalesce(sum(cost) filter (where ${isThisMonth}), 0) + ${before} as "month",
-      coalesce(sum(cost) filter (where ${isThisMonth} and ${active}), 0) as "monthHeld",
-      count(*) filter (where ${active}) as "activeCount",
-      coalesce(sum(cost) filter (where ${isToday}), 0) as "day",
-      coalesce(sum(cost) filter (where ${isToday} and ${active}), 0) as "dayHeld"
-    from ${agentRuns}
-    where payer_id = ${payerId} and created_at >= least(${start}, ${dayStart})
-  `);
-  const { month = 0, monthHeld = 0, activeCount = 0, day = 0, dayHeld = 0 } = rows[0] ?? {};
-  return {
-    month: Number(month),
-    monthHeld: Number(monthHeld),
-    activeCount: Number(activeCount),
-    day: Number(day),
-    dayHeld: Number(dayHeld),
-  };
-}
-
-interface ForAll {
-  total: number;
-  free: number;
-}
 
 /** いくつかが同時に始まっても、上限を超えて受け付けないように、1つずつ順に数える。 */
 export const lockBudget = (tx: Queryable) =>
   tx.execute(sql`select pg_advisory_xact_lock(${ASK_LOCK})`);
 
-/** 全員を合わせた分の残り。無料プランの人には、無料プランの人だけを合わせた上限もある。 */
-async function leftForAll(tx: Queryable, env: AskingEnv, plan: Plan): Promise<ForAll> {
-  const isPaying = sql`exists (
-    select 1 from ${planGrants} where ${planGrants.userId} = ${agentRuns.payerId} and ${isGoing()}
-  )`;
-  const { rows } = await tx.execute<{ total: string; free: string }>(sql`
-    select coalesce(sum(cost), 0) as total, coalesce(sum(cost) filter (where is_free), 0) as free
-    from (
-      select ${agentRuns.cost} as cost, not ${isPaying} as is_free
-      from ${agentRuns} where ${agentRuns.createdAt} >= ${monthStart}
-      union all
-      select ${withdrawnCosts.cost}, true from ${withdrawnCosts}
-      where ${withdrawnCosts.isErased} and ${withdrawnCosts.createdAt} >= ${monthStart}
-    ) as spent
-  `);
-  const { total = 0, free = 0 } = rows[0] ?? {};
-  return {
-    total: env.AI_TOTAL_MONTHLY_USD * DOLLAR - Number(total),
-    free:
-      plan === 'ai'
-        ? Number.POSITIVE_INFINITY
-        : env.AI_FREE_TOTAL_MONTHLY_USD * DOLLAR - Number(free),
-  };
-}
-
-const monthlyLimit = (env: AskingEnv, plan: Plan) =>
-  (plan === 'ai' ? env.AI_PLAN_MONTHLY_USD : env.AI_FREE_MONTHLY_USD) * DOLLAR;
-
+/** 作る記録に、そのまま入れる値。idは、残高の側の記録と同じ番号になる。 */
+export type Reserved = Pick<Run, 'id' | 'cost'> & { payerId: string };
 /**
- * 1回の上限の、この割合も残っていなければ、使い切ったとみなす。
- * 始めても、読める量も書ける量も足りず、費用だけがかかる。
+ * 費用を引かれる人の分が、残っているか。残っていれば、1回に使ってよい費用を取り置く。なければ、その理由。
+ * いま働いているものが終われば足りるだけなら、それが終わるまで'wait'。
  */
-const LEAST_SHARE = 0.2;
+export type Budget = { state: 'open'; reserved: Reserved } | { state: Refusal };
 
-/**
- * 費用を引かれる人の分が、残っているか。残っていれば、1回に使ってよい費用。なければ、どの上限に達したか。
- * いま働いているものが先に取っている分で足りないだけなら、それが終わるまで'wait'。
- */
-export type Budget =
-  { state: 'open'; cost: number } | { state: 'wait' | 'month' | 'day' | 'total' | 'free' };
-
-async function budgetOf(
+export async function reserve(
   tx: Queryable,
   env: AskingEnv,
-  payerId: string,
-  plan: Plan,
-  isAgent: boolean,
-  /** 1回の上限。残りがこれより少なければ、残りまでにして、どの上限も超えないようにする。 */
-  cost: number,
+  { payerId, use, isAuto = false, wanted }: ReserveOptions,
 ): Promise<Budget> {
-  const isShort = (left: number) => left <= 0 || left < cost * LEAST_SHARE;
-  const { month, monthHeld, activeCount, day, dayHeld } = await spendingOf(tx, payerId);
-  const inMonth = monthlyLimit(env, plan);
-  const inDay = isAgent ? env.AI_AGENT_DAILY_USD * DOLLAR : Number.POSITIVE_INFINITY;
-  if (isShort(inMonth - month + monthHeld)) return { state: 'month' };
-  if (isShort(inDay - day + dayHeld)) return { state: 'day' };
-  const forAll = await leftForAll(tx, env, plan);
-  if (isShort(forAll.total)) {
+  const activeCount = await tx.$count(agentRuns, and(eq(agentRuns.payerId, payerId), active));
+  if (activeCount >= ACTIVE_MAX) return { state: 'wait' };
+  const id = uuidv7();
+  const held = await holdCost(tx, env, { runId: id, payerId, use, isAuto, cost: wanted });
+  if (held.state === 'total' || (held.state === 'open' && held.isOverTotal)) {
     log.error('AIの、全体での月の上限に達しました');
-    return { state: 'total' };
   }
-  if (isShort(forAll.free)) {
-    log.error('AIの、無料プランの人を合わせた月の上限に達しました');
-    return { state: 'free' };
-  }
-  const own = Math.min(inMonth - month, inDay - day);
-  if (isShort(own) || activeCount >= ACTIVE_MAX) return { state: 'wait' };
-  return { state: 'open', cost: Math.floor(Math.min(cost, own, forAll.total, forAll.free)) };
+  if (held.state === 'trial') log.error('AIの、お試しの人を合わせた月の上限に達しました');
+  return held.state === 'open'
+    ? { state: 'open', reserved: { id, payerId, cost: held.cost } }
+    : held;
 }
 
-/** エージェントを働かせてよいか。費用は、承認した人から引く。 */
-export async function agentBudget(
-  tx: Queryable,
-  env: AskingEnv,
-  approvedBy: string,
-): Promise<Budget> {
-  const { plan } = await planOf(tx, approvedBy);
-  return budgetOf(tx, env, approvedBy, plan, true, env.AI_AGENT_RUN_USD * DOLLAR);
-}
-
-/** 本人に見せる、プランとAIの残り。働いている途中の分は、使った量が決まるまで数えない。 */
-export async function getAccountPlan(
-  db: Queryable,
-  env: AskingEnv,
-  userId: string,
-): Promise<AccountPlan> {
-  const { plan, endsAt } = await planOf(db, userId);
-  const { payment, hasReceipts } = await paymentOf(db, userId);
-  const paidState = await paidStateOf(db, userId);
-  const { month, monthHeld } = await spendingOf(db, userId);
-  const limit = monthlyLimit(env, plan);
-  const { rows } = await db.execute<{ at: Date }>(
-    sql`select (date_trunc('month', now() at time zone 'Asia/Tokyo') + interval '1 month') at time zone 'Asia/Tokyo' as at`,
-  );
-  const nextMonth = new Date(rows[0]?.at ?? 0).toISOString();
-  return {
-    plan,
-    endsAt: payment?.state === 'renewing' ? null : (endsAt?.toISOString() ?? null),
-    payment,
-    hasReceipts,
-    used: limit > 0 ? Math.min(1, (month - monthHeld) / limit) : 1,
-    // 解約した人と、引き落とせなかった人には、次の1か月が来るとは限らない。
-    resetsAt: paidState ? (paidState === 'renewing' && payment ? payment.at : null) : nextMonth,
-  };
+interface ReserveOptions {
+  /** 費用を引かれる人。人が頼んだなら、頼んだ人。 */
+  payerId: string;
+  use: Use;
+  /** 人が頼んだのではなく、時刻や、ノートに起きたことで動くか。 */
+  isAuto?: boolean;
+  /** 1回の上限。100万分の1ドル。残りがこれより少なければ、残りまでにして、どの上限も超えないようにする。 */
+  wanted: number;
 }
 
 // ---- 聞く ----
@@ -222,88 +88,46 @@ export interface AskingDependencies {
 }
 
 const NEXT_MONTH = '来月の1日から、また使えます';
-const NEXT_PAID: Record<PaymentState, string> = {
-  renewing: '。次の引き落としの日から、また使えます',
-  canceling: '',
-  failing: '。カードで払えると、また使えます',
+
+const REFUSED: Record<Exclude<Refusal, 'wait' | 'empty'>, string> = {
+  trial: `お試しの残高で使えるAIの分は、全員の分を合わせて、今月はもうなくなりました。${NEXT_MONTH}`,
+  total: `全員の分を合わせた今月の上限に達したので、いまはAIを使えません。${NEXT_MONTH}`,
+  frozen: 'このアカウントの利用は、運営者が止めています',
+  // 人が頼んだときには起きない。
+  auto: '自動で動くAIの、今月の上限に達しました',
+  day: '自動で動くAIの、今日の上限に達しました',
+  reserve: '残高が少ないので、自動で動くAIは休んでいます',
 };
 
-/** 自分の分を使い切った人に見せる。支払いの様子がわかるので、ほかの人には見せない。 */
-async function monthSpent(
-  tx: Queryable,
-  env: AskingEnv,
-  userId: string,
-  plan: Plan,
-): Promise<string> {
-  if (monthlyLimit(env, plan) <= 0) return `AIは、${PLAN_NAMES.ai}で使えます`;
-  const paidState = await paidStateOf(tx, userId);
-  if (paidState) return `${PLAN_NAMES.ai}で使えるAIの分を、使い切りました${NEXT_PAID[paidState]}`;
-  return plan === 'ai'
-    ? `今月使えるAIの分を、使い切りました。${NEXT_MONTH}`
-    : `${PLAN_NAMES.free}で今月使えるAIの分を、使い切りました。${NEXT_MONTH}`;
-}
-
-const allSpent = (budget: 'total' | 'free') =>
-  new AppError(
-    'ai_limit',
-    budget === 'free'
-      ? `${PLAN_NAMES.free}の人が今月使えるAIの分は、全員の分を合わせて、もうなくなりました。${NEXT_MONTH}`
-      : `いまはAIを使えません。${NEXT_MONTH}`,
-  );
-
-/** いま新しく始める仕事に使える、この人の残り。働いているものが先に取っている分は、入らない。 */
+/** いま新しく頼む仕事に使える、この人の残り。100万分の1ドル。働いているものが先に取っている分は、入らない。 */
 export async function leftNow(tx: Queryable, env: AskingEnv, userId: string): Promise<number> {
-  const { plan } = await planOf(tx, userId);
-  const { month } = await spendingOf(tx, userId);
-  const { total, free } = await leftForAll(tx, env, plan);
-  return Math.max(0, Math.min(monthlyLimit(env, plan) - month, total, free));
+  await ensureAccount(tx, env, userId);
+  return leftOf(tx, policyOf(env), userId);
 }
 
-/** AIに聞いてよいか。費用は、聞いた人から引く。この1回に使ってよい費用を返す。 */
+/** 人に頼まれたことを始めてよいか。費用は、頼んだ人から引く。よくなければ、その理由を例外で返す。 */
 export async function requireBudget(
   tx: Queryable,
   env: AskingEnv,
   userId: string,
+  use: Use,
   /** 1回の上限。残りが少なければ、これより少ない額を返すことがある。 */
   wanted = env.AI_REPLY_USD * DOLLAR,
-): Promise<number> {
-  const { plan } = await planOf(tx, userId);
-  const budget = await budgetOf(tx, env, userId, plan, false, wanted);
-  if (budget.state === 'open') return budget.cost;
-  if (budget.state === 'month') {
-    throw new AppError('ai_limit', await monthSpent(tx, env, userId, plan));
+): Promise<Reserved> {
+  const budget = await reserve(tx, env, { payerId: userId, use, wanted });
+  if (budget.state === 'open') return budget.reserved;
+  if (budget.state === 'wait') {
+    throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
   }
-  if (budget.state === 'total' || budget.state === 'free') throw allSpent(budget.state);
-  throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
-}
-
-/** エージェントに頼んでよいか。費用は、頼んだ人ではなく、承認した人から引く。この1回に使ってよい費用を返す。 */
-export async function requireAgentBudget(
-  tx: Queryable,
-  env: AskingEnv,
-  approvedBy: string,
-  userId: string,
-  usd = env.AI_AGENT_RUN_USD,
-): Promise<number> {
-  const { plan } = await planOf(tx, approvedBy);
-  const budget = await budgetOf(tx, env, approvedBy, plan, true, usd * DOLLAR);
-  if (budget.state === 'open') return budget.cost;
-  if (budget.state === 'month') {
+  if (budget.state === 'empty') {
     throw new AppError(
       'ai_limit',
-      approvedBy === userId
-        ? await monthSpent(tx, env, userId, plan)
-        : 'このエージェントを承認した人が、使えるAIの分を使い切っています。分が戻ると、また動かせます',
+      env.AI_YEN_PER_USD
+        ? 'AIの残高が足りません。ノートは、このまま書き続けられます'
+        : `今月使えるAIの分を、使い切りました。${NEXT_MONTH}`,
     );
   }
-  if (budget.state === 'day') {
-    throw new AppError(
-      'ai_limit',
-      'エージェントが1日に使える分を、使い切りました。明日から、また動かせます',
-    );
-  }
-  if (budget.state === 'total' || budget.state === 'free') throw allSpent(budget.state);
-  throw new AppError('ai_busy', '実行中のエージェントが終わってから、もう一度試してください');
+  throw new AppError('ai_limit', REFUSED[budget.state]);
 }
 
 /**
@@ -354,13 +178,19 @@ export async function announce(
   }
 }
 
-export const toReply = (run: Run, agent: string | null, reads: Reply['reads']): Reply => ({
+export const toReply = (
+  run: Run,
+  agent: string | null,
+  reads: Reply['reads'],
+  yen: number | null,
+): Reply => ({
   id: run.id,
   question: run.question,
   agent,
   status: run.status,
   problem: run.problem,
   reads,
+  yen,
 });
 
 /** いまもあるノートの、IDとタイトル。 */
@@ -380,6 +210,7 @@ export async function titlesOf(
 export async function listReplies(
   db: Database,
   project: ProjectSummary,
+  userId: string,
   noteId: string,
 ): Promise<Reply[]> {
   await getNote(db, project, noteId);
@@ -401,6 +232,12 @@ export async function listReplies(
     db,
     runs.flatMap((run) => [...run.reads, ...(run.agentId ? [run.agentId] : [])]),
   );
+  const charges = await chargesOf(
+    db,
+    userId,
+    PRODUCT,
+    runs.map(({ id }) => id),
+  );
   return runs.map((run) =>
     toReply(
       run,
@@ -409,6 +246,7 @@ export async function listReplies(
         const title = titles.get(id);
         return title === undefined ? [] : [{ id, title }];
       }),
+      charges.get(run.id) ?? null,
     ),
   );
 }
@@ -439,12 +277,16 @@ export async function stopReply(
   });
 }
 
-/** 受け持ったサーバーが消えたままの仕事を、終わったことにする。費用は、上限の分を使ったとみなす。 */
+/** 受け持ったサーバーが消えたままの仕事を、終わったことにする。頼んだ人からは、費用を引かない。 */
 export async function giveUpAbandoned(db: Queryable): Promise<void> {
-  await db
-    .update(agentRuns)
-    .set({ status: 'failed', problem: 'interrupted', finishedAt: new Date() })
-    .where(and(active, lt(agentRuns.leaseUntil, ABANDONED)));
+  await db.transaction(async (tx) => {
+    const abandoned = await tx
+      .update(agentRuns)
+      .set({ status: 'failed', problem: 'interrupted', finishedAt: new Date() })
+      .where(and(active, lt(agentRuns.leaseUntil, ABANDONED)))
+      .returning({ id: agentRuns.id });
+    for (const { id } of abandoned) await settle(tx, jobOf(id), null, { isWaived: true });
+  });
 }
 
 // ---- 働く側 ----
@@ -503,7 +345,7 @@ export async function recordReads(db: Database, run: Run, reads: readonly string
 export interface RunResult {
   status: Exclude<ReplyStatus, 'waiting' | 'writing'>;
   problem?: ReplyProblem | null;
-  /** わからなければ省く。先に取っておいた、1回の上限のままになる。 */
+  /** わからなければ省く。費用の記録は1回の上限のままになるが、頼んだ人からは引かない。 */
   cost?: number;
   usage?: Usage;
   model?: string;
@@ -515,12 +357,29 @@ export interface RunResult {
 /** 返事やエージェントの仕事が、時間の上限を超えた。 */
 export class TooLong extends Error {}
 
-export async function finishRun(
-  db: Queryable,
+/** こちらの不具合か、AIのサービスの都合で失敗した。途中まで書けていても、費用を引かない。 */
+const OUR_FAULTS: readonly (ReplyProblem | null)[] = ['busy', 'unavailable', 'interrupted'];
+
+/** 終わったことと、かかった費用を残す。もう終わっていれば、何もしない。 */
+export async function finishRun(db: Queryable, run: Run, result: RunResult): Promise<void> {
+  const { status, problem = null, cost } = result;
+  await db.transaction(async (tx) => {
+    if (!(await close(tx, run, result))) return;
+    if (cost === 0) await cancel(tx, jobOf(run.id));
+    else {
+      const isWaived = cost === undefined || (status === 'failed' && OUR_FAULTS.includes(problem));
+      await settle(tx, jobOf(run.id), cost ?? null, { isWaived });
+    }
+  });
+  await announce(db, run);
+}
+
+async function close(
+  tx: Queryable,
   run: Run,
   { status, problem = null, cost, usage, model, summary, checked }: RunResult,
-): Promise<void> {
-  await db
+): Promise<boolean> {
+  const closed = await tx
     .update(agentRuns)
     .set({
       status,
@@ -538,6 +397,7 @@ export async function finishRun(
           }
         : {}),
     })
-    .where(and(eq(agentRuns.id, run.id), active));
-  await announce(db, run);
+    .where(and(eq(agentRuns.id, run.id), active))
+    .returning({ id: agentRuns.id });
+  return closed.length > 0;
 }

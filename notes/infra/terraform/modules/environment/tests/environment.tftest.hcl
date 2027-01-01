@@ -302,71 +302,6 @@ run "terms_are_passed" {
   }
 }
 
-run "payments_are_off" {
-  command = plan
-
-  assert {
-    condition = length([
-      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name
-      if startswith(env.name, "STRIPE_")
-    ]) == 0
-    error_message = "書かなければ、カードでの支払いは出ないこと"
-  }
-}
-
-run "payments_are_passed" {
-  command = apply
-
-  variables {
-    payments = { yen = 980, portal = "bpc_1AbCdEf" }
-  }
-
-  assert {
-    condition = {
-      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
-      if contains(["APP_URL", "AI_PLAN_YEN", "STRIPE_PORTAL", "DISCLOSURE_URL"], env.name)
-      } == {
-      APP_URL        = output.app_url
-      AI_PLAN_YEN    = "980"
-      STRIPE_PORTAL  = "bpc_1AbCdEf"
-      DISCLOSURE_URL = ""
-    }
-    error_message = "料金と、支払いの画面の設定が、APIに渡ること"
-  }
-
-  assert {
-    condition = {
-      for env in google_cloud_run_v2_service.app.template[0].containers[0].env :
-      env.name => env.value_source[0].secret_key_ref[0].secret if length(env.value_source) > 0
-      } == {
-      STRIPE_SECRET_KEY     = "brainoid-notes-stripe-key"
-      STRIPE_WEBHOOK_SECRET = "brainoid-notes-stripe-webhook"
-    }
-    error_message = "鍵は、値ではなく、預けた場所だけを書くこと"
-  }
-}
-
-run "payments_need_the_portal" {
-  command = plan
-
-  variables {
-    payments = { yen = 980, portal = "" }
-  }
-
-  expect_failures = [var.payments]
-}
-
-run "production_payments_need_the_disclosure" {
-  command = plan
-
-  variables {
-    environment = "prod"
-    payments    = { yen = 980, portal = "bpc_1AbCdEf" }
-  }
-
-  expect_failures = [var.payments]
-}
-
 run "unknown_environment" {
   command = plan
 
@@ -391,14 +326,13 @@ run "ai" {
   assert {
     condition = alltrue([
       for name, value in {
-        WORKER_URL          = "https://brainoid-notes-worker-123456789.asia-northeast1.run.app"
-        TASK_QUEUE          = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-ai"
-        AGENT_TASK_QUEUE    = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-agents"
-        AI_FREE_MONTHLY_USD = "0.5"
-        AI_PLAN_MONTHLY_USD = "5"
-        AI_AGENT_DAILY_USD  = "1"
+        WORKER_URL         = "https://brainoid-notes-worker-123456789.asia-northeast1.run.app"
+        TASK_QUEUE         = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-ai"
+        AGENT_TASK_QUEUE   = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-agents"
+        AI_MONTHLY_USD     = "5"
+        AI_AGENT_DAILY_USD = "1"
         # 書かなければ、全体の4割になる。
-        AI_FREE_TOTAL_MONTHLY_USD = "20"
+        AI_TRIAL_TOTAL_MONTHLY_USD = "20"
         } : alltrue([
           for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.worker] :
           { for env in service.template[0].containers[0].env : env.name => env.value }[name] == value
@@ -418,6 +352,45 @@ run "ai" {
     condition     = length(split(",", { for env in google_cloud_run_v2_job.jobs["migrate"].template[0].template[0].containers[0].env : env.name => env.value }["APP_DB_ROLES"])) == 2
     error_message = "AIのサーバーも、行の読み書きができること"
   }
+}
+
+run "ai_without_balance" {
+  command = plan
+
+  assert {
+    condition = !anytrue([
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : contains(["AI_YEN_PER_USD", "AI_TRIAL_YEN"], env.name)
+    ])
+    error_message = "書かなければ、残高を使わないこと"
+  }
+}
+
+run "ai_with_balance" {
+  command = plan
+
+  variables {
+    ai_balance = { yen_per_usd = 250 }
+  }
+
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.worker] : alltrue([
+        for name, value in { AI_YEN_PER_USD = "250", AI_TRIAL_YEN = "300" } :
+        { for env in service.template[0].containers[0].env : env.name => env.value }[name] == value
+      ])
+    ])
+    error_message = "APIとAIのサーバーに、同じ価格が渡ること"
+  }
+}
+
+run "ai_balance_needs_whole_yen" {
+  command = plan
+
+  variables {
+    ai_balance = { yen_per_usd = 0.5 }
+  }
+
+  expect_failures = [var.ai_balance]
 }
 
 run "one_limit_changed" {

@@ -10,6 +10,7 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
+    "@brainoid/account": "workspace:*",
     "@brainoid/contract": "workspace:*",
     "@brainoid/document": "workspace:*",
     "@lexical/rich-text": "0.54.0",

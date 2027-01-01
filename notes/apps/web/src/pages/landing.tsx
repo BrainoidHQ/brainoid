@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { serverHasAi } from '../ai.ts';
+import { serverHasAi, usesBalance } from '../ai.ts';
 import { getContactEmail } from '../contact.ts';
 import { ContactLink } from '../parts/contact-link.tsx';
 import { Logo } from '../parts/logo.tsx';
@@ -20,7 +20,7 @@ const SOURCE_URL = 'https://github.com/BrainoidHQ/brainoid';
 
 /**
  * ログインしていない人が最初に見る、製品の紹介。
- * ここに書いてよいのは、いまできることだけ。機能、登録の条件、プランを変えたら、ここも直す。
+ * ここに書いてよいのは、いまできることだけ。機能、登録の条件、AIの料金を変えたら、ここも直す。
  */
 export function Landing() {
   const hasAi = serverHasAi();
@@ -146,7 +146,9 @@ export function Landing() {
           <p>
             ノートの機能は、どれも無料で使えます。
             {hasAi &&
-              'AIに聞ける量には毎月の上限がありますが、使い切っても、ノートはそのまま書き続けられます。'}
+              (usesBalance()
+                ? 'AIは、使った分だけ残高から引きます。月々の料金はなく、登録するとお試しの残高が付きます。使い切っても、ノートはそのまま書き続けられます。'
+                : 'AIに聞ける量には毎月の上限がありますが、使い切っても、ノートはそのまま書き続けられます。')}
           </p>
           <a href="#sign-in">ログインに戻る</a>
         </section>

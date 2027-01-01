@@ -2,6 +2,9 @@ import type { Me } from '@brainoid/contract';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, type ReactNode, Suspense, useEffect } from 'react';
 import { Link, Navigate, Outlet, Route, Routes, useLocation, useOutletContext } from 'react-router';
+import { BalanceNotice } from './account/balance-notice.tsx';
+import { CouponPage } from './account/coupon.tsx';
+import { usesBalance } from './ai.ts';
 import { ApiError, api } from './api.ts';
 import { useSession } from './auth.tsx';
 import { SAVE_PATH } from './links.ts';
@@ -11,7 +14,6 @@ import { CouponsPage } from './pages/admin/coupons.tsx';
 import { PeoplePage } from './pages/admin/people.tsx';
 import { PublicationsPage } from './pages/admin/publications.tsx';
 import { Agreement, isLeaving } from './pages/agreement.tsx';
-import { CouponPage } from './pages/coupon.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { Landing } from './pages/landing.tsx';
@@ -177,7 +179,12 @@ function Members() {
           </p>
         )}
         {/* アカウントの画面には、閉じたあとも同じことが書いてある。 */}
-        {!mustAgree && pathname !== '/account' && <TermsNotice />}
+        {!mustAgree && pathname !== '/account' && (
+          <>
+            <TermsNotice />
+            {usesBalance() && <BalanceNotice />}
+          </>
+        )}
         <Rescue place={pathname}>
           <Suspense>
             <Outlet context={session.data} />

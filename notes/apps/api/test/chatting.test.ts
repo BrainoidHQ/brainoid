@@ -1,11 +1,4 @@
-import type {
-  AccountPlan,
-  Chat,
-  ChatSummary,
-  CreatedInvite,
-  Me,
-  NoteSummary,
-} from '@brainoid/contract';
+import type { Chat, ChatSummary, CreatedInvite, Me, NoteSummary } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Model } from '../src/ai/model.ts';
 import { createStandIn } from '../src/ai/stand-in.ts';
@@ -15,12 +8,14 @@ import { indexNote } from '../src/notes/indexing.ts';
 import { scripted } from './ai-tools.ts';
 import {
   alice,
+  balanceOf,
   bob,
   call,
   createBlankProject,
   database,
   documentOf,
   expectError,
+  leave,
   ok,
   type Person,
   queue,
@@ -236,7 +231,7 @@ describe('会話の扱い', () => {
       'select status, (select count(*)::int from chat_turns) as turns from agent_runs',
     );
     expect(rows).toEqual([{ status: 'stopped', turns: 0 }]);
-    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBeGreaterThan(0);
+    expect((await balanceOf(alice)).yen).toBeLessThan(1_250);
   });
 
   it('答えている間は、同じ会話で続けて聞けない。別の会話なら聞ける', async () => {
@@ -255,9 +250,9 @@ describe('会話の扱い', () => {
     await expectError(read(chat, bob), 404, 'not_found');
   });
 
-  it('月の上限に達したか、AIを使わないプロジェクトなら、聞けない。前の会話は読める', async () => {
+  it('残高がないか、AIを使わないプロジェクトなら、聞けない。前の会話は読める', async () => {
     const chat = await ask('はい？', scripted(['はい']));
-    await database.pool.query('update agent_runs set cost = 5000000');
+    await leave((await ok(call<Me>(alice, 'POST', '/session'))).id, 0);
     await expectError(goOn(chat, '続き'), 429, 'ai_limit');
     await ok(call(alice, 'PATCH', root, { ai: false }));
     await expectError(goOn(chat, '続き'), 409, 'ai_unavailable');

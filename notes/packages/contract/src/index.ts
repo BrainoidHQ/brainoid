@@ -38,7 +38,6 @@ export const ERROR_CODES = [
   'agent_changed',
   'invite_invalid',
   'coupon_invalid',
-  'payment_unavailable',
   'too_large',
   'too_many_requests',
   'internal',
@@ -170,8 +169,8 @@ export interface PublicConfig {
   terms: Terms | null;
   /** 次の版。効力が生じる日まで、変わることを知らせる。 */
   nextTerms: Terms | null;
-  /** カードでの申し込み。受け付けていなければ、支払いに関わるものは何も出さない。 */
-  cardPlan: CardPlan | null;
+  /** AIの費用を、1人ずつの残高から引くか。引かないサーバーでは、月に使える量だけが決まっている。 */
+  usesBalance: boolean;
   version: string;
 }
 
@@ -194,8 +193,8 @@ export interface Withdrawal {
   vanishing: Pick<ProjectSummary, 'slug' | 'name'>[];
   /** ほかの人がいて、所有者は自分だけのプロジェクト。1つでもあれば、退会できない。 */
   blocking: Pick<ProjectSummary, 'slug' | 'name'>[];
-  /** カードで払っているか。退会すると、支払いもすぐに終わる。 */
-  isPaying: boolean;
+  /** 残っているAIの残高（円）。退会すると、一緒に消える。 */
+  balanceYen: number;
 }
 
 export interface ProjectSummary {
@@ -242,115 +241,6 @@ export interface InvitePreview {
   expiresAt: string;
 }
 
-// ---- プラン ----
-
-/** 人ごとのプラン。ノートの機能はどちらも同じで、毎月使えるAIの量だけが違う。 */
-export const PLANS = ['free', 'ai'] as const;
-export type Plan = (typeof PLANS)[number];
-export const PLAN_NAMES: Record<Plan, string> = { free: '無料プラン', ai: 'AIプラン' };
-
-export interface AccountPlan {
-  plan: Plan;
-  /** AIプランが終わる日時。無料プランか、期限がないか、カードで払い続けていればnull。 */
-  endsAt: string | null;
-  payment: CardPayment | null;
-  /** カードで払ったことがあるか。支払いが終わったあとも、領収書を見られるようにする。 */
-  hasReceipts: boolean;
-  /** 1か月に使えるAIのうち、使った割合。0から1。自分が頼んだ分と、自分が承認したエージェントの分を数える。 */
-  used: number;
-  /**
-   * 使った分が0に戻る日時。カードで払っている人は次に払う日時で、ほかの人は次の月の初め。
-   * カードの解約か失敗で、次に払う日が決まっていなければnull。
-   */
-  resetsAt: string | null;
-}
-
-/** これから申し込む人に見せる、AIプランの中身。 */
-export interface CardPlan {
-  /** 1か月の料金。消費税を含む。 */
-  yen: number;
-  /** 毎月使えるAIの量が、無料プランの何倍か。無料プランで使えなければnull。 */
-  times: number | null;
-  /** 特定商取引法に基づく表記のURL。 */
-  disclosureUrl: string | null;
-  /** Stripeのテスト用の環境につないでいるか。本物のカードでは払えない。 */
-  isTest: boolean;
-}
-
-/** renewingは毎月払っている。cancelingは解約した。failingはカードで払えなかった。 */
-export const PAYMENT_STATES = ['renewing', 'canceling', 'failing'] as const;
-export type PaymentState = (typeof PAYMENT_STATES)[number];
-
-/** いまのカードでの支払い。払っていなければ、これごとない。 */
-export interface CardPayment {
-  state: PaymentState;
-  /** この人の1か月の料金。あとから料金を変えても、申し込んだときのまま変わらない。 */
-  yen: number;
-  /** renewingなら次に払う日時、cancelingなら使える期間が終わる日時、failingなら無料プランに戻る日時。 */
-  at: string;
-}
-
-/** Stripeが開く、支払いの画面のURL。 */
-export interface PaymentPage {
-  url: string;
-}
-export const openPaymentSchema = z.strictObject({
-  /** cancelは、解約の確認をすぐに開く。allは、カードの変更、領収書、解約の取り消し。 */
-  to: z.enum(['all', 'cancel']),
-});
-
-/** クーポンのリンクを、受け取ってから使い始められる日数。 */
-export const COUPON_VALID_DAYS = 30;
-/** AIプランを無料で使える月数の選択肢。ほかに、期限なしも選べる。 */
-export const COUPON_MONTHS = [1, 3, 6, 12] as const;
-export const COUPON_PEOPLE_MAX = 100;
-export const COUPON_MEMO_MAX = 60;
-
-export const createCouponSchema = z.strictObject({
-  /** だれに渡すかの覚え書き。受け取った人には見せない。 */
-  memo: z.string().trim().max(COUPON_MEMO_MAX, `メモは${COUPON_MEMO_MAX}文字までです`),
-  /** 使い始めてから、無料で使える月数。nullなら期限なし。 */
-  months: z.literal(COUPON_MONTHS).nullable(),
-  people: z
-    .int('人数は、整数で入力してください')
-    .min(1, '人数は1人からです')
-    .max(COUPON_PEOPLE_MAX, `人数は${COUPON_PEOPLE_MAX}人までです`),
-});
-export type CreateCoupon = z.infer<typeof createCouponSchema>;
-export const couponTokenSchema = inviteTokenSchema;
-export const applyCouponSchema = acceptInviteSchema;
-
-export interface Coupon {
-  id: string;
-  memo: string;
-  months: number | null;
-  /** 使える人数と、もう使った人数。 */
-  people: number;
-  useCount: number;
-  createdAt: string;
-  /** これから使い始められる期限。使い始めた人のプランは、この日を過ぎても続く。 */
-  expiresAt: string;
-  isRevoked: boolean;
-  /** 使った人のうち、いまもアカウントがある人。 */
-  usedBy: { userId: string; displayName: string; endsAt: string | null }[];
-}
-
-/** クーポンを作った直後にだけ返る。tokenはサーバーにも残らない。 */
-export interface CreatedCoupon extends Coupon {
-  token: string;
-}
-
-export interface CouponPreview {
-  months: number | null;
-  expiresAt: string;
-}
-
-/** クーポンを使った結果。 */
-export interface UsedCoupon {
-  /** AIプランが終わる日時。期限がなければnull。 */
-  endsAt: string | null;
-}
-
 // ---- 運営する人が見る、利用者 ----
 
 /** 使った量を、何日分まで合わせて見せるか。 */
@@ -374,7 +264,8 @@ export interface PersonUsage {
   username: string | null;
   email: string | null;
   photoUrl: string | null;
-  plan: Plan;
+  /** AIの残高（円）。残高を使わないサーバーならnull。 */
+  balanceYen: number | null;
   /** 運営する人の利用は止められない。 */
   isAdmin: boolean;
   /** AIの費用（ドル）。 */
@@ -702,6 +593,8 @@ export interface Reply {
   problem: ReplyProblem | null;
   /** 返事のために読んだ、ほかのノート。 */
   reads: { id: string; title: string }[];
+  /** 見ている人の残高から引いた額（円）。ほかの人が払ったか、引いていなければnull。 */
+  yen: number | null;
 }
 
 /** 1回に直してもらえる長さ。長いと、変更案を人が確かめられない。 */
@@ -834,6 +727,8 @@ export interface Agent {
   nextRunAt: string | null;
   /** きっかけになったノートのうち、まだ始めていないものの数。 */
   waiting: number;
+  /** これまでの1回の費用の平均（円）。まだ働いていないか、残高を使わないサーバーならnull。 */
+  averageYen: number | null;
   runs: AgentRun[];
 }
 

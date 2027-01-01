@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import {
-  type AccountPlan,
   type Chat,
   CLOSE,
   type CreatedInvite,
@@ -22,6 +21,7 @@ import { appendUpdate } from '../src/notes/content.ts';
 import { purgeExpired } from '../src/purge.ts';
 import {
   alice,
+  balanceOf,
   bob,
   call,
   callWithToken,
@@ -29,10 +29,12 @@ import {
   database,
   documentOf,
   expectError,
+  give,
   ok,
   type Person,
   queue,
   signToken,
+  spend,
   useApi,
 } from './setup.ts';
 import { Line, until } from './sync-tools.ts';
@@ -84,7 +86,7 @@ describe('退会', () => {
         { slug: deleted.slug, name: 'Old' },
       ],
       blocking: [],
-      isPaying: false,
+      balanceYen: 1_250,
     });
     expect((await withdraw(alice)).status).toBe(204);
     for (const table of ['users', 'projects', 'notes', 'note_updates', 'chats', 'agent_runs']) {
@@ -294,61 +296,34 @@ describe('退会したあと', () => {
     expect(await ok(call(alice, 'GET', '/projects'))).toEqual([]);
   });
 
-  it('登録し直しても、今月使ったAIの分は戻らない。月が替わると、記録も消える', async () => {
+  it('登録し直しても、お試しは2度もらえない。増減の記録は、だれのものかがわからない形で残る', async () => {
     const aliceId = await enter(alice);
     const { slug } = await createBlankProject(alice, '自分だけのノート');
-    // 無料プランで使えるのは、試験では5ドル。
-    await database.pool.query(
-      `insert into agent_runs (id, project_id, question, status, cost, payer_id)
-       select gen_random_uuid(), id, '聞く', 'done', 5000000, $1 from projects where slug = $2`,
-      [aliceId, slug],
-    );
+    await spend(aliceId, 1);
+    expect((await preview(alice)).balanceYen).toBe(1_000);
     await ok(withdraw(alice));
     expect(await count('agent_runs')).toBe(0);
+    const { rows } = await database.pool.query(
+      'select kind, yen::int8 / 1000000 as yen from account.entries order by created_at, id',
+    );
+    expect(rows.map(({ kind, yen }) => [kind, Number(yen)])).toEqual([
+      ['grant', 1_250],
+      ['use', -250],
+      ['close', -1_000],
+    ]);
+    const { rows: owners } = await database.pool.query('select * from account.accounts');
+    expect(JSON.stringify(owners)).not.toContain(alice.uid);
 
     await enter(alice);
     const again = await createBlankProject(alice, '2つ目');
+    expect(again.slug).not.toBe(slug);
+    expect(await balanceOf(alice)).toMatchObject({ yen: 0, given: [], month: [] });
     const ask = () =>
       call(alice, 'POST', `/projects/${again.slug}/chats`, { question: 'まとめて' });
     await expectError(ask(), 429, 'ai_limit');
-    expect(await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).toMatchObject({ used: 1 });
-    // だれのものかは、番号からしか確かめられない形で残す。
-    const { rows } = await database.pool.query('select * from withdrawn_costs');
-    expect(rows).toMatchObject([{ cost: '5000000', is_erased: true }]);
-    expect(JSON.stringify(rows)).not.toContain(alice.uid);
-
-    await database.pool.query("update withdrawn_costs set created_at = now() - interval '32 days'");
+    // もらった分は、登録し直したあとも使える。
+    await give(await enter(alice), 500);
     await ok(ask());
-    await purgeExpired(database.db);
-    expect(await count('withdrawn_costs')).toBe(0);
-  });
-
-  it('退会で消えるプロジェクトで、ほかの人が使った分も、残るプロジェクトの分も、1回だけ数える', async () => {
-    const aliceId = await enter(alice);
-    const mine = await createBlankProject(alice, '消えるノート');
-    const bobId = await join(mine.slug, bob);
-    const shared = await createBlankProject(alice, '残るノート');
-    await promote(shared.slug, await join(shared.slug, bob));
-    await ok(call(alice, 'DELETE', `/projects/${mine.slug}`));
-    const spend = (slug: string, payerId: string, cost: number) =>
-      database.pool.query(
-        `insert into agent_runs (id, project_id, question, status, cost, payer_id)
-         select gen_random_uuid(), id, '聞く', 'done', $3, $1 from projects where slug = $2`,
-        [payerId, slug, cost],
-      );
-    await spend(mine.slug, aliceId, 1);
-    await spend(mine.slug, bobId, 20);
-    await spend(shared.slug, aliceId, 300);
-    await spend(shared.slug, bobId, 4_000);
-    await ok(withdraw(alice));
-    const { rows } = await database.pool.query(
-      'select cost::int, is_erased from withdrawn_costs order by cost',
-    );
-    expect(rows).toEqual([
-      { cost: 1, is_erased: true },
-      { cost: 20, is_erased: true },
-      { cost: 300, is_erased: false },
-    ]);
   });
 
   it('ログインし直したばかりでなければ、退会も登録もできない', async () => {

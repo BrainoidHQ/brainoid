@@ -22,13 +22,14 @@ import {
   type AskingDependencies,
   active,
   announce,
+  DOLLAR,
   giveUpAbandoned,
   handOver,
   lockBudget,
   type NoteRun,
   type Run,
   type RunResult,
-  requireAgentBudget,
+  requireBudget,
 } from './runs.ts';
 import { Talk } from './talk.ts';
 import { textOf } from './tools.ts';
@@ -145,18 +146,17 @@ export async function requestCheck(
     const same = await findRun(tx, noteId, [question]);
     if (same) return { run: same, isNew: false };
     const limit = Math.min(CHECK_USD, deps.env.AI_AGENT_RUN_USD);
-    const cost = await requireAgentBudget(tx, deps.env, userId, userId, limit);
+    const reserved = await requireBudget(tx, deps.env, userId, 'check', limit * DOLLAR);
     const [created] = await tx
       .insert(agentRuns)
       .values({
+        ...reserved,
         projectId: project.id,
         noteId,
         agentId: noteId,
         userId,
-        payerId: userId,
         question,
         checked: { ...permission, impossible: null },
-        cost,
       })
       .returning();
     return { run: created as Run, isNew: true };

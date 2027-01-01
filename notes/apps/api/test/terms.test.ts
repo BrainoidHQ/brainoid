@@ -1,4 +1,5 @@
-import type { CreatedCoupon, CreatedInvite, Me, ProjectSummary, Terms } from '@brainoid/contract';
+import type { CreatedCoupon } from '@brainoid/account/contract';
+import type { CreatedInvite, Me, ProjectSummary, Terms } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { termsOf } from '../src/auth/terms.ts';
 import type { createApp } from '../src/http/app.ts';
@@ -104,13 +105,13 @@ describe('規約への同意', () => {
     const coupon = await ok(
       callPlain<CreatedCoupon>(alice, 'POST', '/admin/coupons', {
         memo: '友達',
-        months: 1,
+        yen: 500,
         people: 1,
       }),
     );
     for (const [path, token] of [
       ['/invites/accept', invite.token],
-      ['/coupons/apply', coupon.token],
+      ['/account/coupons/apply', coupon.token],
     ] as const) {
       await expectError(call(bob, path, { token }), 403, 'terms_required');
       await expectError(

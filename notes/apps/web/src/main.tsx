@@ -6,7 +6,6 @@ import { prepareAi } from './ai.ts';
 import { ApiError, api, isBriefWait } from './api.ts';
 import { App } from './app.tsx';
 import { AuthProvider, connectAuth } from './auth.tsx';
-import { prepareCardPlan } from './card-plan.ts';
 import { prepareContact } from './contact.ts';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
@@ -53,17 +52,16 @@ try {
     syncUrl,
     ai,
     recordings,
+    usesBalance,
     inviteOnly,
     contactEmail,
-    cardPlan,
     ...terms
   } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
-  prepareAi(ai, recordings);
+  prepareAi({ ai, recordings, usesBalance });
   prepareSignup(inviteOnly);
   prepareContact(contactEmail);
-  prepareCardPlan(cardPlan);
   prepareTerms(terms);
   root.render(
     <StrictMode>

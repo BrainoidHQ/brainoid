@@ -13,20 +13,22 @@ locals {
   ingress   = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
   files_env = { RECORDINGS_BUCKET = google_storage_bucket.recordings.name }
   # 空のままなら、AIに関わるものは画面に何も出ない。
-  ai_env = var.ai_enabled ? {
+  ai_env = var.ai_enabled ? merge({
     WORKER_URL           = local.worker_url
     TASK_QUEUE           = google_cloud_tasks_queue.ai.id
     AGENT_TASK_QUEUE     = google_cloud_tasks_queue.agents.id
     TASK_ACCOUNT         = google_service_account.tasks.email
     AI_REPLY_USD         = tostring(var.ai_limits_usd.reply)
     AI_AGENT_RUN_USD     = tostring(var.ai_limits_usd.agent_run)
-    AI_FREE_MONTHLY_USD  = tostring(var.ai_limits_usd.free_month)
-    AI_PLAN_MONTHLY_USD  = tostring(var.ai_limits_usd.plan_month)
+    AI_MONTHLY_USD       = tostring(var.ai_limits_usd.person_month)
     AI_AGENT_DAILY_USD   = tostring(var.ai_limits_usd.agent_day)
     AI_TOTAL_MONTHLY_USD = tostring(var.ai_limits_usd.total_month)
-    # 書かなければ、全体の4割。無料の登録がいくら増えても、AIプランの人の分は残る。
-    AI_FREE_TOTAL_MONTHLY_USD = tostring(coalesce(var.ai_limits_usd.free_total_month, var.ai_limits_usd.total_month * 0.4))
-  } : {}
+    # 書かなければ、全体の4割。登録がいくら増えても、残高をもらった人の分は残る。
+    AI_TRIAL_TOTAL_MONTHLY_USD = tostring(coalesce(var.ai_limits_usd.trial_total_month, var.ai_limits_usd.total_month * 0.4))
+    }, var.ai_balance == null ? {} : {
+    AI_YEN_PER_USD = tostring(var.ai_balance.yen_per_usd)
+    AI_TRIAL_YEN   = tostring(var.ai_balance.trial_yen)
+  }) : {}
   # APIと同期サーバーの両方が、ログインを確かめる。片方だけに渡すと、ログインできても書けない。
   auth_env = {
     AUTH_PROJECT_ID   = var.project_id
@@ -42,17 +44,6 @@ locals {
       points     = terms.points
       changes    = terms.changes
     }])
-  }
-  payment_env = var.payments == null ? {} : {
-    APP_URL        = local.app_url
-    AI_PLAN_YEN    = tostring(var.payments.yen)
-    STRIPE_PORTAL  = var.payments.portal
-    DISCLOSURE_URL = var.payments.disclosure_url
-  }
-  # 中身は infra/stripe.sh が預ける。Terraformは中身を知らないので、stateにも残らない。
-  payment_secrets = var.payments == null ? {} : {
-    STRIPE_SECRET_KEY     = "${local.name}-stripe-key"
-    STRIPE_WEBHOOK_SECRET = "${local.name}-stripe-webhook"
   }
   anthropic_env = var.ai_anthropic == null ? {} : {
     ANTHROPIC_ORGANIZATION_ID    = var.ai_anthropic.organization_id
@@ -110,7 +101,7 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.files_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, local.payment_env, {
+        for_each = merge(local.database_env, local.files_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, {
           DB_USER        = google_sql_user.api.name
           AUTH_API_KEY   = google_apikeys_key.web.key_string
           AUTH_DOMAIN    = local.auth_domain
@@ -123,19 +114,6 @@ resource "google_cloud_run_v2_service" "app" {
         content {
           name  = env.key
           value = env.value
-        }
-      }
-
-      dynamic "env" {
-        for_each = local.payment_secrets
-        content {
-          name = env.key
-          value_source {
-            secret_key_ref {
-              secret  = env.value
-              version = "latest"
-            }
-          }
         }
       }
 

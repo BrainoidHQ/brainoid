@@ -51,7 +51,7 @@ export async function work(
       await releaseRun(db, run.id).catch(() => {});
       throw error;
     }
-    // 働いている間に、ノートが削除された。
+    // 働いている間に、ノートが削除された。いくらかかったかがわからないので、引かない。
     await finishRun(db, run, { status: 'stopped', model: model.name });
   }
   return 'finished';

@@ -153,17 +153,16 @@ export async function askInChat(
       throw new AppError('ai_busy', 'いまの答えが終わってから、続けて聞いてください');
     }
     requireRoom(current);
-    const cost = await requireBudget(tx, env, userId);
+    const reserved = await requireBudget(tx, env, userId, 'chat');
     const id = chatId ? await continueChat(tx, chatId) : await startChat(tx);
     const [created] = await tx
       .insert(agentRuns)
       .values({
+        ...reserved,
         projectId: project.id,
         userId,
-        payerId: userId,
         question: id,
         purpose: 'chat',
-        cost,
       })
       .returning();
     const run = created as Run;

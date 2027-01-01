@@ -2,9 +2,9 @@ import { FILE_BYTES_MAX, type NoteSummary, RECORDING_SECONDS_MAX } from '@braino
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { BALANCE_PATH } from '../account/api.ts';
+import { usesBalance } from '../ai.ts';
 import { api } from '../api.ts';
-import { getCardPlan } from '../card-plan.ts';
-import { PLAN_PATH } from '../links.ts';
 import { formatLength, formatMegabytes } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { ACCEPTED, readSeconds, recordingsKey, sendRecording, typeOf } from './files.ts';
@@ -138,9 +138,11 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
         {left !== undefined && (
           <p className="remaining">
             {left < 60
-              ? '今月使えるAIの分は、もう残っていません。'
+              ? '使えるAIの残りが、ありません。'
               : `いまの残りで、あと約${formatLength(roundDown(left))}の録音から作れます。`}
-            {problem === SHORT && getCardPlan() && <Link to={PLAN_PATH}>プランを見る</Link>}
+            {problem === SHORT && (
+              <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りを見る'}</Link>
+            )}
           </p>
         )}
         <div className="about">
@@ -171,7 +173,7 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
   );
 }
 
-const SHORT = 'この録音の長さには、今月使えるAIの残りが足りません。';
+const SHORT = 'この録音の長さには、AIの残りが足りません。';
 
 /** 送ってから断られないように、先に確かめる。サーバーも、同じことを確かめる。 */
 function problemOf({ file, type }: Chosen, seconds: number, left = Infinity): string | null {

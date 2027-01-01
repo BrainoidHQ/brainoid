@@ -21,6 +21,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
     "@anthropic-ai/vertex-sdk": "1.2.3",
+    "@brainoid/account": "workspace:*",
     "@brainoid/contract": "workspace:*",
     "@brainoid/document": "workspace:*",
     "@brainoid/drive": "workspace:*",
@@ -33,7 +34,6 @@
     "jose": "6.3.1",
     "pg": "8.23.1",
     "pino": "10.4.0",
-    "stripe": "23.4.0",
     "uuid": "14.0.3",
     "ws": "8.23.4",
     "zod": "4.6.7"

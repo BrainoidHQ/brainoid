@@ -8,7 +8,6 @@ import {
   type NoteChange,
   type NoteFacts,
   type NoteProperty,
-  PAYMENT_STATES,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
   type RewriteRequest,
@@ -60,7 +59,6 @@ export const memberRole = pgEnum('member_role', ROLES);
 export const noteKind = pgEnum('note_kind', NOTE_KINDS);
 export const runStatus = pgEnum('run_status', REPLY_STATUSES);
 export const runProblem = pgEnum('run_problem', REPLY_PROBLEMS);
-export const paymentState = pgEnum('payment_state', PAYMENT_STATES);
 export const suggestionStatus = pgEnum('suggestion_status', ['open', 'accepted', 'declined']);
 
 export const users = pgTable('users', {
@@ -171,75 +169,6 @@ export const projectInvites = pgTable(
     index('project_invites_project_id_idx').on(table.projectId),
   ],
 );
-
-/** AIプランを無料で使えるクーポン。運営する人が作り、リンクで渡す。招待を受けていない人の、登録の入口にもなる。 */
-export const coupons = pgTable(
-  'coupons',
-  {
-    id: id(),
-    /** 招待と同じく、トークンそのものは残さない。 */
-    tokenHash: text().notNull(),
-    memo: text().notNull(),
-    /** 使い始めてから、無料で使える月数。空なら期限なし。 */
-    months: integer(),
-    people: integer().notNull(),
-    /** 使った人が退会しても、減らさない。 */
-    useCount: integer().notNull().default(0),
-    createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
-    createdAt: createdAt(),
-    expiresAt: time().notNull(),
-    revokedAt: time(),
-  },
-  (table) => [uniqueIndex('coupons_token_hash_idx').on(table.tokenHash)],
-);
-
-/**
- * AIプランを使える期間。クーポンで続きをもらうと、前の終わりから数えた行が増える。
- * カードで払っている分は、1人に1行だけで、払うたびに終わりが延びる。1つも残っていなければ無料プラン。
- */
-export const planGrants = pgTable(
-  'plan_grants',
-  {
-    id: id(),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    couponId: uuid().references(() => coupons.id, { onDelete: 'set null' }),
-    /** カードで払った分か（plans/payments.ts）。 */
-    isPaid: boolean().notNull().default(false),
-    createdAt: createdAt(),
-    /** 空なら期限なし。 */
-    endsAt: time(),
-  },
-  (table) => [
-    index('plan_grants_user_id_idx').on(table.userId),
-    // 同じクーポンは、1人1回だけ。
-    uniqueIndex('plan_grants_once_idx').on(table.couponId, table.userId),
-    uniqueIndex('plan_grants_paid_idx').on(table.userId).where(sql`${table.isPaid}`),
-  ],
-);
-
-/**
- * カードでの支払い（plans/payments.ts）。1度でも申し込みの画面を開いた人の行がある。
- * 正しいものはStripeにあり、ここにあるのは、最後に聞いたときの写し。カードの番号は、どこにも持たない。
- */
-export const cardPayments = pgTable('card_payments', {
-  userId: uuid()
-    .primaryKey()
-    .references(() => users.id, { onDelete: 'cascade' }),
-  /** Stripeでの、この人の番号。 */
-  customerId: text().notNull().unique('card_payments_customer_id_unique'),
-  /** いまの契約か、最後の契約。1度も払っていなければ空。 */
-  subscriptionId: text(),
-  /** 空なら、いまは払っていない。stateとyenとatとsinceは、一緒に入る。 */
-  state: paymentState(),
-  yen: integer(),
-  at: time(),
-  /** 払い終えた1か月の始まり。AIの使った量を、ここから数える。 */
-  since: time(),
-  /** Stripeに聞き始めた日時。前に聞いた答えが遅れて届いても、新しいものを上書きしない。 */
-  askedAt: time().notNull().defaultNow(),
-});
 
 /**
  * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、
@@ -537,7 +466,7 @@ export const noteSearch = pgTable(
 
 /**
  * AIが1回働いた記録。本文は書き写さず、何を読み、いくらかかったかだけを残す。
- * 費用の上限も、この表の合計で決まる。
+ * 費用をだれの残高から引いたかは、Account（packages/account）が、同じ番号で記録する。プロジェクトを消すと、この行は消える。
  */
 export const agentRuns = pgTable(
   'agent_runs',
@@ -552,8 +481,10 @@ export const agentRuns = pgTable(
     agentId: uuid().references(() => notes.id, { onDelete: 'set null' }),
     /** 頼んだ人。 */
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
-    /** 費用を引かれる人。エージェントの仕事なら承認した人、ほかは頼んだ人。 */
+    /** 費用を引かれる人。自動で働いたエージェントなら承認した人、ほかは頼んだ人。 */
     payerId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    /** エージェントとして働いたなら、承認した人。この人が所有者でなくなれば、途中でも止める。 */
+    approvedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
     /**
@@ -602,24 +533,6 @@ export const agentRuns = pgTable(
       .on(table.noteId, table.question)
       .where(sql`${table.status} in ('waiting', 'writing')`),
   ],
-);
-
-/**
- * 退会した人と、一緒に消えたプロジェクトで働かせた人が、使ったAIの費用。退会して登録し直しても、使える量が元に戻らないようにする。
- * 退会した人のものは、登録し直したときにだけ、だれのものかわかる。数えなくなったら消す（purge.ts）。
- */
-export const withdrawnCosts = pgTable(
-  'withdrawn_costs',
-  {
-    id: id(),
-    /** ログインの番号（authUid）から作った、元に戻せない文字。 */
-    payerHash: text().notNull(),
-    cost: bigint({ mode: 'number' }).notNull(),
-    /** もとの記録が、プロジェクトと一緒に消えたか。残っていれば、全体の合計には、そちらを数える。 */
-    isErased: boolean().notNull(),
-    createdAt: createdAt(),
-  },
-  (table) => [index('withdrawn_costs_payer_idx').on(table.payerHash)],
 );
 
 /**

@@ -24,12 +24,11 @@ alert_email          = "you@example.com"
 #     points      = ["18歳以上の人だけが使えます"]
 #   },
 # ]
-# カードでの支払い。先に infra/stripe.sh prod <プロジェクトID> を動かすと、portalが分かる
-# yenは1か月の料金（税込み）。disclosure_urlは、特定商取引法に基づく表記のURL
-# payments = {
-#   yen            = 980
-#   portal         = "bpc_..."
-#   disclosure_url = "https://example.com/commerce"
+# AIの費用を、1人ごとの残高から、使った分だけ引く。書かなければ、1人ごとの月の上限だけを決める
+# yen_per_usdは、AIの定価1ドル分を何円として引くか。trial_yenは、登録した人に1回だけ渡す残高
+# ai_balance = {
+#   yen_per_usd = 250
+#   trial_yen   = 300
 # }
 # 記事も丸ごと読ませるなら、Claude Consoleで作ったIDを書く。docs/setup-google-cloud.md の3
 # ai_anthropic = {

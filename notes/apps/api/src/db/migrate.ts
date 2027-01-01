@@ -9,7 +9,7 @@ import pg from 'pg';
  */
 const LOCK_ID = 727_001;
 /** 表を置いているところ。増やすときは、ここにも足す。忘れると、本番のAPIだけが、表に触れない。 */
-const SCHEMAS = ['public', 'drive'];
+const SCHEMAS = ['public', 'drive', 'account'];
 
 export async function runMigrations(
   pool: pg.Pool,
@@ -29,6 +29,8 @@ export async function runMigrations(
         );
         await client.query(`grant usage on all sequences in schema ${schema} to ${role}`);
       }
+      // 残高の増減の記録は、書き足すだけ。プログラムに間違いがあっても、直すことも消すこともできない。
+      await client.query(`revoke update, delete on account.entries from ${role}`);
     }
   } finally {
     // 接続を閉じれば、ロックも必ず外れる。

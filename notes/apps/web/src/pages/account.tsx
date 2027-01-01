@@ -1,25 +1,20 @@
-import {
-  PLAN_NAMES,
-  type ProjectSummary,
-  type SignInProvider,
-  WITHDRAWN_NAME,
-} from '@brainoid/contract';
+import { type ProjectSummary, type SignInProvider, WITHDRAWN_NAME } from '@brainoid/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { BalanceSection } from '../account/balance.tsx';
 import { serverHasAi } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { PROVIDER_NAMES, useSession } from '../auth.tsx';
 import { projectPath, SAVE_PATH, settingsPath } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
-import { formatDate, formatDay } from '../parts/format.ts';
+import { formatDate, formatDay, formatYen } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { TermsLinks } from '../parts/terms-links.tsx';
 import { NextTerms } from '../parts/terms-notice.tsx';
 import { forgetUnsent } from '../sync/unsent.ts';
 import { getNextTerms, getTerms } from '../terms.ts';
-import { PlanSection } from './plan.tsx';
 import { WITHDRAWN } from './sign-in.tsx';
 
 export function AccountPage() {
@@ -90,7 +85,7 @@ export function AccountPage() {
         </p>
       </section>
       <SignInMethods />
-      {serverHasAi() && <PlanSection />}
+      {serverHasAi() && <BalanceSection />}
       <DeletedProjects />
       <section className="leaving">
         <button type="button" className="quiet" onClick={signOut}>
@@ -255,7 +250,7 @@ function Withdrawal() {
     setAsking(false);
     withdraw.reset();
   };
-  const { vanishing = [], blocking = [], isPaying } = preview.data ?? {};
+  const { vanishing = [], blocking = [], balanceYen = 0 } = preview.data ?? {};
 
   return (
     <>
@@ -290,10 +285,10 @@ function Withdrawal() {
           onClose={close}
         >
           <p>
-            Brainoid Notesのアカウント、AIとの会話、残っている{PLAN_NAMES.ai}
-            の期間は、すぐに消えます。元には戻せません。
+            Brainoid Notesのアカウントと、AIとの会話
+            {balanceYen >= 1 && `と、AIの残高（${formatYen(Math.floor(balanceYen))}）`}
+            は、すぐに消えます。元には戻せません。
           </p>
-          {isPaying && <p>カードの支払いも、すぐに終わります。残りの期間の分は返金されません。</p>}
           {vanishing.length > 0 && (
             <p>
               あなただけのプロジェクト（{vanishing.map(({ name }) => `「${name}」`).join('')}

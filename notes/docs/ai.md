@@ -25,7 +25,7 @@ Write `@AI` on a line and press Enter, and the reply appears one level below tha
 - **AI acts only when asked.** Pressing Enter asks only on a line where you have just written the mention yourself. Existing lines, copied lines, and mentions written by AI do nothing. Shift+Enter breaks the line without asking.
 - **AI reads only the same project and the web.** It writes only its own reply. It cannot add images, because opening the note would then connect to another site. Images become links.
 - **AI uses only URLs that already exist.** A reply can contain, and AI can open, only URLs from search results and links in the notes it read. Other URLs are removed. If AI could build its own URLs, it could send the contents of notes outside by putting them in a URL. AI cannot follow links inside articles either. These rules are in `apps/api/src/ai/web.ts`. A reply that used a web search always lists the pages it used as sources, even if AI forgets to.
-- **Costs are reserved in advance.** Replies and agents have limits for each run, for each person per month, for everyone on the free plan per month, and for the whole service per month. Agents also have a daily limit. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the allowance counts as used up. When the job ends, the reservation is corrected to the actual cost. [Plans and coupons](administration.md#plans-and-coupons) explains whose allowance is used.
+- **Costs are reserved in advance.** Replies and agents have a limit for each run, take the cost from a person's balance, and count toward monthly limits for the whole service. Agents that run by themselves also have a daily and a monthly limit for each person. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the balance counts as used up. When the job ends, only the actual cost is taken, and never more than was reserved. [AI balances](administration.md#ai-balances) explains who pays.
 
 - **AI stops when the person who asked leaves the project.** It also stops when an owner turns AI off or the project is deleted. What it has already written stays.
 
@@ -40,7 +40,7 @@ Select text and choose "Rewrite with AI" (`AIで直す`), or press Ctrl+J (Cmd+J
 - **Text that changed in the meantime is not replaced.** If even one character of the selected lines has changed, only "Insert below" remains. A replacement rewrites only the parts that differ, so text that someone else types into the same line at that moment is kept (`packages/document/src/passages.ts`).
 - **Incomplete text is never suggested.** Otherwise, people could replace their text without noticing that the rest is missing.
 - **No new destinations are added.** URLs, images, mentions, and icons that were in neither the original text nor the request become plain text (`tidyRewrite` in `rewriting.ts`). A mention inside a suggestion does not start a new request.
-- **AI does no research here.** It receives only the selected text and the text around it, to match the tone. A request can cover up to 4,000 characters. As with replies, the cost comes from the allowance of the person who asked.
+- **AI does no research here.** It receives only the selected text and the text around it, to match the tone. A request can cover up to 4,000 characters. As with replies, the person who asked pays.
 
 ## Chatting about the project
 
@@ -48,7 +48,7 @@ Choose "Ask AI" (`AIに聞く`) in the top bar to ask about the whole project. A
 
 - **Nothing is written to notes.** Questions and answers are stored only in `chat_turns`. To keep an answer, copy it into a note yourself. This prevents answers from piling up in notes unnoticed and becoming the source of later answers.
 - **Only the person who asked can see a conversation.** Owners cannot see it, and it is never logged. Deleting it removes the questions and answers. Only the notes that were read and the cost remain in `agent_runs`.
-- **The limits are the same as for replies in notes.** AI reads only the same project and the web. URLs other than those from search results and links in the notes it read are removed, and images become links. The cost comes from the allowance of the person who asked.
+- **The limits are the same as for replies in notes.** AI reads only the same project and the web. URLs other than those from search results and links in the notes it read are removed, and images become links. The person who asked pays.
 - **Long conversations are cut.** AI receives up to 12,000 characters of the earlier conversation, newest first. A conversation can have up to 100 questions. If you close the page, the answer is still completed, and you can read it later.
 
 ## Minutes from recordings
@@ -67,7 +67,7 @@ Choose "Ask AI" (`AIに聞く`) in the top bar to ask about the whole project. A
 - **AI only adds text**, below what people wrote. Changes by AI do not start agents, so minutes do not either.
 - **A date is written only if it was said clearly.** "Next Wednesday" becomes a link to the day, counted from the day of the meeting. "Around next week" stays as it was said.
 - **Names are guessed only as a question.** AI writes a name in place of "Speaker 1" (`話者1`) only when it is clear from the conversation. Otherwise, the guess is offered as an answer above the text.
-- **The full cost is reserved before the work starts**, based on the length of the recording: about $0.42 for each hour, plus $0.08. Unlike replies, it does not start with less than that, because half of the minutes are of no use. The dialog shows how long a recording the remaining allowance covers. The cost comes from the allowance of the person who asked.
+- **The full cost is reserved before the work starts**, based on the length of the recording: about $0.42 for each hour, plus $0.08. Unlike replies, it does not start with less than that, because half of the minutes are of no use. The dialog shows how long a recording the rest of the balance covers. The cost comes from the balance of the person who asked.
 - **Files are not trusted.** `ffmpeg` accepts only formats that hold the sound in the file itself, so a file cannot make it open another file or connect to another server. It does not receive the environment variables of the worker.
 
 To use another service for the transcription, write one implementation of `Transcriber` in `listening.ts`. `TRANSCRIBE_MODEL` and `TRANSCRIBE_LOCATION` change the model and the region of the current one.
@@ -103,7 +103,7 @@ The accepted forms are defined in `packages/contract/src/schedule.ts` for times 
 For a trigger such as `[[本]]にノートが追加されたら`, these steps replace step 2 and the steps after it:
 
 1. A person gives a note the type "Book". The indexer notices this and adds the note to the queue of waiting agents (`agent_arrivals`).
-2. `/tick` runs the agent once for each note, after no input for one minute, or after 10 minutes if someone keeps writing. The wait prevents a property that is still being written from being taken for empty. If a cost limit has been reached, the run waits until there is allowance again.
+2. `/tick` runs the agent once for each note, after no input for one minute, or after 10 minutes if someone keeps writing. The wait prevents a property that is still being written from being taken for empty. If the daily limit has been reached, or other jobs have reserved the rest of the balance, the run waits. If the balance or the monthly limit is used up, the runs that are waiting are dropped, so that they do not all start at once later.
 3. The worker fills in the empty properties of that note. Only agents that were approved with "Fill in empty properties" (`空のプロパティを埋める`) can do this.
 
 An agent does not work on notes that had the type before the approval, on imported notes, or on notes created by agents. This prevents an agent from working on hundreds of notes at once, and agents from triggering each other without end. To fill in the properties of an existing note, mention the agent in that note.
@@ -121,7 +121,7 @@ Triggers for changed properties and edited notes use the same queue, with these 
 
 Write `@[[Research helper]]` in a note and press Enter to have an agent work right away. It follows its approved instructions together with the request on that line, and writes a reply below. Every member of the project can ask. If the agent is not approved, the request is refused with the reason.
 
-A mention does not let an agent do anything more than usual. The cost comes from the allowance of the person who approved the agent, not the person who asked.
+A mention does not let an agent do anything more than usual. The person who asked pays, not the person who approved the agent.
 
 Each line of the reply is checked against the rules below and written once it passes. Agents mark their reply with `<reply>`, and anything outside the mark is dropped, so that remarks made before using a tool do not end up in the note (`apps/api/src/ai/agent-reply.ts`).
 
@@ -147,7 +147,7 @@ The check relies only on `describeAgent` in `agent-tools.ts`, which is built fro
 > [!IMPORTANT]
 > When you change what agents can do, also update `AGENT_TRIGGERS` and `describeLimits` in the same file.
 
-Changing these discards earlier warnings. There is one exception. Only the worker knows whether whole articles can be read, so when that changes, an earlier warning can stay for up to one hour. A check is expected to cost a few US cents at most and comes from the allowance of the person who ran it.
+Changing these discards earlier warnings. There is one exception. Only the worker knows whether whole articles can be read, so when that changes, an earlier warning can stay for up to one hour. A check is expected to cost a few US cents at most and is paid by the person who ran it.
 
 ### Remaining risks
 

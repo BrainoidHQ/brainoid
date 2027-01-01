@@ -24,7 +24,7 @@ Brainoid Notes is under active development.
 
 - The user interface is in Japanese only.
 - By default, people need an invitation or a coupon to sign up.
-- Everyone starts on the free plan. People move to the AI plan with a coupon or, once you [set up Stripe](docs/setup-google-cloud.md#accept-card-payments), by paying monthly with a card.
+- AI is charged by use: each person has a balance, starts with a small trial, and pays only for what they used. Running it for yourself? Set a monthly limit for each person instead ([AI balances](docs/administration.md#ai-balances)).
 
 ## Getting started
 
@@ -84,6 +84,7 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | ------------------- | ------------------------------------------------------------------------------ |
 | `apps/api`          | The API, sync, and AI servers. Also serves the web app and runs scheduled jobs |
 | `apps/web`          | The web app                                                                    |
+| `packages/account`  | The AI balance. It will be shared by other Brainoid products                   |
 | `packages/contract` | Types and validation shared by the API and the web app                         |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
 | `packages/drive`    | Where files such as recordings are kept                                        |
@@ -98,7 +99,7 @@ GitHub reads its settings only from the top of the repository, so the workflows 
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [Notes](docs/notes.md)                                | Learn how writing, types, properties, links, import and export, and mentions behave              |
 | [AI and agents](docs/ai.md)                           | Learn what AI and agents can do, what they are prevented from doing, and how to change the model |
-| [Administration](docs/administration.md)              | Run the service: public pages, terms, account deletion, plans, payments, and usage limits        |
+| [Administration](docs/administration.md)              | Run the service: public pages, terms, account deletion, AI balances, and usage limits            |
 | [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched                                               |
 | [Development](docs/development.md)                    | Upgrade the editor, change the document format, or change the database schema                    |
 | [Setting up Google Cloud](docs/setup-google-cloud.md) | Deploy your own instance and fix common problems                                                 |

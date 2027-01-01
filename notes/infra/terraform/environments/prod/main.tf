@@ -64,12 +64,11 @@ variable "terms" {
   default = []
 }
 
-variable "payments" {
-  description = "カードでの支払い。先に infra/stripe.sh を動かす。書き方は terraform.tfvars.example"
+variable "ai_balance" {
+  description = "AIの費用を、1人ごとの残高から引く。書き方は terraform.tfvars.example"
   type = object({
-    yen            = number
-    portal         = string
-    disclosure_url = optional(string, "")
+    yen_per_usd = number
+    trial_yen   = optional(number, 300)
   })
   default = null
 }
@@ -110,7 +109,7 @@ module "environment" {
   contact_email        = var.contact_email
   sign_in_providers    = var.sign_in_providers
   terms                = var.terms
-  payments             = var.payments
+  ai_balance           = var.ai_balance
   domain               = var.domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack

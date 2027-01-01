@@ -47,10 +47,14 @@ const dollarFormat = new Intl.NumberFormat('ja-JP', {
 /** 例：$3.20 */
 export const formatDollars = (dollars: number) => dollarFormat.format(dollars);
 
-const yenFormat = new Intl.NumberFormat('ja-JP');
+const yenFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 0 });
+const smallYenFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
 
-/** 例：1,280円 */
-export const formatYen = (yen: number) => `${yenFormat.format(yen)}円`;
+/** 例：1,280円、0.4円。少しでもあれば、0とは書かない。 */
+export function formatYen(yen: number): string {
+  if (yen > 0 && yen < 0.1) return '0.1円未満';
+  return `${(yen < 10 ? smallYenFormat : yenFormat).format(yen)}円`;
+}
 
 const megabyteFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
 
@@ -59,7 +63,3 @@ export function formatMegabytes(bytes: number): string {
   const megabytes = bytes / 1024 / 1024;
   return megabytes > 0 && megabytes < 0.1 ? '0.1MB未満' : `${megabyteFormat.format(megabytes)}MB`;
 }
-
-/** 例：3か月、1年 */
-export const formatMonths = (months: number) =>
-  months % 12 === 0 ? `${months / 12}年` : `${months}か月`;

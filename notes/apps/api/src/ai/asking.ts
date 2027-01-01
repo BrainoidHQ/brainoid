@@ -9,12 +9,12 @@ import { findReadyAgent } from './agents.ts';
 import {
   type AskingDependencies,
   announce,
+  DOLLAR,
   giveUpAbandoned,
   handOver,
   listActive,
   lockBudget,
   type Run,
-  requireAgentBudget,
   requireBudget,
   requireRoom,
   toReply,
@@ -23,6 +23,7 @@ import {
 /**
  * AIかエージェントに、メンションの行を頼む。同じ行の返事を書いている途中なら、その返事を返す。
  * エージェントは、承認された指示のままのときだけ働く。頼めるのは参加者の全員で、頼んでも権限は増えない。
+ * 費用は、エージェントでも、承認した人ではなく、頼んだ人から引く。ほかの人の残高を、勝手に減らさない。
  */
 export async function askForReply(
   { db, env, enqueue }: AskingDependencies,
@@ -50,19 +51,19 @@ export async function askForReply(
     const same = current.find((one) => one.noteId === noteId && one.question === question);
     if (same) return { run: same, isNew: false };
     requireRoom(current);
-    const cost = await (agent
-      ? requireAgentBudget(tx, env, agent.approvedBy, userId)
-      : requireBudget(tx, env, userId));
+    const reserved = await (agent
+      ? requireBudget(tx, env, userId, 'mention', env.AI_AGENT_RUN_USD * DOLLAR)
+      : requireBudget(tx, env, userId, 'ask'));
     const [created] = await tx
       .insert(agentRuns)
       .values({
         projectId: project.id,
         noteId,
+        ...reserved,
         agentId: agent?.id ?? null,
+        approvedBy: agent?.approvedBy ?? null,
         userId,
-        payerId: agent?.approvedBy ?? userId,
         question,
-        cost,
       })
       .returning();
     return { run: created as Run, isNew: true };
@@ -72,5 +73,5 @@ export async function askForReply(
     await handOver(db, enqueue, run);
     await announce(db, run);
   }
-  return toReply(run, agent?.title ?? null, []);
+  return toReply(run, agent?.title ?? null, [], null);
 }

@@ -1,5 +1,4 @@
 import type {
-  AccountPlan,
   CreatedInvite,
   Me,
   NoteSummary,
@@ -22,6 +21,7 @@ import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
 import {
   alice,
   asking,
+  balanceOf,
   bob,
   call,
   carol,
@@ -29,9 +29,12 @@ import {
   database,
   documentOf,
   expectError,
+  give,
+  leave,
   ok,
   type Person,
   queue,
+  spend,
   useApi,
 } from './setup.ts';
 import { Line, sleep, until, Writer } from './sync-tools.ts';
@@ -430,28 +433,25 @@ describe('記事を丸ごと読む', () => {
 });
 
 describe('費用の上限', () => {
+  /** この返事に使ってよい上限を変える。 */
   const setCost = (cost: number) => database.pool.query('update agent_runs set cost = $1', [cost]);
 
-  it('月の上限に達したら、新しくは聞けない', async () => {
+  it('残高がなくなったら、新しくは聞けない。足すと、また聞ける', async () => {
     const note = await write('問い', QUESTION);
     await askAndAnswer(note, scripted(['はい']));
-    await setCost(5_000_000);
+    await leave(aliceId, 0);
     const question = await questionOf(note);
     await expectError(call(alice, 'POST', repliesPath(note), { question }), 429, 'ai_limit');
-    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBe(1);
-
-    // 先月までの分は数えない。
-    await database.pool.query("update agent_runs set created_at = now() - interval '32 days'");
-    const usage = await ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
-    expect(usage.used).toBe(0);
-    expect(new Date(usage.resetsAt ?? 0).getTime()).toBeGreaterThan(Date.now());
+    expect((await balanceOf(alice)).yen).toBe(0);
+    await give(aliceId, 500);
     await ask(note);
   });
 
   it('使う人が増えても、全体の上限は超えない', async () => {
     const note = await write('問い', QUESTION);
     await askAndAnswer(note, scripted(['はい']));
-    await setCost(50_000_000);
+    await give(aliceId, 20_000);
+    await spend(aliceId, 50);
     root = await project('Another');
     const another = await write('問い', QUESTION);
     const question = await questionOf(another);
@@ -463,8 +463,7 @@ describe('費用の上限', () => {
     await ask(note);
     expect(await spent()).toBe(300_000);
     // 本人に見せる残りには、使った量が決まるまで入れない。
-    const { used } = await ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
-    expect(used).toBe(0);
+    expect((await balanceOf(alice)).yen).toBe(1_250);
   });
 
   it('1回の上限を超えるほど、長くは書かせない', async () => {

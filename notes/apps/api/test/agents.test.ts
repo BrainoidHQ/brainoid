@@ -1,5 +1,4 @@
 import type {
-  AccountPlan,
   Agent,
   CreatedInvite,
   LinkSuggestion,
@@ -29,15 +28,18 @@ import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
 import {
   alice,
   asking,
+  balanceOf,
   bob,
   call,
   createBlankProject,
   database,
   documentOf,
   expectError,
+  leave,
   ok,
   type Person,
   queue,
+  spend,
   useApi,
 } from './setup.ts';
 
@@ -141,6 +143,7 @@ describe('承認', () => {
       fillsProperties: null,
       nextRunAt: null,
       waiting: 0,
+      averageYen: null,
       runs: [],
     });
     await expectError(call(alice, 'POST', `${agentPath(note)}/run`), 409, 'agent_changed');
@@ -1055,12 +1058,14 @@ describe('メンションで頼む', () => {
     expect((await read(note)).split('\n')[2]).toBe('- [[AI.icon]] 1行目');
   });
 
-  it('止めると、頼まれた仕事も止まる。費用は、頼んだ人ではなく、承認した人の分から引く', async () => {
+  it('止めると、頼まれた仕事も止まる。費用は、承認した人ではなく、頼んだ人から引く', async () => {
     const agent = await approved();
     const note = await write('相談', ASKING);
     const { id } = await ok(request(note, bob));
-    const { rows } = await database.pool.query('select user_id, payer_id from agent_runs');
-    expect(rows).toEqual([{ user_id: bobId, payer_id: aliceId }]);
+    const { rows } = await database.pool.query(
+      'select user_id, payer_id, approved_by from agent_runs',
+    );
+    expect(rows).toEqual([{ user_id: bobId, payer_id: bobId, approved_by: aliceId }]);
     await ok(call(alice, 'POST', `${agentPath(agent)}/stop`));
     await work(database.db, scripted(['はい']), id);
     expect((await repliesOf(note))[0]?.status).toBe('stopped');
@@ -1104,15 +1109,6 @@ describe('メンションで頼む', () => {
 });
 
 describe('費用', () => {
-  const spend = (dollars: number, { kind = '', when = 'now()', payer = aliceId } = {}) =>
-    database.pool.query(
-      `insert into agent_runs
-         (id, project_id, note_id, agent_id, question, status, cost, payer_id, created_at)
-       select gen_random_uuid(), project_id, id, case when $1 = '' then id end, $1, 'done', $2, $3, ${when}
-       from notes limit 1`,
-      [kind, dollars * 1_000_000, payer],
-    );
-
   it('検索の分も数え、使った分だけが残る', async () => {
     const note = await approved();
     await ok(call(alice, 'POST', `${agentPath(note)}/run`));
@@ -1124,42 +1120,61 @@ describe('費用', () => {
     expect(await cost()).toEqual({ cost: 1_000 * 2 + 200 * 10 + 2 * 10_000, searches: 2 });
   });
 
-  it('1日の上限に達したら、働かなかった理由を残して休む', async () => {
-    const note = await approved();
-    await spend(1);
-    await expectError(call(alice, 'POST', `${agentPath(note)}/run`), 429, 'ai_limit');
+  /** 働かずに休み、その理由を残しているか。 */
+  async function expectRest(note: NoteSummary) {
     await due();
     expect(await runDueAgents(asking)).toBe(0);
     const agent = await agentOf(note);
     expect(agent.runs[0]).toMatchObject({ status: 'failed', problem: 'limit' });
     expect(new Date(agent.nextRunAt ?? 0).getTime()).toBeGreaterThan(Date.now());
     expect(queue.runs).toEqual([]);
-  });
+  }
 
-  it('月の上限と、全体の上限でも休む', async () => {
+  it('自動で動く分が1日の上限に達したら、働かなかった理由を残して休む。人は頼める', async () => {
     const note = await approved();
-    const when = "date_trunc('month', now() at time zone 'Asia/Tokyo') at time zone 'Asia/Tokyo'";
-    await spend(5, { kind: 'しるし', when });
-    await expectError(call(alice, 'POST', `${agentPath(note)}/run`), 429, 'ai_limit');
-    await database.pool.query('delete from agent_runs');
-    await spend(50, { kind: 'しるし', when, payer: bobId });
-    await expectError(call(alice, 'POST', `${agentPath(note)}/run`), 429, 'ai_limit');
-  });
-
-  it('質問への返事とエージェントは、同じ人の同じ分から引く。ほかの人の分は減らない', async () => {
-    const note = await approved();
-    await spend(5, { kind: 'しるし', payer: bobId });
-    await spend(2, { kind: 'しるし' });
-    await spend(0.5);
+    await spend(aliceId, 1, { isAuto: true });
+    await expectRest(note);
     await ok(call(alice, 'POST', `${agentPath(note)}/run`));
+  });
+
+  it('自動で動くAIの月の上限でも休む。上限を上げると、また動く', async () => {
+    const note = await approved();
+    await ok(call(alice, 'PUT', '/account/balance/auto-limit', { yen: 20 }));
+    await expectRest(note);
+    await ok(call(alice, 'PUT', '/account/balance/auto-limit', { yen: 1_000 }));
+    await due();
+    expect(await runDueAgents(asking)).toBe(1);
+  });
+
+  it('残高が少なければ、自動では動かない。手で頼む分は、残しておく', async () => {
+    const note = await approved();
+    await leave(aliceId, 99);
+    await expectRest(note);
+    await ok(call(alice, 'POST', `${agentPath(note)}/run`));
+    // 1回の上限（125円）には足りないので、残りの分までにする。
+    const { rows } = await database.pool.query(
+      "select cost::int from agent_runs where status = 'waiting'",
+    );
+    expect(rows).toEqual([{ cost: 396_000 }]);
+  });
+
+  it('自動で動いた分は承認した人から、人が頼んだ分は頼んだ人から引く', async () => {
+    const agent = await approved();
+    await due();
+    await runDueAgents(asking);
     await work(database.db, scripted(['なし']), queue.runs[0] as string);
-    const used = async (who: Person) =>
-      (await ok(call<AccountPlan>(who, 'GET', '/account/plan'))).used;
-    expect(await used(alice)).toBeCloseTo(0.5, 2);
-    expect(await used(bob)).toBe(1);
-    // エージェントの記録は、質問への返事の一覧に混ざらない。
-    const replies = await ok(call<Reply[]>(alice, 'GET', `${root}/notes/${note.id}/replies`));
-    expect(replies.every((reply) => reply.question !== '')).toBe(true);
+    const note = await write('相談', '- @[[ニュース係]] お願い');
+    const question = (await marksIn(note))[0]?.id;
+    const asked = await ok(
+      call<Reply>(bob, 'POST', `${root}/notes/${note.id}/replies`, { question }),
+    );
+    await work(database.db, scripted(['はい']), asked.id);
+    const uses = async (who: Person) =>
+      (await balanceOf(who)).month.map(({ use, isAuto }) => ({ use, isAuto }));
+    expect(await uses(alice)).toEqual([{ use: 'agent', isAuto: true }]);
+    expect(await uses(bob)).toEqual([{ use: 'mention', isAuto: false }]);
+    // これまでの平均は、承認する人に目安として見せる。
+    expect((await agentOf(agent)).averageYen).toBeCloseTo(((1_000 * 2 + 200 * 10) * 250) / 1e6, 5);
   });
 
   it('同じ時刻のエージェントが、先に取った分で足りないだけなら、待ってから働く', async () => {

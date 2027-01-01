@@ -1,15 +1,14 @@
+import { dismissNotice, hasBalance, noticeOf, setAutoLimit } from '@brainoid/account';
+import { autoLimitSchema, createCouponSchema, giveSchema } from '@brainoid/account/contract';
 import {
   acceptInviteSchema,
   addPresetClassSchema,
   agreeSchema,
   answerQuestionSchema,
-  applyCouponSchema,
   approveAgentSchema,
   askSchema,
   chatQuestionSchema,
   checkAgentSchema,
-  couponTokenSchema,
-  createCouponSchema,
   createNoteSchema,
   createProjectSchema,
   decideSuggestionSchema,
@@ -20,7 +19,6 @@ import {
   inviteTokenSchema,
   isDay,
   nameSpeakerSchema,
-  openPaymentSchema,
   type ProjectSummary,
   type PublicConfig,
   type PublicNote,
@@ -50,9 +48,23 @@ import { askInChat, deleteChat, getChat, listChats, stopAnswering } from '../ai/
 import { findCheck, requestCheck } from '../ai/checking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
 import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
-import { getAccountPlan, listReplies, stopReply } from '../ai/runs.ts';
+import { listReplies, stopReply } from '../ai/runs.ts';
+import {
+  ensureAccount,
+  getAiAccount,
+  listOwnUses,
+  policyOf,
+  readUseCursor,
+} from '../ai/spending.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
-import { findPeople, restorePerson, stopPerson } from '../auth/people.ts';
+import {
+  applyCoupon,
+  makeCoupon,
+  showCoupon,
+  showCoupons,
+  withdrawCoupon,
+} from '../auth/coupons.ts';
+import { findPeople, giveBalance, restorePerson, stopPerson } from '../auth/people.ts';
 import { termsOf } from '../auth/terms.ts';
 import { changeUsername } from '../auth/usernames.ts';
 import { findUser, isAdmin, openSession, toMe, type User, updateProfile } from '../auth/users.ts';
@@ -95,21 +107,6 @@ import {
 } from '../notes/stopping.ts';
 import { listTasks, tickTask } from '../notes/tasks.ts';
 import { exportNote, exportProject, importNotes } from '../notes/transfer.ts';
-import {
-  applyCoupon,
-  createCoupon,
-  listCoupons,
-  previewCoupon,
-  revokeCoupon,
-} from '../plans/coupons.ts';
-import {
-  catchUp,
-  openPayment,
-  receiveEvent,
-  refreshPayment,
-  startPayment,
-} from '../plans/payments.ts';
-import { connectCard } from '../plans/stripe.ts';
 import { addGuide } from '../projects/guide.ts';
 import {
   acceptInvite,
@@ -176,7 +173,6 @@ export function createApp({
   const app = new Hono<Env>();
   const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
   const { visiting } = limited;
-  const card = connectCard(env);
 
   app.use(secureHeaders(securityHeaders(env, files?.origin ?? null)));
   app.onError((error, c) => respondWithError(c, error));
@@ -244,8 +240,7 @@ export function createApp({
       contactEmail: env.CONTACT_EMAIL ?? null,
       terms: current,
       nextTerms: next,
-      // AIがなければ、AIプランを売っても、何も使えない。
-      cardPlan: (enqueue && card?.plan) ?? null,
+      usesBalance: enqueue !== null && hasBalance(policyOf(env)),
       version: env.APP_VERSION,
     } satisfies PublicConfig);
   });
@@ -260,26 +255,16 @@ export function createApp({
     return c.json(await acceptInvite(db, env, c.get('identity'), token, agreedTerms));
   });
 
-  // クーポンのトークンも、招待と同じ理由で、本文で受け取る。
-  api.post('/coupons/preview', visiting, async (c) => {
-    const { token } = await readJson(c, couponTokenSchema);
-    return c.json(await previewCoupon(db, token));
-  });
-  api.post('/coupons/apply', authenticated, async (c) => {
-    const { token, agreedTerms } = await readJson(c, applyCouponSchema);
-    return c.json(await applyCoupon(db, env, c.get('identity'), token, agreedTerms));
-  });
-
   // 運営する人だけの道。だれが呼んだかは、ここで1度だけ確かめる。この下に足した道も、必ず守られる。
   const admin = new Hono<Env>()
     .use(authenticated, registered, administrating)
-    .get('/coupons', async (c) => c.json(await listCoupons(db)))
+    .get('/coupons', async (c) => c.json(await showCoupons(db)))
     .post('/coupons', async (c) => {
       const input = await readJson(c, createCouponSchema);
-      return c.json(await createCoupon(db, c.get('user').id, input), 201);
+      return c.json(await makeCoupon(db, env, c.get('user').id, input), 201);
     })
     .delete('/coupons/:couponId', async (c) => {
-      await revokeCoupon(db, readId(c.req.param('couponId')));
+      await withdrawCoupon(db, readId(c.req.param('couponId')));
       return c.body(null, 204);
     })
     .get('/publications/stops', async (c) => c.json(await listStops(db)))
@@ -303,11 +288,17 @@ export function createApp({
     .put('/people/:userId/stop', async (c) => {
       const { reason } = await readJson(c, stopPersonSchema);
       const target = readId(c.req.param('userId'));
-      await stopPerson(db, env, card, c.get('user').id, target, reason);
+      await stopPerson(db, env, c.get('user').id, target, reason);
       return c.body(null, 204);
     })
     .delete('/people/:userId/stop', async (c) => {
       await restorePerson(db, c.get('user').id, readId(c.req.param('userId')));
+      return c.body(null, 204);
+    })
+    .post('/people/:userId/balance', async (c) => {
+      const { yen } = await readJson(c, giveSchema);
+      const target = readId(c.req.param('userId'));
+      await giveBalance(db, env, c.get('user').id, target, yen);
       return c.body(null, 204);
     });
   api.route('/admin', admin);
@@ -332,38 +323,35 @@ export function createApp({
     const user = await openSession(db, c.get('identity'), env, version, join);
     return c.json(await toMe(db, user, env));
   });
-  api.get('/account/plan', authenticated, registered, async (c) => {
-    if (card) await catchUp(db, card, c.get('user').id);
-    return c.json(await getAccountPlan(db, env, c.get('user').id));
-  });
 
-  const needCard = () => {
-    if (card) return card;
-    throw new AppError('payment_unavailable', 'いまは、カードでの支払いを受け付けていません');
-  };
-  const payment = new Hono<Env>()
-    .use(authenticated, registered, limited.changing(5))
-    .post('/start', async (c) => c.json(await startPayment(db, needCard(), c.get('user'))))
-    .post('/open', async (c) => {
-      const { to } = await readJson(c, openPaymentSchema);
-      return c.json(await openPayment(db, needCard(), c.get('user').id, to));
+  // AIの残高。いずれAccountだけのサーバーに移すので、この下にまとめ、ノートのことは何も受け取らない。
+  const balance = new Hono<Env>()
+    .use(authenticated, registered)
+    .get('/', async (c) => c.json(await getAiAccount(db, env, c.get('user').id)))
+    .get('/uses', async (c) =>
+      c.json(await listOwnUses(db, c.get('user').id, readUseCursor(c.req.query('after')))),
+    )
+    .put('/auto-limit', limited.changing(10), async (c) => {
+      const { yen } = await readJson(c, autoLimitSchema);
+      await ensureAccount(db, env, c.get('user').id);
+      await setAutoLimit(db, c.get('user').id, yen);
+      return c.json(await getAiAccount(db, env, c.get('user').id));
     })
-    // Stripeの画面から戻ったとき。知らせより先に着いても、いまの様子を見せる。
-    .post('/refresh', async (c) => {
-      await refreshPayment(db, needCard(), c.get('user').id);
-      return c.json(await getAccountPlan(db, env, c.get('user').id));
+    .get('/notice', async (c) => c.json({ notice: await noticeOf(db, c.get('user').id) }))
+    .delete('/notice', async (c) => {
+      await dismissNotice(db, c.get('user').id);
+      return c.body(null, 204);
     });
-  api.route('/account/payment', payment);
-  // Stripeが呼ぶ。署名を確かめられない相手は、ログインしていない相手として数える。
-  api.post('/stripe/events', async (c) => {
-    const body = await c.req.text();
-    try {
-      await receiveEvent(db, needCard(), body, c.req.header('Stripe-Signature') ?? '');
-    } catch (error) {
-      if (error instanceof AppError && error.code === 'bad_request') limited.countStranger(c);
-      throw error;
-    }
-    return c.body(null, 204);
+  api.route('/account/balance', balance);
+
+  // クーポンのトークンも、招待と同じ理由で、本文で受け取る。
+  api.post('/account/coupons/preview', visiting, async (c) => {
+    const { token } = await readJson(c, inviteTokenSchema);
+    return c.json(await showCoupon(db, token));
+  });
+  api.post('/account/coupons/apply', authenticated, async (c) => {
+    const { token, agreedTerms } = await readJson(c, acceptInviteSchema);
+    return c.json(await applyCoupon(db, env, c.get('identity'), token, agreedTerms));
   });
 
   // 前の名前は、ほかの人が使えないように残り続ける。
@@ -383,7 +371,7 @@ export function createApp({
     c.json(await previewWithdrawal(db, c.get('user').id)),
   );
   api.delete('/account', authenticated, registered, async (c) => {
-    await withdraw(db, card, c.get('identity'), c.get('user').id);
+    await withdraw(db, c.get('identity'), c.get('user').id);
     return c.body(null, 204);
   });
 
@@ -645,7 +633,9 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
     })
     .get('/agents', async (c) => c.json(await listAgents(db, c.get('project'))))
     .get('/notes/:noteId/replies', async (c) =>
-      c.json(await listReplies(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.json(
+        await listReplies(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId'))),
+      ),
     )
     .post('/notes/:noteId/replies', asksAi, async (c) => {
       const { question } = await readJson(c, askSchema);
@@ -739,7 +729,7 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
       return c.body(null, 204);
     })
     .get('/notes/:noteId/agent', async (c) =>
-      c.json(await getAgent(db, c.get('project'), readId(c.req.param('noteId')))),
+      c.json(await getAgent(db, asking.env, c.get('project'), readId(c.req.param('noteId')))),
     )
     .get('/notes/:noteId/agent/check', async (c) =>
       c.json(await findCheck(db, c.get('project'), readId(c.req.param('noteId')))),

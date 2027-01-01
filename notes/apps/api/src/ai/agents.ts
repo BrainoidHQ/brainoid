@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { cancel, hasBalance, toYen } from '@brainoid/account';
 import {
   type Agent,
   type AgentRun,
@@ -16,6 +17,7 @@ import { readDocument } from '@brainoid/document/server';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, agents, linkSuggestions, notes, projectMembers, users } from '../db/schema.ts';
+import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { forgetArrivals, triggerOf } from '../notes/arrivals.ts';
 import { loadDocument } from '../notes/content.ts';
@@ -28,14 +30,17 @@ import {
   type AskingDependencies,
   active,
   announce,
+  DOLLAR,
   giveUpAbandoned,
   handOver,
   isNoteRun,
   lockBudget,
   type NoteRun,
+  type Reserved,
   type Run,
-  requireAgentBudget,
+  requireBudget,
 } from './runs.ts';
+import { jobOf, policyOf } from './spending.ts';
 
 /**
  * ノートで定義するエージェント。指示は欄と本文に書き、許すかどうかは所有者がここで決める。
@@ -129,6 +134,7 @@ const SHOWN_RUNS = 20;
 
 export async function getAgent(
   db: Database,
+  env: AskingEnv,
   project: ProjectSummary,
   noteId: string,
 ): Promise<Agent> {
@@ -143,8 +149,26 @@ export async function getAgent(
     fillsProperties: agent?.fillsProperties ?? null,
     nextRunAt: status === 'active' ? (agent?.nextRunAt?.toISOString() ?? null) : null,
     waiting: await countWaiting(db, noteId, agent && triggerOf(agent)),
+    averageYen: await averageYen(db, env, noteId),
     runs: await listRuns(db, noteId),
   };
+}
+
+/** 最近の、終わりまで働いた回の平均。承認する人に、月にいくらかかりそうかを見せる。 */
+async function averageYen(db: Database, env: AskingEnv, noteId: string): Promise<number | null> {
+  const policy = policyOf(env);
+  if (!hasBalance(policy)) return null;
+  const recent = await db
+    .select({ cost: agentRuns.cost })
+    .from(agentRuns)
+    .where(
+      and(eq(agentRuns.agentId, noteId), isNull(agentRuns.checked), eq(agentRuns.status, 'done')),
+    )
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(SHOWN_RUNS);
+  if (!recent.length) return null;
+  const total = recent.reduce((sum, { cost }) => sum + cost, 0);
+  return toYen(policy, total / recent.length);
 }
 
 async function listRuns(db: Database, noteId: string): Promise<AgentRun[]> {
@@ -305,7 +329,7 @@ export async function haltAgent(db: Queryable, noteId: string): Promise<void> {
   await announce(db, { noteId, agentId: noteId });
 }
 
-/** 予定を待たずに、いま1回働かせる。 */
+/** 予定を待たずに、いま1回働かせる。費用は、承認した人ではなく、押した人から引く。 */
 export async function runAgentNow(
   deps: AskingDependencies,
   project: ProjectSummary,
@@ -320,13 +344,18 @@ export async function runAgentNow(
   if (!agent?.approvedBy || status !== 'active') {
     throw new AppError('agent_changed', 'いまの指示は、まだ承認されていません');
   }
-  const { approvedBy } = agent;
   const run = await withAccess(deps.db, project, userId, async (tx, current) => {
     requireOwner(current);
     await lockBudget(tx);
     await giveUpAbandoned(tx);
-    const cost = await requireAgentBudget(tx, deps.env, approvedBy, userId);
-    return startRun(tx, agent, userId, cost);
+    const reserved = await requireBudget(
+      tx,
+      deps.env,
+      userId,
+      'mention',
+      deps.env.AI_AGENT_RUN_USD * DOLLAR,
+    );
+    return startRun(tx, agent, userId, reserved);
   });
   if (!run) return;
   await handOver(deps.db, enqueue, run);
@@ -339,28 +368,30 @@ const QUEUE_WAIT = '3 hours';
 /**
  * 働いた記録を作る。同じノートで、もう働いていればnull。
  * 予定の仕事と「今すぐ実行」が同時に2つ動くことも、2つのエージェントが同時に同じ欄を埋めることもない。
+ * 作らなければ、取り置いた費用は戻す。
  */
 export async function startRun(
   tx: Queryable,
   agent: ApprovedAgent,
   userId: string,
-  cost: number,
+  reserved: Omit<Reserved, 'id'> & Partial<Pick<Reserved, 'id'>>,
   /** ノートに起きたことで働くなら、そのノート。 */
   about: { noteId: string; change: NoteChange | null } = { noteId: agent.noteId, change: null },
 ): Promise<Run | null> {
   const [run] = await tx
     .insert(agentRuns)
     .values({
+      ...reserved,
       projectId: agent.projectId,
       ...about,
       agentId: agent.noteId,
+      approvedBy: agent.approvedBy,
       userId,
-      payerId: agent.approvedBy,
       question: '',
-      cost,
       leaseUntil: sql`now() + ${QUEUE_WAIT}::interval`,
     })
     .onConflictDoNothing()
     .returning();
+  if (!run && reserved.id) await cancel(tx, jobOf(reserved.id));
   return run ?? null;
 }

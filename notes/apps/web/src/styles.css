@@ -471,16 +471,26 @@ label :is(input, select, textarea) {
   min-width: 14rem;
 }
 
-/* アカウントの画面の、プランと支払い。 */
-.plan h3 {
+/* アカウントの画面の、AIの残高。 */
+.balance .amount {
+  color: var(--ink);
+  font-size: 2rem;
+  font-variant-numeric: tabular-nums;
+  line-height: calc(var(--line) * 2);
+}
+
+.balance h3 {
   margin-top: var(--line);
   font-size: 1rem;
   font-weight: 600;
 }
 
-.plan .pair {
-  flex-wrap: wrap;
+.balance .points + p {
   margin-top: calc(var(--line) / 2);
+}
+
+.balance .meta {
+  font-variant-numeric: tabular-nums;
 }
 
 /* 規約の要点など、短い文の箇条書き。 */

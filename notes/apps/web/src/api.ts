@@ -1,14 +1,9 @@
 import type {
-  AccountPlan,
   Agent,
   AgentCheck,
   AgentPermission,
   Chat,
   ChatSummary,
-  Coupon,
-  CouponPreview,
-  CreateCoupon,
-  CreatedCoupon,
   CreatedInvite,
   DeletedNote,
   ErrorBody,
@@ -28,7 +23,6 @@ import type {
   NoteSummary,
   NoteVersion,
   NoteVersionContent,
-  PaymentPage,
   PeopleView,
   PersonUsage,
   ProfileUpdate,
@@ -54,7 +48,6 @@ import type {
   TickTask,
   Transcript,
   UndoneRun,
-  UsedCoupon,
   Withdrawal,
 } from '@brainoid/contract';
 import { getTerms } from './terms.ts';
@@ -110,7 +103,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
   );
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await send(method, path, body);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
 }
@@ -136,18 +129,6 @@ export const api = {
   changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
   previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
   withdraw: () => request<void>('DELETE', '/account'),
-  getAccountPlan: () => request<AccountPlan>('GET', '/account/plan'),
-  startPayment: () => request<PaymentPage>('POST', '/account/payment/start'),
-  openPayment: (to: 'all' | 'cancel') =>
-    request<PaymentPage>('POST', '/account/payment/open', { to }),
-  refreshPayment: () => request<AccountPlan>('POST', '/account/payment/refresh'),
-
-  previewCoupon: (token: string) => request<CouponPreview>('POST', '/coupons/preview', { token }),
-  applyCoupon: (token: string) =>
-    request<UsedCoupon>('POST', '/coupons/apply', { token, agreedTerms: getTerms()?.version }),
-  listCoupons: () => request<Coupon[]>('GET', '/admin/coupons'),
-  createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/admin/coupons', input),
-  revokeCoupon: (id: string) => request<void>('DELETE', `/admin/coupons/${id}`),
 
   findPeople: (view: PeopleView, query: string) =>
     request<PersonUsage[]>('POST', '/admin/people/find', { view, query }),

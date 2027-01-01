@@ -25,10 +25,18 @@ it('APIは、すべての表の行を読み書きでき、表の形は変えら�
     [ROLE],
   );
   expect(rows.map(({ name }) => name)).toContain('drive.files');
-  expect(rows.filter(({ allowed }) => !allowed)).toEqual([]);
+  // 残高の増減の記録は、書き足すだけ。
+  const denied = rows.filter(({ allowed }) => !allowed).map(({ name }) => name);
+  expect(denied).toEqual(['account.entries']);
+  const { rows: entries } = await database.pool.query(
+    `select one from unnest(array['select', 'insert', 'update', 'delete']) as one
+     where has_table_privilege($1, 'account.entries', one)`,
+    [ROLE],
+  );
+  expect(entries.map(({ one }) => one)).toEqual(['select', 'insert']);
   const { rows: creates } = await database.pool.query(
     `select nspname from pg_namespace
-     where nspname in ('public', 'drive') and has_schema_privilege($1, nspname, 'create')`,
+     where nspname in ('public', 'drive', 'account') and has_schema_privilege($1, nspname, 'create')`,
     [ROLE],
   );
   expect(creates).toEqual([]);

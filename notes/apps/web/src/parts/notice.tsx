@@ -1,9 +1,9 @@
 import { FirebaseError } from 'firebase/app';
 import { Link } from 'react-router';
+import { BALANCE_PATH } from '../account/api.ts';
+import { usesBalance } from '../ai.ts';
 import { ApiError } from '../api.ts';
 import { describeSignInError } from '../auth.tsx';
-import { getCardPlan } from '../card-plan.ts';
-import { PLAN_PATH } from '../links.ts';
 
 interface NoticeProps {
   error: unknown;
@@ -17,8 +17,8 @@ export function Notice({ error, onRetry }: NoticeProps) {
   return (
     <p className="notice" role="alert">
       {message}
-      {error instanceof ApiError && error.code === 'ai_limit' && getCardPlan() && (
-        <Link to={PLAN_PATH}>プランを見る</Link>
+      {error instanceof ApiError && error.code === 'ai_limit' && (
+        <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りを見る'}</Link>
       )}
       {onRetry && (
         <button type="button" onClick={onRetry}>

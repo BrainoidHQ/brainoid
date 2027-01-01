@@ -1,12 +1,4 @@
-import type {
-  AccountPlan,
-  Agent,
-  AgentCheck,
-  CreatedInvite,
-  Me,
-  NoteSummary,
-  Reply,
-} from '@brainoid/contract';
+import type { Agent, AgentCheck, CreatedInvite, Me, NoteSummary, Reply } from '@brainoid/contract';
 import { formatFacts } from '@brainoid/document';
 import { readDocument } from '@brainoid/document/server';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -21,12 +13,14 @@ import { scripted } from './ai-tools.ts';
 import {
   alice,
   asking,
+  balanceOf,
   bob,
   call,
   createBlankProject,
   database,
   documentOf,
   expectError,
+  leave,
   ok,
   type Person,
   queue,
@@ -217,18 +211,19 @@ describe('指示を確かめる', () => {
 });
 
 describe('ほかの仕事との関わり', () => {
-  it('費用は、確かめた人の分から引く。1日の上限に達していたら確かめない', async () => {
-    const usage = () => ok(call<AccountPlan>(alice, 'GET', '/account/plan'));
+  it('費用は、確かめた人の残高から引く。残高がなければ確かめない', async () => {
     await check(mail());
     const { rows } = await database.pool.query('select cost from agent_runs');
     expect(Number(rows[0].cost)).toBeGreaterThan(0);
     // 先に取っておいた分（0.1ドル）は、使った分だけに直る。
     expect(Number(rows[0].cost)).toBeLessThan(20_000);
-    expect(await usage()).toMatchObject({ used: expect.closeTo(0.0016, 3) });
+    const { yen, month } = await balanceOf(alice);
+    expect(1_250 - yen).toBeCloseTo((Number(rows[0].cost) * 250) / 1_000_000, 5);
+    expect(month).toMatchObject([{ product: 'notes', use: 'check', isAuto: false }]);
 
-    await database.pool.query('update agent_runs set cost = 1000000');
+    await leave((await ok(call<Me>(alice, 'POST', '/session'))).id, 0);
     await expectError(request({ webSearch: false }), 429, 'ai_limit');
-    // もう確かめてある指示の結果は、上限に達していても見られる。
+    // もう確かめてある指示の結果は、残高がなくても見られる。
     expect((await request()).body.status).toBe('done');
   });
 

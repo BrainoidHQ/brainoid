@@ -2,6 +2,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { grant, hold, settle } from '@brainoid/account';
+import type { AiAccount, AiBalance, CreditKind } from '@brainoid/account/contract';
 import type { ProjectSummary } from '@brainoid/contract';
 import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
 import { type Bytes, createDocument } from '@brainoid/document/server';
@@ -9,6 +11,7 @@ import { type OpenedDrive, openDrive } from '@brainoid/drive';
 import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import type { AskingDependencies } from '../src/ai/runs.ts';
+import { ensureAccount, policyOf } from '../src/ai/spending.ts';
 import { createVerifier } from '../src/auth/verify.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
 import { runMigrations } from '../src/db/migrate.ts';
@@ -118,8 +121,9 @@ export function useApi(): void {
       ALLOWED_EMAILS: ' Alice@Example.com , ',
       ADMIN_EMAILS: 'Alice@example.com',
       SYNC_URL: 'ws://localhost:3001/sync',
-      AI_FREE_MONTHLY_USD: '5',
-      AI_PLAN_MONTHLY_USD: '20',
+      // お試しの1,250円は、定価の5ドル分。
+      AI_YEN_PER_USD: '250',
+      AI_TRIAL_YEN: '1250',
     });
     asking = {
       db: database.db,
@@ -136,7 +140,8 @@ export function useApi(): void {
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
     await database.pool.query(
-      'truncate users, projects, coupons, daily_writing, withdrawn_costs, retired_usernames, drive.files cascade',
+      `truncate users, projects, daily_writing, retired_usernames, drive.files,
+       account.accounts, account.coupons cascade`,
     );
   });
   afterAll(async () => {
@@ -211,4 +216,56 @@ export function documentOf(markdown: string): Bytes {
   const lines = parseMarkdown(markdown);
   const found = takeFacts(lines);
   return createDocument(withoutTaken(lines, found), found.facts);
+}
+
+// ---- AIの残高 ----
+
+export async function balanceOf(who: Person, api = app): Promise<AiBalance> {
+  const account = await ok(call<AiAccount>(who, 'GET', '/account/balance', undefined, api));
+  if (account.kind !== 'balance') throw new Error('残高を使わないサーバーです');
+  return account;
+}
+
+/** 残高を足す。省くと、もらった残高。 */
+export async function give(
+  personId: string,
+  yen: number,
+  kind: CreditKind = 'gift',
+): Promise<void> {
+  await ensureAccount(asking.db, asking.env, personId);
+  await grant(asking.db, { personId, kind, yen });
+}
+
+/** AIを、この額（ドル）だけ使ったことにする。残高から引く。 */
+export async function spend(
+  personId: string,
+  dollars: number,
+  { isAuto = false, env = asking.env } = {},
+): Promise<void> {
+  const key = { product: 'notes', jobId: crypto.randomUUID() };
+  const usd = Math.round(dollars * 1_000_000);
+  // 1日や全員の上限は、ここでは見ない。
+  const policy = {
+    ...policyOf(env),
+    autoDailyUsd: 1e6,
+    totalMonthlyUsd: 1e6,
+    trialMonthlyUsd: 1e6,
+  };
+  await asking.db.transaction(async (tx) => {
+    await ensureAccount(tx, env, personId);
+    const held = await hold(tx, policy, { ...key, personId, use: 'ask', isAuto, maxUsd: usd });
+    if (held.state !== 'open' || held.usd !== usd) {
+      throw new Error(`使ったことにできません：${JSON.stringify(held)}`);
+    }
+    await settle(tx, key, usd);
+  });
+}
+
+/** ほかの残高がない人の残高を、この額（円）にする。はじめは1,250円ある。 */
+export async function leave(personId: string, yen: number): Promise<void> {
+  await ensureAccount(asking.db, asking.env, personId);
+  await database.pool.query('update account.credits set remaining = $2 where person_id = $1', [
+    personId,
+    yen * 1_000_000,
+  ]);
 }

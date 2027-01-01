@@ -1,3 +1,4 @@
+import { settle as settleCost } from '@brainoid/account';
 import type {
   Agent,
   CreatedInvite,
@@ -203,10 +204,16 @@ describe('ノートが追加されたら動かす', () => {
     for (const title of ['こころ', '三四郎', 'それから']) await write(title, '型:: [[本]]');
     expect(await tick()).toBe(2);
     expect((await agentOf(agent)).waiting).toBe(1);
-    await database.pool.query("update agent_runs set status = 'done', cost = 600000");
+    // 1日に1ドルまで。動いている2つで、ちょうど1ドルになる。
+    for (const id of queue.runs) {
+      await database.db.transaction((tx) =>
+        settleCost(tx, { product: 'notes', jobId: id }, 600_000),
+      );
+    }
+    await database.pool.query("update agent_runs set status = 'done'");
     expect(await tick()).toBe(0);
     expect((await agentOf(agent)).waiting).toBe(1);
-    await database.pool.query("update agent_runs set created_at = created_at - interval '1 day'");
+    await database.pool.query("update account.jobs set created_at = created_at - interval '1 day'");
     expect(await tick()).toBe(1);
     expect((await agentOf(agent)).waiting).toBe(0);
   });

@@ -1,19 +1,20 @@
 import { readWhen } from '@brainoid/document';
-import { and, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentArrivals, agentRuns, agents, notes, projects } from '../db/schema.ts';
 import { log } from '../log.ts';
-import { triggerOf } from '../notes/arrivals.ts';
-import { agentStatus, planNext, readAgentNote, startRun } from './agents.ts';
+import { forgetArrivals, triggerOf } from '../notes/arrivals.ts';
+import { type ApprovedAgent, agentStatus, planNext, readAgentNote, startRun } from './agents.ts';
 import { nextArrival } from './arrivals.ts';
 import {
   type AskingDependencies,
-  agentBudget,
   announce,
+  DOLLAR,
   finishRun,
   giveUpAbandoned,
   lockBudget,
   type Run,
+  reserve,
 } from './runs.ts';
 
 /** 時刻が来たか、待っていたことがノートに起きたエージェントを、働かせる。 */
@@ -77,6 +78,33 @@ export async function runDueAgents(
   return started.length;
 }
 
+/** 自動で動く1回分を取り置く。費用は、承認した人の残高から、その人が決めた月の上限の中で引く。 */
+const reserveTurn = async (tx: Queryable, env: AskingDependencies['env'], approvedBy: string) => {
+  await lockBudget(tx);
+  return reserve(tx, env, {
+    payerId: approvedBy,
+    use: 'agent',
+    isAuto: true,
+    wanted: env.AI_AGENT_RUN_USD * DOLLAR,
+  });
+};
+
+/** 費用が足りずに休んだことを残す。黙って休むと、なぜ働かなかったかがわからない。 */
+async function recordRest(
+  tx: Queryable,
+  agent: ApprovedAgent & { approvedBy: string },
+  about?: Parameters<typeof startRun>[4],
+): Promise<void> {
+  const run = await startRun(
+    tx,
+    agent,
+    agent.approvedBy,
+    { payerId: agent.approvedBy, cost: 0 },
+    about,
+  );
+  if (run) await finishRun(tx, run, { status: 'failed', problem: 'limit', cost: 0 });
+}
+
 /** エージェントのノートもプロジェクトも削除されておらず、AIを使う設定になっているか。 */
 async function isInUse(tx: Queryable, agentNoteId: string): Promise<boolean> {
   const [place] = await tx
@@ -109,29 +137,30 @@ async function takeTurn(
     const status =
       (await isInUse(tx, noteId)) &&
       (await agentStatus(tx, agent, await readAgentNote(tx, noteId)));
-    if (status !== 'active' || !agent.approvedBy) {
+    const { approvedBy } = agent;
+    if (status !== 'active' || !approvedBy) {
       await moveOn();
       return null;
     }
 
-    await lockBudget(tx);
-    const budget = await agentBudget(tx, env, agent.approvedBy);
+    const budget = await reserveTurn(tx, env, approvedBy);
     // 番を進めずに、次の回にもう一度確かめる。
     if (budget.state === 'wait') return null;
     await moveOn();
     if (budget.state !== 'open') {
-      // 黙って休まず、なぜ働かなかったかを残す。
-      const run = await startRun(tx, agent, agent.approvedBy, 0);
-      if (run) await finishRun(tx, run, { status: 'failed', problem: 'limit', cost: 0 });
+      await recordRest(tx, { ...agent, approvedBy });
       return null;
     }
-    return startRun(tx, agent, agent.approvedBy, budget.cost);
+    return startRun(tx, agent, approvedBy, budget.reserved);
   });
 }
 
 // ---- ノートに起きたことで動かす ----
 
-/** 待っているノートがあるエージェントを、費用の上限の中で働かせる。始められない分は、次の回まで残す。 */
+/**
+ * 待っているノートがあるエージェントを、費用の上限の中で働かせる。
+ * 1日の上限に達したか、ほかの仕事が終わるのを待つだけなら、次の回まで残す。
+ */
 async function startArrivals(db: Database, env: AskingDependencies['env']): Promise<Run[]> {
   const started: Run[] = [];
   const waiting = await db
@@ -154,7 +183,10 @@ async function startArrivals(db: Database, env: AskingDependencies['env']): Prom
   return started;
 }
 
-/** 待っているノートを1つ選び、その記録を返す。指示が変わって休んでいる間は、承認し直すまで待たせる。 */
+/**
+ * 待っているノートを1つ選び、その記録を返す。指示が変わって休んでいる間は、承認し直すまで待たせる。
+ * 残高か月の上限が足りなければ、待っている分をあきらめる。足したとたんに、たまった分がまとめて引かれないようにする。
+ */
 async function takeArrival(
   db: Database,
   env: AskingDependencies['env'],
@@ -168,7 +200,8 @@ async function takeArrival(
       // 索引を作る側は、ノートを押さえたまま、このエージェントの列に並べる。互いに待ち合わない強さで押さえる。
       .for('no key update', { skipLocked: true });
     const trigger = agent ? triggerOf(agent) : null;
-    if (!agent?.approvedBy || !trigger) return null;
+    const approvedBy = agent?.approvedBy;
+    if (!approvedBy || !trigger) return null;
     if (!(await isInUse(tx, agentNoteId))) return null;
     if ((await agentStatus(tx, agent, await readAgentNote(tx, agentNoteId))) !== 'active') {
       return null;
@@ -176,10 +209,17 @@ async function takeArrival(
     const arrival = await nextArrival(tx, agentNoteId, trigger);
     if (!arrival) return null;
 
-    await lockBudget(tx);
-    const budget = await agentBudget(tx, env, agent.approvedBy);
-    if (budget.state !== 'open') return null;
-    const run = await startRun(tx, agent, agent.approvedBy, budget.cost, arrival);
+    const budget = await reserveTurn(tx, env, approvedBy);
+    if (budget.state === 'wait' || budget.state === 'day') return null;
+    if (budget.state !== 'open') {
+      await forgetArrivals(tx, agentNoteId);
+      // ノートが変わるたびに同じことを並べないように、休み始めたときだけ残す。
+      if (!(await isResting(tx, agentNoteId))) {
+        await recordRest(tx, { ...agent, approvedBy }, arrival);
+      }
+      return null;
+    }
+    const run = await startRun(tx, agent, approvedBy, budget.reserved, arrival);
     if (!run) return null;
     await tx
       .update(agentArrivals)
@@ -187,4 +227,15 @@ async function takeArrival(
       .where(and(eq(agentArrivals.agentId, agentNoteId), eq(agentArrivals.noteId, arrival.noteId)));
     return run;
   });
+}
+
+/** 前の回も、費用が足りずに休んでいたか。 */
+async function isResting(tx: Queryable, agentNoteId: string): Promise<boolean> {
+  const [last] = await tx
+    .select({ problem: agentRuns.problem })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.agentId, agentNoteId), isNull(agentRuns.checked)))
+    .orderBy(desc(agentRuns.createdAt))
+    .limit(1);
+  return last?.problem === 'limit';
 }

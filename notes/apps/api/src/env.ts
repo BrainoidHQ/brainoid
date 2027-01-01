@@ -68,16 +68,22 @@ const askingSchema = filesSchema.extend({
   TASK_ACCOUNT: optional(z.email()),
   /** 返事1つに使ってよい上限。超えそうになったら、調べるのをやめて答える。 */
   AI_REPLY_USD: dollars.default(0.3),
-  /** エージェントの1回と、承認した人ごとの1日の上限。1日で、月の分を使い切らないようにする。 */
+  /** エージェントの1回と、自動で動いた分の、1人あたりの1日の上限。1日で、月の分を使い切らないようにする。 */
   AI_AGENT_RUN_USD: dollars.default(0.5),
   AI_AGENT_DAILY_USD: dollars.default(1),
-  /** プランごとの、1人が1か月に使える分。返事とエージェントを合わせて数える。 */
-  AI_FREE_MONTHLY_USD: dollars.default(0.5),
-  AI_PLAN_MONTHLY_USD: dollars.default(5),
-  /** 全員を合わせた月の上限。人が増えても、費用がここを超えないようにする。 */
+  /**
+   * AIの定価1ドル分の価格（円）。書くと、1人ずつが残高を持ち、使った分だけ引く。
+   * 空なら残高を使わず、1人が1か月に使える量（AI_MONTHLY_USD）だけを決める。自分や仲間だけで使うサーバーは、空のままでよい。
+   */
+  AI_YEN_PER_USD: optional(z.coerce.number().int().positive()),
+  /** 登録した人に、1回だけ渡すお試しの残高（円）。 */
+  AI_TRIAL_YEN: z.coerce.number().int().nonnegative().default(300),
+  /** 残高を使わないときに、1人が1か月に使える分。返事とエージェントを合わせて数える。 */
+  AI_MONTHLY_USD: dollars.default(5),
+  /** 全員を合わせた月の上限。人が増えても、費用がここを超えないようにする。買った残高は、達しても止めない。 */
   AI_TOTAL_MONTHLY_USD: dollars.default(50),
-  /** そのうち、無料プランの人の全員が使える分。無料の登録がいくら増えても、AIプランの人の分は残る。 */
-  AI_FREE_TOTAL_MONTHLY_USD: dollars.default(20),
+  /** そのうち、お試しの残高で、全員が使える分。登録がいくら増えても、ほかの人の分は残る。 */
+  AI_TRIAL_TOTAL_MONTHLY_USD: dollars.default(20),
 });
 export type AskingEnv = z.infer<typeof askingSchema>;
 
@@ -130,24 +136,7 @@ const termsSchema = z
     })),
   );
 
-/** カードでの支払い（plans/stripe.ts）。空のままなら、支払いに関わるものは、何も出なくなる。 */
-const paymentSchema = z.object({
-  /** このサービスのURL。Stripeの画面から、ここに戻ってくる。 */
-  APP_URL: optional(z.url()),
-  STRIPE_SECRET_KEY: optional(z.string().regex(/^[rs]k_(test|live)_/)),
-  /** Stripeからの知らせが、本物かを確かめる鍵。 */
-  STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith('whsec_')),
-  /** 解約やカードの変更の画面の設定。infra/stripe.shが作る。 */
-  STRIPE_PORTAL: optional(z.string().startsWith('bpc_')),
-  /** AIプランの、1か月の料金（税込）。変えると、そのあとに申し込んだ人から変わる。 */
-  AI_PLAN_YEN: optional(z.coerce.number().int().min(50)),
-  /** 特定商取引法に基づく表記のURL。本物のカードで払ってもらうなら要る。 */
-  DISCLOSURE_URL: optional(z.url()),
-  /** 試験で使う、Stripeの代役。 */
-  STRIPE_API_URL: optional(z.url()),
-});
-
-const serverSchema = askingSchema.extend(paymentSchema.shape).extend({
+const serverSchema = askingSchema.extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().default(8080),
   LOG_LEVEL: z.string().default('info'),
@@ -223,7 +212,7 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
   const env = serverSchema.parse(withCloudRun(source));
-  return withWholePayment(withWholeQueue(withoutLocalFiles(withoutEmulatorInProduction(env))));
+  return withWholeQueue(withoutLocalFiles(withoutEmulatorInProduction(env)));
 }
 
 /**
@@ -242,30 +231,6 @@ function withWholeQueue<T extends AskingEnv>(env: T): T {
     throw new Error(
       'TASK_QUEUE、AGENT_TASK_QUEUE、TASK_ACCOUNT、WORKER_URL は、そろえて設定してください',
     );
-  }
-  return env;
-}
-
-/** 支払いの設定が半端だと、払ったのに使えない人や、解約できない人が出る。 */
-function withWholePayment(env: ServerEnv): ServerEnv {
-  const parts = [
-    env.STRIPE_SECRET_KEY,
-    env.STRIPE_WEBHOOK_SECRET,
-    env.STRIPE_PORTAL,
-    env.AI_PLAN_YEN,
-  ];
-  if (parts.some(Boolean) && !(parts.every(Boolean) && env.APP_URL)) {
-    throw new Error(
-      'STRIPE_SECRET_KEY、STRIPE_WEBHOOK_SECRET、STRIPE_PORTAL、AI_PLAN_YEN、APP_URL は、そろえて設定してください',
-    );
-  }
-  if (env.STRIPE_SECRET_KEY?.includes('_live_') && !env.DISCLOSURE_URL) {
-    throw new Error(
-      'カードで払ってもらうには、DISCLOSURE_URL に、特定商取引法に基づく表記のURLを入れてください',
-    );
-  }
-  if (env.STRIPE_API_URL && env.NODE_ENV === 'production') {
-    throw new Error('本番環境では STRIPE_API_URL を設定できません');
   }
   return env;
 }

@@ -86,33 +86,6 @@ variable "terms" {
   }
 }
 
-variable "payments" {
-  description = <<-EOT
-    カードでAIプランを払えるようにする。先に infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、画面に何も出さない
-    yen：1か月の料金（円、税込み）。変えても、すでに払っている人の料金は変わらない
-    portal：解約やカードの変更に使う、Stripeの画面の設定。infra/stripe.sh が出す
-    disclosure_url：特定商取引法に基づく表記のURL。prodでは必ず要る
-  EOT
-  type = object({
-    yen            = number
-    portal         = string
-    disclosure_url = optional(string, "")
-  })
-  default = null
-  validation {
-    condition = var.payments == null || try(
-      var.payments.yen >= 50 && floor(var.payments.yen) == var.payments.yen && startswith(var.payments.portal, "bpc_"), false
-    )
-    error_message = "yenは50以上の整数、portalは infra/stripe.sh が出した bpc_ で始まる文字にしてください。"
-  }
-  validation {
-    condition = var.payments == null || try(
-      startswith(var.payments.disclosure_url, "https://") || (var.payments.disclosure_url == "" && var.environment != "prod"), false
-    )
-    error_message = "disclosure_urlは https:// で始まるURLにしてください。prodでは、省けません。"
-  }
-}
-
 variable "signup_mode" {
   description = "invite：招待された人だけ。open：だれでも"
   type        = string
@@ -228,23 +201,42 @@ variable "ai_anthropic" {
   }
 }
 
+variable "ai_balance" {
+  description = <<-EOT
+    AIの費用を、1人ごとの残高から、使った分だけ引く。nullなら残高を使わず、1人ごとの月の上限（ai_limits_usd の person_month）だけを決める
+    yen_per_usd：AIの定価1ドル分を、残高から何円引くか。変えても、もう引いた分は変わらない
+    trial_yen：登録した人に、1回だけ渡す残高（円）
+  EOT
+  type = object({
+    yen_per_usd = number
+    trial_yen   = optional(number, 300)
+  })
+  default = null
+  validation {
+    condition = var.ai_balance == null || try(
+      var.ai_balance.yen_per_usd >= 1 && floor(var.ai_balance.yen_per_usd) == var.ai_balance.yen_per_usd &&
+      var.ai_balance.trial_yen >= 0 && floor(var.ai_balance.trial_yen) == var.ai_balance.trial_yen, false
+    )
+    error_message = "yen_per_usdは1以上、trial_yenは0以上の整数にしてください。"
+  }
+}
+
 variable "ai_limits_usd" {
   description = <<-EOT
     AIの費用の上限（ドル）。書かなかったものは、下の値になる
     reply：返事1つ、agent_run：エージェントの1回
-    free_month と plan_month：1人が1か月に使える分。無料プランとAIプラン
-    agent_day：1人が承認したエージェントを合わせた1日。上の月の分に含まれる
-    total_month：すべての人を合わせた月
-    free_total_month：そのうち、無料プランの人の全員が使える分。書かなければ、total_month の4割
+    person_month：残高を使わないときに、1人が1か月に使える分
+    agent_day：1人の分で、自動で動くエージェントを合わせた1日
+    total_month：すべての人を合わせた月。達しても、買った残高は使える
+    trial_total_month：そのうち、登録したときにもらうお試しの分を、全員で合わせた額。書かなければ、total_month の4割
   EOT
   type = object({
-    reply            = optional(number, 0.3)
-    agent_run        = optional(number, 0.5)
-    free_month       = optional(number, 0.5)
-    plan_month       = optional(number, 5)
-    agent_day        = optional(number, 1)
-    total_month      = optional(number, 50)
-    free_total_month = optional(number)
+    reply             = optional(number, 0.3)
+    agent_run         = optional(number, 0.5)
+    person_month      = optional(number, 5)
+    agent_day         = optional(number, 1)
+    total_month       = optional(number, 50)
+    trial_total_month = optional(number)
   })
   default = {}
 }

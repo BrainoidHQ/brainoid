@@ -24,6 +24,7 @@ import type { Word } from '../src/recordings/voices.ts';
 import { scripted } from './ai-tools.ts';
 import {
   alice,
+  balanceOf,
   bob,
   call,
   carol,
@@ -37,6 +38,7 @@ import {
   type Person,
   queue,
   rawRequest,
+  spend,
   useApi,
 } from './setup.ts';
 
@@ -202,16 +204,16 @@ describe('録音を入れる', () => {
   it('AIの残りが足りなければ、送る前に、作れる長さを伝える', async () => {
     const before = await ok(call<RecordingAllowance>(alice, 'GET', `${root}/recording-allowance`));
     expect(before.seconds).toBe(4 * 3600);
-    await database.pool.query(
-      `insert into agent_runs (id, project_id, user_id, payer_id, question, cost, status)
-       select gen_random_uuid(), id, $1, $1, 'x', 4710000, 'done' from projects where slug = $2`,
-      [aliceId, root.split('/').at(-1)],
-    );
+    await spend(aliceId, 4.71);
     const { seconds } = await ok(
       call<RecordingAllowance>(alice, 'GET', `${root}/recording-allowance`),
     );
     expect(Math.round(seconds / 60)).toBe(30);
     await ok(start({ seconds: 29 * 60 }));
+    // 送り始めただけでは、取り置かない。
+    expect(
+      (await ok(call<RecordingAllowance>(alice, 'GET', `${root}/recording-allowance`))).seconds,
+    ).toBe(seconds);
     const { status, body } = await call(alice, 'POST', path(), { ...INPUT, seconds: 3600 });
     expect([status, body.error.code]).toEqual([429, 'ai_limit']);
     expect(body.error.message).toContain('約30分');
@@ -247,6 +249,8 @@ describe('議事録を書く', () => {
     expect(model.started[0]?.tools).toEqual([]);
     // 聞いた分と書いた分の合計だけを、費用にする。
     expect(await costOf()).toEqual([{ cost: 54_000, status: 'done', problem: null }]);
+    const use = { product: 'notes', use: 'minutes', isAuto: false, yen: 13.5 };
+    expect(await balanceOf(alice)).toMatchObject({ yen: 1236.5, month: [use] });
   });
 
   it('話に出たノートだけを、つなぐ先として教える', async () => {
@@ -311,6 +315,7 @@ describe('議事録を書く', () => {
     const recording = await record();
     await run(scripted([{ fail: 'busy' }]));
     expect(await only()).toMatchObject({ step: 'failed', problem: 'busy', hasTranscript: true });
+    expect(await balanceOf(alice)).toMatchObject({ yen: 1250 });
     expect(await body()).toBe('型:: [[会議]]\n開催日:: [[2027年1月5日]]');
 
     await ok(ask(recording, bob));

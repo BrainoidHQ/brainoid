@@ -58,17 +58,16 @@ export async function requestRewrite(
     await lockBudget(tx);
     await giveUpAbandoned(tx);
     requireRoom(await listActive(tx, project.id));
-    const cost = await requireBudget(tx, env, userId);
+    const reserved = await requireBudget(tx, env, userId, 'rewrite');
     const [created] = await tx
       .insert(agentRuns)
       .values({
+        ...reserved,
         projectId: project.id,
         noteId,
         userId,
-        payerId: userId,
         question: randomUUID(),
         purpose: 'rewrite',
-        cost,
       })
       .returning();
     const run = created as Run;

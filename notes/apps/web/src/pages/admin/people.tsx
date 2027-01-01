@@ -1,22 +1,22 @@
+import { GIFT_MAX, GIVEN_MONTHS } from '@brainoid/account/contract';
 import {
   PEOPLE_MAX,
   type PeopleView,
   type PersonUsage,
-  PLAN_NAMES,
   STOP_REASON_MAX,
   USAGE_DAYS,
 } from '@brainoid/contract';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { accountApi } from '../../account/api.ts';
 import { api } from '../../api.ts';
-import { getCardPlan } from '../../card-plan.ts';
 import { getContactEmail } from '../../contact.ts';
 import { ADMIN_PATH } from '../../links.ts';
 import { Avatar } from '../../parts/avatar.tsx';
 import { Choice, Choices } from '../../parts/choice.tsx';
 import { Confirm } from '../../parts/confirm.tsx';
-import { formatDate, formatDollars, formatMegabytes } from '../../parts/format.ts';
+import { formatDate, formatDollars, formatMegabytes, formatYen } from '../../parts/format.ts';
 import { Notice } from '../../parts/notice.tsx';
 
 const queryKey = ['people'];
@@ -33,6 +33,7 @@ export function PeoplePage() {
   const [view, setView] = useState<PeopleView>('ai');
   const [query, setQuery] = useState('');
   const [stopping, setStopping] = useState<PersonUsage | null>(null);
+  const [giving, setGiving] = useState<PersonUsage | null>(null);
   const [done, setDone] = useState('');
   const people = useQuery({
     queryKey: [...queryKey, view, query],
@@ -105,12 +106,22 @@ export function PeoplePage() {
               key={person.id}
               person={person}
               isPending={restore.isPending}
+              onGive={() => setGiving(person)}
               onStop={() => setStopping(person)}
               onRestore={() => restore.mutate(person)}
             />
           ))}
         </ul>
       </section>
+      {giving && (
+        <GiveDialog
+          person={giving}
+          onGiven={(yen) =>
+            finish(`${giving.displayName}さんの残高を、${formatYen(yen)}足しました`)
+          }
+          onClose={() => setGiving(null)}
+        />
+      )}
       {stopping && (
         <StopDialog
           person={stopping}
@@ -125,12 +136,13 @@ export function PeoplePage() {
 interface PersonLineProps {
   person: PersonUsage;
   isPending: boolean;
+  onGive(): void;
   onStop(): void;
   onRestore(): void;
 }
 
-function PersonLine({ person, isPending, onStop, onRestore }: PersonLineProps) {
-  const { displayName, username, email, stopped } = person;
+function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLineProps) {
+  const { displayName, username, email, stopped, balanceYen } = person;
   return (
     <li>
       <div className="line">
@@ -140,7 +152,7 @@ function PersonLine({ person, isPending, onStop, onRestore }: PersonLineProps) {
           <small>
             {username && `@${username}　`}
             {email && `${email}　`}
-            {PLAN_NAMES[person.plan]}
+            {balanceYen !== null && `残高 ${formatYen(Math.floor(balanceYen))}`}
           </small>
           <small>
             AIの費用 {formatDollars(person.aiDollars)}、書いた量{' '}
@@ -153,6 +165,16 @@ function PersonLine({ person, isPending, onStop, onRestore }: PersonLineProps) {
           )}
         </span>
         {person.isAdmin && !stopped && <span className="meta">運営者</span>}
+        {balanceYen !== null && !stopped && (
+          <button
+            type="button"
+            className="quiet"
+            aria-label={`${displayName}さんの残高を足す`}
+            onClick={onGive}
+          >
+            残高を足す
+          </button>
+        )}
         {stopped ? (
           <button
             type="button"
@@ -177,6 +199,50 @@ function PersonLine({ person, isPending, onStop, onRestore }: PersonLineProps) {
         )}
       </div>
     </li>
+  );
+}
+
+interface GiveDialogProps {
+  person: PersonUsage;
+  onGiven(yen: number): Promise<void>;
+  onClose(): void;
+}
+
+/** 残高を足す。足した分は、取り消せない。 */
+function GiveDialog({ person, onGiven, onClose }: GiveDialogProps) {
+  const amount = useRef<HTMLInputElement>(null);
+  const give = useMutation({
+    mutationFn: (yen: number) => accountApi.giveBalance(person.id, yen),
+    onSuccess: async (_, yen) => {
+      onClose();
+      await onGiven(yen);
+    },
+  });
+  return (
+    <Confirm
+      title={`${person.displayName}さんの残高を足しますか？`}
+      action="残高を足す"
+      pending={give.isPending}
+      error={give.error}
+      onConfirm={() => give.mutate(Number(amount.current?.value))}
+      onClose={onClose}
+    >
+      <p>もらった残高として足し、{GIVEN_MONTHS}か月の間、使えます。足した分は、取り消せません。</p>
+      <div className="fields">
+        <label>
+          足す額（円）
+          <input
+            ref={amount}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={GIFT_MAX}
+            defaultValue={1_000}
+            required
+          />
+        </label>
+      </div>
+    </Confirm>
   );
 }
 
@@ -207,11 +273,6 @@ function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
       <p>
         すぐに、読むことも書くこともできなくなり、AIの仕事も止まります。書いたものは消えず、いつでも元に戻せます。
       </p>
-      {getCardPlan() && (
-        <p>
-          カードで払っている人なら、次の引き落としも止まります。利用を元に戻しても、支払いは、本人が手続きするまで再開しません。
-        </p>
-      )}
       <p>
         一般公開しているノートは、そのまま読めます。止めるときは「公開ノート」の画面から、ノートごとに止めてください。
       </p>

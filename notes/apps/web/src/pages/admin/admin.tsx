@@ -1,5 +1,5 @@
-import { PLAN_NAMES } from '@brainoid/contract';
 import { Link, Navigate, Outlet } from 'react-router';
+import { usesBalance } from '../../ai.ts';
 import { useMe } from '../../app.tsx';
 import { COUPONS_PATH, PEOPLE_PATH, PUBLICATIONS_PATH } from '../../links.ts';
 
@@ -25,13 +25,15 @@ export function AdminPage() {
           <Link to={PEOPLE_PATH}>利用者を開く</Link>
         </p>
       </section>
-      <section>
-        <h2>クーポン</h2>
-        <p>
-          {PLAN_NAMES.ai}を無料で使えるリンクを作って、人に渡せます。
-          <Link to={COUPONS_PATH}>クーポンを開く</Link>
-        </p>
-      </section>
+      {usesBalance() && (
+        <section>
+          <h2>クーポン</h2>
+          <p>
+            AIの残高をもらえるリンクを作って、人に渡せます。
+            <Link to={COUPONS_PATH}>クーポンを開く</Link>
+          </p>
+        </section>
+      )}
       <section>
         <h2>公開ノート</h2>
         <p>

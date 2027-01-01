@@ -4,6 +4,7 @@ import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ApiError, api } from '../api.ts';
 import { notePath } from '../links.ts';
+import { formatYen } from '../parts/format.ts';
 import type { AskedLine } from './ask-watch.ts';
 
 /** AIやエージェントへの頼みごとと、返事の状態。返事の文章は本文として届くので、ここでは扱わない。 */
@@ -231,6 +232,7 @@ function AboutReply(props: { slug: string; reply: Reply; onStop(replyId: string)
       ) : (
         !isActive && <p>読んだのは、このノートだけです</p>
       )}
+      {reply.yen !== null && <small>使った残高は{formatYen(reply.yen)}です</small>}
       {isActive && (
         <button type="button" onClick={() => void onStop(reply.id)}>
           止める

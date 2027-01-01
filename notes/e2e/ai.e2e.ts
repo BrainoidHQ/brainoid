@@ -237,14 +237,15 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await bar(page).getByRole('button', { name: '閉じる' }).click();
   await expect(bar(page)).toHaveCount(0);
 
-  await query("update agent_runs set cost = 5000000, status = 'failed'");
+  await query('update account.credits set remaining = 0');
   await openNote(page, '上限のノート');
   await typeQuestion(page, 'まだ聞ける？');
   await page.keyboard.press('Enter');
-  await expect(bar(page)).toContainText('無料プランで今月使えるAIの分を、使い切りました');
+  await expect(bar(page)).toContainText('AIの残高が足りません');
   await page.goto('/projects/notes/settings');
-  await page.getByRole('link', { name: '自分の残りを見る' }).click();
-  await expect(page.getByText('使えるAIの残りは0%です。')).toBeVisible();
+  await page.getByRole('link', { name: '自分の残高を見る' }).click();
+  await expect(page.locator('.amount')).toHaveText('0円');
+  await expect(page.getByText('残りは、自分で頼むAIに使えます')).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
@@ -343,7 +344,7 @@ test('前からある行、写してきた行、アイコンだけの行、Shift
 test('AIを切ったプロジェクトでは、AIに関わるものが何も出ない', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await page.goto('/projects/notes/settings');
-  await expect(page.getByRole('link', { name: '自分の残りを見る' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '自分の残高を見る' })).toBeVisible();
   await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
   await expect(page.getByText('AIを使わない設定になっています')).toBeVisible();
 

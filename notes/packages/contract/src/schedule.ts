@@ -86,6 +86,17 @@ const unique = (values: number[]) => [...new Set(values)].sort((a, b) => a - b);
 
 const fromMonday = (days: number[]) => days.toSorted((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
 
+/** 1か月に、だいたい何回働くか。費用の目安に使う。 */
+export const timesPerMonth = ({ days, times }: Schedule): number =>
+  Math.round(
+    times.length *
+      (days.every === 'day'
+        ? 30
+        : days.every === 'week'
+          ? (days.on.length * 30) / 7
+          : days.on.length),
+  );
+
 /** 承認する人に見せる、読み取った結果。 */
 export function describeSchedule({ days, times }: Schedule): string {
   const clock = times

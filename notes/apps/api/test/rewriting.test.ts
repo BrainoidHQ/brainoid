@@ -1,5 +1,4 @@
 import type {
-  AccountPlan,
   CreatedInvite,
   Me,
   NoteSummary,
@@ -20,12 +19,14 @@ import { purgeExpired } from '../src/purge.ts';
 import { scripted } from './ai-tools.ts';
 import {
   alice,
+  balanceOf,
   bob,
   call,
   createBlankProject,
   database,
   documentOf,
   expectError,
+  leave,
   ok,
   type Person,
   queue,
@@ -181,7 +182,7 @@ describe('変更案の扱い', () => {
     await ok(drop(done));
     expect(await kept()).toBe(0);
     await expectError(read(done), 404, 'not_found');
-    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBeGreaterThan(0);
+    expect((await balanceOf(alice)).yen).toBeLessThan(1_250);
   });
 
   it('書いている途中でやめたら、そこで止まる', async () => {
@@ -209,17 +210,18 @@ describe('変更案の扱い', () => {
     expect(await kept()).toBe(0);
   });
 
-  it('月の上限と、同時に書ける数は、返事と同じように数える', async () => {
+  it('残高と、同時に書ける数は、返事と同じように数える', async () => {
     for (let count = 0; count < 5; count++) await ok(request());
     await expectError(request(), 429, 'ai_busy');
-    await database.pool.query("update agent_runs set status = 'done', cost = 1000000");
+    for (const id of queue.runs) await work(database.db, scripted(['案']), id);
+    await leave((await ok(call<Me>(alice, 'POST', '/session'))).id, 0);
     await expectError(request(), 429, 'ai_limit');
   });
 
   it('AIを使わないプロジェクトでは頼めない。渡せなければ、費用をかけずに終わる', async () => {
     queue.fails = true;
     await expectError(request(), 409, 'ai_unavailable');
-    expect((await ok(call<AccountPlan>(alice, 'GET', '/account/plan'))).used).toBe(0);
+    expect((await balanceOf(alice)).yen).toBe(1_250);
     await ok(call(alice, 'PATCH', root, { ai: false }));
     await expectError(request(), 409, 'ai_unavailable');
   });

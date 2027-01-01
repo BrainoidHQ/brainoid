@@ -1,29 +1,29 @@
 import {
   COUPON_MEMO_MAX,
-  COUPON_MONTHS,
   COUPON_PEOPLE_MAX,
   COUPON_VALID_DAYS,
+  COUPON_YEN,
   type Coupon,
-  PLAN_NAMES,
-} from '@brainoid/contract';
+  GIVEN_MONTHS,
+} from '@brainoid/account/contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router';
-import { api } from '../../api.ts';
+import { accountApi } from '../../account/api.ts';
 import { ADMIN_PATH } from '../../links.ts';
-import { formatDate, formatDay, formatMonths } from '../../parts/format.ts';
+import { formatDate, formatYen } from '../../parts/format.ts';
 import { FreshLink } from '../../parts/fresh-link.tsx';
 import { Notice } from '../../parts/notice.tsx';
 
 const queryKey = ['coupons'];
 
-/** AIプランを無料で使えるクーポンを作り、だれに渡したかを見返す。 */
+/** AIの残高をもらえるクーポンを作り、だれに渡したかを見返す。 */
 export function CouponsPage() {
   const queries = useQueryClient();
-  const coupons = useQuery({ queryKey, queryFn: api.listCoupons });
+  const coupons = useQuery({ queryKey, queryFn: accountApi.listCoupons });
   const refresh = () => queries.invalidateQueries({ queryKey });
-  const create = useMutation({ mutationFn: api.createCoupon, onSuccess: refresh });
-  const revoke = useMutation({ mutationFn: api.revokeCoupon, onSuccess: refresh });
+  const create = useMutation({ mutationFn: accountApi.createCoupon, onSuccess: refresh });
+  const revoke = useMutation({ mutationFn: accountApi.revokeCoupon, onSuccess: refresh });
   // 取り消したクーポンのリンクを、いつまでも見せておかない。
   const fresh = create.data?.id === revoke.variables ? undefined : create.data;
 
@@ -34,7 +34,7 @@ export function CouponsPage() {
     create.mutate(
       {
         memo: String(fields.get('memo')),
-        months: COUPON_MONTHS.find((months) => String(months) === fields.get('months')) ?? null,
+        yen: COUPON_YEN.find((yen) => String(yen) === fields.get('yen')) ?? COUPON_YEN[0],
         people: Number(fields.get('people')),
       },
       { onSuccess: () => form.reset() },
@@ -50,8 +50,9 @@ export function CouponsPage() {
       <h1>クーポン</h1>
       <p>
         リンクを受け取った人は、招待がなくても登録でき、自分のプロジェクトを作って、
-        {PLAN_NAMES.ai}を無料で使えます。リンクは、作ってから{COUPON_VALID_DAYS}
-        日の間に使い始められます。
+        もらった残高でAIを使えます。リンクは、作ってから{COUPON_VALID_DAYS}
+        日の間、残高は、もらってから
+        {GIVEN_MONTHS}か月の間、使えます。
       </p>
       <form className="fields" onSubmit={submit}>
         <label>
@@ -65,14 +66,13 @@ export function CouponsPage() {
           <small id="memo-help">受け取った人には見えません。</small>
         </label>
         <label>
-          無料で使える期間
-          <select name="months" defaultValue="3">
-            {COUPON_MONTHS.map((months) => (
-              <option key={months} value={months}>
-                {formatMonths(months)}
+          渡す残高（1人分）
+          <select name="yen" defaultValue={1_000}>
+            {COUPON_YEN.map((yen) => (
+              <option key={yen} value={yen}>
+                {formatYen(yen)}
               </option>
             ))}
-            <option value="">期限なし</option>
           </select>
         </label>
         <label>
@@ -129,15 +129,14 @@ function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
         <span className="body">
           {name}
           <small>
-            {coupon.months === null ? '期限なし' : `${formatMonths(coupon.months)}無料`}。
-            {coupon.people}人のうち{coupon.useCount}人が使いました。
-            {state ?? `${formatDate(coupon.expiresAt)}まで使い始められます。`}
+            {formatYen(coupon.yen)}。{coupon.people}人のうち{coupon.useCount}人が使いました。
+            {state ?? `${formatDate(coupon.expiresAt)}まで使えます。`}
           </small>
-          {coupon.usedBy.map(({ userId, displayName, endsAt }) => (
-            <small key={userId}>
-              {displayName}：{endsAt ? `${formatDay(endsAt)}まで` : '期限なし'}
+          {coupon.usedBy.length > 0 && (
+            <small>
+              使った人：{coupon.usedBy.map(({ displayName }) => displayName).join('、')}
             </small>
-          ))}
+          )}
         </span>
         {!state && (
           <button
@@ -155,7 +154,7 @@ function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
   );
 }
 
-/** もう使い始められないなら、その理由。 */
+/** もう使えないなら、その理由。 */
 function describeState({ isRevoked, useCount, people, expiresAt }: Coupon): string | null {
   if (isRevoked) return '取り消しました。';
   if (useCount >= people) return '使い終わりました。';

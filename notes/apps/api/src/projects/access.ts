@@ -24,19 +24,21 @@ export const heldByPerson = (userId: string, projectId: string | SQL) => sql`
 
 /**
  * AIがこの仕事を続けてよいか。頼んだ人が、いまも参加していること。
- * エージェントなら、承認した人（費用を引かれる人）が、いまも所有者であること。
+ * エージェントなら、承認した人が、いまも所有者であること。指示を確かめているだけなら、頼んだ人が所有者であること。
  */
 const standing = (runId: string | SQL) => sql`
   select run.project_id from agent_runs run
   join users asker on asker.id = run.user_id and asker.disabled_at is null
-  join users payer on payer.id = run.payer_id and payer.disabled_at is null
+  join users approver on approver.id = coalesce(run.approved_by, run.payer_id)
+    and approver.disabled_at is null
   join projects project on project.id = run.project_id
     and project.deleted_at is null and project.ai_enabled
   join project_members asking on asking.project_id = project.id and asking.user_id = asker.id
-  join project_members paying on paying.project_id = project.id and paying.user_id = payer.id
-  where run.id = ${runId} and (run.agent_id is null or paying.role = 'owner')`;
+  join project_members approving
+    on approving.project_id = project.id and approving.user_id = approver.id
+  where run.id = ${runId} and (run.agent_id is null or approving.role = 'owner')`;
 export const heldByRun = (runId: string) =>
-  sql`${standing(runId)} for share of asker, payer, project, asking, paying`;
+  sql`${standing(runId)} for share of asker, approver, project, asking, approving`;
 export const isStanding = (runId: string | SQL) => sql`exists (${standing(runId)})`;
 
 /** いまの権限を入れて返す。もう参加していなければ「見つからない」になる。 */

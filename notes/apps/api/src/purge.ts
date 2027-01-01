@@ -1,7 +1,7 @@
+import { expireCredits } from '@brainoid/account';
 import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
 import { removeFiles, removeProjectFiles, removeUnfinishedFiles } from '@brainoid/drive';
-import { and, desc, eq, gte, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
-import { monthStart, payerHash, usageStart } from './ai/runs.ts';
+import { and, desc, eq, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import {
   agentRuns,
@@ -15,7 +15,6 @@ import {
   recordings,
   rewrites,
   users,
-  withdrawnCosts,
 } from './db/schema.ts';
 import { today } from './limits/writing.ts';
 
@@ -105,19 +104,8 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
   // 退会した人の今日の分は、登録し直したときに数えるので、日付が変わるまで残す。
   const isOver = and(lt(dailyWriting.day, today), notExists(writer));
   await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), isOver));
-  // カードで払っている人の分だけは、月が替わっても、次に払う日までは数えている。
-  const counting = db
-    .select({ id: users.id })
-    .from(users)
-    .where(
-      and(
-        eq(payerHash, withdrawnCosts.payerHash),
-        gte(withdrawnCosts.createdAt, usageStart(users.id)),
-      ),
-    );
-  await db
-    .delete(withdrawnCosts)
-    .where(and(lt(withdrawnCosts.createdAt, monthStart), notExists(counting)));
+  // 期限が過ぎた残高は、もう使えない。使わないまま消えたことを、増減の記録に残す。
+  await expireCredits(db);
 
   // 古い版は消すが、ノートごとのいちばん新しい写しは、今の本文そのものなので残す。
   const newest = db.$with('newest').as(

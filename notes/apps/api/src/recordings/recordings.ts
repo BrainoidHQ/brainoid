@@ -1,3 +1,4 @@
+import { cancel } from '@brainoid/account';
 import {
   dayTitle,
   MEETING_CLASS,
@@ -24,10 +25,12 @@ import {
   leftNow,
   listActive,
   lockBudget,
+  type Reserved,
   type Run,
   requireBudget,
   requireRoom,
 } from '../ai/runs.ts';
+import { jobOf } from '../ai/spending.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, recordings, users } from '../db/schema.ts';
@@ -145,16 +148,16 @@ async function requireWhole(
   userId: string,
   seconds: number,
   hasTranscript: boolean,
-): Promise<number> {
+): Promise<Reserved> {
   const wanted = minutesCost(seconds, hasTranscript);
-  const cost = await requireBudget(tx, env, userId, wanted);
-  if (cost >= wanted) return cost;
-  const minutes = Math.floor(affordableSeconds(cost) / 60);
+  const reserved = await requireBudget(tx, env, userId, 'minutes', wanted);
+  if (reserved.cost >= wanted) return reserved;
+  const minutes = Math.floor(affordableSeconds(reserved.cost) / 60);
   throw new AppError(
     'ai_limit',
     minutes > 0
-      ? `今月使えるAIの残りでは、あと約${minutes}分の録音までしか、議事録にできません`
-      : '今月使えるAIの残りが、この録音には足りません',
+      ? `AIの残りでは、あと約${minutes}分の録音までしか、議事録にできません`
+      : 'AIの残りが、この録音には足りません',
   );
 }
 
@@ -176,7 +179,9 @@ export async function startRecording(
   const { name, type, size } = input;
   const started = await withAccess(db, project, userId, async (tx) => {
     await lockBudget(tx);
-    await requireWhole(tx, deps, userId, input.seconds, false);
+    // 送り終えるのに何分もかかるので、ここでは取り置かずに戻し、議事録を頼んだときに取る。
+    const reserved = await requireWhole(tx, deps, userId, input.seconds, false);
+    await cancel(tx, jobOf(reserved.id));
     const file = { projectId: project.id, userId, name, type, size };
     const { id: fileId, upload } = await drive.start(tx, file);
     const [row] = await tx
@@ -232,17 +237,16 @@ export async function requestMinutes(
     if (row.status && !['stopped', 'failed'].includes(row.status)) return null;
     requireRoom(await listActive(tx, project.id));
     const { seconds, transcript } = row.recording;
-    const cost = await requireWhole(tx, deps, userId, seconds, transcript !== null);
+    const reserved = await requireWhole(tx, deps, userId, seconds, transcript !== null);
     const [created] = await tx
       .insert(agentRuns)
       .values({
         projectId: project.id,
         noteId,
         userId,
-        payerId: userId,
+        ...reserved,
         question: recordingId,
         purpose: 'minutes',
-        cost,
       })
       .returning();
     const run = created as Run;

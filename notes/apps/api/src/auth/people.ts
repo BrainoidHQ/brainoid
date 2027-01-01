@@ -1,3 +1,4 @@
+import { balancesOf, freezeAccount, grant, hasBalance, unfreezeAccount } from '@brainoid/account';
 import {
   noteKey,
   PEOPLE_MAX,
@@ -7,22 +8,14 @@ import {
 } from '@brainoid/contract';
 import { and, desc, eq, exists, gt, gte, isNotNull, not, or, type SQL, sql } from 'drizzle-orm';
 import { active, DOLLAR } from '../ai/runs.ts';
+import { ensureAccount, policyOf } from '../ai/spending.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import {
-  agentRuns,
-  dailyRefusals,
-  dailyWriting,
-  planGrants,
-  usernames,
-  users,
-} from '../db/schema.ts';
+import { agentRuns, dailyRefusals, dailyWriting, usernames, users } from '../db/schema.ts';
+import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { today } from '../limits/writing.ts';
 import { log } from '../log.ts';
-import { stopRenewing } from '../plans/payments.ts';
-import { isGoing } from '../plans/plans.ts';
-import type { Card } from '../plans/stripe.ts';
 import { usernamesOf } from './usernames.ts';
 import { type Administration, isAdmin } from './users.ts';
 
@@ -75,7 +68,7 @@ function usageOf(db: Queryable) {
 
 export async function findPeople(
   db: Queryable,
-  policy: Administration,
+  env: Administration & AskingEnv,
   view: PeopleView,
   query: string,
 ): Promise<PersonUsage[]> {
@@ -89,12 +82,6 @@ export async function findPeople(
     .select({
       user: users,
       ...amounts,
-      isPaying: sql<boolean>`${exists(
-        db
-          .select({ one: sql`1` })
-          .from(planGrants)
-          .where(and(eq(planGrants.userId, users.id), isGoing())),
-      )}`,
     })
     .from(users)
     .leftJoin(ai, eq(ai.userId, users.id))
@@ -108,18 +95,17 @@ export async function findPeople(
     )
     .orderBy(desc(view === 'stopped' ? users.disabledAt : amounts[view]), desc(users.id))
     .limit(PEOPLE_MAX);
-  const names = await usernamesOf(
-    db,
-    rows.map(({ user }) => user.id),
-  );
-  return rows.map(({ user, isPaying, ...used }) => ({
+  const ids = rows.map(({ user }) => user.id);
+  const names = await usernamesOf(db, ids);
+  const balances = hasBalance(policyOf(env)) ? await balancesOf(db, ids) : null;
+  return rows.map(({ user, ...used }) => ({
     id: user.id,
     displayName: user.displayName,
     username: names.get(user.id)?.[0] ?? null,
     email: user.email,
     photoUrl: user.photoUrl,
-    plan: isPaying ? 'ai' : 'free',
-    isAdmin: isAdmin(user, policy),
+    balanceYen: balances && (balances.get(user.id) ?? 0),
+    isAdmin: isAdmin(user, env),
     aiDollars: used.ai / DOLLAR,
     writtenBytes: used.writing,
     refusedMinutes: used.refusals,
@@ -157,12 +143,11 @@ const noSuchPerson = () => new AppError('not_found', 'この人は見つかり�
 
 /**
  * 利用を止める。開いている画面も、頼んだAIの仕事も、その場で止まる。書いたものは、何も消さない。
- * カードの支払いも、次からは止める。Stripeとうまくやり取りできなくても、利用は先に止まる。
+ * 残高は減らさず、使えなくするだけ。
  */
 export async function stopPerson(
   db: Database,
   policy: Administration,
-  card: Card | null,
   operatorId: string,
   userId: string,
   reason: string,
@@ -182,12 +167,21 @@ export async function stopPerson(
     await tx
       .update(agentRuns)
       .set({ stopRequested: true })
-      .where(and(active, or(eq(agentRuns.userId, userId), eq(agentRuns.payerId, userId))));
+      .where(
+        and(
+          active,
+          or(
+            eq(agentRuns.userId, userId),
+            eq(agentRuns.payerId, userId),
+            eq(agentRuns.approvedBy, userId),
+          ),
+        ),
+      );
+    await freezeAccount(tx, userId);
     await publish(tx, { type: 'person', userId });
     return true;
   });
   if (isStopped) log.warn({ userId, operatorId }, '利用を止めました');
-  await stopRenewing(db, card, userId);
 }
 
 /** 元に戻す。承認したエージェントも、次の予定から、また働く。 */
@@ -196,11 +190,34 @@ export async function restorePerson(
   operatorId: string,
   userId: string,
 ): Promise<void> {
-  const [restored] = await db
-    .update(users)
-    .set({ disabledAt: null, disabledReason: null })
-    .where(eq(users.id, userId))
-    .returning({ id: users.id });
-  if (!restored) throw noSuchPerson();
+  await db.transaction(async (tx) => {
+    const [restored] = await tx
+      .update(users)
+      .set({ disabledAt: null, disabledReason: null })
+      .where(eq(users.id, userId))
+      .returning({ id: users.id });
+    if (!restored) throw noSuchPerson();
+    await unfreezeAccount(tx, userId);
+  });
   log.warn({ userId, operatorId }, '止めていた利用を、元に戻しました');
+}
+
+/** 1人の残高を足す。お礼や、間違って減った分を戻すときに使う。もらった残高になり、期限が付く。 */
+export async function giveBalance(
+  db: Database,
+  env: AskingEnv,
+  operatorId: string,
+  userId: string,
+  yen: number,
+): Promise<void> {
+  if (!hasBalance(policyOf(env))) {
+    throw new AppError('bad_request', 'このサーバーは、残高を使わない設定になっています');
+  }
+  await db.transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('key share');
+    if (!user) throw noSuchPerson();
+    await ensureAccount(tx, env, userId);
+    await grant(tx, { personId: userId, kind: 'gift', yen });
+  });
+  log.warn({ userId, operatorId, yen }, '残高を足しました');
 }
