@@ -8,7 +8,9 @@ import {
   TASKS_TITLE,
 } from '@brainoid/contract';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { canRecord } from '../ai.ts';
 import { api } from '../api.ts';
 import { notePath, provisionalPath, settingsPath, WANTS_NEW } from '../links.ts';
 import { type ListForm, ListFormChoices, useListForm } from '../parts/list-form.tsx';
@@ -16,6 +18,8 @@ import { MoreButton } from '../parts/more-button.tsx';
 import { NoteGrid } from '../parts/note-grid.tsx';
 import { NoteLines } from '../parts/note-lines.tsx';
 import { useToday } from '../parts/today.ts';
+import { RecordingDialog } from '../recordings/dialog.tsx';
+import { meetingTitle } from '../recordings/files.ts';
 import { InProject } from './in-project.tsx';
 
 export function NoteListRoute() {
@@ -41,7 +45,7 @@ function NoteList({ project }: { project: ProjectSummary }) {
         <Found slug={slug} query={query} />
       ) : (
         <>
-          <Shortcuts slug={slug} />
+          <Shortcuts project={project} />
           <Recent slug={slug} form={form} />
         </>
       )}
@@ -49,9 +53,15 @@ function NoteList({ project }: { project: ProjectSummary }) {
   );
 }
 
-/** いつも使う2つのノートへの入口。まだなければ、書き始めたときにできる。改名した別のノートには行かない。 */
-function Shortcuts({ slug }: { slug: string }) {
+/**
+ * いつも使う2つのノートへの入口。まだなければ、書き始めたときにできる。改名した別のノートには行かない。
+ * 会議のあとに録音だけがあるときは、ノートを作らなくても、ここから始められる。
+ */
+function Shortcuts({ project }: { project: ProjectSummary }) {
+  const { slug } = project;
   const today = useToday();
+  const navigate = useNavigate();
+  const [isRecording, setRecording] = useState(false);
   return (
     <nav className="shortcuts" aria-label="いつも使うノート">
       <Link to={notePath(slug, dayTitle(today))} state={WANTS_NEW}>
@@ -60,6 +70,19 @@ function Shortcuts({ slug }: { slug: string }) {
       <Link to={notePath(slug, TASKS_TITLE)} state={WANTS_NEW}>
         {TASKS_TITLE}
       </Link>
+      {canRecord(project) && (
+        <button type="button" className="quiet" onClick={() => setRecording(true)}>
+          録音から議事録
+        </button>
+      )}
+      {isRecording && (
+        <RecordingDialog
+          slug={slug}
+          findNote={(startedAt) => api.createNote(slug, meetingTitle(startedAt), 'note')}
+          onStarted={({ title }) => navigate(notePath(slug, title))}
+          onClose={() => setRecording(false)}
+        />
+      )}
     </nav>
   );
 }

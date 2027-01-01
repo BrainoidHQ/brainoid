@@ -160,6 +160,8 @@ export interface PublicConfig {
   syncUrl: string;
   /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */
   ai: boolean;
+  /** 録音から議事録を作れるか。ファイルの置き場がなければ、何も出さない。 */
+  recordings: boolean;
   /** 招待かクーポンがないと、登録できないか。 */
   inviteOnly: boolean;
   /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
@@ -1011,6 +1013,7 @@ export interface NoteVersionContent extends NoteVersion {
 }
 export * from './days.ts';
 export * from './preset-classes.ts';
+export * from './recordings.ts';
 export * from './schedule.ts';
 export * from './sync.ts';
 export * from './triggers.ts';

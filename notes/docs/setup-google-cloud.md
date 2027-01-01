@@ -78,21 +78,24 @@ Do this step in the console too, because you have to accept terms of use.
 2. On the quotas page, check that the number of requests allowed for this model is not 0. If it is, request an increase.
 3. Only if the project belongs to a Google Cloud organization: the web search used by `@AI` and agents is blocked by an organization policy at first. While it is blocked, AI answers from the notes alone. Ask an organization policy administrator to add `publishers/anthropic:web_search` to `constraints/vertexai.allowedPartnerModelFeatures` ([Google Cloud documentation](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/partner-models/claude/web-search)). Projects created with a personal account need no change.
 
+[Minutes from recordings](ai.md#minutes-from-recordings) also use **Gemini 3.5 Transcribe**, a model by Google. Check its quota in the same way. If it cannot be used, only the minutes fail.
+
 To use Opus 5.6 instead, you must also agree on the same page to share inputs and outputs. Until you do, requests are refused with 403 ([Claude documentation](https://platform.claude.com/docs/en/build-with-claude/claude-models-on-google-cloud/google-managed)).
 
 ### Cost limits
 
 `ai_limits_usd` limits the cost of AI. The defaults are:
 
-| Limit                                                        | Name               | Default                                          |
-| ------------------------------------------------------------ | ------------------ | ------------------------------------------------ |
-| One reply                                                    | `reply`            | $0.30                                            |
-| One run of an agent                                          | `agent_run`        | $0.50                                            |
-| One person per month, on the free plan                       | `free_month`       | $0.50                                            |
-| One person per month, on the AI plan                         | `plan_month`       | $5                                               |
-| All agents approved by one person, per day                   | `agent_day`        | $1, counted as part of the monthly limit above   |
-| Everyone together, per month                                 | `total_month`      | $10 for `dev`, $20 for `staging`, $50 for `prod` |
-| Everyone on the free plan together, per month, as part of it | `free_total_month` | 40% of `total_month`, which is $20 for `prod`    |
+| Limit                                                        | Name                                     | Default                                          |
+| ------------------------------------------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| One reply                                                    | `reply`                                  | $0.30                                            |
+| One run of an agent                                          | `agent_run`                              | $0.50                                            |
+| Minutes from one recording                                   | Not set here. It follows from the length | About $0.42 per hour, plus $0.08                 |
+| One person per month, on the free plan                       | `free_month`                             | $0.50                                            |
+| One person per month, on the AI plan                         | `plan_month`                             | $5                                               |
+| All agents approved by one person, per day                   | `agent_day`                              | $1, counted as part of the monthly limit above   |
+| Everyone together, per month                                 | `total_month`                            | $10 for `dev`, $20 for `staging`, $50 for `prod` |
+| Everyone on the free plan together, per month, as part of it | `free_total_month`                       | 40% of `total_month`, which is $20 for `prod`    |
 
 When `total_month` is reached, AI stops for everyone, including people on the AI plan. As you give out more coupons, use the number of people × `plan_month` as a guide and adjust it. When `free_total_month` is reached, AI stops only for people on the free plan.
 
@@ -104,6 +107,8 @@ As an extra precaution, set up a budget alert in Google Cloud Billing. To see co
 
 - **Search terms go to an external search service.** When `@AI` or an agent searches the web, the terms are sent to a search service chosen by Anthropic. The region setting below does not apply to them. To prevent this, turn off "Also search the web" (`Webも調べる`) when you approve an agent, and turn off AI in the project settings for `@AI`.
 - **Text used for questions is processed outside Japan.** Claude cannot currently be limited to Tokyo. With the default, `ai_location = "global"`, it runs in any region with free capacity. Set `us` or `eu` to keep processing inside that region, at a price 10% higher.
+
+- **Recordings are stored in the region of the service**, Tokyo by default, and stay there until someone deletes them. For the transcription, they are sent to Gemini on Google Cloud, which runs in any region with free capacity, even if you connect directly to Anthropic. The text of the conversation goes to the same place as the text used for questions.
 
 ### Reading whole articles
 
@@ -463,6 +468,10 @@ If the notes for a version say that it adds infrastructure, run `terraform apply
 
 If you have done step 6, `dev` needs nothing. Merging to `main` applies the infrastructure first and then deploys. For `staging` and `prod`, run `Notes: 構成を反映する` (`notes-terraform.yml`) before you promote.
 
+### Upgrade to the version with recordings
+
+This version adds a bucket for recordings. If you have done step 6, GitHub Actions is not allowed to create it yet. Before you merge, run `infra/bootstrap-actions.sh` again for each environment to add the permission. It needs `terraform.tfvars`, and prints how to get it if it is missing.
+
 ## Use your own domain for dev or staging
 
 The `run.app` URL is enough for `dev` and `staging`. To use your own domain, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update the GitHub variables, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
@@ -515,6 +524,12 @@ If the logs of `brainoid-notes-worker` contain `Webの道具を断られたの�
 
 **An agent does not work at its time.**
 Check whether the agent's note shows a reason for the pause below the text. If it shows nothing, check that `brainoid-notes-agents` is running in Cloud Scheduler, and that the logs of `brainoid-notes-worker` contain `/tick`. When many agents are due at the same time, they run four at a time, so some start late.
+
+**A recording cannot be sent (`送れませんでした`).**
+The bucket accepts uploads only from the URL printed by `terraform output app_url`. If the console of the browser shows a CORS error, check that you opened the service at that URL. If the logs of `brainoid-notes` contain `signBlob` and 403, run `terraform apply` again, because the API is not allowed to sign URLs.
+
+**Minutes cannot be made (`議事録を作れませんでした`).**
+Look for `文字起こしの応答` ("response of the transcription") in the logs of `brainoid-notes-worker`. On 403 or 404, the transcription model cannot be used in this project.
 
 **AI keeps saying that it is busy (`混み合っていて`).**
 The quota in Model Garden is used up. Request an increase. If you set `ai_anthropic`, check the current limits under **Limits** in the Claude Console.

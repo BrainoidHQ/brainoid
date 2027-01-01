@@ -43,6 +43,13 @@
       "when": 1798799836566,
       "tag": "0005_note_tasks",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798801289912,
+      "tag": "0006_recordings",
+      "breakpoints": true
     }
   ]
 }

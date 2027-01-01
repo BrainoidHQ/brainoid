@@ -1,4 +1,5 @@
 import type { Withdrawal } from '@brainoid/contract';
+import { forgetUploader, removeProjectFiles } from '@brainoid/drive';
 import { and, asc, eq, gte, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { active, monthStart, payerHash, usageStart } from '../ai/runs.ts';
 import { publish } from '../bus.ts';
@@ -90,6 +91,11 @@ export async function withdraw(
     );
     await keepCosts(tx, userId, isVanishing);
     await tx.delete(projects).where(isVanishing);
+    await removeProjectFiles(
+      tx,
+      vanishing.map(({ id }) => id),
+    );
+    await forgetUploader(tx, userId);
     await retireUsernames(tx, userId);
     // 取り消せないので、ほかのことが済んでから頼む。止められなければ、退会そのものをやめる。
     await endPayment(tx, card, userId);

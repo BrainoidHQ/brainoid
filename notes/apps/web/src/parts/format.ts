@@ -18,6 +18,26 @@ const dayFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 /** 例：2027年1月3日。何か月も先の日に使う。 */
 export const formatDay = (iso: string) => dayFormat.format(new Date(iso));
 
+/** 例：52分、1時間5分。1分に満たなければ、秒で書く。 */
+export function formatLength(seconds: number): string {
+  if (seconds < 60) return `${Math.floor(seconds)}秒`;
+  const minutes = Math.floor(seconds / 60);
+  const rest = minutes % 60;
+  if (minutes < 60) return `${minutes}分`;
+  return `${Math.floor(minutes / 60)}時間${rest ? `${rest}分` : ''}`;
+}
+
+/** 例：3:05、1:02:03。録音の中の場所。 */
+export function formatPosition(seconds: number): string {
+  const [hours, minutes, rest] = [
+    Math.floor(seconds / 3600),
+    Math.floor(seconds / 60) % 60,
+    Math.floor(seconds % 60),
+  ];
+  const tail = String(rest).padStart(2, '0');
+  return hours ? `${hours}:${String(minutes).padStart(2, '0')}:${tail}` : `${minutes}:${tail}`;
+}
+
 const dollarFormat = new Intl.NumberFormat('ja-JP', {
   style: 'currency',
   currency: 'USD',

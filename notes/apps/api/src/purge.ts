@@ -1,4 +1,5 @@
 import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
+import { removeFiles, removeProjectFiles, removeUnfinishedFiles } from '@brainoid/drive';
 import { and, desc, eq, gte, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import { monthStart, payerHash, usageStart } from './ai/runs.ts';
 import type { Database } from './db/client.ts';
@@ -11,6 +12,7 @@ import {
   noteUpdates,
   projectInvites,
   projects,
+  recordings,
   rewrites,
   users,
   withdrawnCosts,
@@ -22,6 +24,7 @@ const DAY = 24 * 60 * 60 * 1000;
 export interface Purged {
   projects: number;
   notes: number;
+  recordings: number;
   invites: number;
   versions: number;
   updates: number;
@@ -35,10 +38,42 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
 
   const removed = {
     projects: await count(
-      db.delete(projects).where(lt(projects.deletedAt, limit)).returning({ id: projects.id }),
+      db.transaction(async (tx) => {
+        const gone = await tx
+          .delete(projects)
+          .where(lt(projects.deletedAt, limit))
+          .returning({ id: projects.id });
+        await removeProjectFiles(
+          tx,
+          gone.map(({ id }) => id),
+        );
+        return gone;
+      }),
     ),
     notes: await count(
-      db.delete(notes).where(lt(notes.deletedAt, limit)).returning({ id: notes.id }),
+      db.transaction(async (tx) => {
+        // 録音の行はノートと一緒に消えるので、ファイルの番号は、先に読んでおく。
+        const kept = await tx
+          .select({ fileId: recordings.fileId })
+          .from(recordings)
+          .innerJoin(notes, eq(notes.id, recordings.noteId))
+          .where(lt(notes.deletedAt, limit));
+        await removeFiles(
+          tx,
+          kept.flatMap(({ fileId }) => fileId ?? []),
+        );
+        return tx.delete(notes).where(lt(notes.deletedAt, limit)).returning({ id: notes.id });
+      }),
+    ),
+    // 送っている途中で、画面を閉じた録音。
+    recordings: await count(
+      db.transaction(async (tx) => {
+        const unfinished = await removeUnfinishedFiles(tx, now);
+        return tx
+          .delete(recordings)
+          .where(inArray(recordings.fileId, unfinished))
+          .returning({ id: recordings.id });
+      }),
     ),
     invites: await count(
       db

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { log } from '../log.ts';
+import type { Ears } from '../recordings/minutes.ts';
 import type { Model } from './model.ts';
 import type { FindPicture } from './pictures.ts';
 import type { AskingDependencies } from './runs.ts';
@@ -12,16 +13,21 @@ import { work } from './work.ts';
  * （Cloud Runの権限で守る）。200以外を返すと、少し待ってから、もう一度同じものを渡してくる。
  */
 export function createWorker(
-  options: AskingDependencies & { model: Model; findPicture?: FindPicture; version: string },
+  options: AskingDependencies & {
+    model: Model;
+    findPicture?: FindPicture;
+    ears?: Ears | null;
+    version: string;
+  },
 ): Hono {
-  const { db, model, findPicture, version } = options;
+  const { db, model, findPicture, ears, version } = options;
   return new Hono()
     .get('/health', (c) => c.json({ ok: true, version }))
     .post('/runs/:runId', async (c) => {
       const runId = z.uuid().safeParse(c.req.param('runId'));
       if (!runId.success) return c.json({ ok: false }, 404);
       try {
-        const result = await work(db, model, runId.data, findPicture);
+        const result = await work(db, model, runId.data, findPicture, ears);
         return c.json({ ok: result === 'finished' }, result === 'finished' ? 200 : 503);
       } catch (err) {
         log.error({ err, runId: runId.data }, 'AIの仕事が、思わぬところで止まりました');

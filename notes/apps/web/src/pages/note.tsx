@@ -10,7 +10,7 @@ import { noteFileName, type Peer } from '@brainoid/document';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
-import { canAsk } from '../ai.ts';
+import { canAsk, canRecord, keepsRecordings } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { KindPicker } from '../editor/kind-picker.tsx';
@@ -22,6 +22,8 @@ import { saveFile } from '../parts/download.ts';
 import { Menu } from '../parts/menu.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { TitleField } from '../parts/title-field.tsx';
+import { RecordingDialog } from '../recordings/dialog.tsx';
+import { Recordings } from '../recordings/recordings.tsx';
 import { InProject } from './in-project.tsx';
 import { Provisional } from './provisional.tsx';
 import { PublicationDialog, PublicMark } from './publication.tsx';
@@ -194,6 +196,7 @@ function OpenedNote({
       return queries.invalidateQueries({ queryKey: connectionsKey(slug) });
     },
   });
+  const [isRecording, setRecording] = useState(false);
   const kind = changeKind.isPending ? changeKind.variables.kind : (note?.kind ?? draftKind);
 
   function create(created: NoteSummary) {
@@ -202,6 +205,16 @@ function OpenedNote({
     if (draftKind !== 'note' && created.kind === 'note') {
       changeKind.mutate({ id: created.id, kind: draftKind });
     }
+  }
+
+  const startRecording =
+    canRecord(project) && kind === 'note' ? () => setRecording(true) : undefined;
+  /** まだ何も書いていないノートに、録音を入れる。 */
+  async function makeNote() {
+    const made = await api.createNote(slug, title, 'note');
+    onStart();
+    create(made);
+    return made;
   }
 
   async function refresh() {
@@ -217,11 +230,32 @@ function OpenedNote({
         {note && (
           <>
             <PublicMark project={project} note={note} onChanged={showLatest} />
-            <NoteMenu project={project} note={note} onChanged={showLatest} />
+            <NoteMenu
+              project={project}
+              note={note}
+              onRecord={startRecording}
+              onChanged={showLatest}
+            />
           </>
         )}
       </nav>
       {note && <Provisional slug={slug} note={note} onKept={showLatest} />}
+      {note && keepsRecordings() && (
+        <Recordings
+          slug={slug}
+          noteId={note.id}
+          members={members.data ?? NO_MEMBERS}
+          onChooseAgain={startRecording}
+        />
+      )}
+      {isRecording && (
+        <RecordingDialog
+          slug={slug}
+          findNote={async () => note ?? (await makeNote())}
+          onStarted={() => {}}
+          onClose={() => setRecording(false)}
+        />
+      )}
       <NoteBody
         me={me}
         slug={slug}
@@ -230,6 +264,7 @@ function OpenedNote({
         noteId={note?.id ?? null}
         members={members.data ?? NO_MEMBERS}
         canAsk={canAsk(project)}
+        onRecord={startRecording}
         isOwner={project.role === 'owner'}
         autoFocus={note === null}
         onStart={onStart}
@@ -308,10 +343,12 @@ function Title({ title, onCommit }: { title: string; onCommit(title: string): vo
 interface NoteMenuProps {
   project: ProjectSummary;
   note: NoteSummary;
+  /** 録音を入れられなければundefined。 */
+  onRecord: (() => void) | undefined;
   onChanged(note: NoteSummary): void;
 }
 
-function NoteMenu({ project, note, onChanged }: NoteMenuProps) {
+function NoteMenu({ project, note, onRecord, onChanged }: NoteMenuProps) {
   const { slug } = project;
   const navigate = useNavigate();
   const queries = useQueryClient();
@@ -334,6 +371,11 @@ function NoteMenu({ project, note, onChanged }: NoteMenuProps) {
   return (
     <>
       <Menu label="ノートの操作">
+        {onRecord && (
+          <button type="button" onClick={onRecord}>
+            録音から議事録を作る
+          </button>
+        )}
         <button type="button" onClick={() => navigate(historyPath(slug, note.id))}>
           履歴
         </button>

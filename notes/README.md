@@ -12,6 +12,7 @@ You write short notes and connect them with links. Several people can write in o
 - **Writing together.** Edit the same note at the same time, online or offline. Every change is kept in the browser until the server has saved it, and you can restore a note from its history.
 - **Types and properties.** Give a note a type, such as "Book", and fill in properties, such as "Author". Each type gets its own list, shown as a grid of cover images or as rows. Books, people, web articles, and meetings come with ready-made properties.
 - **Saving web pages.** Turn the page you are reading into a note from the share button of a phone or from a bookmark.
+- **Minutes from recordings.** Add the recording of a meeting, and AI writes the decisions and the next steps into the note. The next steps become ordinary tasks.
 - **AI in your notes.** Write `@AI` on a line to ask a question, have selected text rewritten, or chat about the whole project.
 - **Agents.** Write instructions in a note, and an agent carries them out on a schedule or when a note changes. An agent runs only after an owner approves its exact instructions.
 - **Public pages.** Publish single notes on the web, readable without signing in.
@@ -27,7 +28,7 @@ Brainoid Notes is under active development.
 
 ## Getting started
 
-You need Node.js 24 (see `.node-version`), Docker, and pnpm:
+You need Node.js 24 (see `.node-version`), Docker, and pnpm. The tests also need `ffmpeg`, as does making minutes with a real model:
 
 ```sh
 npm install --global pnpm@12.31.0
@@ -64,6 +65,8 @@ A stand-in that never connects to the outside answers AI requests, so they cost 
 
 An agent run by the stand-in creates one note, or fills in the empty properties of the note that was added. To use the real Claude, see `AI_PROVIDER` in `.env.example`.
 
+For a recording, the stand-in does not listen to the file. It always hears the same short conversation and writes the same minutes. Recordings are kept in `FILES_DIR`.
+
 ## Commands
 
 | Command                       | What it does                                                                               |
@@ -83,6 +86,7 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | `apps/web`          | The web app                                                                    |
 | `packages/contract` | Types and validation shared by the API and the web app                         |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
+| `packages/drive`    | Where files such as recordings are kept                                        |
 | `e2e`               | End-to-end tests in a browser                                                  |
 | `infra`             | Google Cloud infrastructure and deployment scripts                             |
 

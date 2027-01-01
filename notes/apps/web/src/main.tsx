@@ -52,6 +52,7 @@ try {
     auth: config,
     syncUrl,
     ai,
+    recordings,
     inviteOnly,
     contactEmail,
     cardPlan,
@@ -59,7 +60,7 @@ try {
   } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
-  prepareAi(ai);
+  prepareAi(ai, recordings);
   prepareSignup(inviteOnly);
   prepareContact(contactEmail);
   prepareCardPlan(cardPlan);

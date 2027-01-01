@@ -10,6 +10,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Names and links](#names-and-links)
 - [Days](#days)
 - [Tasks](#tasks)
+- [Recordings](#recordings)
 - [Import](#import)
 - [Export](#export)
 - [Mentions](#mentions)
@@ -128,6 +129,19 @@ Open `/save` without an address to see how to reach it from the share button of 
 - The project chosen last time is selected again in the same browser. The first time, a person with several projects chooses one.
 - To have AI fill in the author and the date, write an agent with the trigger [`[[Web記事]]にノートが追加されたら`](ai.md#runs-when-a-note-is-added).
 - The address and the title are part of the URL of the save screen, so they appear in access logs.
+
+## Recordings
+
+Choose "Minutes from a recording" (`録音から議事録`) under the project name, in the `/` menu, or in the menu of a note, and pick an audio or video file, such as a voice memo or a recording saved by a meeting app. [AI writes the minutes](ai.md#minutes-from-recordings) below what is already in the note. From the project page, it starts a new note named after the time of the meeting.
+
+- **A file can be up to 200 MB and 4 hours long.** You can keep writing while it is being sent, but keep the page open until it has arrived. After that, the minutes are finished even if you close the page.
+- **Next steps are tasks.** They are ordinary checklist lines, so they appear under [Tasks](#tasks) and, if they have a date, in the note of that day. What someone outside the project promised becomes a line without a box.
+- **Questions appear above the text** when AI could not tell when something is due, who was speaking, or what to call the meeting. There are at most three. The minutes work without answers.
+- **The conversation stays out of the text.** Open it with "Original conversation" (`元の会話`) to read it, to listen from any point, and to name the speakers. It is not searched and not exported.
+- **Every member can read the conversation and listen to the recording.** They are never shown on a public page, even if the note is public.
+- **A recording stays until someone deletes it.** The person who added it and the owners of the project can delete the sound alone, or the sound and the conversation. It is gone at once and cannot be restored. The minutes stay. A recording is also deleted for good together with its note or its project.
+
+Tell everyone in the meeting that you are recording and that the recording will be turned into text. Some countries and companies require consent.
 
 ## Import
 

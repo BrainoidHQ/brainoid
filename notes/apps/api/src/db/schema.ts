@@ -1,7 +1,9 @@
 import {
   type AgentPermission,
+  AUDIO_PROBLEMS,
   DOCUMENT_FORMAT,
   type ImpossiblePart,
+  type MinutesQuestion,
   NOTE_KINDS,
   type NoteChange,
   type NoteFacts,
@@ -11,6 +13,7 @@ import {
   REPLY_STATUSES,
   type RewriteRequest,
   ROLES,
+  type Transcript,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
 import {
@@ -554,10 +557,11 @@ export const agentRuns = pgTable(
     /** 頼んだ行にある、メンションの印。頼まれずに、予定の時刻に働いたのなら空。 */
     question: text().notNull(),
     /**
-     * 頼んだ人にだけ見せる仕事なら入る。選んだ文章を直すか（rewriting.ts）、チャットに答えるか（chatting.ts）。
-     * questionは、直すときは1回ごとに違う印、チャットでは会話のIDになる。
+     * 本文の行への返事でない仕事なら入る。選んだ文章を直すか（rewriting.ts）、チャットに答えるか（chatting.ts）、
+     * 録音から議事録を作るか（minutes.ts）。議事録のほかは、頼んだ人にだけ見せる。
+     * questionは、直すときは1回ごとに違う印、チャットでは会話のID、議事録では録音のIDになる。
      */
-    purpose: text({ enum: ['rewrite', 'chat'] }),
+    purpose: text({ enum: ['rewrite', 'chat', 'minutes'] }),
     /** 働かずに、指示だけを確かめた記録なら入る（checking.ts）。questionは、何を確かめたかの印になる。 */
     checked: jsonb().$type<AgentPermission & { impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
@@ -629,6 +633,33 @@ export const rewrites = pgTable('rewrites', {
   request: jsonb().$type<RewriteRequest>().notNull(),
   result: text().notNull().default(''),
 });
+
+/**
+ * 会議の録音と、その文字起こし。消すまで残す。
+ * 文字起こしは本文に入れない。雑談まで検索に出たり、ノートと一緒に一般公開されたりしないようにする。
+ */
+export const recordings = pgTable(
+  'recordings',
+  {
+    id: id(),
+    noteId: noteId(),
+    /** 録音のファイルの、Driveでの番号。録音だけを消したあとは空。 */
+    fileId: uuid().unique(),
+    /** 議事録を作る、いちばん新しい仕事。ファイルを送り終えるまでは空。 */
+    runId: uuid().references(() => agentRuns.id, { onDelete: 'set null' }),
+    /** 録音を入れた人。 */
+    userId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    name: text().notNull(),
+    seconds: integer().notNull(),
+    startedAt: time().notNull(),
+    transcript: jsonb().$type<Transcript>(),
+    /** AIにわからなかったことのうち、まだ答えをもらっていないもの。 */
+    questions: jsonb().$type<MinutesQuestion[]>().notNull().default([]),
+    problem: text({ enum: AUDIO_PROBLEMS }),
+    createdAt: createdAt(),
+  },
+  (table) => [index('recordings_note_idx').on(table.noteId, table.createdAt)],
+);
 
 /** プロジェクトのノート全体について、AIと話した会話。話した本人にだけ見せる。 */
 export const chats = pgTable(

@@ -22,6 +22,8 @@ interface CommandMenuProps {
   command: OpenTyping;
   username: string;
   canAsk: boolean;
+  /** 「録音」を選んだ。なければ、メニューに出さない。 */
+  onRecord: (() => void) | undefined;
   /** 「画像」を選んだ。URLを書く欄を開く。 */
   onImage: () => void;
   /** 「日付」を選んだ。日付を選ぶ欄を開く。 */
@@ -106,7 +108,7 @@ const BLOCKS: readonly Command[] = [
 
 /** 文字の途中にも入れられるもの。 */
 function listInline(
-  { username, canAsk, onImage, onDay }: CommandMenuProps,
+  { username, canAsk, onRecord, onImage, onDay }: CommandMenuProps,
   today: string,
 ): Command[] {
   const text = (
@@ -141,6 +143,16 @@ function listInline(
             'きく',
             'ask',
           ),
+        ]
+      : []),
+    ...(onRecord
+      ? [
+          {
+            name: '録音から議事録',
+            hint: '音声ファイル',
+            words: ['ろくおん', 'rokuon', 'ぎじろく', 'gijiroku', 'おんせい', '音声', 'audio'],
+            $run: () => $onUpdate(onRecord),
+          },
         ]
       : []),
     text(

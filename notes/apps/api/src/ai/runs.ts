@@ -251,14 +251,24 @@ const allSpent = (budget: 'total' | 'free') =>
       : `いまはAIを使えません。${NEXT_MONTH}`,
   );
 
+/** いま新しく始める仕事に使える、この人の残り。働いているものが先に取っている分は、入らない。 */
+export async function leftNow(tx: Queryable, env: AskingEnv, userId: string): Promise<number> {
+  const { plan } = await planOf(tx, userId);
+  const { month } = await spendingOf(tx, userId);
+  const { total, free } = await leftForAll(tx, env, plan);
+  return Math.max(0, Math.min(monthlyLimit(env, plan) - month, total, free));
+}
+
 /** AIに聞いてよいか。費用は、聞いた人から引く。この1回に使ってよい費用を返す。 */
 export async function requireBudget(
   tx: Queryable,
   env: AskingEnv,
   userId: string,
+  /** 1回の上限。残りが少なければ、これより少ない額を返すことがある。 */
+  wanted = env.AI_REPLY_USD * DOLLAR,
 ): Promise<number> {
   const { plan } = await planOf(tx, userId);
-  const budget = await budgetOf(tx, env, userId, plan, false, env.AI_REPLY_USD * DOLLAR);
+  const budget = await budgetOf(tx, env, userId, plan, false, wanted);
   if (budget.state === 'open') return budget.cost;
   if (budget.state === 'month') {
     throw new AppError('ai_limit', await monthSpent(tx, env, userId, plan));
@@ -337,8 +347,8 @@ export async function announce(
   db: Queryable,
   { noteId, agentId, purpose }: Pick<Run, 'noteId' | 'agentId'> & Partial<Pick<Run, 'purpose'>>,
 ): Promise<void> {
-  // 頼んだ人だけのものは、ほかの人の画面を動かさない。
-  if (purpose) return;
+  // 頼んだ人だけのものは、ほかの人の画面を動かさない。議事録は、みんなで待つ。
+  if (purpose && purpose !== 'minutes') return;
   for (const id of new Set([noteId, agentId])) {
     if (id) await publish(db, { type: 'replies', noteId: id });
   }

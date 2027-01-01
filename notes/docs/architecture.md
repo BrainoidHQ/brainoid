@@ -37,6 +37,19 @@ Open checklist lines are copied to `note_tasks` together with the other derived 
 
 If you change which lines are collected or what is stored about them, add a migration that sets `note_search.tasks_seq` to -1. The sync server collects the tasks of every note again when it starts.
 
+## Files
+
+Files such as recordings are kept in Cloud Storage by `packages/drive`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a product of their own later.
+
+- **The browser exchanges files directly with Cloud Storage** through signed URLs that expire. An upload accepts only the announced size, and a file that has arrived cannot be replaced.
+- **Deleting works in two steps.** The row is marked in the same transaction as the change that makes the file unnecessary. The file is then deleted from Cloud Storage, and the row goes last. If this stops partway, the daily cleanup (`jobs/purge.ts`) finishes it, so no file is left behind without a row.
+- **The bucket keeps no copies of deleted files.** Soft delete and versioning are off.
+- **Uploads that never finished** are removed by the daily cleanup.
+
+On your machine, `FILES_DIR` replaces Cloud Storage with a folder.
+
+If you add a database schema, add it to `SCHEMAS` in `apps/api/src/db/migrate.ts` too. Otherwise, the API and the worker cannot use its tables in production.
+
 ## Search
 
 The search index (`note_search`) splits text into pairs of characters. A search narrows down the candidates with the index and then checks them against the text. It uses no PostgreSQL extensions.

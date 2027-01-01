@@ -8,6 +8,8 @@ import pg from 'pg';
  * 「使うのをやめる版」を出してから、次の版で行うこと。
  */
 const LOCK_ID = 727_001;
+/** 表を置いているところ。増やすときは、ここにも足す。忘れると、本番のAPIだけが、表に触れない。 */
+const SCHEMAS = ['public', 'drive'];
 
 export async function runMigrations(
   pool: pg.Pool,
@@ -20,11 +22,13 @@ export async function runMigrations(
     await migrate(drizzle(client), { migrationsFolder: directory });
     // APIには、行の読み書きだけを許す。表の形は変えられない。
     for (const role of appRoles.map(pg.escapeIdentifier)) {
-      await client.query(`grant usage on schema public to ${role}`);
-      await client.query(
-        `grant select, insert, update, delete on all tables in schema public to ${role}`,
-      );
-      await client.query(`grant usage on all sequences in schema public to ${role}`);
+      for (const schema of SCHEMAS) {
+        await client.query(`grant usage on schema ${schema} to ${role}`);
+        await client.query(
+          `grant select, insert, update, delete on all tables in schema ${schema} to ${role}`,
+        );
+        await client.query(`grant usage on all sequences in schema ${schema} to ${role}`);
+      }
     }
   } finally {
     // 接続を閉じれば、ロックも必ず外れる。

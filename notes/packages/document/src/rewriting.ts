@@ -19,18 +19,26 @@ export function tidyRewrite(result: string, source: string, request = ''): strin
     ),
   );
   const isNew = (reference: Reference) => !isInside(reference) && !known.has(keyOf(reference));
-  const lines = parseMarkdown(result).map((line): Line => {
-    let { spans } = line;
-    for (;;) {
-      const text = maskedLine({ ...line, spans });
-      const found = scanReferences(text).find(isNew);
-      if (!found) return { ...line, spans };
-      spans = replaceText(spans, found, labelOf(found, text));
-    }
-  });
+  const lines = withoutBlankEnds(parseMarkdown(result).map((line) => plainly(line, isNew)));
+  return lines.length ? formatMarkdown(lines) : '';
+}
+
+/** 当てはまる参照を、文字だけにした行。 */
+export function plainly(line: Line, isUnwanted: (reference: Reference) => boolean): Line {
+  let { spans } = line;
+  for (;;) {
+    const text = maskedLine({ ...line, spans });
+    const found = scanReferences(text).find(isUnwanted);
+    if (!found) return { ...line, spans };
+    spans = replaceText(spans, found, labelOf(found, text));
+  }
+}
+
+/** 前と後ろの空行を除いた行。 */
+export function withoutBlankEnds(lines: readonly Line[]): Line[] {
   const from = lines.findIndex((line) => lineText(line).trim());
   const to = lines.findLastIndex((line) => lineText(line).trim());
-  return from === -1 ? '' : formatMarkdown(lines.slice(from, to + 1));
+  return from === -1 ? [] : lines.slice(from, to + 1);
 }
 
 const isInside = ({ target }: Reference) =>

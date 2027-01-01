@@ -2,7 +2,8 @@ import { defineConfig } from 'drizzle-kit';
 
 export default defineConfig({
   dialect: 'postgresql',
-  schema: './src/db/schema.ts',
+  // migrationは、ほかのパッケージの表の分も、まとめてここに作る。
+  schema: ['./src/db/schema.ts', '../../packages/drive/src/schema.ts'],
   out: './migrations',
   casing: 'snake_case',
 });

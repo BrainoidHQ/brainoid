@@ -1,7 +1,11 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ProjectSummary } from '@brainoid/contract';
 import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
 import { type Bytes, createDocument } from '@brainoid/document/server';
+import { type OpenedDrive, openDrive } from '@brainoid/drive';
 import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import type { AskingDependencies } from '../src/ai/runs.ts';
@@ -15,7 +19,7 @@ import type { Limits } from '../src/limits/limits.ts';
 export const DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_test';
 export const PROJECT_ID = 'test-project';
-const MIGRATIONS = fileURLToPath(new URL('../migrations', import.meta.url));
+export const MIGRATIONS = fileURLToPath(new URL('../migrations', import.meta.url));
 
 const signing = await generateKeyPair('RS256');
 export const otherKey = (await generateKeyPair('RS256')).privateKey;
@@ -96,6 +100,9 @@ export let database: DatabaseHandle;
 /** AIに渡された仕事。failsをtrueにすると、渡せなくなる。 */
 export const queue = { runs: [] as string[], fails: false };
 let app: ReturnType<typeof createApp>;
+/** ファイルの置き場。試験のあいだだけの、このPCの中のフォルダ。 */
+export let files: OpenedDrive;
+export let folder: string;
 /** APIと同じ設定。時刻の見回りや、AIのサーバーを、試験から直接動かすときに使う。 */
 export let asking: AskingDependencies;
 
@@ -122,15 +129,20 @@ export function useApi(): void {
         queue.runs.push(id);
       },
     };
-    app = createApp({ ...asking, env, verify, limits: NO_LIMITS });
+    folder = await mkdtemp(join(tmpdir(), 'brainoid-files-'));
+    files = openDrive({ folder }) as OpenedDrive;
+    app = createApp({ ...asking, env, files, verify, limits: NO_LIMITS });
   });
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
     await database.pool.query(
-      'truncate users, projects, coupons, daily_writing, withdrawn_costs, retired_usernames cascade',
+      'truncate users, projects, coupons, daily_writing, withdrawn_costs, retired_usernames, drive.files cascade',
     );
   });
-  afterAll(() => database.close());
+  afterAll(async () => {
+    await database.close();
+    await rm(folder, { recursive: true, force: true });
+  });
 }
 
 /** 上限や設定を変えたAPIを、もう1つ用意する。渡すのは、変えるものだけでよい。 */

@@ -16,7 +16,7 @@ export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]
 }
 
 export async function resetDatabase(): Promise<void> {
-  await query('truncate users, projects, coupons, retired_usernames cascade');
+  await query('truncate users, projects, coupons, retired_usernames, drive.files cascade');
 }
 
 export interface Sync {
@@ -87,8 +87,9 @@ export async function register(page: Page, email: string): Promise<void> {
   await page.getByRole('button', { name: '同意して使う' }).click();
 }
 
-export async function expectAccessible(page: Page): Promise<void> {
-  const { violations } = await new AxeBuilder({ page }).analyze();
+/** withinを渡すと、その中だけを見る。 */
+export async function expectAccessible(page: Page, within = 'html'): Promise<void> {
+  const { violations } = await new AxeBuilder({ page }).include(within).analyze();
   expect(violations.map(({ id, nodes }) => ({ id, where: nodes.map((n) => n.html) }))).toEqual([]);
 }
 

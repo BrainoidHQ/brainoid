@@ -1617,6 +1617,170 @@ section > p code {
   }
 }
 
+/* ---- 録音 ---- */
+
+.recordings {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0 calc(var(--line) / 2);
+  font-size: 0.9375rem;
+}
+
+.recording {
+  padding: 0.5rem 0.5rem 0.5rem 0.875rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+}
+
+.recording-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+}
+
+.recording-line > :first-child {
+  flex: 1 1 9rem;
+  min-width: 0;
+}
+
+.recording-line p[role="status"] {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+
+.recording > .notice {
+  margin-block: 0.25rem 0;
+}
+
+.questions {
+  margin: 0.5rem 0.375rem 0.25rem 0;
+  border-top: 1px solid var(--rule);
+  padding-top: 0.5rem;
+}
+
+.questions h2 {
+  color: var(--quiet);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.questions ul {
+  list-style: none;
+}
+
+.questions li + li {
+  margin-top: 0.5rem;
+}
+
+:is(.questions, .transcript) fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+:is(.questions, .transcript) fieldset .choices {
+  margin-inline-start: 0;
+}
+
+:is(.questions, .transcript) legend {
+  padding: 0;
+  overflow-wrap: anywhere;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-block: 0.25rem;
+}
+
+.inline-form input {
+  flex: 0 1 14rem;
+  min-width: 0;
+  height: 2.25rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--paper);
+}
+
+.recording-dialog label {
+  display: block;
+  margin-top: calc(var(--line) / 2);
+}
+
+.recording-dialog p {
+  margin-top: 0.5rem;
+}
+
+.file-field input[type="file"] {
+  height: auto;
+  padding-block: 0.375rem;
+}
+
+.remaining a {
+  margin-inline-start: 0.5rem;
+}
+
+/* 長い会話を読むので、ほかの窓より大きくする。音声は、読み進めても上に残す。 */
+.transcript {
+  width: min(44rem, calc(100vw - 2.5rem));
+  height: min(48rem, calc(100dvh - 2.5rem));
+  overflow-y: auto;
+}
+
+.transcript header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.transcript audio {
+  position: sticky;
+  z-index: 1;
+  top: calc(var(--line) * -1 + 0.5rem);
+  display: block;
+  width: 100%;
+  margin-block: calc(var(--line) / 2);
+}
+
+.transcript ol {
+  margin-top: calc(var(--line) / 2);
+  padding: 0;
+  list-style: none;
+}
+
+.transcript li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  align-items: start;
+  margin-bottom: 0.5rem;
+}
+
+.transcript .at {
+  justify-self: start;
+  padding-inline: 0.25rem;
+  color: var(--quiet);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.transcript :is(.at, .speaker) {
+  min-height: var(--line);
+}
+
+.transcript .speaker {
+  margin-inline-start: -0.5rem;
+  font-weight: 600;
+}
+
+.transcript li p {
+  overflow-wrap: anywhere;
+}
+
 /* ---- エージェント ---- */
 
 .mark {
@@ -1932,6 +2096,12 @@ label.check input:not(.body) {
 
 .shortcuts a {
   padding-block: 0.25rem;
+}
+
+/* 隣のリンクと、左右も高さもそろえる。 */
+.shortcuts > button {
+  margin-inline: -0.5rem;
+  font-size: 1rem;
 }
 
 .choices {

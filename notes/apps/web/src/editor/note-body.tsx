@@ -18,6 +18,7 @@ import type { LexicalEditor } from 'lexical';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api.ts';
+import { recordingsKey } from '../recordings/files.ts';
 import { connectNote, createNoteFor } from '../sync/connect.ts';
 import { openUnsentStore } from '../sync/unsent.ts';
 import { AgentPanel, agentKey } from './agent.tsx';
@@ -53,6 +54,8 @@ interface NoteBodyProps {
   members: readonly Member[];
   /** AIやエージェントに頼めるか。 */
   canAsk: boolean;
+  /** 「/」のメニューで「録音」を選んだ。録音を入れられなければ、メニューに出さない。 */
+  onRecord: (() => void) | undefined;
   isOwner: boolean;
   autoFocus: boolean;
   /** まだないノートを、書き始めた。 */
@@ -110,6 +113,7 @@ export function NoteBody(props: NoteBodyProps) {
     replies.refresh();
     void queries.invalidateQueries({ queryKey: agentKey(props.slug, props.noteId) });
     void queries.invalidateQueries({ queryKey: suggestionsKey(props.slug, props.noteId) });
+    void queries.invalidateQueries({ queryKey: recordingsKey(props.slug, props.noteId) });
   };
 
   useEffect(() => {
@@ -274,6 +278,7 @@ export function NoteBody(props: NoteBodyProps) {
               command={command}
               username={props.me.username}
               canAsk={props.canAsk}
+              onRecord={props.onRecord}
               onImage={() => setImagePlace({ left: command.left, top: command.top })}
               onDay={() => setDayPlace({ left: command.left, top: command.top })}
               onClose={close}

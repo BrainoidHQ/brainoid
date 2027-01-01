@@ -1,3 +1,4 @@
+import { openDrive } from '@brainoid/drive';
 import { serve } from '@hono/node-server';
 import { createClaude } from './ai/claude.ts';
 import { findPicture } from './ai/pictures.ts';
@@ -7,6 +8,9 @@ import { createWorker } from './ai/worker.ts';
 import { openDatabase } from './db/client.ts';
 import { parseDatabaseEnv, parseWorkerEnv } from './env.ts';
 import { log, run } from './log.ts';
+import { createListener } from './recordings/listening.ts';
+import { createStandInListener } from './recordings/stand-in.ts';
+import { createTranscriber } from './recordings/transcribing.ts';
 
 const TICK_MS = 60_000;
 
@@ -30,12 +34,24 @@ run(async () => {
         });
   const database = await openDatabase(parseDatabaseEnv(process.env));
   const enqueue = createQueue(env);
+  const opened = openDrive({ bucket: env.RECORDINGS_BUCKET, folder: env.FILES_DIR });
+  const listener =
+    env.AI_PROVIDER === 'stand-in'
+      ? createStandInListener()
+      : createListener(
+          createTranscriber({
+            model: env.TRANSCRIBE_MODEL,
+            location: env.TRANSCRIBE_LOCATION,
+            projectId: env.AI_PROJECT_ID,
+          }),
+        );
   const app = createWorker({
     db: database.db,
     env,
     enqueue,
     model,
     findPicture: env.AI_PROVIDER === 'stand-in' ? standInPicture : findPicture,
+    ears: opened && { listener, drive: opened.drive },
     version: env.APP_VERSION,
   });
   const server = serve({ fetch: app.fetch, port: env.PORT }, ({ port }) =>

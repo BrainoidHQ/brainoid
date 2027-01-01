@@ -2,6 +2,7 @@ import {
   acceptInviteSchema,
   addPresetClassSchema,
   agreeSchema,
+  answerQuestionSchema,
   applyCouponSchema,
   approveAgentSchema,
   askSchema,
@@ -18,6 +19,7 @@ import {
   importSchema,
   inviteTokenSchema,
   isDay,
+  nameSpeakerSchema,
   openPaymentSchema,
   type ProjectSummary,
   type PublicConfig,
@@ -25,6 +27,7 @@ import {
   type PublicNoteList,
   requestRewriteSchema,
   savePageSchema,
+  startRecordingSchema,
   stopPersonSchema,
   stopPublicationSchema,
   tickTaskSchema,
@@ -34,6 +37,7 @@ import {
   updateProfileSchema,
   updateProjectSchema,
 } from '@brainoid/contract';
+import { LOCAL_FILES, type OpenedDrive, openDrive } from '@brainoid/drive';
 import { sql } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
@@ -46,7 +50,7 @@ import { askInChat, deleteChat, getChat, listChats, stopAnswering } from '../ai/
 import { findCheck, requestCheck } from '../ai/checking.ts';
 import { createQueue, type Enqueue } from '../ai/queue.ts';
 import { dropRewrite, getRewrite, requestRewrite } from '../ai/rewriting.ts';
-import { type AskingDependencies, getAccountPlan, listReplies, stopReply } from '../ai/runs.ts';
+import { getAccountPlan, listReplies, stopReply } from '../ai/runs.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
 import { findPeople, restorePerson, stopPerson } from '../auth/people.ts';
 import { termsOf } from '../auth/terms.ts';
@@ -123,6 +127,18 @@ import {
   restoreProject,
   updateProject,
 } from '../projects/projects.ts';
+import { answerQuestion, nameSpeaker } from '../recordings/answers.ts';
+import {
+  eraseRecording,
+  getAudio,
+  getTranscript,
+  listRecordings,
+  type RecordingDependencies,
+  recordingAllowance,
+  requestMinutes,
+  startRecording,
+  stopMinutes,
+} from '../recordings/recordings.ts';
 import { AppError } from './errors.ts';
 import { HttpLimits } from './limiting.ts';
 import { serveWeb } from './web.ts';
@@ -133,6 +149,8 @@ export interface AppDependencies {
   env: ServerEnv;
   /** AIの仕事の渡し先。省くと、設定から決める。 */
   enqueue?: Enqueue | null;
+  /** ファイルの置き場。省くと、設定から決める。 */
+  files?: OpenedDrive | null;
   /** 相手ごとの上限。試験で差し替える。 */
   limits?: Limits;
 }
@@ -152,6 +170,7 @@ export function createApp({
   verify,
   env,
   enqueue = createQueue(env),
+  files = openDrive({ bucket: env.RECORDINGS_BUCKET, folder: env.FILES_DIR }),
   limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
@@ -159,7 +178,7 @@ export function createApp({
   const { visiting } = limited;
   const card = connectCard(env);
 
-  app.use(secureHeaders(securityHeaders(env)));
+  app.use(secureHeaders(securityHeaders(env, files?.origin ?? null)));
   app.onError((error, c) => respondWithError(c, error));
 
   const api = new Hono<Env>();
@@ -169,6 +188,8 @@ export function createApp({
     await next();
   });
   const small = limitBody(MAX_BODY_BYTES);
+  // 手元の置き場。URLの中の印で守り、大きさも、そこで確かめる。本番では、Cloud Storageが受け取る。
+  if (files?.routes) api.route(LOCAL_FILES, files.routes);
   // 取り込みの大きさは、だれが送ってきたかがわかってから、その道の中で確かめる。
   api.use((c, next) => (c.req.path.endsWith('/import') ? next() : small(c, next)));
 
@@ -218,6 +239,7 @@ export function createApp({
       },
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
+      recordings: files !== null,
       inviteOnly: env.SIGNUP_MODE === 'invite',
       contactEmail: env.CONTACT_EMAIL ?? null,
       terms: current,
@@ -411,7 +433,7 @@ export function createApp({
       await revokeInvite(db, c.get('user').id, c.req.param('slug'), inviteId);
       return c.body(null, 204);
     });
-  projects.route('/:slug', noteRoutes({ db, env, enqueue }, limited));
+  projects.route('/:slug', noteRoutes({ db, env, enqueue, drive: files?.drive ?? null }, limited));
   api.route('/projects', projects);
 
   api.all('*', visiting, () => {
@@ -439,7 +461,7 @@ const readBearer = (header: string | undefined) => header?.match(/^Bearer (\S+)$
 type NoteEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
 
 /** ノートの操作。ログインの確認は、つなぎ先のprojectsが済ませている。 */
-function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteEnv> {
+function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<NoteEnv> {
   const { db } = asking;
   const writing = limited.writing(db);
   // 頼むたびに記録が残り、費用を数える間は、ほかの人が頼むのも待たせる。
@@ -660,6 +682,62 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       await dropRewrite(db, c.get('project'), c.get('user').id, noteId, rewriteId);
       return c.body(null, 204);
     })
+    .get('/recording-allowance', async (c) =>
+      c.json(await recordingAllowance(asking, c.get('user').id)),
+    )
+    .get('/notes/:noteId/recordings', async (c) => {
+      const noteId = readId(c.req.param('noteId'));
+      return c.json(await listRecordings(db, c.get('project'), c.get('user').id, noteId));
+    })
+    .post('/notes/:noteId/recordings', asksAi, async (c) => {
+      const input = await readJson(c, startRecordingSchema);
+      const noteId = readId(c.req.param('noteId'));
+      const userId = c.get('user').id;
+      return c.json(await startRecording(asking, c.get('project'), userId, noteId, input), 201);
+    })
+    .post('/notes/:noteId/recordings/:recordingId/minutes', asksAi, writing, async (c) => {
+      const { project, userId, noteId, recordingId } = recordingAt(c);
+      return c.json(await requestMinutes(asking, project, userId, noteId, recordingId), 202);
+    })
+    .post('/notes/:noteId/recordings/:recordingId/stop', async (c) => {
+      const { project, userId, noteId, recordingId } = recordingAt(c);
+      await stopMinutes(db, project, userId, noteId, recordingId);
+      return c.body(null, 204);
+    })
+    .get('/notes/:noteId/recordings/:recordingId/transcript', limited.reading, async (c) => {
+      const { project, noteId, recordingId } = recordingAt(c);
+      return c.json(await getTranscript(db, project, noteId, recordingId));
+    })
+    .get('/notes/:noteId/recordings/:recordingId/audio', async (c) => {
+      const { project, noteId, recordingId } = recordingAt(c);
+      return c.json(await getAudio(asking, project, noteId, recordingId));
+    })
+    .post(
+      '/notes/:noteId/recordings/:recordingId/questions/:questionId',
+      limited.changing(1),
+      writing,
+      async (c) => {
+        const { answer } = await readJson(c, answerQuestionSchema);
+        await answerQuestion(db, recordingAt(c), readId(c.req.param('questionId')), answer);
+        return c.body(null, 204);
+      },
+    )
+    .put(
+      '/notes/:noteId/recordings/:recordingId/speakers/:speaker',
+      limited.changing(1),
+      writing,
+      async (c) => {
+        const { name } = await readJson(c, nameSpeakerSchema);
+        await nameSpeaker(db, recordingAt(c), Number(c.req.param('speaker')), name);
+        return c.body(null, 204);
+      },
+    )
+    .delete('/notes/:noteId/recordings/:recordingId', async (c) => {
+      const { project, userId, noteId, recordingId } = recordingAt(c);
+      const only = c.req.query('only') === 'audio' ? 'audio' : 'all';
+      await eraseRecording(asking, project, userId, noteId, recordingId, only);
+      return c.body(null, 204);
+    })
     .get('/notes/:noteId/agent', async (c) =>
       c.json(await getAgent(db, c.get('project'), readId(c.req.param('noteId')))),
     )
@@ -723,6 +801,13 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
     });
 }
 
+const recordingAt = (c: Context) => ({
+  project: c.get('project') as ProjectSummary,
+  userId: (c.get('user') as User).id,
+  noteId: readId(c.req.param('noteId') ?? ''),
+  recordingId: readId(c.req.param('recordingId') ?? ''),
+});
+
 async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {
   const value: unknown = await c.req.json().catch((error: unknown) => {
     if (error instanceof AppError) throw error;
@@ -779,9 +864,11 @@ function respondWithError(c: Context, error: unknown): Response {
   return c.json(body, shown.status);
 }
 
-function securityHeaders(env: ServerEnv) {
+/** filesは、画面がファイルの中身を直接やりとりする相手。 */
+function securityHeaders(env: ServerEnv, files: string | null) {
   const authOrigin = `https://${env.AUTH_DOMAIN}`;
   const local = env.AUTH_EMULATOR_URL ? [env.AUTH_EMULATOR_URL] : [];
+  const storage = files ? [files] : [];
   return {
     contentSecurityPolicy: {
       defaultSrc: ["'none'"],
@@ -799,8 +886,11 @@ function securityHeaders(env: ServerEnv) {
         'https://identitytoolkit.googleapis.com',
         'https://securetoken.googleapis.com',
         new URL(env.SYNC_URL).origin,
+        ...storage,
         ...local,
       ],
+      // blob:は、選んだ録音の長さを、送る前に画面で読むため。
+      mediaSrc: ["'self'", 'blob:', ...storage],
       frameSrc: [authOrigin, ...local],
     },
     // ログインの小窓と話せるようにしつつ、ほかのサイトからは切り離す。

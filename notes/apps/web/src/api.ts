@@ -38,6 +38,8 @@ import type {
   PublicConfig,
   PublicNote,
   PublicNoteList,
+  Recording,
+  RecordingAllowance,
   RelatedNotes,
   Reply,
   Rewrite,
@@ -46,8 +48,11 @@ import type {
   SavedPage,
   SavePage,
   SearchPage,
+  StartedRecording,
+  StartRecording,
   TaskList,
   TickTask,
+  Transcript,
   UndoneRun,
   UsedCoupon,
   Withdrawal,
@@ -287,6 +292,37 @@ export const api = {
     request<Rewrite>('GET', `${note(slug, noteId)}/rewrites/${id}`),
   dropRewrite: (slug: string, noteId: string, id: string) =>
     request<void>('DELETE', `${note(slug, noteId)}/rewrites/${id}`),
+
+  /** いまの残りで、あと何秒の録音から議事録を作れるか。 */
+  getRecordingAllowance: (slug: string) =>
+    request<RecordingAllowance>('GET', `${project(slug)}/recording-allowance`),
+  listRecordings: (slug: string, noteId: string) =>
+    request<Recording[]>('GET', `${note(slug, noteId)}/recordings`),
+  startRecording: (slug: string, noteId: string, input: StartRecording) =>
+    request<StartedRecording>('POST', `${note(slug, noteId)}/recordings`, input),
+  requestMinutes: (slug: string, noteId: string, id: string) =>
+    request<Recording>('POST', `${note(slug, noteId)}/recordings/${id}/minutes`),
+  stopMinutes: (slug: string, noteId: string, id: string) =>
+    request<void>('POST', `${note(slug, noteId)}/recordings/${id}/stop`),
+  getTranscript: (slug: string, noteId: string, id: string) =>
+    request<Transcript>('GET', `${note(slug, noteId)}/recordings/${id}/transcript`),
+  getAudio: (slug: string, noteId: string, id: string) =>
+    request<{ url: string }>('GET', `${note(slug, noteId)}/recordings/${id}/audio`),
+  /** answerがnullなら、決めないまま、聞くのをやめてもらう。 */
+  answerQuestion: (
+    slug: string,
+    noteId: string,
+    id: string,
+    questionId: string,
+    answer: string | null,
+  ) =>
+    request<void>('POST', `${note(slug, noteId)}/recordings/${id}/questions/${questionId}`, {
+      answer,
+    }),
+  nameSpeaker: (slug: string, noteId: string, id: string, speaker: number, name: string) =>
+    request<void>('PUT', `${note(slug, noteId)}/recordings/${id}/speakers/${speaker}`, { name }),
+  eraseRecording: (slug: string, noteId: string, id: string, only: 'audio' | 'all') =>
+    request<void>('DELETE', `${note(slug, noteId)}/recordings/${id}?only=${only}`),
 
   listChats: (slug: string) => request<ChatSummary[]>('GET', `${project(slug)}/chats`),
   getChat: (slug: string, id: string) => request<Chat>('GET', `${project(slug)}/chats/${id}`),

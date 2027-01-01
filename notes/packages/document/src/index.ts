@@ -42,6 +42,16 @@ export {
 } from './lines.ts';
 export { finishedLength, formatMarkdown, parseMarkdown } from './markdown.ts';
 export {
+  $addMinutes,
+  $nameSpeaker,
+  $setTaskDay,
+  type MinutesNames,
+  readMinutes,
+  type SpeakerName,
+  speakersIn,
+  undatedTasks,
+} from './minutes.ts';
+export {
   $isCodeLineNode,
   $isDividerLineNode,
   $isNumberLineNode,

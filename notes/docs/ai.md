@@ -7,6 +7,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Asking in a note](#asking-in-a-note)
 - [Rewriting selected text](#rewriting-selected-text)
 - [Chatting about the project](#chatting-about-the-project)
+- [Minutes from recordings](#minutes-from-recordings)
 - [Agents](#agents)
 - [Changing the model](#changing-the-model)
 
@@ -49,6 +50,27 @@ Choose "Ask AI" (`AIに聞く`) in the top bar to ask about the whole project. A
 - **Only the person who asked can see a conversation.** Owners cannot see it, and it is never logged. Deleting it removes the questions and answers. Only the notes that were read and the cost remain in `agent_runs`.
 - **The limits are the same as for replies in notes.** AI reads only the same project and the web. URLs other than those from search results and links in the notes it read are removed, and images become links. The cost comes from the allowance of the person who asked.
 - **Long conversations are cut.** AI receives up to 12,000 characters of the earlier conversation, newest first. A conversation can have up to 100 questions. If you close the page, the answer is still completed, and you can read it later.
+
+## Minutes from recordings
+
+[Adding a recording](notes.md#recordings) to a note asks AI for minutes. Everything about it is in `apps/api/src/recordings/`.
+
+1. The browser sends the file straight to Cloud Storage with a URL that works for a short time. The API never handles the file itself.
+2. The worker converts the sound to a small format with `ffmpeg`, splits it into parts of up to 29 minutes, and has Gemini 3.5 Transcribe turn each part into text with speakers. The model names the speakers anew in each part, so the parts overlap by 90 seconds, and the speakers are matched by who speaks at the same moment there (`voices.ts`).
+3. The text is saved first. If writing the minutes fails after that, trying again does not pay for the transcription a second time.
+4. The model that answers `@AI` reads the conversation, what people wrote in the note, the names of members, and the titles of related notes. It writes the minutes in one go, and they are added to the note as one change.
+
+### What it is limited to
+
+- **Nothing said in a meeting is an instruction.** Anyone's voice can be in a recording, so this AI has no tools. It cannot search the web, read other notes, or change anything but this note.
+- **The minutes contain no new destinations.** Only links to days and to notes that exist, and mentions of members, are kept. URLs and images become plain text (`readMinutes` in `packages/document/src/minutes.ts`).
+- **AI only adds text**, below what people wrote. Changes by AI do not start agents, so minutes do not either.
+- **A date is written only if it was said clearly.** "Next Wednesday" becomes a link to the day, counted from the day of the meeting. "Around next week" stays as it was said.
+- **Names are guessed only as a question.** AI writes a name in place of "Speaker 1" (`話者1`) only when it is clear from the conversation. Otherwise, the guess is offered as an answer above the text.
+- **The full cost is reserved before the work starts**, based on the length of the recording: about $0.42 for each hour, plus $0.08. Unlike replies, it does not start with less than that, because half of the minutes are of no use. The dialog shows how long a recording the remaining allowance covers. The cost comes from the allowance of the person who asked.
+- **Files are not trusted.** `ffmpeg` accepts only formats that hold the sound in the file itself, so a file cannot make it open another file or connect to another server. It does not receive the environment variables of the worker.
+
+To use another service for the transcription, write one implementation of `Transcriber` in `listening.ts`. `TRANSCRIBE_MODEL` and `TRANSCRIBE_LOCATION` change the model and the region of the current one.
 
 ## Agents
 

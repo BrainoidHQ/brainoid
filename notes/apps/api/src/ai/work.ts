@@ -5,6 +5,7 @@ import { notes, projectMembers, projects, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { inProject } from '../notes/notes.ts';
+import { type Ears, makeMinutes } from '../recordings/minutes.ts';
 import { workAsAgent } from './agent-work.ts';
 import { answer } from './answer.ts';
 import { answerInChat } from './chatting.ts';
@@ -14,7 +15,7 @@ import { type FindPicture, findPicture } from './pictures.ts';
 import { rewrite } from './rewriting.ts';
 import { claimRun, finishRun, isNoteRun, type Run, type RunResult, releaseRun } from './runs.ts';
 
-/** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、チャットの答えも、ここから始まる。 */
+/** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、チャットの答えも、議事録も、ここから始まる。 */
 
 export interface Place {
   project: ProjectSummary;
@@ -30,12 +31,14 @@ export async function work(
   model: Model,
   runId: string,
   lookForPicture: FindPicture = findPicture,
+  /** 録音を聞くのに要るもの。録音の置き場がなければnull。 */
+  ears: Ears | null = null,
 ): Promise<'finished' | 'taken'> {
   const run = await claimRun(db, runId);
   if (!run) return 'finished';
   if (run === 'taken') return 'taken';
   try {
-    const result = await start(db, model, run, lookForPicture);
+    const result = await start(db, model, run, lookForPicture, ears);
     if (!result) {
       await finishRun(db, run, { status: 'stopped', cost: 0 });
       return 'finished';
@@ -60,6 +63,7 @@ async function start(
   model: Model,
   run: Run,
   lookForPicture: FindPicture,
+  ears: Ears | null,
 ): Promise<RunResult | null> {
   const project = run.stopRequested ? null : await findProject(db, run);
   if (!project) return null;
@@ -69,6 +73,7 @@ async function start(
   if (!note) return null;
   const place = { project, note };
   if (run.purpose === 'rewrite') return rewrite(db, model, run, place);
+  if (run.purpose === 'minutes') return makeMinutes(db, model, ears, run, place);
   if (run.checked) return checkInstructions(db, model, run);
   return (run.question ? answer : workAsAgent)(db, model, run, place, lookForPicture);
 }

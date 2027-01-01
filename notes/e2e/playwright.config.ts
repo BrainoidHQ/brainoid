@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 import { PORTAL, WEBHOOK_SECRET } from '../apps/api/test/stripe-stand-in.ts';
 
@@ -22,6 +24,8 @@ const shared = {
 export const AUTH_ACCOUNTS_URL = `http://127.0.0.1:${AUTH_PORT}/emulator/v1/projects/demo-brainoid/accounts`;
 /** 無料プランのままでも、試験の途中で使い切らないようにする。 */
 const LIMITS = { AI_FREE_MONTHLY_USD: '5', AI_PLAN_MONTHLY_USD: '50' };
+/** 録音の置き場。録音を受け取るサーバーと、文字にするワーカーで共有する。 */
+const FILES_DIR = join(tmpdir(), 'brainoid-e2e-files');
 /** 使い始める前に、同意してもらう規約。 */
 export const TERMS = {
   version: '2026-01-15',
@@ -73,6 +77,7 @@ export default defineConfig({
         CONTACT_EMAIL: 'support@example.com',
         TERMS: JSON.stringify([TERMS]),
         ...LIMITS,
+        FILES_DIR,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',
         // Stripeは代役（payments.e2e.tsが動かす）。
@@ -99,6 +104,7 @@ export default defineConfig({
         WORKER_URL,
         AI_PROVIDER: 'stand-in',
         ...LIMITS,
+        FILES_DIR,
       },
     },
   ],

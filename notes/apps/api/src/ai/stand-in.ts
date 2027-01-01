@@ -26,6 +26,7 @@ const CHUNK = 7;
  * ノートが追加されたり、変わったりして働くときは、空のプロパティを、代わりの値で埋める。
  * チャットでは、質問に名前が出てくるノートを読んで答える。
  * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
+ * 議事録は、文字起こしの代役（recordings/stand-in.ts）の会話に合わせて、いつも同じものを書く。
  */
 export function createStandIn(delay = DELAY_MS): Model {
   return {
@@ -37,6 +38,7 @@ export function createStandIn(delay = DELAY_MS): Model {
       if (tools.some((tool) => tool.name === 'create_note')) return agentOf(options, delay);
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
       if (prompt.includes('</selection>')) return editorOf(options, delay);
+      if (prompt.includes('</transcript>')) return secretaryOf(options, delay);
       if (tools.some((tool) => tool.name === 'recent_notes')) return talkerOf(options, delay);
       const question = lineIn(prompt, 'question') ?? '';
       const isSearching = webSearch !== undefined && question.includes('検索');
@@ -150,6 +152,39 @@ function editorOf({ prompt }: StartOptions, delay: number): Conversation {
         await sleep(delay, undefined, { signal });
         yield { type: 'text', text: answer.slice(at, at + CHUNK) };
       }
+      yield { type: 'usage', usage: { ...usage, output: answer.length } };
+      yield { type: 'end', reason: 'done', calls: [] };
+    },
+  };
+}
+
+/** 話者は2人で、2人目には、たぶんこの人だという名前を付ける。写真を選ぶ日は、決まっていないことにする。 */
+function secretaryOf({ prompt }: StartOptions, delay: number): Conversation {
+  const month = prompt.match(/会議は、(\d+年\d+月)/)?.[1] ?? '';
+  const [first = '話者1', second = '話者2'] = new Set(
+    [...(inside(prompt, 'transcript') ?? '').matchAll(/\] (話者\d+)：/g)].map(([, name]) => name),
+  );
+  const answer = `<title>公開日の相談</title>
+<speakers>
+${second}=田中？
+</speakers>
+<minutes>
+# 決まったこと
+- 公開は[[${month}20日]]にする
+
+# やること
+- [ ] トップの写真を3枚選ぶ（${second}）
+- [ ] 見積もりを送る（${first}） [[${month}8日]]
+
+# 話したこと
+- 残っているのは、写真選びと見積もり
+</minutes>`;
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      const usage = { ...NO_USAGE, input: prompt.length };
+      yield { type: 'usage', usage };
+      await sleep(delay * 25, undefined, { signal });
+      yield { type: 'text', text: answer };
       yield { type: 'usage', usage: { ...usage, output: answer.length } };
       yield { type: 'end', reason: 'done', calls: [] };
     },
