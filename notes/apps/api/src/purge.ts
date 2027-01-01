@@ -1,4 +1,4 @@
-import { expireCredits } from '@brainoid/account';
+import { expireCredits, purgeLogins } from '@brainoid/account';
 import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
 import {
   removeFiles,
@@ -6,7 +6,7 @@ import {
   removeProjectFiles,
   removeUnfinishedFiles,
 } from '@brainoid/drive';
-import { and, desc, eq, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import type { Database } from './db/client.ts';
 import {
   agentRuns,
@@ -35,6 +35,7 @@ export interface Purged {
   versions: number;
   updates: number;
   rewrites: number;
+  logins: number;
 }
 
 /** 期限の過ぎたものを完全に消す。削除したものは30日。1日1回のジョブから呼ぶ。 */
@@ -102,6 +103,10 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
           ),
         )
         .returning({ id: rewrites.runId }),
+    ),
+    // 長く使っていない端末のログインと、登録しないまま離れた人のメールアドレスなど。
+    logins: await purgeLogins(db, now, (uid) =>
+      exists(db.select({ id: users.id }).from(users).where(eq(users.authUid, uid))),
     ),
   };
 

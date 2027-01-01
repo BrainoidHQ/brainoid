@@ -1,6 +1,7 @@
 import {
   createCoupon,
   hasBalance,
+  type Identity,
   listCoupons,
   previewCoupon,
   redeemCoupon,
@@ -21,7 +22,6 @@ import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts';
 import { findUser, registerUser } from './users.ts';
-import type { Identity } from './verify.ts';
 
 /**
  * 残高をもらえるクーポン。クーポンと残高はAccount（packages/account）が持ち、ここでは、登録と、人の名前だけを受け持つ。

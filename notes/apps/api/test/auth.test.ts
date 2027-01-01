@@ -1,6 +1,6 @@
 import type { CreatedInvite, Me, ProjectSummary, PublicConfig } from '@brainoid/contract';
 import { describe, expect, it } from 'vitest';
-import { parseServerEnv, parseSyncEnv } from '../src/env.ts';
+import { parseServerEnv } from '../src/env.ts';
 import {
   alice,
   bob,
@@ -10,8 +10,6 @@ import {
   database,
   expectError,
   ok,
-  otherKey,
-  PROJECT_ID,
   rawRequest,
   signToken,
   startApi,
@@ -20,13 +18,26 @@ import {
 } from './setup.ts';
 
 useApi();
-const now = () => Math.floor(Date.now() / 1000);
 
 describe('ログイン', () => {
   it('許可リストの人は登録される。大文字と小文字は区別しない', async () => {
     const me = await ok(call<Me>(alice, 'POST', '/session'));
     expect(me).toMatchObject({ email: 'alice@example.com', displayName: 'alice', photoUrl: null });
     expect(await ok(call<Me>(alice, 'POST', '/session'))).toEqual(me);
+  });
+
+  it('ログインしていなければ401', async () => {
+    await expectError(call(null, 'GET', '/projects'), 401, 'unauthenticated');
+  });
+
+  it('メールアドレスが未確認なら、許可リストにあっても登録されない', async () => {
+    for (const email_verified of [false, undefined, 'true']) {
+      const token = await signToken(alice, { email_verified });
+      expect(await callWithToken(token)).toMatchObject({
+        status: 403,
+        body: { error: { code: 'invite_required' } },
+      });
+    }
   });
 
   it('招待のない人は登録されない', async () => {
@@ -92,68 +103,6 @@ describe('ログイン', () => {
     await database.pool.query('update users set disabled_at = now()');
     await expectError(call(alice, 'POST', '/session'), 403, 'account_disabled');
     await expectError(call(alice, 'GET', '/projects'), 403, 'account_disabled');
-  });
-});
-
-describe('トークンの検査', () => {
-  it.each([
-    ['期限切れ', { exp: now() - 60 }],
-    ['別のサービス宛て', { aud: 'other-project' }],
-    ['別の発行元', { iss: 'https://securetoken.google.com/other-project' }],
-    ['利用者番号なし', { sub: '' }],
-  ])('%sは受け付けない', async (_name, claims) => {
-    expect(await callWithToken(await signToken(alice, claims))).toMatchObject({
-      status: 401,
-      body: { error: { code: 'unauthenticated' } },
-    });
-  });
-
-  it('別の鍵で署名されたもの、署名のないもの、壊れたものは受け付けない', async () => {
-    const payload = Buffer.from(
-      JSON.stringify({
-        sub: alice.uid,
-        email: alice.email,
-        email_verified: true,
-        iss: `https://securetoken.google.com/${PROJECT_ID}`,
-        aud: PROJECT_ID,
-        iat: now(),
-        exp: now() + 3600,
-      }),
-    ).toString('base64url');
-    const unsigned = `${Buffer.from('{"alg":"none"}').toString('base64url')}.${payload}.`;
-    for (const token of [await signToken(alice, {}, otherKey), unsigned, 'broken']) {
-      expect((await callWithToken(token)).status).toBe(401);
-    }
-  });
-
-  it('メールアドレスが未確認なら、許可リストにあっても入れない', async () => {
-    for (const email_verified of [false, undefined, 'true']) {
-      const token = await signToken(alice, { email_verified });
-      expect(await callWithToken(token)).toMatchObject({
-        status: 403,
-        body: { error: { code: 'invite_required' } },
-      });
-    }
-  });
-
-  it('設定にないサービスでログインした人は、受け付けない', async () => {
-    // 利用者の一覧を共用する、ほかの製品のログインの方法。
-    for (const firebase of [
-      { sign_in_provider: 'facebook.com' },
-      { sign_in_provider: 'password' },
-      { sign_in_provider: 'anonymous' },
-      {},
-      undefined,
-    ]) {
-      expect(await callWithToken(await signToken(alice, { firebase }))).toMatchObject({
-        status: 403,
-        body: { error: { code: 'provider_unavailable' } },
-      });
-    }
-  });
-
-  it('ログインしていなければ401', async () => {
-    await expectError(call(null, 'GET', '/projects'), 401, 'unauthenticated');
   });
 });
 
@@ -252,10 +201,20 @@ describe('設定と入口', () => {
     const emulator = { ...base, AUTH_EMULATOR_URL: 'http://127.0.0.1:9099' };
     const production = { ...emulator, NODE_ENV: 'production' };
     expect(() => parseServerEnv(production)).toThrow('AUTH_EMULATOR_URL');
-    expect(() => parseSyncEnv(production)).toThrow('AUTH_EMULATOR_URL');
     expect(
       parseServerEnv({ ...emulator, NODE_ENV: 'development' }).AUTH_EMULATOR_URL,
     ).toBeDefined();
+  });
+
+  it('本番では、製品ごとに別々の、httpsの住所が要る', () => {
+    const read = (APP_URL?: string, ACCOUNT_URL?: string, NODE_ENV = 'production') =>
+      parseServerEnv({ ...base, NODE_ENV, APP_URL, ACCOUNT_URL });
+    expect(() => read()).toThrow('https');
+    expect(() => read('https://notes.example.com')).toThrow('https');
+    expect(() => read('https://a.example.com', 'https://a.example.com/account')).toThrow('別々');
+    expect(() => read('http://localhost:1', 'http://localhost:1', 'development')).toThrow('別々');
+    read('https://notes.example.com', 'https://account.example.com');
+    read('http://localhost:1', 'http://account.localhost:1', 'development');
   });
 
   it('ログインに使えるサービスは、何も書かなければGoogleだけ。知らない名前では起動しない', () => {

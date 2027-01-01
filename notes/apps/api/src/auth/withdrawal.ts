@@ -1,4 +1,4 @@
-import { balancesOf, closeAccount } from '@brainoid/account';
+import { balancesOf, closeAccount, endAllLogins, type Identity } from '@brainoid/account';
 import type { Withdrawal } from '@brainoid/contract';
 import { removeProjectFiles } from '@brainoid/drive';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
@@ -9,15 +9,15 @@ import { agentRuns, projectMembers, projects, rewrites, users } from '../db/sche
 import { handOverProjectFiles } from '../files/files.ts';
 import { AppError } from '../http/errors.ts';
 import { keepWriting } from '../limits/writing.ts';
+import { cutLogins } from './signing-out.ts';
 import { retireUsernames } from './usernames.ts';
 import { holdUser, requireFreshSignIn } from './users.ts';
-import type { Identity } from './verify.ts';
 
 /**
  * 退会。その人の情報と、その人だけのものを、すぐに消す。元には戻せない。
  *
  * 共同のノートに書いた文章は、ほかの人のものでもあるので残し、誰が書いたかだけをわからなくする。
- * ログインの記録（Identity Platform）は、ほかの製品と共用なので、ここでは消さない。
+ * どの端末のログインも切る。Identity Platformにある記録は残るが、それだけでは、登録したことにならない。
  */
 
 /** ノートの多いプロジェクトを消すと、ふだんの問い合わせより長くかかる。APIが打ち切られる30秒より短くする。 */
@@ -90,6 +90,7 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
     await tx.delete(users).where(eq(users.id, userId));
     // 増減の記録は、だれのものかがすぐにはわからない形で残る。登録し直しても、お試しを2度は渡さない。
     await closeAccount(tx, userId);
+    await cutLogins(tx, (inner) => endAllLogins(inner, identity.uid));
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
     return leaving;
   });

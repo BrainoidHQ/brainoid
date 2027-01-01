@@ -2,8 +2,14 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { grant, hold, settle } from '@brainoid/account';
-import type { AiAccount, AiBalance, CreditKind } from '@brainoid/account/contract';
+import { grant, hold, type Login, openLogin, settle, startSession } from '@brainoid/account';
+import {
+  type AiAccount,
+  type AiBalance,
+  type CreditKind,
+  PERSON_HEADER,
+  type Product,
+} from '@brainoid/account/contract';
 import type { ProjectSummary } from '@brainoid/contract';
 import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
 import { type Bytes, createDocument } from '@brainoid/document/server';
@@ -60,6 +66,8 @@ export function signToken(
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   return new SignJWT({
+    // 同じ人でも、毎回、別のログインになるようにする。
+    jti: crypto.randomUUID(),
     sub: who.uid,
     email: who.email,
     email_verified: !who.provider,
@@ -81,6 +89,59 @@ export const verify = createVerifier({
   keys,
   providers: ['google', 'github'],
 });
+
+// ---- ログイン ----
+
+/** 製品ごとの住所。設定を省いたときの値（src/env.ts）。 */
+export const URLS: Record<Product, string> = {
+  notes: 'http://localhost:5173',
+  account: 'http://account.localhost:5173',
+};
+
+/** Accountの画面でログインしたことにする。画面を通した本物の流れは、login.test.tsで確かめる。 */
+export async function logIn(token: string): Promise<Login> {
+  const identity = await verify(token);
+  const { loginId } = await openLogin(database.db, identity, '試験');
+  return { ...identity, loginId };
+}
+
+const screens = new Map<string, Promise<Record<string, string>>>();
+
+/** ログインしている画面が、いつも付けるもの。同じ通行証は、同じログインとして扱う。 */
+function headersFor(token: string): Promise<Record<string, string>> {
+  const open = async () => {
+    const { uid, loginId } = await logIn(token);
+    const product = (name: Product) => startSession(database.db, loginId, name);
+    return {
+      [PERSON_HEADER]: uid,
+      notes: await product('notes'),
+      account: await product('account'),
+    };
+  };
+  // 通行証がおかしければ、ログインしていない人と同じになる。
+  const screen = screens.get(token) ?? open().catch(() => ({ notes: 'broken', account: 'broken' }));
+  screens.set(token, screen);
+  return screen;
+}
+
+/** 試験では、署名した通行証を Authorization に入れて渡す。ここで、本物の画面と同じ形に替える。 */
+function withLogins(api: ReturnType<typeof createApp>): ReturnType<typeof createApp> {
+  const request = api.request.bind(api);
+  api.request = async (path, init, ...rest) => {
+    if (typeof path !== 'string' || !path.startsWith('/')) return request(path, init, ...rest);
+    const product = path.startsWith('/api/account') ? 'account' : 'notes';
+    const headers = new Headers(init?.headers);
+    const token = headers.get('Authorization')?.slice('Bearer '.length);
+    headers.delete('Authorization');
+    if (token) {
+      const { [PERSON_HEADER]: uid, [product]: cookie } = await headersFor(token);
+      headers.set(PERSON_HEADER, uid ?? 'nobody');
+      headers.set('Cookie', `brainoid-login=${cookie}`);
+    }
+    return request(URLS[product] + path, { ...init, headers }, ...rest);
+  };
+  return api;
+}
 
 const plenty = { burst: 1e12, perSecond: 1e9 };
 /** 届かない上限。上限そのものは、limits.test.tsで確かめる。 */
@@ -118,6 +179,7 @@ export function useApi(): void {
       AUTH_PROJECT_ID: PROJECT_ID,
       AUTH_API_KEY: 'key',
       AUTH_DOMAIN: `${PROJECT_ID}.firebaseapp.com`,
+      SIGN_IN_PROVIDERS: 'google,github',
       ALLOWED_EMAILS: ' Alice@Example.com , ',
       ADMIN_EMAILS: 'Alice@example.com',
       SYNC_URL: 'ws://localhost:3001/sync',
@@ -135,13 +197,14 @@ export function useApi(): void {
     };
     folder = await mkdtemp(join(tmpdir(), 'brainoid-files-'));
     files = openDrive({ folder }) as OpenedDrive;
-    app = createApp({ ...asking, env, files, verify, limits: NO_LIMITS });
+    app = withLogins(createApp({ ...asking, env, files, verify, limits: NO_LIMITS }));
   });
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
+    screens.clear();
     await database.pool.query(
       `truncate users, projects, daily_writing, retired_usernames, drive.files,
-       account.accounts, account.coupons cascade`,
+       account.accounts, account.coupons, account.logins cascade`,
     );
   });
   afterAll(async () => {
@@ -152,12 +215,14 @@ export function useApi(): void {
 
 /** 上限や設定を変えたAPIを、もう1つ用意する。渡すのは、変えるものだけでよい。 */
 export const startApi = (limits: Partial<Limits>, env: Partial<ServerEnv> = {}) =>
-  createApp({
-    ...asking,
-    env: { ...(asking.env as ServerEnv), ...env },
-    verify,
-    limits: { ...NO_LIMITS, ...limits },
-  });
+  withLogins(
+    createApp({
+      ...asking,
+      env: { ...(asking.env as ServerEnv), ...env },
+      verify,
+      limits: { ...NO_LIMITS, ...limits },
+    }),
+  );
 
 export interface Reply<T> {
   status: number;

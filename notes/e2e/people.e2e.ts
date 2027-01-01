@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   body,
+  changeConfig,
   expectAccessible,
   invite,
   openAs,
@@ -92,10 +93,7 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
 test('問い合わせの窓口を決めていなければ、止める前に知らせる', async ({ browser }) => {
   const { page: alice, problems } = await start(browser);
   await invite(browser, alice);
-  await alice.route('**/api/config', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), contactEmail: null } });
-  });
+  await changeConfig(alice, { contactEmail: null });
   await alice.goto('/admin/people');
   await alice.getByRole('button', { name: 'bobさんの利用を止める' }).click();
   await expect(alice.getByRole('dialog')).toContainText('CONTACT_EMAIL');

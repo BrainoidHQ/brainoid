@@ -1,4 +1,6 @@
-import { NAMELESS, type SignInProvider } from '@brainoid/contract';
+import type { Identity } from '@brainoid/account';
+import type { SignInProvider } from '@brainoid/account/contract';
+import { NAMELESS } from '@brainoid/contract';
 import {
   createRemoteJWKSet,
   decodeJwt,
@@ -9,19 +11,7 @@ import {
 } from 'jose';
 import { AppError } from '../http/errors.ts';
 
-/** ログインで確かめられた本人の情報。Brainoid Notesに登録済みとは限らない。 */
-export interface Identity {
-  uid: string;
-  /** 本人のものと確かめられたメールアドレス。なければnull。 */
-  email: string | null;
-  displayName: string;
-  photoUrl: string | null;
-  /** 最後にログインの操作をした時刻。開いたままの画面が通行証を新しくしても、変わらない。 */
-  signedInAt: Date;
-  /** この通行証が切れる時刻。つないだままの画面も、ここで切り、新しい通行証でつなぎ直してもらう。 */
-  expiresAt: Date;
-}
-
+/** Identity Platformの通行証を確かめる。受け取るのは、Accountでログインするときだけ（http/login.ts）。 */
 export type VerifyToken = (token: string) => Promise<Identity>;
 
 const GOOGLE_KEYS =
@@ -45,7 +35,9 @@ export interface VerifierOptions {
 export function createVerifier(options: VerifierOptions): VerifyToken {
   const { projectId, emulatorUrl, keys } = options;
   const issuer = `https://securetoken.google.com/${projectId}`;
-  const allowed = new Set<unknown>(options.providers.map((provider) => PROVIDER_IDS[provider]));
+  const allowed = new Map<unknown, SignInProvider>(
+    options.providers.map((provider) => [PROVIDER_IDS[provider], provider]),
+  );
 
   if (emulatorUrl) {
     return async (token) => {
@@ -88,16 +80,17 @@ function decodeOrThrow(token: string): JWTPayload {
 const invalidToken = () =>
   new AppError('unauthenticated', 'ログインの有効期限が切れました。もう一度ログインしてください');
 
-function toIdentity(claims: JWTPayload, allowed: ReadonlySet<unknown>): Identity {
+function toIdentity(claims: JWTPayload, allowed: ReadonlyMap<unknown, SignInProvider>): Identity {
   if (!claims.sub) throw invalidToken();
   // 利用者の一覧は、ほかの製品と共用する。そちらのログインの方法で、ここに入れてしまわないようにする。
-  if (!allowed.has(readProvider(claims))) {
+  const provider = allowed.get(readProvider(claims));
+  if (!provider) {
     throw new AppError(
       'provider_unavailable',
       'このログインの方法は、使えなくなりました。ログアウトして、別の方法でログインしてください',
     );
   }
-  const { name, picture, auth_time: signedInAt, exp = 0 } = claims;
+  const { name, picture, auth_time: signedInAt } = claims;
   // 確かめられていないメールアドレスは、ないものとして扱う。GitHubから来たものは、本人のものとは限らない。
   // 信じると、許可リストをすり抜けたり、運営する人や、ほかの人になりすませたりする。
   const email =
@@ -106,12 +99,12 @@ function toIdentity(claims: JWTPayload, allowed: ReadonlySet<unknown>): Identity
       : null;
   return {
     uid: claims.sub,
+    provider,
     email,
     displayName:
       (typeof name === 'string' && name.trim()) || email?.slice(0, email.indexOf('@')) || NAMELESS,
     photoUrl: typeof picture === 'string' && picture.startsWith('https://') ? picture : null,
     signedInAt: new Date(typeof signedInAt === 'number' ? signedInAt * 1000 : 0),
-    expiresAt: new Date(exp * 1000),
   };
 }
 

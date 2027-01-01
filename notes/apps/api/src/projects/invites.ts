@@ -1,3 +1,4 @@
+import { createToken, hashToken, type Identity } from '@brainoid/account';
 import {
   type CreatedInvite,
   INVITE_VALID_DAYS,
@@ -7,9 +8,7 @@ import {
 } from '@brainoid/contract';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { recordAgreement, requireAgreement, type TermsPolicy } from '../auth/terms.ts';
-import { createToken, hashToken } from '../auth/tokens.ts';
 import { findUser, registerUser, type User } from '../auth/users.ts';
-import type { Identity } from '../auth/verify.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { projectInvites, projectMembers, projects, users } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';

@@ -293,7 +293,7 @@ test('入れた画像の一覧から、ノートをたどり、ごみ箱に入�
   await expect(body(page).getByText('ごみ箱に入っている画像です')).toBeVisible();
   await expect(figures(page)).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'アカウント' }).click();
+  await page.goto('/');
   await expect(page.getByText(/^1GBのうち、.+を使っています（ごみ箱の.+を含む）$/)).toBeVisible();
   await page.getByRole('link', { name: '入れた画像と録音を見る' }).click();
   const items = page.getByRole('main').getByRole('listitem');

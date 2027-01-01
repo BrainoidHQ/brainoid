@@ -22,8 +22,23 @@ function precompress(): Plugin {
   };
 }
 
+/** 手元の開発でも、本番と同じく、Accountの住所ではAccountの画面を出す。 */
+function pageByAddress(): Plugin {
+  return {
+    name: 'page-by-address',
+    configureServer({ middlewares }) {
+      middlewares.use((request, _response, next) => {
+        const isPage = request.headers.accept?.includes('text/html');
+        if (isPage && request.headers.host?.startsWith('account.')) request.url = '/account.html';
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), precompress()],
-  server: { proxy: { '/api': 'http://127.0.0.1:8080' } },
-  build: { sourcemap: false },
+  plugins: [pageByAddress(), react(), precompress()],
+  // 住所はそのまま渡す。APIは、それを見て、どの製品として答えるかを決める。
+  server: { proxy: { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false } } },
+  build: { sourcemap: false, rolldownOptions: { input: ['index.html', 'account.html'] } },
 });

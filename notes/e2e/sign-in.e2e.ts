@@ -1,9 +1,14 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { AUTH_ACCOUNTS_URL } from './playwright.config.ts';
+import { ACCOUNT_URL, AUTH_ACCOUNTS_URL } from './playwright.config.ts';
 import {
+  body,
+  entrance,
   expectAccessible,
   openAs,
+  openNote,
+  openSignIn,
   query,
+  ready,
   resetDatabase,
   type Sync,
   signIn,
@@ -26,13 +31,14 @@ test.beforeEach(async () => {
 });
 
 async function signInWith(page: Page, service: Service, email: string): Promise<void> {
+  await openSignIn(page);
   await page.getByLabel('サービス').selectOption(service);
   await signIn(page, email);
 }
 
 async function signOut(page: Page): Promise<void> {
   await page.goto('/account');
-  await page.getByRole('button', { name: 'ログアウト' }).click();
+  await page.getByRole('button', { name: 'ログアウト', exact: true }).click();
   await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
 }
 
@@ -44,7 +50,7 @@ async function joinWithGitHub(browser: Browser, host: Page): Promise<Visitor> {
   const guest = await openAs(browser);
   await guest.page.goto(link);
   await signInWith(guest.page, 'github', 'hana@example.com');
-  await expect(guest.page.getByText('hana@example.com（GitHub）で参加します。')).toBeVisible();
+  await expect(guest.page.getByText('hana（GitHub）で参加します。')).toBeVisible();
   await guest.page.getByRole('button', { name: '参加する' }).click();
   await expect(guest.page).toHaveURL(/\/projects\/notes$/);
   return guest;
@@ -118,11 +124,60 @@ test('同じメールアドレスの別のサービスは、前の方法でロ�
 
   await page.getByRole('link', { name: 'アカウント' }).click();
   await expectAccessible(page);
+  // 置きっぱなしの画面からは、変えられない。
+  await page.getByRole('button', { name: 'ログインし直して変える' }).click();
   await page.getByRole('button', { name: 'GitHubを外す' }).click();
   await expect(page.getByText('GitHubでは、ログインできなくなりました')).toBeVisible();
   // 最後の1つは、外せない。
   await expect(page.getByRole('button', { name: 'を外す' })).toHaveCount(0);
   await page.getByRole('button', { name: 'GitHubを足す' }).click();
   await expect(page.getByText('GitHubでもログインできます')).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
+test('Accountで端末をログアウトさせると、開いているノートもすぐに閉じる。1か所でのログアウトは、どの製品にも効く', async ({
+  browser,
+}) => {
+  const { page, context, problems } = await start(browser);
+  await openNote(page, '会議');
+  const { page: lost, problems: lostProblems } = await openAs(browser);
+  await lost.goto('/projects/notes/notes/会議');
+  await signIn(lost, 'alice@example.com');
+  // ログインが済むと、開こうとしたノートに戻る。
+  await expect(lost).toHaveURL(/\/projects\/notes\/notes\/[^/]+$/);
+  await ready(lost);
+
+  const account = await context.newPage();
+  await account.goto('/account');
+  await expect(account).toHaveURL(new RegExp(`^${ACCOUNT_URL}/`));
+  await expect(account.getByText('いま使っている端末')).toBeVisible();
+  await expectAccessible(account);
+  await account.getByRole('button', { name: /をログアウト$/ }).click();
+  await expect(account.getByRole('button', { name: /をログアウト$/ })).toHaveCount(0);
+  await expect(entrance(lost)).toBeVisible();
+
+  await ready(page);
+  await account.getByRole('button', { name: 'ログアウト', exact: true }).click();
+  await expect(entrance(page)).toBeVisible();
+  await expect(body(page)).toHaveCount(0);
+  expect([...problems, ...lostProblems]).toEqual([]);
+});
+
+test('Accountから始めても、どちらの製品もログインした状態になる', async ({ browser }) => {
+  const { page, context, problems } = await openAs(browser);
+  await page.goto(ACCOUNT_URL);
+  await expect(page).toHaveTitle('ログイン | Brainoid Account');
+  await expectAccessible(page);
+  await signIn(page, 'alice@example.com');
+  await page.getByRole('button', { name: '同意して使う' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('アカウント');
+  await page.getByRole('link', { name: 'Brainoid Notesを開く' }).click();
+  await expect(page.getByLabel('新しいプロジェクトの名前')).toBeVisible();
+
+  // cookieは、画面のプログラムからは読めず、製品の間でも分かれている。
+  expect(await page.evaluate(() => document.cookie)).toBe('');
+  const cookies = await context.cookies();
+  expect(new Set(cookies.map(({ value }) => value)).size).toBe(cookies.length);
+  expect(cookies.every(({ httpOnly, sameSite }) => httpOnly && sameSite === 'Lax')).toBe(true);
   expect(problems).toEqual([]);
 });

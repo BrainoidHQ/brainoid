@@ -18,9 +18,10 @@ echo "起動して、データベースまで届く"
 docker run --detach --name brainoid-check --network host --env PORT=$port \
   --env DATABASE_URL="$DATABASE_URL" --env AUTH_PROJECT_ID=check --env AUTH_API_KEY=check \
   --env AUTH_DOMAIN=check.firebaseapp.com --env SYNC_URL=ws://127.0.0.1:$sync_port/sync \
+  --env APP_URL=https://notes.example.com --env ACCOUNT_URL=https://account.example.com \
   "$image" >/dev/null
 docker run --detach --name brainoid-check-sync --network host --env PORT=$sync_port \
-  --env DATABASE_URL="$DATABASE_URL" --env AUTH_PROJECT_ID=check \
+  --env DATABASE_URL="$DATABASE_URL" \
   "$image" node dist/sync-server.js >/dev/null
 docker run --detach --name brainoid-check-worker --network host --env PORT=$worker_port \
   --env DATABASE_URL="$DATABASE_URL" --env AI_PROVIDER=google-cloud --env AI_PROJECT_ID=check \
@@ -33,7 +34,11 @@ curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev
 curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
   "http://127.0.0.1:$worker_port/health"
 curl --silent --fail --request POST "http://127.0.0.1:$worker_port/tick" | grep -q '"ok":true'
-curl --silent --fail "http://127.0.0.1:$port/" | grep -q '<title>Brainoid Notes</title>'
+# 同じサーバーが、住所を見て、製品ごとの画面を出す。
+for product in Notes Account; do
+  curl --silent --fail --header "Host: ${product,,}.example.com" "http://127.0.0.1:$port/" |
+    grep -q "<title>Brainoid $product</title>"
+done
 
 echo "止めると、受け付けた分を終えてから正常に終わる"
 for name in brainoid-check brainoid-check-sync brainoid-check-worker; do

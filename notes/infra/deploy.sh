@@ -12,6 +12,14 @@ set -euo pipefail
 name=brainoid-notes
 flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
+# Accountも、Notesと同じサービスが受ける。住所は、Terraformがサービスに渡した値をそのまま使う。
+account_url=$(gcloud run services describe "$name" "${flags[@]}" --format json |
+  jq --raw-output '.spec.template.spec.containers[0].env[] | select(.name == "ACCOUNT_URL").value')
+if [[ -z "$account_url" ]]; then
+  echo "::error::$name に ACCOUNT_URL がありません。先に、構成（infra/terraform）を反映してください"
+  exit 1
+fi
+
 # answers <URL>：いま出した版が応答するか
 answers() {
   for _ in $(seq 20); do
@@ -23,26 +31,36 @@ answers() {
   return 1
 }
 
+# point <サービス> <版> <割合の指定>：使う人を、その版に向ける。
+# 独自ドメインがなければ、Accountの住所は、版に付けた account という札で決まる。Notesと必ず同じ版に付ける。
+point() {
+  local tags=()
+  if [[ "$1" == "$name" && "$account_url" == https://account---* ]]; then
+    tags=(--update-tags "account=$2")
+  fi
+  gcloud run services update-traffic "$1" "$3" "${tags[@]}" "${flags[@]}"
+}
+
 deployed=()
 declare -A previous
 
 roll_back() {
   for service in "${deployed[@]}"; do
     echo "::error::$service を、前の版 ${previous[$service]} に戻します"
-    gcloud run services update-traffic "$service" --to-revisions "${previous[$service]}=100" "${flags[@]}"
+    point "$service" "${previous[$service]}" "--to-revisions=${previous[$service]}=100"
   done
   exit 1
 }
 
-# release <サービス> <起動するファイル> [確かめるURL]
+# release <サービス> <起動するファイル> [確かめるURL...]
 # AIのサーバーは外から呼べないので、URLでは確かめない。起動しなければ、deployが失敗する。
 release() {
   previous[$1]=$(gcloud run services describe "$1" "${flags[@]}" \
     --format 'value(status.latestReadyRevisionName)')
   deployed+=("$1")
   gcloud run deploy "$1" --image "$IMAGE" --command node --args "$2" "${flags[@]}" || roll_back
-  gcloud run services update-traffic "$1" --to-latest "${flags[@]}" || roll_back
-  if [[ -n "${3:-}" ]]; then answers "$3" || roll_back; fi
+  point "$1" LATEST --to-latest || roll_back
+  for url in "${@:3}"; do answers "$url" || roll_back; done
 }
 
 for job in migrate purge; do
@@ -52,5 +70,5 @@ gcloud run jobs execute "$name-migrate" --wait "${flags[@]}"
 
 release "$name-sync" dist/sync-server.js "$SYNC_URL/health"
 release "$name-worker" dist/worker.js
-release "$name" dist/server.js "$APP_URL/api/ready"
-echo "配備しました: $APP_URL ($VERSION)"
+release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready"
+echo "配備しました: $APP_URL と $account_url ($VERSION)"

@@ -14,6 +14,7 @@ import { ADMIN_PATH } from '../../links.ts';
 import { formatDate, formatYen } from '../../parts/format.ts';
 import { FreshLink } from '../../parts/fresh-link.tsx';
 import { Notice } from '../../parts/notice.tsx';
+import { accountUrl } from '../../urls.ts';
 
 const queryKey = ['coupons'];
 
@@ -92,7 +93,7 @@ export function CouponsPage() {
         </button>
       </form>
       {/* 「#」より後ろはサーバーに送られないので、アクセスログに残らない。 */}
-      {fresh && <FreshLink key={fresh.id} link={`${location.origin}/coupon#${fresh.token}`} />}
+      {fresh && <FreshLink key={fresh.id} link={accountUrl(`/coupon#${fresh.token}`)} />}
       <Notice error={coupons.error} onRetry={() => coupons.refetch()} />
       <Notice error={revoke.error} />
       {coupons.data && coupons.data.length > 0 && (

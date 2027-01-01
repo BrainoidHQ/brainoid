@@ -5,6 +5,7 @@ import { canAsk } from '../ai.ts';
 import { chatPath, newNotePath, searchPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { Logo } from '../parts/logo.tsx';
+import { accountUrl } from '../urls.ts';
 import { useProject } from './in-project.tsx';
 
 /** どの画面でも上にある帯。プロジェクトの中では、探すことと新しく書くことを、いつでも始められる。 */
@@ -16,9 +17,9 @@ export function TopBar({ me }: { me: Me }) {
         <Logo />
       </Link>
       {slug && <ProjectTools key={slug} slug={slug} />}
-      <Link to="/account" aria-label="アカウント" title={me.displayName}>
+      <a href={accountUrl()} aria-label="アカウント" title={me.displayName}>
         <Avatar name={me.displayName} photoUrl={me.photoUrl} />
-      </Link>
+      </a>
     </header>
   );
 }

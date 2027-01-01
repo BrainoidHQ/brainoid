@@ -14,7 +14,7 @@ import {
   ShelfSample,
   WritingSample,
 } from './landing-samples.tsx';
-import { SignInButton } from './sign-in.tsx';
+import { SignInLink } from './sign-in.tsx';
 
 const SOURCE_URL = 'https://github.com/BrainoidHQ/brainoid';
 
@@ -48,7 +48,7 @@ export function Landing() {
               {hasAi && '気になったことは、書いているその場でAIに聞けます。'}
             </p>
             <div className="entrance" id="sign-in">
-              <SignInButton />
+              <SignInLink className="button primary" />
               <p className="aside">
                 {inviteOnly
                   ? 'いまは招待制です。初めての人は、招待かクーポンのリンクから始めてください。'

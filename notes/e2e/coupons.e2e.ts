@@ -18,9 +18,8 @@ test.beforeEach(resetDatabase);
 
 test('クーポンを作って友達に渡し、友達が自分のプロジェクトで使い始める', async ({ browser }) => {
   const { page: alice, problems: aliceProblems } = await openAs(browser);
-  await alice.goto('/account');
-  await register(alice, 'alice@example.com');
   await alice.goto('/admin');
+  await register(alice, 'alice@example.com');
   await alice.getByRole('link', { name: 'クーポンを開く' }).click();
   await expect(alice).toHaveURL('/admin/coupons');
   await expectAccessible(alice);

@@ -118,7 +118,7 @@ Every open line of a checklist is a task. Open the note named `やること` (ta
 
 The save screen at `/save` turns the web page you are reading into a note of the type "Web article" (`Web記事`). The note gets the title of the page, its address in the property `URL`, and, if you write one, a comment (`ひとこと`) as its text. The article itself is not copied, and the server never visits the page.
 
-Open `/save` without an address to see how to reach it from the share button of a phone and from a bookmark on a computer. The account page links to it. An iPhone needs a shortcut in the Shortcuts app, because Safari does not let web apps appear in the share sheet. On Android, Chrome adds Brainoid Notes to the share sheet once it is installed on the home screen (`apps/web/public/manifest.webmanifest`).
+Open `/save` without an address to see how to reach it from the share button of a phone and from a bookmark on a computer. The list of projects links to it. An iPhone needs a shortcut in the Shortcuts app, because Safari does not let web apps appear in the share sheet. On Android, Chrome adds Brainoid Notes to the share sheet once it is installed on the home screen (`apps/web/public/manifest.webmanifest`).
 
 | Parameter | Contents                                                                                       |
 | --------- | ---------------------------------------------------------------------------------------------- |
@@ -148,7 +148,7 @@ Images on other sites can be added by their `https` URL. Nothing is copied: the 
 
 ### Storage
 
-Each person can keep 1 GB of images and recordings, in all projects together. The account page shows how much of it is used. "See images and recordings" (`入れた画像と録音を見る`) opens the list of them from the newest, with the notes that use each one.
+Each person can keep 1 GB of images and recordings, in all projects together. The list of projects shows how much of it is used. "See images and recordings" (`入れた画像と録音を見る`) opens the list of them from the newest, with the notes that use each one.
 
 - **When the space is full, nothing new can be added.** What is already there stays, and everything else keeps working.
 - **Images in the trash still take up space.** They can be restored for 30 days and are then deleted. To make room at once, empty the trash, which cannot be undone.

@@ -4,10 +4,6 @@ import { isTimeZone } from './schedule.ts';
 
 /** APIと画面が共有する約束。ここを変えると両方の型検査に効く。 */
 
-/** ログインに使えるサービス。画面にも、この順に並ぶ。 */
-export const SIGN_IN_PROVIDERS = ['google', 'github'] as const;
-export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
-
 export const ROLES = ['owner', 'member'] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -149,15 +145,8 @@ export interface Terms {
 }
 
 export interface PublicConfig {
-  auth: {
-    apiKey: string;
-    authDomain: string;
-    projectId: string;
-    /** ログインの画面に出すサービス。1つはある。 */
-    providers: SignInProvider[];
-    /** 手元の開発でだけ入る。本番のAPIは、この値があると起動しない。 */
-    emulatorUrl: string | null;
-  };
+  /** 製品ごとの住所。ログインの画面とアカウントの画面は、accountにだけある。 */
+  urls: { notes: string; account: string };
   /** 同期サーバーのWebSocketのURL。 */
   syncUrl: string;
   /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */

@@ -1,6 +1,7 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
 import {
   body,
+  entrance,
   expectAccessible,
   invite,
   openAs,
@@ -60,7 +61,7 @@ const serveImage = (context: BrowserContext) =>
 /** 公開していないものを開いた、ログインしていない人の画面。 */
 async function expectClosed(page: Page) {
   await expect(page.getByText('このURLは、公開されていません。')).toBeVisible();
-  await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
+  await expect(entrance(page)).toBeVisible();
 }
 
 test('所有者が公開したノートを、ログインしていない人が同じURLで読める。やめると読めなくなる', async ({
@@ -139,6 +140,8 @@ test('所有者が公開したノートを、ログインしていない人が�
 test('プロジェクトのURLを開くと、参加していない人には、公開中のノートだけが並ぶ', async ({
   browser,
 }) => {
+  // 人とページをいくつも行き来するので、時間がかかる。
+  test.setTimeout(60_000);
   const { context, page, problems } = await start(browser);
   await serveImage(context);
   await write(page, '名簿', ['ないしょ'], 'ないしょ');
@@ -182,10 +185,11 @@ test('プロジェクトのURLを開くと、参加していない人には、�
 
   // 使っていない人がログインしても読める。招待のことは、ログインを選んだときだけ伝える。
   await visitor.getByRole('link', { name: 'ログイン' }).click();
-  await expect(visitor.getByText('このURLは、公開されていません。')).toHaveCount(0);
+  await expect(visitor.getByLabel('開発用のメールアドレス')).toBeVisible();
   await visitor.goBack();
   await expect(visitor.locator('.card')).toHaveCount(2);
   await visitor.goForward();
+  await expect(visitor.getByLabel('開発用のメールアドレス')).toBeVisible();
   await signIn(visitor, 'stranger@example.com');
   await expect(visitor.getByRole('heading', { name: '招待が必要です' })).toBeVisible();
   await visitor.goto('/projects/notes/notes/行き方');

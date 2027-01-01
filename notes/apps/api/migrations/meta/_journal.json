@@ -71,6 +71,13 @@
       "when": 1798805784249,
       "tag": "0009_tidying",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798806744864,
+      "tag": "0010_logins",
+      "breakpoints": true
     }
   ]
 }

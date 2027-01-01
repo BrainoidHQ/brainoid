@@ -2,10 +2,23 @@
 
 This document covers changes that need extra care. To run the app and its tests, see the [README](../README.md#getting-started).
 
+- [Two addresses on your machine](#two-addresses-on-your-machine)
 - [Upgrading Lexical and Yjs](#upgrading-lexical-and-yjs)
 - [Changing the document format](#changing-the-document-format)
 - [Changing the database schema](#changing-the-database-schema)
 - [Changing the command menu, the guide, and the ready-made classes](#changing-the-command-menu-the-guide-and-the-ready-made-classes)
+
+## Two addresses on your machine
+
+Notes runs at `http://localhost:5173` and Account at `http://account.localhost:5173`. Both come from the same development server, as in production. Chrome, Edge, and Firefox send every name under `localhost` to your own machine. If your browser cannot open `account.localhost`, add this line to `/etc/hosts`:
+
+```
+127.0.0.1 account.localhost
+```
+
+Open Notes at `localhost`, not at `127.0.0.1`. The server answers only at the addresses in `APP_URL` and `ACCOUNT_URL`, and at any other address it sends you to Notes.
+
+Pages of Account are in `apps/web/src/account`. They import nothing about notes or projects, and pages of Notes never load Firebase.
 
 ## Upgrading Lexical and Yjs
 
@@ -48,7 +61,7 @@ History keeps earlier versions as Markdown with the values of types and properti
 
 ## Changing the database schema
 
-1. Edit `apps/api/src/db/schema.ts`. Tables of Brainoid Account, such as the AI balance, are in `packages/account/src/balance/schema.ts` and belong to the `account` schema. They never refer to tables of Notes, and Notes never reads or writes them directly.
+1. Edit `apps/api/src/db/schema.ts`. Tables of Brainoid Account, for logins and the AI balance, are in `packages/account/src/*/schema.ts` and belong to the `account` schema. They never refer to tables of Notes, and Notes never reads or writes them directly.
 2. Run `pnpm db:generate` to create a migration. Read the migration before you commit it.
 
 Migrations run while the previous version of the API is still serving requests. To remove or rename a column, first release a version that no longer uses it, and change the column in the version after that.

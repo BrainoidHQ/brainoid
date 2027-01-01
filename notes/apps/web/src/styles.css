@@ -135,6 +135,9 @@ pre {
   width: 8.33rem;
   height: 1.75rem;
 }
+.logo.account {
+  width: 9.38rem;
+}
 
 .page {
   padding-block: var(--line) calc(var(--line) * 4);
@@ -450,6 +453,9 @@ label :is(input, select, textarea) {
 .door .logo {
   width: 11.9rem;
   height: 2.5rem;
+}
+.door .logo.account {
+  width: 13.4rem;
 }
 
 .door p:not(.notice) {

@@ -1,26 +1,25 @@
 import type { Me } from '@brainoid/contract';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { Link, matchPath } from 'react-router';
+import { useMutation } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { api } from '../api.ts';
-import { useSession } from '../auth.tsx';
-import { settingsPath } from '../links.ts';
+import { describePerson, SignOutButton, usePerson } from '../login.tsx';
 import { formatDay } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
 import { TermsLinks, TermsPoints } from '../parts/terms-links.tsx';
 import { getTerms } from '../terms.ts';
 
-/** 新しい規約に同意しなくても開ける画面。書き出し、所有者の交代、退会ができる。 */
-const LEAVING = ['/account', '/projects/:slug/settings'];
-export const isLeaving = (pathname: string) => LEAVING.some((path) => matchPath(path, pathname));
-
 interface AgreementProps {
-  /** もう使っている人なら、規約が新しくなったときに出す。初めての人なら、同意するまで登録しない。 */
-  isMember: boolean;
+  /**
+   * もう使っている人なら、規約が新しくなったときに出す。同意しないときにどうできるかを、leavingに書く。
+   * 初めての人なら、同意するまで登録しない。
+   */
+  leaving?: ReactNode;
   onAgreed(me: Me): void;
 }
 
-export function Agreement({ isMember, onAgreed }: AgreementProps) {
-  const { account, providers, signOut } = useSession();
+export function Agreement({ leaving, onAgreed }: AgreementProps) {
+  const person = usePerson();
+  const isMember = leaving !== undefined;
   const terms = getTerms();
   const agree = useMutation({
     mutationFn: (version: string) => api.agree(version),
@@ -54,40 +53,12 @@ export function Agreement({ isMember, onAgreed }: AgreementProps) {
         // 開いている間に、サーバーが規約を持つようになった。
         <p>画面を読み込み直して、利用規約を確かめてください。</p>
       )}
-      {isMember && <Leaving />}
+      {leaving}
       <p className="aside">
-        {account?.name}でログインしています。
-        {!isMember &&
-          providers.length > 1 &&
-          'もう使っている人は、ログアウトして、前と同じ方法でログインしてください。'}
-        <button type="button" className="quiet" onClick={signOut}>
-          ログアウト
-        </button>
+        {person && describePerson(person)}でログインしています。
+        {!isMember && 'もう使っている人は、ログアウトして、前と同じ方法でログインしてください。'}
+        <SignOutButton className="quiet" />
       </p>
     </main>
-  );
-}
-
-/** 同意しない人が、書いたものを持って出られるようにする。 */
-function Leaving() {
-  const projects = useQuery({ queryKey: ['projects'], queryFn: api.listProjects });
-  const active = projects.data?.filter((project) => !project.purgeAt) ?? [];
-  return (
-    <div className="aside">
-      <p>
-        同意しないときは、<Link to="/account">アカウントの画面</Link>から退会できます。
-        {active.length > 0 && 'ノートは、先に、プロジェクトの設定から書き出せます。'}
-      </p>
-      {active.length > 0 && (
-        <ul className="points">
-          {active.map(({ id, slug, name }) => (
-            <li key={id}>
-              <Link to={settingsPath(slug)}>「{name}」の設定</Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      <Notice error={projects.error} onRetry={() => projects.refetch()} />
-    </div>
   );
 }

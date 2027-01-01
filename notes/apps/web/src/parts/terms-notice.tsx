@@ -1,7 +1,7 @@
 import type { Terms } from '@brainoid/contract';
 import { useState } from 'react';
-import { Link } from 'react-router';
 import { getNextTerms } from '../terms.ts';
+import { accountUrl } from '../urls.ts';
 import { formatDay } from './format.ts';
 import { TermsLinks } from './terms-links.tsx';
 
@@ -47,7 +47,7 @@ export function NextTerms({ terms }: { terms: Terms }) {
         {formatDay(terms.version)}から、
         <TermsLinks terms={terms} />
         が変わります。同意しないときは、それまでに、
-        <Link to="/account">アカウントの画面</Link>から退会できます。
+        <a href={accountUrl()}>アカウントの画面</a>から退会できます。
       </p>
       <p>変わること：{terms.changes}</p>
     </div>

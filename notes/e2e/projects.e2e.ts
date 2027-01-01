@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { TERMS } from './playwright.config.ts';
 import {
+  changeConfig,
+  entrance,
   expectAccessible,
   invite,
   openAs,
@@ -23,7 +25,7 @@ test.beforeEach(resetDatabase);
 test('プロジェクトを書いて作り、友達を招待し、一緒に使う', async ({ browser }) => {
   const { page: alice, problems: aliceProblems } = await openAs(browser);
   await alice.goto('/');
-  await expect(alice.getByLabel('開発用のメールアドレス')).toBeVisible();
+  await expect(entrance(alice)).toBeVisible();
   await expectAccessible(alice);
   await register(alice, 'alice@example.com');
 
@@ -124,9 +126,8 @@ test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => 
   await expectAccessible(page);
   await page.getByRole('dialog').getByRole('button', { name: '削除' }).click();
   await expect(page.getByRole('heading', { name: 'プロジェクト', exact: true })).toBeVisible();
-  await expect(page.getByText('My Notes')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'My Notes' })).toHaveCount(0);
 
-  await page.getByRole('link', { name: 'アカウント' }).click();
   await expect(page.getByRole('heading', { name: '削除したプロジェクト' })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: '元に戻す' }).click();
@@ -199,10 +200,7 @@ test('規約が変わる前に、どの画面でも知らせる。閉じても�
     url: 'https://example.com/next',
     changes: '退会の決まりを足します',
   };
-  await page.route('**/api/config', async (route) => {
-    const response = await route.fetch();
-    await route.fulfill({ response, json: { ...(await response.json()), nextTerms } });
-  });
+  await changeConfig(page, { nextTerms });
   await page.reload();
   const notice = page.getByRole('complementary', { name: '規約の変更' });
   await expect(notice).toContainText('2999年6月1日から');
@@ -252,7 +250,7 @@ test('ログインしていない人には、トップで製品を紹介する�
   await expectAccessible(page);
 
   await page.goto('/projects/notes');
-  await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
+  await expect(entrance(page)).toBeVisible();
   await expect(page.getByText('いまは招待制です')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
@@ -264,7 +262,7 @@ test('招待されていない人は入れず、使えないリンクはそう�
   await expect(page.getByRole('heading', { name: '招待が必要です' })).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: '別のアカウントでログイン' }).click();
-  await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
+  await expect(entrance(page)).toBeVisible();
 
   await page.goto('/invite#nonsense');
   await expect(page.getByRole('alert')).toContainText('この招待リンクは使えません');
@@ -301,7 +299,6 @@ test('退会すると、自分だけのプロジェクトごと消え、ログ�
   await alice.getByRole('dialog').getByRole('button', { name: 'ログインし直して退会' }).click();
   await expect(alice.getByRole('status').filter({ hasText: '退会しました' })).toBeVisible();
   await expect(alice.getByText('いまは招待制です')).toHaveCount(0);
-  await expect(alice).toHaveURL('/');
   await expectAccessible(alice);
   expect(await query('select 1 from users where email = $1', ['alice@example.com'])).toEqual([]);
   expect(await query('select 1 from projects')).toEqual([]);
@@ -324,6 +321,6 @@ test('退会したあと、ログインしたままのほかの端末は、ロ�
   await page.goto('/');
   await signIn(page, 'alice@example.com');
   await page.waitForResponse('**/api/session');
-  await expect(page.getByLabel('開発用のメールアドレス')).toBeVisible();
+  await expect(entrance(page)).toBeVisible();
   expect(problems).toEqual([]);
 });

@@ -8,9 +8,10 @@ import {
 } from '@brainoid/account/contract';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router';
+import { useLocation } from 'react-router';
 import { formatDate, formatDay, formatTime, formatYen } from '../parts/format.ts';
 import { Notice } from '../parts/notice.tsx';
+import { notesUrl } from '../urls.ts';
 import { accountApi, balanceKey, noticeKey } from './api.ts';
 
 /** AIの残高と、今月の使いみち。自動で動くAIの上限も、ここで決める。 */
@@ -146,7 +147,7 @@ function Uses() {
                   {line.place && (
                     <>
                       {'　'}
-                      <Link to={line.place.path}>{line.place.title}</Link>
+                      <a href={notesUrl(line.place.path)}>{line.place.title}</a>
                     </>
                   )}
                 </small>

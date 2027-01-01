@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
+import { createToken, hashToken } from '../tokens.ts';
 import {
   COUPON_VALID_DAYS,
   type Coupon,
@@ -16,9 +16,6 @@ import { accounts, coupons, credits } from './schema.ts';
 type Row = typeof coupons.$inferSelect;
 const LISTED = 200;
 const sourceOf = (couponId: string) => `coupon:${couponId}`;
-
-/** リンクに入れて渡す、推測できない文字。データベースには、元に戻せない形だけを残す。 */
-const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /** 名前は製品の側が知っているので、ここでは番号だけを返す。 */
 export type CouponRecord = Omit<Coupon, 'usedBy'> & { usedBy: string[] };
@@ -40,7 +37,7 @@ export async function createCoupon(
   createdBy: string,
   input: CreateCoupon,
 ): Promise<CouponRecord & { token: string }> {
-  const token = randomBytes(32).toString('base64url');
+  const token = createToken();
   const [row] = await db
     .insert(coupons)
     .values({

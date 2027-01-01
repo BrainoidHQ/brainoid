@@ -1,3 +1,4 @@
+import { endLogin } from '@brainoid/account';
 import {
   CLOSE,
   type CreatedInvite,
@@ -14,6 +15,7 @@ import { type Bytes, createDocument, readDocument } from '@brainoid/document/ser
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { $split, $type } from '../../../packages/document/test/client.ts';
+import { cutLogins } from '../src/auth/signing-out.ts';
 import { appendUpdate, loadDocument } from '../src/notes/content.ts';
 import { indexNote } from '../src/notes/indexing.ts';
 import { Room, type Session } from '../src/sync/room.ts';
@@ -25,6 +27,7 @@ import {
   carol,
   createBlankProject,
   database,
+  logIn,
   ok,
   type Person,
   signToken,
@@ -375,23 +378,44 @@ describe('誰が開けるか', () => {
     expect(code).toBe(CLOSE.unauthenticated);
   });
 
-  it('ログインの通行証が切れたら、つないだままの画面も切る。新しい通行証なら、つなぎ直せる', async () => {
-    const on = await line();
-    const inSeconds = (seconds: number) => ({ exp: Math.floor(Date.now() / 1000) + seconds });
+  it('ログアウトすると、そのログインで開いている画面だけが、その場で切れる', async () => {
+    const admitted: string[] = [];
+    const on = await line({
+      async admit(token) {
+        const login = await logIn(token);
+        admitted.push(login.loginId);
+        return login;
+      },
+    });
+    const gone = open(on);
+    await gone.opened();
+    const other = open(on);
+    await other.opened();
+    await cutLogins(database.db, (tx) => endLogin(tx, alice.uid, String(admitted[0])));
+    // この画面は、新しくログインしてつなぎ直す。本物の画面では、引換券をもらえないので、止まる。
+    await until(() => admitted.length === 3, 'つなぎ直す');
+    expect(other.status.state).toBe('online');
+    await gone.opened();
+  });
+
+  it('切れたという知らせを聞き逃しても、つながったあとで確かめる', async () => {
+    const on = await line({
+      async admit(token) {
+        const login = await logIn(token);
+        // 確かめてから席に着くまでの間に、ログアウトした。
+        await database.pool.query('delete from account.logins');
+        return login;
+      },
+    });
     const codes: number[] = [];
     const socket = new WebSocket(on.url);
     socket.onclose = (event) => codes.push(event.code);
     socket.onopen = async () => {
-      const token = await signToken(alice, inSeconds(2));
-      const opening = { type: 'open', token, noteId: note.id, format: DOCUMENT_FORMAT };
-      socket.send(JSON.stringify({ ...opening, since: null }));
+      const opening = { type: 'open', token: await signToken(alice), noteId: note.id };
+      socket.send(JSON.stringify({ ...opening, format: DOCUMENT_FORMAT, since: null }));
     };
-    const writer = open(on);
-    await writer.opened();
-    await until(() => codes.length > 0, '切られる', 5_000);
-    expect(codes).toEqual([CLOSE.tryAgain]);
-    expect(writer.status.state).toBe('online');
-    await open(on).opened();
+    await until(() => codes.length > 0, '切られる');
+    expect(codes).toEqual([CLOSE.unauthenticated]);
   });
 
   it('参加者から外すと、開いている画面もその場で切れる', async () => {
@@ -687,11 +711,11 @@ describe('壊れた相手', () => {
     const asked = new Promise<void>((resolve) => {
       ask = resolve;
     });
-    const verify = () => {
+    const admit = () => {
       ask();
       return new Promise<never>(() => {});
     };
-    const on = await line({ verify });
+    const on = await line({ admit });
     const socket = new WebSocket(on.url);
     const closed = new Promise<number>((resolve) => {
       socket.onclose = (event) => resolve(event.code);

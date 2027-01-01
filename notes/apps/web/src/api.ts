@@ -1,3 +1,10 @@
+import {
+  type LoginDevice,
+  type LoginState,
+  PERSON_HEADER,
+  type SignInServices,
+  type SyncTicket,
+} from '@brainoid/account/contract';
 import type {
   Agent,
   AgentCheck,
@@ -59,8 +66,11 @@ import type {
 } from '@brainoid/contract';
 import { getTerms } from './terms.ts';
 
-/** 画面にそのまま出せる失敗。messageはサーバーが書いた文章か、通信の失敗。 */
-export class ApiError extends Error {
+/** 画面にそのまま出せる失敗。messageが空なら、伝えることはない。 */
+export class Explained extends Error {}
+
+/** サーバーが断ったか、つながらなかった。messageはサーバーが書いた文章か、通信の失敗。 */
+export class ApiError extends Explained {
   readonly code: ErrorCode | 'offline';
   /** サーバーが、これだけ待ってから試してほしいと言った時間。言わなければ0。 */
   readonly retryAfterMs: number;
@@ -95,29 +105,34 @@ export async function patiently<T>(call: () => Promise<T>): Promise<T> {
 const WAIT_MAX_MS = 60_000;
 const WAIT_TIMES = 20;
 
-type GetToken = (forceRefresh?: boolean) => Promise<string | null>;
-let getToken: GetToken = async () => null;
-export function authorizeWith(provider: GetToken): void {
-  getToken = provider;
+/** この画面を使っている人。cookieが別の人のものに替わっていたら、サーバーが断る。 */
+let speaker: string | null = null;
+export function speakAs(uid: string | null): void {
+  speaker = uid;
 }
-/** この画面を使っている人の通行証。ログアウトしたか、別の人に入れ替わっていれば、null（auth.tsx）。 */
-export const currentToken: GetToken = (forceRefresh) => getToken(forceRefresh);
+let signedOut = () => {};
+/** ログインが切れているか、別の人に替わっているとわかったときに呼ぶ。 */
+export function onSignedOut(notify: () => void): void {
+  signedOut = notify;
+}
 
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
-  const token = await getToken();
   const response = await fetch(`/api${path}`, {
     method,
     headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(speaker ? { [PERSON_HEADER]: speaker } : {}),
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    // 消す、閉じる、を押した直後に、ほかの製品の画面へ移っても、最後まで届ける。
+    keepalive: method === 'DELETE',
   }).catch(() => {
     throw offline();
   });
   if (response.ok) return response;
   const json: unknown = await response.json().catch(() => null);
   const error = (json as ErrorBody | null)?.error;
+  if (error?.code === 'unauthenticated') signedOut();
   throw new ApiError(
     error?.code ?? 'internal',
     error?.message ?? 'サーバーが応答しません。少し待ってから、もう一度試してください',
@@ -145,6 +160,18 @@ const note = (slug: string, noteId: string) => `${project(slug)}/notes/${noteId}
 
 export const api = {
   config: () => request<PublicConfig>('GET', '/config'),
+
+  getLogin: () => request<LoginState>('GET', '/login'),
+  signOut: () => request<void>('DELETE', '/login'),
+  getSyncTicket: () => request<SyncTicket>('POST', '/sync/ticket'),
+  // ここから3つと、端末の一覧は、Accountにだけある。tokenは、サービスでログインした証拠。
+  getSignInServices: () => request<SignInServices>('GET', '/login/services'),
+  signIn: (token: string) => request<void>('POST', '/login', { token }),
+  signInAgain: (token: string) => request<void>('POST', '/login/again', { token }),
+  listDevices: () => request<LoginDevice[]>('GET', '/login/devices'),
+  signOutDevice: (id: string) => request<void>('DELETE', `/login/devices/${id}`),
+  signOutOthers: () => request<void>('DELETE', '/login/devices'),
+
   openSession: () => request<Me>('POST', '/session'),
   agree: (version: string) => request<Me>('POST', '/session/agree', { version }),
   updateProfile: (profile: ProfileUpdate) => request<Me>('PUT', '/account/profile', profile),

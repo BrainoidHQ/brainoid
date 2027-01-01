@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
 import pg from 'pg';
-import { DATABASE_URL, SYNC_ENV, SYNC_PORT } from './playwright.config.ts';
+import { APP_URL, DATABASE_URL, SYNC_ENV, SYNC_PORT } from './playwright.config.ts';
 
 export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]> {
   const client = new pg.Client({ connectionString: DATABASE_URL });
@@ -17,8 +17,8 @@ export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]
 
 export async function resetDatabase(): Promise<void> {
   await query(
-    `truncate users, projects, retired_usernames, drive.files, account.accounts, account.coupons
-     cascade`,
+    `truncate users, projects, retired_usernames, drive.files, account.accounts, account.coupons,
+     account.logins cascade`,
   );
 }
 
@@ -83,7 +83,29 @@ export async function openAs(browser: Browser): Promise<Visitor> {
   return { context, page, problems };
 }
 
+/** サーバーが渡す設定の一部を、変えて見せる。 */
+export async function changeConfig(page: Page, change: Record<string, unknown>): Promise<void> {
+  await page.route('**/api/config', async (route) => {
+    // Nodeは、localhostの下の名前につなげない。設定は、どの住所で聞いても同じ。
+    const response = await fetch(`${APP_URL}/api/config`);
+    await route.fulfill({ json: { ...(await response.json()), ...change } });
+  });
+}
+
+/** Notesにある、ログインの入口。 */
+export const entrance = (page: Page) =>
+  page.getByRole('main').getByRole('link', { name: 'ログイン', exact: true });
+
+/** ログインの画面まで進む。もう出ていれば、何もしない。 */
+export async function openSignIn(page: Page): Promise<void> {
+  const field = page.getByLabel('開発用のメールアドレス');
+  await expect(entrance(page).or(field)).toBeVisible();
+  if (!(await field.isVisible())) await entrance(page).click();
+}
+
+/** Notesの入口か、Accountの画面から、ログインする。 */
 export async function signIn(page: Page, email: string): Promise<void> {
+  await openSignIn(page);
   await page.getByLabel('開発用のメールアドレス').fill(email);
   await page.getByRole('button', { name: 'ログイン', exact: true }).click();
 }
@@ -91,7 +113,10 @@ export async function signIn(page: Page, email: string): Promise<void> {
 /** 初めての人としてログインし、規約に同意して、使い始める。 */
 export async function register(page: Page, email: string): Promise<void> {
   await signIn(page, email);
-  await page.getByRole('button', { name: '同意して使う' }).click();
+  const agree = page.getByRole('button', { name: '同意して使う' });
+  await agree.click();
+  // 登録が済む前に、ほかの画面へ移らないようにする。
+  await expect(agree).toHaveCount(0);
 }
 
 /** withinを渡すと、その中だけを見る。 */

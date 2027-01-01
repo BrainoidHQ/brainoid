@@ -12,11 +12,11 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { canAsk, canRecord, keepsRecordings } from '../ai.ts';
 import { api } from '../api.ts';
-import { useMe } from '../app.tsx';
 import { KindPicker } from '../editor/kind-picker.tsx';
 import { type InsertImages, NoteBody } from '../editor/note-body.tsx';
 import { chooseImages } from '../images/images.ts';
 import { connectionsKey, historyPath, notePath, projectPath, WANTS_NEW } from '../links.ts';
+import { useMe } from '../members.tsx';
 import { Avatar } from '../parts/avatar.tsx';
 import { Confirm } from '../parts/confirm.tsx';
 import { saveFile } from '../parts/download.ts';

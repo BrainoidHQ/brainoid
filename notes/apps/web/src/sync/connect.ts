@@ -1,7 +1,7 @@
 import type { NoteKind } from '@brainoid/contract';
 import { type ConnectionOptions, NoteConnection } from '@brainoid/document';
 import { createYDoc } from '@lexical/y';
-import { ApiError, api, currentToken } from '../api.ts';
+import { ApiError, api } from '../api.ts';
 import { isReplaced } from '../replaced.ts';
 import { listUnsent, openUnsentStore } from './unsent.ts';
 import { syncUrl } from './url.ts';
@@ -16,7 +16,7 @@ export function connectNote(
     ...options,
     url: syncUrl(),
     isReplaced,
-    getToken: currentToken,
+    getToken: getTicket,
   });
 
   let hiding: ReturnType<typeof setTimeout> | undefined;
@@ -34,6 +34,17 @@ export function connectNote(
     window.removeEventListener('online', retry);
   });
   return connection;
+}
+
+/** 同期サーバーは別の住所にあり、cookieが届かない。つなぐたびに、1回だけ使える引換券をもらって渡す。 */
+async function getTicket(): Promise<string | null> {
+  try {
+    return (await api.getSyncTicket()).ticket;
+  } catch (error) {
+    const signedOut = ['unauthenticated', 'invite_required', 'account_disabled'];
+    if (error instanceof ApiError && signedOut.includes(error.code)) return null;
+    throw error;
+  }
 }
 
 /** ノートを作る。作れない相手なら、繰り返さないようにnullを返す。 */

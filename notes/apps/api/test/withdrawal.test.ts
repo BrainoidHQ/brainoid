@@ -208,7 +208,7 @@ describe('退会', () => {
       await until(() => opened, '開く');
       await ok(withdraw(alice));
       await until(() => codes.length > 0, '切れる');
-      expect(codes).toEqual([CLOSE.gone]);
+      expect(codes).toEqual([CLOSE.unauthenticated]);
     } finally {
       await line.close();
     }
@@ -335,8 +335,9 @@ describe('退会したあと', () => {
     expect(await callWithToken(stale)).toMatchObject({ status: 200, body: { id } });
     expect(await callWithToken(stale, '/account', 'DELETE')).toMatchObject(refused);
     expect(await count('users')).toBe(1);
+    // 退会すると、ほかの端末のログインも切れる。前の画面を開いたままでも、また登録してしまうことはない。
     await ok(withdraw(alice));
-    expect(await callWithToken(stale)).toMatchObject(refused);
+    expect(await callWithToken(stale)).toMatchObject({ status: 401 });
     expect(await count('users')).toBe(0);
   });
 

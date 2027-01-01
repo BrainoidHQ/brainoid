@@ -9,12 +9,12 @@ const AUTH_PORT = 9199;
 const PORT = 8180;
 export const SYNC_PORT = 8181;
 export const WORKER_URL = 'http://127.0.0.1:8182';
-const APP_URL = `http://127.0.0.1:${PORT}`;
+/** 製品ごとの住所。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
+export const APP_URL = `http://localhost:${PORT}`;
+export const ACCOUNT_URL = `http://account.localhost:${PORT}`;
 
 const shared = {
   DATABASE_URL,
-  AUTH_PROJECT_ID: 'demo-brainoid',
-  AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
   SIGN_IN_PROVIDERS: 'google,github',
   LOG_LEVEL: 'warn',
 };
@@ -63,11 +63,15 @@ export default defineConfig({
     {
       command: 'node apps/api/dist/jobs/migrate.js && node apps/api/dist/server.js',
       cwd: '..',
-      url: `${APP_URL}/api/ready`,
+      url: `http://127.0.0.1:${PORT}/api/ready`,
       timeout: 30_000,
       env: {
         ...shared,
         PORT: String(PORT),
+        APP_URL,
+        ACCOUNT_URL,
+        AUTH_PROJECT_ID: 'demo-brainoid',
+        AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
         AUTH_API_KEY: 'demo-key',
         AUTH_DOMAIN: 'demo-brainoid.firebaseapp.com',
         SYNC_URL: `ws://127.0.0.1:${SYNC_PORT}/sync`,

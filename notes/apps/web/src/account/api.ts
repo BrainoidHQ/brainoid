@@ -11,7 +11,7 @@ import type {
 import { request } from '../api.ts';
 import { getTerms } from '../terms.ts';
 
-/** AIの残高の問い合わせ。このフォルダーは、いずれAccountの画面に移すので、ノートやプロジェクトのことは何も読み込まない。 */
+/** AIの残高の問い合わせ。Accountの画面が使うので、ノートやプロジェクトのことは何も読み込まない。 */
 export const accountApi = {
   getBalance: () => request<AiAccount>('GET', '/account/balance'),
   listUses: (after: string) =>
@@ -37,5 +37,5 @@ export const accountApi = {
 
 export const balanceKey = ['account', 'balance'];
 export const noticeKey = ['account', 'notice'];
-/** 残高が出る場所。 */
+/** 残高が出る場所。Notesの画面から開くと、Accountの同じ場所へ移る（app.tsx）。 */
 export const BALANCE_PATH = '/account#balance';

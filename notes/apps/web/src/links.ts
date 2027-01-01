@@ -3,7 +3,8 @@
  * ほかの場所は、名前とぶつかる心配をせずに、あとから足せる。
  */
 
-export const ACCOUNT_PATH = '/account';
+/** 退会したあとに、Accountから戻ってくる場所。`#` の後ろに、退会した人の番号を付ける。 */
+export const WITHDRAWN_PATH = '/withdrawn';
 /** 読んでいるWebのページを保存する画面。`?url=…&title=…` を付けて、ほかのアプリから開く。 */
 export const SAVE_PATH = '/save';
 /** 運営する人だけが開ける場所。ほかの画面からは、つながない。 */

@@ -21,9 +21,11 @@ test.beforeEach(resetDatabase);
 /** 同じブラウザのほかのタブで、別の人に入れ替わる。 */
 async function switchTo(tab: Page, email: string): Promise<void> {
   await tab.goto('/account');
-  await tab.getByRole('button', { name: 'ログアウト' }).click();
+  await tab.getByRole('button', { name: 'ログアウト', exact: true }).click();
   await signIn(tab, email);
-  await expect(tab.getByLabel('開発用のメールアドレス')).toBeHidden();
+  await expect(tab.getByRole('heading', { level: 1 })).toHaveText('アカウント');
+  await tab.getByRole('link', { name: 'Brainoid Notesを開く' }).click();
+  await expect(tab.getByRole('heading', { level: 1 })).toHaveText('プロジェクト');
 }
 
 test('ほかのタブで別の人に入れ替わったら、前の人が頼んでいたことを、その人の名前で続けない', async ({

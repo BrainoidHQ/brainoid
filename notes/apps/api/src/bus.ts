@@ -23,6 +23,8 @@ export type BusMessage =
   | { type: 'access'; projectId: string }
   /** 運営する人が、この人の利用を止めた。開いている画面を、すべて確かめ直す。 */
   | { type: 'person'; userId: string }
+  /** このログインを切った。同じログインで開いている画面を、すべて切る。 */
+  | { type: 'login'; loginId: string }
   | {
       type: 'presence';
       from: string;

@@ -2,17 +2,16 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { api } from '../api.ts';
-import { useSession } from '../auth.tsx';
 import { projectPath } from '../links.ts';
+import { describePerson, SignOutButton, usePerson } from '../login.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { AgreementNote } from '../parts/terms-links.tsx';
-import { SignInButton } from './sign-in.tsx';
+import { SignInLink } from './sign-in.tsx';
 
 export function InvitePage() {
   const { hash } = useLocation();
-  // ログインの小窓を挟んでも失わないよう、最初に読んだ値を持ち続ける。
   const [token] = useState(() => hash.slice(1));
-  const { account, signOut } = useSession();
+  const person = usePerson();
   const navigate = useNavigate();
   const queries = useQueryClient();
 
@@ -44,14 +43,14 @@ export function InvitePage() {
       </main>
     );
   }
-  if (!invite.data || account === undefined) return null;
+  if (!invite.data) return null;
 
   return (
     <main className="door">
       <title>{`${invite.data.projectName}への招待 | Brainoid Notes`}</title>
       <h1>{invite.data.projectName}</h1>
       <p>{invite.data.invitedByName}さんが、このプロジェクトに招待しています。</p>
-      {account ? (
+      {person ? (
         <>
           <button
             type="button"
@@ -63,15 +62,13 @@ export function InvitePage() {
           </button>
           <AgreementNote action="参加する" />
           <p className="aside">
-            {account.name}で参加します。
-            <button type="button" className="quiet" onClick={signOut}>
-              別のアカウントにする
-            </button>
+            {describePerson(person)}で参加します。
+            <SignOutButton className="quiet">別のアカウントにする</SignOutButton>
           </p>
           <Notice error={accept.error} />
         </>
       ) : (
-        <SignInButton />
+        <SignInLink className="button primary" hash={`#${token}`} />
       )}
     </main>
   );

@@ -11,7 +11,7 @@ import { type ReactNode, useState } from 'react';
 import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { forgetImages } from '../images/images.ts';
-import { ACCOUNT_PATH, FILES_PATH, notePath, projectPath, TRASH_PATH } from '../links.ts';
+import { FILES_PATH, notePath, projectPath, TRASH_PATH } from '../links.ts';
 import { Confirm } from '../parts/confirm.tsx';
 import { formatDate, formatDay, formatMegabytes, formatTime } from '../parts/format.ts';
 import { MoreButton } from '../parts/more-button.tsx';
@@ -44,7 +44,7 @@ export function FilesPage() {
     <>
       <title>{`${isTrash ? 'ごみ箱' : '画像と録音'} | Brainoid Notes`}</title>
       <nav className="bar">
-        <Link to={ACCOUNT_PATH}>アカウント</Link>
+        <Link to="/">プロジェクト</Link>
       </nav>
       <h1>画像と録音</h1>
       <StorageBar />
@@ -77,7 +77,7 @@ export function FilesPage() {
 const useStorageUse = () =>
   useQuery({ queryKey: [...filesKey, 'use'], queryFn: api.getStorageUse, staleTime: 0 });
 
-/** どれだけ使っているか。アカウントの画面にも出す。 */
+/** どれだけ使っているか。プロジェクトの一覧にも出す。 */
 export function StorageBar() {
   const use = useStorageUse();
   if (!use.data) return <Notice error={use.error} />;

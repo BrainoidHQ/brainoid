@@ -66,7 +66,7 @@ Do this step in the Google Cloud console. A project has only one set of sign-in 
 1. In **Google Auth Platform**, register the app name and contact details. The app name appears when people sign in to any of the products, so choose a name such as "Brainoid". While the publishing status is **Testing**, only registered test users can sign in. Change it to **In production** once you know who will use the service.
 2. Under **Clients**, create a client of the type **Web application**. Set the authorized redirect URI to `https://<project-id>.firebaseapp.com/__/auth/handler`.
 3. Open **Identity Platform** and enable it if necessary. Under **Providers**, add Google, and enter the client ID and secret from the previous step.
-4. In **Identity Platform**, go to **Settings** > **Security** and add the domain of Notes to **Authorized domains**. It is the URL printed by `terraform output app_url`, without `https://`.
+4. In **Identity Platform**, go to **Settings** > **Security** and add the domain of Brainoid Account to **Authorized domains**. It is the URL printed by `terraform output account_url`, without `https://`. People sign in only there, so the domain of Notes is not needed.
 5. On the **Providers** page, open the application setup details and check that `authDomain` is `<project-id>.firebaseapp.com`. If it differs, change `auth_domain` in `infra/terraform/modules/environment/main.tf` and the redirect URI from step 2 to match it.
 
 ## 3. Enable the AI model
@@ -208,24 +208,25 @@ To add `staging` in between later, do both steps for `staging`, and then do them
 
 ### Prepare the domain for prod
 
-`prod` runs on its own domain from the start. The domain remains in the links you share and in the URLs of public notes.
+`prod` runs on its own domains from the start: one for Notes, and one for Brainoid Account, where people sign in. The domain of Notes remains in the links you share and in the URLs of public notes.
 
 > [!WARNING]
-> If you change the domain after people start using the service, none of those links will open.
+> If you change the domain of Notes after people start using the service, none of those links will open.
 
-1. Write the domain in `terraform.tfvars` for `prod` and run `terraform apply`.
+1. Write the domains in `terraform.tfvars` for `prod` and run `terraform apply`.
 
    ```hcl
-   domain = "notes.example.com"
+   domain         = "notes.example.com"
+   account_domain = "account.example.com"
    ```
 
-2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for the domain.
-3. Open `https://<domain>` in a browser. The domain is ready when the certificate error is gone and the Cloud Run sample page appears. The certificate can take several tens of minutes.
-4. Add the domain to **Authorized domains**, as in item 4 of step 2. Add the values from `terraform output github_variables` to the GitHub variables without changing them.
+2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the two domains.
+3. Open `https://<domain>` in a browser for each of them. A domain is ready when the certificate error is gone and the Cloud Run sample page appears. The certificate can take several tens of minutes.
+4. Add the domain of Account to **Authorized domains**, as in item 4 of step 2. Add the values from `terraform output github_variables` to the GitHub variables without changing them.
 
-**Promote the first version only after the sample page appears.** Before that, the deployment cannot check that the server responds, and fails.
+**Promote the first version only after the sample page appears at both.** Before that, the deployment cannot check that the server responds, and fails.
 
-The load balancer in front of the domain costs roughly $18 per month even when nobody uses it.
+The load balancer in front of the domains costs roughly $18 per month even when nobody uses it.
 
 ## 6. Apply infrastructure changes with GitHub Actions
 
@@ -448,7 +449,7 @@ When the database is migrated, the time that is left on a plan becomes a balance
 
 ## Use your own domain for dev or staging
 
-The `run.app` URL is enough for `dev` and `staging`. To use your own domain, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update the GitHub variables, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
+The `run.app` URL is enough for `dev` and `staging`. Brainoid Account then gets the same URL with `account---` in front, which `infra/deploy.sh` sets up with a [traffic tag](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update the GitHub variables, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
 
 ## Troubleshooting
 
@@ -466,12 +467,12 @@ The previous environment is not responding, or `SOURCE_APP_URL` is wrong. Open `
 If the error is `not found`, the deployment in the previous environment did not finish. Run that deployment again. If it is a permission error, check `next_deployer` from item 1 of step 5.
 
 **You want to return to an earlier version by hand.**
-Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. For the sync server, replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
+Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. Without your own domains, add `--update-tags account=<revision>`, so that Brainoid Account returns to the same version. For the sync server, leave out the tag and replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
 
 ### Sign-in and sync
 
 **The sign-in window opens and closes at once with `ログインできませんでした` ("could not sign in").**
-Check that the domain of Notes is in **Authorized domains**, as in item 4 of step 2. If only GitHub fails, check that it is enabled under **Providers** in Identity Platform, and that its callback URL is `https://<project-id>.firebaseapp.com/__/auth/handler`.
+Check that the domain of Brainoid Account is in **Authorized domains**, as in item 4 of step 2. If only GitHub fails, check that it is enabled under **Providers** in Identity Platform, and that its callback URL is `https://<project-id>.firebaseapp.com/__/auth/handler`.
 
 **`オフラインです` ("offline") does not go away.**
 Open `<SYNC_URL>/health` and check that it responds, and look at the logs of `brainoid-notes-sync` in Cloud Run. What people wrote stays in their browsers and is sent once the problem is fixed.

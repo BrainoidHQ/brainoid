@@ -23,6 +23,7 @@ import {
   startApi,
   useApi,
 } from './setup.ts';
+import { until } from './sync-tools.ts';
 
 useApi();
 afterEach(() => vi.useRealTimers());
@@ -250,11 +251,26 @@ describe('ログインした人', () => {
   it('同時に進める数を限り、残りは待たせる。待ちきれない数は断る', async () => {
     await ok(call(alice, 'POST', '/session'));
     const request = limitedApi({ requestsAtOnce: 1, requestsWaiting: 2 });
-    const replies = await statuses(
-      Array.from({ length: 6 }, () => request(alice, 'GET', '/projects')),
-    );
-    expect(replies.toSorted()).toEqual([200, 200, 200, 429, 429, 429]);
-    expect((await request(alice, 'GET', '/projects')).status).toBe(200);
+    const list = async (token: string) => (await request(token, 'GET', '/projects')).status;
+    const token = await signToken(alice);
+    expect(await list(token)).toBe(200);
+    // 最初の1つが終わらないうちに、残りが着くようにする。
+    const blocker = await database.pool.connect();
+    const replies: number[] = [];
+    let all: Promise<unknown>;
+    try {
+      await blocker.query('begin; lock table projects in access exclusive mode');
+      const ask = async () => replies.push(await list(token));
+      all = Promise.all(Array.from({ length: 6 }, ask));
+      await until(() => replies.length === 3, '断られる');
+    } finally {
+      await blocker.query('rollback');
+      blocker.release();
+    }
+    expect(replies).toEqual([429, 429, 429]);
+    await all;
+    expect(replies.slice(3)).toEqual([200, 200, 200]);
+    expect(await list(token)).toBe(200);
   });
 
   it('増やす操作を続けると断る。読むことはできる', async () => {

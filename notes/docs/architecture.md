@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Brainoid Notes saves, syncs, and searches text, and how it checks who may change it.
+This document explains how Brainoid Notes saves, syncs, and searches text, how people stay signed in, and how the server checks who may change what.
 
 ## How text is saved
 
@@ -19,7 +19,27 @@ An open page keeps receiving text, so the sync server also stops pages that may 
 
 - **A removed or suspended person is disconnected at once.** The server that made the change notifies every sync server, and each one checks its open pages again. While that check runs, no text is sent.
 - **While these notifications are interrupted, access is checked before each delivery.** After reconnecting, the server checks every open page before it sends the text that it missed.
-- **A connection ends when its sign-in token expires**, after one hour. The page reconnects with a new token by itself.
+- **A connection ends at once when its login ends**, whether the person signs out, signs that device out on the account page, or deletes the account. An open connection also checks its login every hour.
+
+## Products and signing in
+
+Brainoid Notes and Brainoid Account look like separate products, each with its own address, but one server answers for both. It looks at the address of each request (`APP_URL` or `ACCOUNT_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account, and devices, the profile, and account deletion cannot be reached at the address of Notes. An address that belongs to no product answers only the health checks.
+
+People sign in only at Account. It is the only page that loads Firebase Authentication, and it keeps nothing from it:
+
+1. Notes keeps a secret in a cookie and sends the browser to Account with a challenge made from it.
+2. If the browser is not signed in to Account yet, the person signs in with Google or GitHub. The server checks that result once and then adds a row to `account.logins`, one for each browser.
+3. Account sends the browser back to Notes with a pass. A pass works once, for 60 seconds, and only together with the secret from step 1, so a stolen pass is useless.
+4. Notes exchanges the pass for a cookie of its own.
+
+The cookies contain random characters, and the database keeps only hashes of them. Scripts on the page cannot read them, and each one works only at the address of its product. Ending a login ends it for every product at once.
+
+- **A login lasts while it is used**, for up to a year, and ends after 90 days without use. People who sign in but never register are forgotten after a day.
+- **A change must come from a page of the same product.** The server checks where a request comes from, and the page names the person it was opened for. If someone else signs in from another tab, requests from the old page are refused.
+- **The sync server has an address of its own**, where the cookie does not arrive. The page asks the API for a pass and shows it when it connects.
+- **Some actions need a fresh sign-in.** Deleting the account and changing the ways to sign in ask the person to sign in again.
+
+To add a product, add its name to `PRODUCTS` in `packages/account/src/login/contract.ts` and give it an address. The code for signing in is in `packages/account/src/login` and `apps/api/src/http/login.ts`.
 
 ## Who may change what
 

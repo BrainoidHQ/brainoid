@@ -141,7 +141,7 @@ test('Androidの共有ボタンに出すための設定を、ブラウザが読�
 
 test('何も届かずに開くと、共有ボタンとブックマークから開く方法を見せる', async ({ browser }) => {
   const { context, page, problems } = await start(browser);
-  await page.goto('/account');
+  await page.goto('/');
   await page.getByRole('link', { name: '使い始める方法' }).click();
   await expect(page).toHaveURL(/\/save$/);
   await expect(page.getByRole('heading', { name: 'iPhoneの共有ボタンから開く' })).toBeVisible();

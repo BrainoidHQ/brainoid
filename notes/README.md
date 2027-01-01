@@ -47,10 +47,12 @@ In another terminal:
 
 ```sh
 pnpm db:migrate
-pnpm dev                  # http://localhost:5173
+pnpm dev                  # Notes: http://localhost:5173, Account: http://account.localhost:5173
 ```
 
-Sign in with the email address you put in `.env`, and leave the service (`サービス`) on Google. Your machine does not connect to Google or GitHub: the stand-in for sign-in accepts any address without checking it, so the server refuses to start with it when `NODE_ENV=production`. As in production, it treats addresses from GitHub as unverified, so `ALLOWED_EMAILS` and `ADMIN_EMAILS` do not apply to them. `SIGN_IN_PROVIDERS` in `.env` chooses which services appear.
+Choose "Sign in" (`ログイン`), which takes you to Brainoid Account, and sign in there with the email address you put in `.env`. Leave the service (`サービス`) on Google. You then return to Notes. If your browser cannot open `account.localhost`, see [Development](docs/development.md#two-addresses-on-your-machine).
+
+Your machine does not connect to Google or GitHub: the stand-in for sign-in accepts any address without checking it, so the server refuses to start with it when `NODE_ENV=production`. As in production, it treats addresses from GitHub as unverified, so `ALLOWED_EMAILS` and `ADMIN_EMAILS` do not apply to them. `SIGN_IN_PROVIDERS` in `.env` chooses which services appear.
 
 ### AI on your machine
 
@@ -84,8 +86,8 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | Path                | Contents                                                                       |
 | ------------------- | ------------------------------------------------------------------------------ |
 | `apps/api`          | The API, sync, and AI servers. Also serves the web app and runs scheduled jobs |
-| `apps/web`          | The web app                                                                    |
-| `packages/account`  | The AI balance. It will be shared by other Brainoid products                   |
+| `apps/web`          | The web apps: Brainoid Notes, and Brainoid Account in `src/account`            |
+| `packages/account`  | Brainoid Account: sign-in and the AI balance, shared by Brainoid products      |
 | `packages/contract` | Types and validation shared by the API and the web app                         |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
 | `packages/drive`    | Where images and recordings are kept                                           |
@@ -100,8 +102,8 @@ GitHub reads its settings only from the top of the repository, so the workflows 
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [Notes](docs/notes.md)                                | Learn how writing, types, properties, links, import and export, and mentions behave              |
 | [AI and agents](docs/ai.md)                           | Learn what AI and agents can do, what they are prevented from doing, and how to change the model |
-| [Administration](docs/administration.md)              | Run the service: public pages, terms, account deletion, AI balances, and usage limits            |
-| [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched                                               |
+| [Administration](docs/administration.md)              | Run the service: public pages, terms, sign-in, account deletion, AI balances, and usage limits   |
+| [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched, and how people stay signed in                |
 | [Development](docs/development.md)                    | Upgrade the editor, change the document format, or change the database schema                    |
 | [Setting up Google Cloud](docs/setup-google-cloud.md) | Deploy your own instance and fix common problems                                                 |
 

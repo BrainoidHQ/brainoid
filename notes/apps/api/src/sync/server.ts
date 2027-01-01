@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
+import { findAlive, type Login } from '@brainoid/account';
 import {
   CLOSE,
   type ClientMessage,
@@ -15,7 +16,6 @@ import {
 import { and, inArray } from 'drizzle-orm';
 import { type RawData, type WebSocket, WebSocketServer } from 'ws';
 import { findUser } from '../auth/users.ts';
-import type { VerifyToken } from '../auth/verify.ts';
 import { type BusMessage, publish, type Subscription, subscribe } from '../bus.ts';
 import type { DatabaseHandle } from '../db/client.ts';
 import { notes } from '../db/schema.ts';
@@ -35,7 +35,8 @@ import { Shelf } from './shelf.ts';
 
 export interface SyncOptions {
   database: DatabaseHandle;
-  verify: VerifyToken;
+  /** 画面が名乗った引換券から、だれのログインかを確かめる。使えなければ、unauthenticatedの例外にする。 */
+  admit: (ticket: string) => Promise<Login>;
   version: string;
   limits?: Limits;
   /** つないできた相手のIPアドレスが入るヘッダー。なければ、直接つないできた相手を見る。 */
@@ -52,6 +53,8 @@ const PREPARE_TIMEOUT_MS = 30_000;
  */
 const MAX_OPENING_BYTES = 64 * 1024;
 const MAX_OPENING_MESSAGES = 8;
+/** つないだままにできる時間。過ぎたら、ログインを確かめ直すために、つなぎ直してもらう。 */
+const VISIT_MS = 60 * 60 * 1000;
 const PING_INTERVAL_MS = 30_000;
 const SWEEP_INTERVAL_MS = 60_000;
 const PRESENCE_TTL_MS = 90_000;
@@ -75,6 +78,7 @@ const REBUILD_BATCH = 50;
 /** 開いている人と、開いている途中の人。 */
 interface Visit {
   userId: string;
+  loginId: string;
   noteId: string;
   /** 権限を確かめ終わるまでは、わからない。 */
   projectId: string | null;
@@ -106,7 +110,7 @@ interface Presence {
  */
 export class SyncServer {
   private readonly database: DatabaseHandle;
-  private readonly verify: VerifyToken;
+  private readonly admit: SyncOptions['admit'];
   private readonly instanceId = randomUUID();
   private readonly http: Server;
   private readonly sockets = new WebSocketServer({
@@ -142,9 +146,9 @@ export class SyncServer {
   private isRewriting = false;
   private rebuilding: Promise<void> = Promise.resolve();
 
-  constructor({ database, verify, version, limits = LIMITS, ipHeader }: SyncOptions) {
+  constructor({ database, admit, version, limits = LIMITS, ipHeader }: SyncOptions) {
     this.database = database;
-    this.verify = verify;
+    this.admit = admit;
     this.catchingUp = new CatchingUp(database.db);
     this.refusals = new Refusals(database.db);
     this.limits = limits;
@@ -296,8 +300,8 @@ export class SyncServer {
       ws.close(format < DOCUMENT_FORMAT ? CLOSE.outdated : CLOSE.tryAgain);
       return null;
     }
-    const identity = await this.verify(message.token);
-    const user = await findUser(db, identity);
+    const login = await this.admit(message.token);
+    const user = await findUser(db, login);
     if (ws.readyState !== ws.OPEN) return null;
     if (!user) {
       ws.close(CLOSE.gone);
@@ -310,17 +314,20 @@ export class SyncServer {
       this.refuse({ ws, userId: user.id });
       return null;
     }
-    // 画面は、新しい通行証でつなぎ直す。盗まれた通行証では、つなぎ直せない。
-    const expiring = setTimeout(
-      () => ws.close(CLOSE.tryAgain),
-      identity.expiresAt.getTime() - Date.now(),
-    );
+    // 画面は、新しい引換券でつなぎ直す。使わないまま期限が切れたログインは、ここで気づく。
+    const expiring = setTimeout(() => ws.close(CLOSE.tryAgain), VISIT_MS);
     ws.once('close', () => clearTimeout(expiring));
 
     // 載せてから確かめる。逆にすると、確かめてから載せるまでの間に外された人を、見落とす。
-    const visit: Visit = { userId: user.id, noteId, projectId: null, ws };
+    const { loginId } = login;
+    const visit: Visit = { userId: user.id, loginId, noteId, projectId: null, ws };
     this.visits.add(visit);
     ws.once('close', () => this.visits.delete(visit));
+    // ログアウトした知らせも、載せる前に届いていたかもしれない。
+    if (!(await findAlive(db, [loginId])).has(loginId)) {
+      ws.close(CLOSE.unauthenticated);
+      return null;
+    }
     const projectId = await findOpenableNote(db, user.id, noteId);
     if (!projectId) {
       ws.close(CLOSE.gone);
@@ -531,6 +538,10 @@ export class SyncServer {
       void this.recheck(({ userId }) => userId === message.userId);
       return;
     }
+    if (message.type === 'login') {
+      void this.recheck(({ loginId }) => loginId === message.loginId);
+      return;
+    }
     if (message.type === 'links') {
       void this.announceLinks(message.projectId, message.keys);
       return;
@@ -606,15 +617,21 @@ export class SyncServer {
     }
   }
 
-  /** 参加者でなくなった人、利用を止められた人、消えたノートを開いている人を、その場で切る。 */
+  /** 参加者でなくなった人、利用を止められた人、ログアウトした人、消えたノートを開いている人を、その場で切る。 */
   private async recheck(isAffected: (visit: Visit) => boolean): Promise<void> {
     const affected = [...this.visits].filter(isAffected);
     if (!affected.length) return;
+    const { db } = this.database;
+    const alive = findAlive(db, [...new Set(affected.map(({ loginId }) => loginId))]);
     const rechecked = Promise.all(
-      affected.map(async ({ userId, noteId, ws }) => {
+      affected.map(async ({ userId, loginId, noteId, ws }) => {
         try {
-          const allowed = await findOpenableNote(this.database.db, userId, noteId);
-          if (!allowed) ws.close(CLOSE.gone);
+          const [logins, allowed] = await Promise.all([
+            alive,
+            findOpenableNote(db, userId, noteId),
+          ]);
+          if (!logins.has(loginId)) ws.close(CLOSE.unauthenticated);
+          else if (!allowed) ws.close(CLOSE.gone);
         } catch (err) {
           log.error({ err, noteId }, '権限を確かめられないので、つなぎ直してもらいます');
           ws.close(CLOSE.tryAgain);

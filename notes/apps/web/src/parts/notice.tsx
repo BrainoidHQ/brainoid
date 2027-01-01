@@ -1,9 +1,7 @@
-import { FirebaseError } from 'firebase/app';
 import { Link } from 'react-router';
 import { BALANCE_PATH } from '../account/api.ts';
 import { usesBalance } from '../ai.ts';
-import { ApiError } from '../api.ts';
-import { describeSignInError } from '../auth.tsx';
+import { ApiError, Explained } from '../api.ts';
 import { FILES_PATH } from '../links.ts';
 
 interface NoticeProps {
@@ -35,7 +33,6 @@ export function Notice({ error, onRetry }: NoticeProps) {
 
 function describe(error: unknown): string | null {
   if (!error) return null;
-  if (error instanceof ApiError) return error.message;
-  if (error instanceof FirebaseError) return describeSignInError(error);
+  if (error instanceof Explained) return error.message || null;
   return '問題が起きました。ページを読み込み直してください';
 }

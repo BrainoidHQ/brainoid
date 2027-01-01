@@ -1,4 +1,5 @@
-import { SIGN_IN_PROVIDERS, type Terms, termsVersionSchema } from '@brainoid/contract';
+import { SIGN_IN_PROVIDERS } from '@brainoid/account/contract';
+import { type Terms, termsVersionSchema } from '@brainoid/contract';
 import type { DriveSettings } from '@brainoid/drive';
 import { z } from 'zod';
 import { EFFORTS } from './ai/model.ts';
@@ -157,8 +158,13 @@ const termsSchema = z
     })),
   );
 
+const address = z.url({ protocol: /^https?$/ });
+
 const serverSchema = askingSchema.extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  /** 製品ごとの住所。1つのサーバーが、どの住所に来たかを見て、どの製品として答えるかを決める（http/places.ts）。 */
+  APP_URL: address.default('http://localhost:5173'),
+  ACCOUNT_URL: address.default('http://account.localhost:5173'),
   PORT: z.coerce.number().int().default(8080),
   LOG_LEVEL: z.string().default('info'),
   APP_VERSION: z.string().default('dev'),
@@ -189,8 +195,6 @@ const syncSchema = serverSchema.pick({
   NODE_ENV: true,
   PORT: true,
   APP_VERSION: true,
-  AUTH_PROJECT_ID: true,
-  AUTH_EMULATOR_URL: true,
   SIGN_IN_PROVIDERS: true,
   CLIENT_IP_HEADER: true,
   LIMITS_SCALE: true,
@@ -236,7 +240,19 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
   const env = serverSchema.parse(withCloudRun(source));
-  return withWholeQueue(withoutLocalFiles(withoutEmulatorInProduction(env)));
+  return withWholeQueue(withoutLocalFiles(withSafeAddresses(withoutEmulatorInProduction(env))));
+}
+
+/** cookieは住所ごとに分かれる。住所が同じだと分けられず、httpだと、途中で読まれてしまう。 */
+function withSafeAddresses(env: ServerEnv): ServerEnv {
+  const urls = [env.APP_URL, env.ACCOUNT_URL].map((value) => new URL(value));
+  if (new Set(urls.map(({ host }) => host)).size < urls.length) {
+    throw new Error('APP_URL と ACCOUNT_URL には、別々の住所を入れてください');
+  }
+  if (env.NODE_ENV === 'production' && urls.some(({ protocol }) => protocol !== 'https:')) {
+    throw new Error('本番環境では、APP_URL と ACCOUNT_URL に、httpsの住所を入れてください');
+  }
+  return env;
 }
 
 /**
@@ -296,11 +312,11 @@ function withoutLocalFiles<T extends FilesEnv & { NODE_ENV: string }>(env: T): T
 }
 
 export function parseSyncEnv(source: NodeJS.ProcessEnv): SyncEnv {
-  return withoutEmulatorInProduction(syncSchema.parse(withCloudRun(source)));
+  return syncSchema.parse(withCloudRun(source));
 }
 
-/** エミュレーターのトークンには署名がない。本番で受け付けると、誰にでもなりすませる。 */
-function withoutEmulatorInProduction<T extends SyncEnv>(env: T): T {
+/** エミュレーターの通行証には署名がない。本番で受け付けると、誰にでもなりすませる。 */
+function withoutEmulatorInProduction(env: ServerEnv): ServerEnv {
   if (env.NODE_ENV === 'production' && env.AUTH_EMULATOR_URL) {
     throw new Error('本番環境では AUTH_EMULATOR_URL を設定できません');
   }

@@ -1,3 +1,4 @@
+import type { Identity } from '@brainoid/account';
 import { type Me, NAMELESS, type ProfileUpdate } from '@brainoid/contract';
 import { eq, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
@@ -13,7 +14,6 @@ import {
   termsOf,
 } from './terms.ts';
 import { ensureUsername } from './usernames.ts';
-import type { Identity } from './verify.ts';
 
 export type User = typeof users.$inferSelect;
 
