@@ -9,6 +9,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Lists and cover images](#lists-and-cover-images)
 - [Names and links](#names-and-links)
 - [Days](#days)
+- [Tasks](#tasks)
 - [Import](#import)
 - [Export](#export)
 - [Mentions](#mentions)
@@ -92,6 +93,22 @@ A note whose title is a date, such as `2027年1月5日`, is the note of that day
 
 - **Today.** The link under the project name (`今日`) opens the note of today. The day changes at midnight on the device.
 - **Writing a date.** Choose Date (`日付`) from the `/` menu, or type a word such as `明日` (tomorrow) after `[[`. Both write a link to the day, such as `[[2027年1月5日]]`. A date written as plain text is not a link, so it is never read as a date.
+- **Renaming.** Links to a day keep pointing to the day, even if its note is renamed.
+
+## Tasks
+
+Every open line of a checklist is a task. Open the note named `やること` (tasks) from the link under the project name to see the tasks of the whole project below its text. They are copies: checking a box there checks the line in the note where it was written. A checked line stays in the list, crossed out, until you leave the page, so you can undo a slip.
+
+| Group                    | Tasks                                                                                      |
+| ------------------------ | ------------------------------------------------------------------------------------------ |
+| Until today (`今日まで`) | Tasks with a link to today or to an earlier day                                            |
+| Coming up (`これから`)   | Tasks with a link to a later day, the nearest first                                        |
+| No date (`日付なし`)     | The other tasks, grouped by note. Five lines of each note are shown until you ask for more |
+
+- The note of today also lists the tasks until today, and the note of any other day lists the tasks of that day. If a line links to several days, the earliest one counts.
+- A task that mentions only other members, as in `@username`, is hidden until you choose to see it (`ほかの人の分も見る`).
+- Checklists in notes of the kind Agent or Class are instructions and examples, so they are not collected. Neither are provisional notes written by an agent.
+- Public pages never show collected tasks.
 
 ## Import
 

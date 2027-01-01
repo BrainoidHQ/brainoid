@@ -17,6 +17,7 @@ import {
   findPeopleSchema,
   importSchema,
   inviteTokenSchema,
+  isDay,
   openPaymentSchema,
   type ProjectSummary,
   type PublicConfig,
@@ -25,6 +26,7 @@ import {
   requestRewriteSchema,
   stopPersonSchema,
   stopPublicationSchema,
+  tickTaskSchema,
   updateAccountSchema,
   updateMemberSchema,
   updateNoteSchema,
@@ -85,6 +87,7 @@ import {
   listStops,
   stopPublication,
 } from '../notes/stopping.ts';
+import { listTasks, tickTask } from '../notes/tasks.ts';
 import { exportNote, exportProject, importNotes } from '../notes/transfer.ts';
 import {
   applyCoupon,
@@ -507,6 +510,22 @@ function noteRoutes(asking: AskingDependencies, limited: HttpLimits): Hono<NoteE
       const by = c.req.query('by') ?? '';
       return c.json(await collectNotes(db, project, c.req.query('title') ?? '', by));
     })
+    .get('/tasks', fresh, async (c) => {
+      const from = c.req.query('from');
+      return c.json(
+        await listTasks(db, c.get('project'), c.get('user').id, {
+          on: readDay(c, 'on'),
+          until: readDay(c, 'until'),
+          from: from === undefined ? from : readId(from),
+          isAll: c.req.query('all') === '1',
+        }),
+      );
+    })
+    .post('/tasks/tick', limited.changing(1), writing, async (c) => {
+      const ticked = await readJson(c, tickTaskSchema);
+      await tickTask(db, c.get('project'), c.get('user').id, ticked);
+      return c.body(null, 204);
+    })
     .get('/search', fresh, async (c) => {
       const project = c.get('project');
       return c.json(await searchNotes(db, project, c.req.query('q') ?? '', readSkip(c)));
@@ -707,6 +726,12 @@ async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.o
 
 const skipSchema = z.coerce.number().int().min(0).max(10_000).catch(0);
 const readSkip = (c: Context) => skipSchema.parse(c.req.query('skip'));
+
+function readDay(c: Context, name: string): string | undefined {
+  const day = c.req.query(name);
+  if (day !== undefined && !isDay(day)) throw new AppError('bad_request', '日付を読み取れません');
+  return day;
+}
 
 function respondInPublic(c: Context, shown: PublicNote | PublicNoteList): Response {
   const body = JSON.stringify(shown);

@@ -44,6 +44,8 @@ import type {
   RewriteRequest,
   Role,
   SearchPage,
+  TaskList,
+  TickTask,
   UndoneRun,
   UsedCoupon,
   Withdrawal,
@@ -104,6 +106,16 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const response = await send(method, path, body);
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T);
+}
+
+export interface TaskQuery {
+  /** この日付のものだけ。 */
+  on?: string | undefined;
+  /** この日付までの、過ぎたものも含めたもの。 */
+  until?: string | undefined;
+  /** 一覧を下に出しているノート。本文に見えている行は、重ねて出さない。 */
+  from?: string | undefined;
+  isAll: boolean;
 }
 
 const project = (slug: string) => `/projects/${encodeURIComponent(slug)}`;
@@ -183,6 +195,18 @@ export const api = {
       'GET',
       `${project(slug)}/related?${new URLSearchParams({ title, all: isAll ? '1' : '' })}`,
     ),
+  listTasks: (slug: string, { on, until, from, isAll }: TaskQuery) =>
+    request<TaskList>(
+      'GET',
+      `${project(slug)}/tasks?${new URLSearchParams({
+        ...(on && { on }),
+        ...(until && { until }),
+        ...(from && { from }),
+        ...(isAll && { all: '1' }),
+      })}`,
+    ),
+  tickTask: (slug: string, ticked: TickTask) =>
+    request<void>('POST', `${project(slug)}/tasks/tick`, ticked),
   getCollection: (slug: string, title: string, by: string) =>
     request<NoteCollection>(
       'GET',

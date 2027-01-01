@@ -36,6 +36,13 @@
       "when": 1798629157401,
       "tag": "0004_open_urls",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798799836566,
+      "tag": "0005_note_tasks",
+      "breakpoints": true
     }
   ]
 }

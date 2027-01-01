@@ -888,6 +888,38 @@ export interface RelatedNotes {
   collected: number;
 }
 
+// ---- やること ----
+
+/** この名前のノートを開くと、本文の下に、プロジェクト中の、終わっていないチェックリストの行が集まる。 */
+export const TASKS_TITLE = 'やること';
+
+export interface Task {
+  noteId: string;
+  noteTitle: string;
+  /** そのノートの中での、行の順。 */
+  position: number;
+  /** 行を指す印。行番号ではないので、上に行が足されても、違う行を指さない。 */
+  mark: string;
+  text: string;
+  /** 行に書いた日付。いくつかあれば、いちばん早いもの。なければnull。 */
+  day: string | null;
+}
+
+export interface TaskList {
+  /** 日付の近い順。日付のないものは、その後ろに、最近書いたノートから並べる。 */
+  tasks: Task[];
+  total: number;
+  /** ほかの人にだけ頼んであるので、tasksに入れなかった行の数。 */
+  others: number;
+}
+
+export const tickTaskSchema = z.strictObject({
+  noteId: z.uuid(),
+  mark: z.string().min(1).max(100),
+  isDone: z.boolean(),
+});
+export type TickTask = z.infer<typeof tickTaskSchema>;
+
 export interface CollectedNote extends ListedNote {
   /** NoteCollectionのcolumnsと同じ順の、このノートの欄にある値。 */
   values: string[][];

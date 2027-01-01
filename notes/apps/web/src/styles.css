@@ -1757,6 +1757,7 @@ label.check input:not(.body) {
 
 /* 上に別の欄があるなら、その罫線で足りる。 */
 .agent ~ .related,
+.tasks ~ .related,
 .proposals ~ .related {
   margin-top: 0;
   border-top: 0;
@@ -1791,6 +1792,114 @@ label.check input:not(.body) {
   display: inline-block;
   margin-top: calc(var(--line) / 2);
   font-size: 0.875rem;
+}
+
+/* ---- やること ---- */
+
+.task-list {
+  list-style: none;
+}
+
+.task {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+/* 指でも押しやすいように、四角の周りまで広げる。 */
+.task > label {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: calc(var(--line) + 1rem);
+  margin-inline-start: -0.75rem;
+  cursor: pointer;
+}
+
+/* 本文のチェックリストの四角と、同じ見た目にする。 */
+.task input[type="checkbox"] {
+  appearance: none;
+  display: block;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid var(--quiet);
+  border-radius: 0.25rem;
+  background: var(--paper);
+  color: var(--on-ai);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 0.8125rem;
+  text-align: center;
+  cursor: pointer;
+}
+
+.task input[type="checkbox"]:checked {
+  border-color: var(--ai);
+  background: var(--ai);
+}
+
+.task input[type="checkbox"]:checked::before {
+  content: "✓";
+}
+
+.task > :not(label) {
+  padding-block: 0.5rem;
+}
+
+/* 書いてあるノートの名前は、入り切らなければ、名前の途中で折り返さずに、次の行に回す。 */
+.task > .body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 0.75rem;
+}
+
+.task[data-done] .task-text {
+  color: var(--quiet);
+  text-decoration: line-through;
+}
+
+.task-from {
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  text-decoration: none;
+}
+
+.task a.meta,
+.task-source h3 a {
+  text-decoration: none;
+}
+
+.task :is(.task-from, a.meta):hover,
+.task-source h3 a:hover {
+  text-decoration: underline;
+}
+
+.task:not([data-done]) .meta[data-past] {
+  color: var(--shu);
+}
+
+.task-source {
+  margin-top: calc(var(--line) / 2);
+}
+
+.related .task-source h3 {
+  font-size: 0.9375rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.tasks > button.quiet,
+.task-source > button.quiet {
+  margin: 0.25rem 0 0 -0.5rem;
+}
+
+.tasks > button + section {
+  margin-top: calc(var(--line) / 2);
 }
 
 /* プロジェクトの最初の画面の、名前の下。 */

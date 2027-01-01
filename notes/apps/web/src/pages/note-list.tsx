@@ -5,6 +5,7 @@ import {
   noteTitleSchema,
   type ProjectSummary,
   type SearchResult,
+  TASKS_TITLE,
 } from '@brainoid/contract';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
@@ -48,13 +49,16 @@ function NoteList({ project }: { project: ProjectSummary }) {
   );
 }
 
-/** いつも使うノートへの入口。まだなければ、書き始めたときにできる。改名した別のノートには行かない。 */
+/** いつも使う2つのノートへの入口。まだなければ、書き始めたときにできる。改名した別のノートには行かない。 */
 function Shortcuts({ slug }: { slug: string }) {
   const today = useToday();
   return (
     <nav className="shortcuts" aria-label="いつも使うノート">
       <Link to={notePath(slug, dayTitle(today))} state={WANTS_NEW}>
         今日 {dayLabel(today)}
+      </Link>
+      <Link to={notePath(slug, TASKS_TITLE)} state={WANTS_NEW}>
+        {TASKS_TITLE}
       </Link>
     </nav>
   );

@@ -22,10 +22,12 @@ interface RelatedProps {
   title: string;
   /** まだないノート。同期サーバーから知らせが来ないので、ときどき見に行く。 */
   isDraft: boolean;
+  /** もう上に並んでいるノート。ただのリンクとしては、重ねて並べない。 */
+  shown?: ReadonlySet<string> | undefined;
 }
 
 /** 本文の下に出る、つながっているノート。何もつながっていなければ、何も出さない。 */
-export function Related({ slug, title, isDraft }: RelatedProps) {
+export function Related({ slug, title, isDraft, shown }: RelatedProps) {
   const [isAll, setIsAll] = useState(false);
   const related = useQuery({
     queryKey: [...connectionsKey(slug), 'related', title, isAll],
@@ -36,7 +38,10 @@ export function Related({ slug, title, isDraft }: RelatedProps) {
   });
   // 読めなくても本文は書ける。じゃまをせず、次に読めたときに出す。
   if (!related.data) return null;
-  const { linking, shared, collected } = related.data;
+  const { shared, collected } = related.data;
+  const linking = shown?.size
+    ? related.data.linking.flatMap((group) => withoutShown(group, shown))
+    : related.data.linking;
   if (!linking.length && !shared.length && !collected) return null;
 
   return (
@@ -55,6 +60,13 @@ export function Related({ slug, title, isDraft }: RelatedProps) {
       ))}
     </aside>
   );
+}
+
+function withoutShown(group: LinkingNotes, shown: ReadonlySet<string>): LinkingNotes[] {
+  if (group.relation) return [group];
+  const notes = group.notes.filter(({ id }) => !shown.has(id));
+  const total = group.total - (group.notes.length - notes.length);
+  return total > 0 ? [{ ...group, notes, total }] : [];
 }
 
 function Linking(props: { slug: string; group: LinkingNotes; onShowAll: (() => void) | null }) {

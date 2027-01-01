@@ -471,6 +471,29 @@ export const links = pgTable(
   ],
 );
 
+/** 終わっていないチェックリストの行の写し。「やること」と、日付のノートに集めて見せる。 */
+export const noteTasks = pgTable(
+  'note_tasks',
+  {
+    noteId: noteId(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    /** 本文の中での、行の順。 */
+    position: integer().notNull(),
+    /** 行を指す印（notes/tasks.ts）。 */
+    mark: text().notNull(),
+    text: text().notNull(),
+    day: date(),
+    /** 行に書いてある `@名前` の、比べるための形。 */
+    mentions: text().array().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.noteId, table.position] }),
+    index('note_tasks_project_idx').on(table.projectId, table.day),
+  ],
+);
+
 /**
  * プロパティの欄の写し。リンクでない値も入る。型は入れない。
  * クラスのノートの分は、プロパティの定義になる。
@@ -503,6 +526,8 @@ export const noteSearch = pgTable(
     folded: text().notNull(),
     /** foldedに出てくる1文字と2文字。プロジェクトごとに違う数にして、混ざらないようにする。 */
     grams: integer().array().notNull(),
+    /** この番号までの本文から、やることを集めた。表を足す前からあるノートは-1で、一度だけ集め直す。 */
+    tasksSeq: sequence().notNull().default(-1),
   },
   (table) => [index('note_search_grams_idx').using('gin', table.grams)],
 );

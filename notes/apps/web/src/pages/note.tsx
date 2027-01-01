@@ -25,7 +25,7 @@ import { TitleField } from '../parts/title-field.tsx';
 import { InProject } from './in-project.tsx';
 import { Provisional } from './provisional.tsx';
 import { PublicationDialog, PublicMark } from './publication.tsx';
-import { Related } from './related.tsx';
+import { Below } from './tasks.tsx';
 
 export const noteQuery = (slug: string, title: string) => [
   'projects',
@@ -251,7 +251,7 @@ function OpenedNote({
         <Title title={title} onCommit={(next) => rename.mutate(next)} />
         <Notice error={rename.error ?? changeKind.error} />
       </NoteBody>
-      <Related slug={slug} title={title} isDraft={note === null} />
+      <Below slug={slug} title={title} noteId={note?.id ?? null} />
     </>
   );
 }

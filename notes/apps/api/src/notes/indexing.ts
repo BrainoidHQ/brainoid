@@ -27,6 +27,7 @@ import {
   noteSearch,
   noteSnapshots,
   notes,
+  noteTasks,
   noteUpdates,
 } from '../db/schema.ts';
 import { timed } from '../limits/work.ts';
@@ -36,8 +37,9 @@ import { type PropertyChange, recordArrival, recordChanges } from './arrivals.ts
 import { holdNote, loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepNotes } from './keeping.ts';
+import { type FoundTask, findTasks, placesOf } from './task-lines.ts';
 
-/** 欄と本文から作る写し：一覧の書き出し、リンク、プロパティ、検索、履歴の版。いつでも作り直せる。 */
+/** 欄と本文から作る写し：一覧の書き出し、リンク、プロパティ、やること、検索、履歴の版。いつでも作り直せる。 */
 
 const EXCERPT_LENGTH = 120;
 /** この間の編集は、履歴では1つの版にまとめる。 */
@@ -57,10 +59,11 @@ export async function indexNote(
     const note = await holdNote(tx, noteId);
     if (!note) return;
     const [search] = await tx
-      .select({ seq: noteSearch.seq })
+      .select({ seq: noteSearch.seq, tasksSeq: noteSearch.tasksSeq })
       .from(noteSearch)
       .where(eq(noteSearch.noteId, noteId));
-    if (note.indexedSeq >= note.lastSeq && search && search.seq >= note.lastSeq) return;
+    const reached = Math.min(note.indexedSeq, search?.seq ?? -1, search?.tasksSeq ?? -1);
+    if (reached >= note.lastSeq) return;
 
     let facts: NoteFacts = NO_FACTS;
     let lines: Line[] = [];
@@ -97,6 +100,11 @@ export async function indexNote(
       }
     }
     await saveSearch(tx, note, note.lastSeq, bodyText(withFacts(withoutImages(facts), lines)));
+    await saveTasks(
+      tx,
+      note,
+      timed(() => findTasks(lines)),
+    );
     await tx
       .update(notes)
       .set({
@@ -313,7 +321,8 @@ async function saveProperties(
 /** このノートがつながっている先の、関連ノート欄を開いている人に知らせる。 */
 export async function announceNote(tx: Queryable, note: { id: string; projectId: string }) {
   const found = await tx.select().from(links).where(eq(links.sourceId, note.id));
-  await announceLinks(tx, note.projectId, found);
+  const tasks = await tx.select().from(noteTasks).where(eq(noteTasks.noteId, note.id));
+  await announceLinks(tx, note.projectId, found, ...placesOf(tasks));
 }
 
 const KEYS_PER_MESSAGE = 20;
@@ -329,6 +338,27 @@ async function announceLinks(
   for (let n = 0; n < keys.length; n += KEYS_PER_MESSAGE) {
     await publish(tx, { type: 'links', projectId, keys: keys.slice(n, n + KEYS_PER_MESSAGE) });
   }
+}
+
+// ---- やること ----
+
+/** やることの写しを入れ替え、増えたか減った行が並ぶところに知らせる。saveSearchの後に呼ぶ。 */
+async function saveTasks(tx: Queryable, note: NoteRow, found: FoundTask[]): Promise<void> {
+  const before = await tx.delete(noteTasks).where(eq(noteTasks.noteId, note.id)).returning();
+  if (found.length) {
+    await tx
+      .insert(noteTasks)
+      .values(found.map((task) => ({ ...task, noteId: note.id, projectId: note.projectId })));
+  }
+  await tx.update(noteSearch).set({ tasksSeq: note.lastSeq }).where(eq(noteSearch.noteId, note.id));
+  // 同じ印なら、文字も、日付も、頼んだ人も同じ。
+  const marksOf = (list: readonly { mark: string }[]) => new Set(list.map(({ mark }) => mark));
+  const [old, now] = [marksOf(before), marksOf(found)];
+  const changed = [
+    ...before.filter(({ mark }) => !now.has(mark)),
+    ...found.filter(({ mark }) => !old.has(mark)),
+  ];
+  await announceLinks(tx, note.projectId, [], ...placesOf(changed));
 }
 
 // ---- 検索 ----
@@ -406,13 +436,19 @@ export async function findUnindexed(db: Queryable, olderThan: Date, limit = 50):
   return rows.map((row) => row.id);
 }
 
-/** 検索の写しがないか、古いノート。写しの作り方が変わったときに起きる。 */
+/** 検索かやることの写しがないか、古いノート。写しの作り方が変わったときに起きる。 */
 export async function findUnsearchable(db: Queryable, limit = 50): Promise<string[]> {
   const rows = await db
     .select({ id: notes.id })
     .from(notes)
     .leftJoin(noteSearch, eq(noteSearch.noteId, notes.id))
-    .where(or(isNull(noteSearch.noteId), lt(noteSearch.seq, notes.indexedSeq)))
+    .where(
+      or(
+        isNull(noteSearch.noteId),
+        lt(noteSearch.seq, notes.indexedSeq),
+        lt(noteSearch.tasksSeq, notes.indexedSeq),
+      ),
+    )
     .limit(limit);
   return rows.map((row) => row.id);
 }

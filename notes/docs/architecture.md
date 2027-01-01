@@ -31,6 +31,12 @@ Checking access once, when a request arrives, is not enough. The request may wai
 
 Always lock in the same order: the person, the project, the membership, and then notes. Reads that take long check access again before they answer.
 
+## Tasks
+
+Open checklist lines are copied to `note_tasks` together with the other derived data. A request to check a task names the line by a hash of its text and its place among the lines with the same text (`apps/api/src/notes/task-lines.ts`), not by its line number. If someone adds a line above it in the meantime, the right line is still checked. If someone rewrites the line itself, the request fails and nothing changes.
+
+If you change which lines are collected or what is stored about them, add a migration that sets `note_search.tasks_seq` to -1. The sync server collects the tasks of every note again when it starts.
+
 ## Search
 
 The search index (`note_search`) splits text into pairs of characters. A search narrows down the candidates with the index and then checks them against the text. It uses no PostgreSQL extensions.

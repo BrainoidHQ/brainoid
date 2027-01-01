@@ -1,4 +1,5 @@
 import {
+  DAY_TITLE,
   type DeletedNote,
   isTypeRelation,
   type NoteKind,
@@ -33,6 +34,12 @@ const REWRITE_LIMIT_MS = 3_000;
 const TITLE_CONSTRAINT = 'notes_title_key_idx';
 /** プロパティの名前に使えるタイトル。isRelationNameと同じ決まり。 */
 const RELATION_NAME = '^[^\\s:：\\[\\]]([^:：\\[\\]]{0,39}[^\\s:：\\[\\]])?$';
+
+/**
+ * 改名に付いていくリンクか。日付のノートを「帰省の初日」と改名しても、`[[2027年1月1日]]` は、その日を指したままにする。
+ * 書き換えると、やることの行から、日付がなくなる。
+ */
+const IS_REWRITTEN = sql`a.alias_key !~ ${DAY_TITLE.source}`;
 
 export const summaryColumns = {
   id: notes.id,
@@ -354,7 +361,7 @@ async function workLeft(db: Queryable, project: ProjectSummary, noteId: string):
           select 1 from notes newer
           where newer.project_id = a.project_id and newer.title_key = a.alias_key
             and newer.deleted_at is null
-        )
+        ) and ${IS_REWRITTEN}
     ) linking
     left join lateral (
       select octet_length(state) as bytes from note_snapshots
@@ -388,7 +395,7 @@ export async function rewriteOldLinks(db: Database, limit: number): Promise<numb
       select 1 from notes newer
       where newer.project_id = a.project_id and newer.title_key = a.alias_key
         and newer.deleted_at is null
-    )
+    ) and ${IS_REWRITTEN}
     limit ${limit}
   `);
   for (const { note_id: noteId, old_key: oldKey, title } of old) {
