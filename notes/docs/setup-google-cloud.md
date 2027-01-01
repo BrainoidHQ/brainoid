@@ -100,9 +100,10 @@ ai_balance = {
 | --------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------ |
 | One reply                                                 | `reply`                                  | $0.30                                            |
 | One run of an agent                                       | `agent_run`                              | $0.50                                            |
+| One run that tidies a note                                | `tidy_run`                               | $0.02                                            |
 | Minutes from one recording                                | Not set here. It follows from the length | About $0.42 per hour, plus $0.08                 |
 | One person per month, only without `ai_balance`           | `person_month`                           | $5                                               |
-| All agents that run by themselves for one person, per day | `agent_day`                              | $1                                               |
+| All AI that runs by itself for one person, per day        | `agent_day`                              | $1                                               |
 | Everyone together, per month                              | `total_month`                            | $10 for `dev`, $20 for `staging`, $50 for `prod` |
 | The trials of everyone together, per month, as part of it | `trial_total_month`                      | 40% of `total_month`, which is $20 for `prod`    |
 
@@ -116,8 +117,14 @@ As an extra precaution, set up a budget alert in Google Cloud Billing. To see co
 
 - **Search terms go to an external search service.** When `@AI` or an agent searches the web, the terms are sent to a search service chosen by Anthropic. The region setting below does not apply to them. To prevent this, turn off "Also search the web" (`Webも調べる`) when you approve an agent, and turn off AI in the project settings for `@AI`.
 - **Text used for questions is processed outside Japan.** Claude cannot currently be limited to Tokyo. With the default, `ai_location = "global"`, it runs in any region with free capacity. Set `us` or `eu` to keep processing inside that region, at a price 10% higher.
-
 - **Images and recordings are stored in the region of the service**, Tokyo by default, and stay there until someone deletes them. Images are not sent to AI. For the transcription, recordings are sent to Gemini on Google Cloud, which runs in any region with free capacity, even if you connect directly to Anthropic. The text of the conversation goes to the same place as the text used for questions.
+- **Tidying sends notes without being asked.** In projects where an owner turned it on, the text of a note is sent to Claude each time people stop writing. It is processed in the same place as questions, and nothing goes to a search service. Before you make it available, check that your privacy policy covers this.
+
+### Tidying notes automatically
+
+AI can fill in types and properties after people write. [Tidying notes automatically](ai.md#tidying-notes-automatically) explains what it does. It uses Claude Haiku 5.5, so enable that model in the same way as the one above.
+
+To make it available, write `ai_tidying = true` in the module of the environment's `main.tf` under `environments/`. Owners can then turn it on in the settings of each project. [Measure how well it does](development.md#measuring-how-well-the-ai-fills-in-notes) first. To stop it everywhere at once, remove the line. Values that are already filled in stay, and their marks can still be confirmed or undone.
 
 ### Reading whole articles
 

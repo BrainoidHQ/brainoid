@@ -62,7 +62,7 @@ Migrations run while the previous version of the API is still serving requests. 
 
 ## Measuring how well the AI fills in notes
 
-`apps/api/src/ai/tidying.ts` reads a note and picks a type, property values, and topics from it. Ordinary tests replace the AI with a stand-in, so they cannot tell whether the answers are right. To measure that with a real model, run the 50 sample notes in `apps/api/eval/tidying/samples.ts`. One run with Haiku costs about $0.1.
+`apps/api/src/ai/tidying.ts` reads a note and picks a type, property values, and topics from it. Ordinary tests replace the AI with a stand-in, so they cannot tell whether the answers are right. To measure that with a real model, run the 66 sample notes in `apps/api/eval/tidying/samples.ts`. One run with Haiku costs about $0.03.
 
 ```sh
 gcloud auth application-default login
@@ -71,4 +71,4 @@ AI_PROVIDER=google-cloud AI_PROJECT_ID=<project-id> pnpm --filter @brainoid/api 
 
 If your Google Cloud project has no quota for Claude, connect to Anthropic instead. Sign in to the Claude Console with `ant auth login` ([Claude documentation](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)), leave out the two `AI_` variables, and add `--via anthropic`.
 
-The result lists every wrong or missing value, then the share of filled values that are right. Keep this share at 95% or higher. Run it again before you change the model, the amount of thinking (`--effort`), or the instructions. When you find a mistake in real use, add a made-up note with the same problem to the samples. Never add a real note, because this repository is public.
+Use the same model and effort as `AI_TIDY_MODEL` and `AI_TIDY_EFFORT` in `apps/api/src/env.ts`. The answers differ a little each time, so add `--times 3` to read every sample three times. The result lists every wrong or missing value, then the share of filled values that are right. Keep this share at 95% or higher. Measure again before you change the model, the amount of thinking (`--effort`), or the instructions. When you improve the instructions, look only at the mistakes in `SAMPLES`. `CHECKS` holds notes that the instructions were never adjusted to, so its share shows how well they work on new notes. When you find a mistake in real use, add a made-up note with the same problem to `SAMPLES`. Never add a real note, because this repository is public.

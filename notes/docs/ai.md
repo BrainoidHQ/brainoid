@@ -9,6 +9,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Chatting about the project](#chatting-about-the-project)
 - [Minutes from recordings](#minutes-from-recordings)
 - [Agents](#agents)
+- [Tidying notes automatically](#tidying-notes-automatically)
 - [Changing the model](#changing-the-model)
 
 ## Asking in a note
@@ -22,10 +23,10 @@ Write `@AI` on a line and press Enter, and the reply appears one level below tha
 ### What AI is limited to
 
 - **AI only adds text.** It never changes or deletes text, so when a person writes at the same time, nothing from either side is lost. Delete the reply to stop it.
-- **AI acts only when asked.** Pressing Enter asks only on a line where you have just written the mention yourself. Existing lines, copied lines, and mentions written by AI do nothing. Shift+Enter breaks the line without asking.
+- **`@AI` acts only when asked.** Pressing Enter asks only on a line where you have just written the mention yourself. Existing lines, copied lines, and mentions written by AI do nothing. Shift+Enter breaks the line without asking.
 - **AI reads only the same project and the web.** It writes only its own reply. It cannot add images, because opening the note would then connect to another site. Images become links. It does not see the images in a note either, only their descriptions.
 - **AI uses only URLs that already exist.** A reply can contain, and AI can open, only URLs from search results and links in the notes it read. Other URLs are removed. If AI could build its own URLs, it could send the contents of notes outside by putting them in a URL. AI cannot follow links inside articles either. These rules are in `apps/api/src/ai/web.ts`. A reply that used a web search always lists the pages it used as sources, even if AI forgets to.
-- **Costs are reserved in advance.** Replies and agents have a limit for each run, take the cost from a person's balance, and count toward monthly limits for the whole service. Agents that run by themselves also have a daily and a monthly limit for each person. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the balance counts as used up. When the job ends, only the actual cost is taken, and never more than was reserved. [AI balances](administration.md#ai-balances) explains who pays.
+- **Costs are reserved in advance.** Replies and agents have a limit for each run, take the cost from a person's balance, and count toward monthly limits for the whole service. Agents that run by themselves and tidying notes also share a daily and a monthly limit for each person. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the balance counts as used up. When the job ends, only the actual cost is taken, and never more than was reserved. [AI balances](administration.md#ai-balances) explains who pays.
 
 - **AI stops when the person who asked leaves the project.** It also stops when an owner turns AI off or the project is deleted. What it has already written stays.
 
@@ -155,6 +156,43 @@ Two risks remain. In a project where they are not acceptable, turn off "Also sea
 
 - **Search terms leave the service.** This also applies to questions to `@AI`. AI is told not to put the contents of notes in search terms, but code cannot prevent it.
 - **The site that hosts an image can tell who viewed it.** The browser of everyone who opens the note loads the image directly from that site. The same is true of images that people add by URL, but not of image files that they add to a note, which Brainoid Notes stores itself.
+
+## Tidying notes automatically
+
+AI can keep notes organized without being asked. After a person stops writing, it reads the note and fills in the type, the empty properties, and the topics (`話題`) the note is about. Only values that the note itself states are filled in.
+
+This is off in two places, and both must be on:
+
+- **For the service:** set `ai_tidying = true` in Terraform, or `AI_TIDYING=on` in `.env` on your machine. Until then, nothing about it appears on the screen. [Measure how well the model does](development.md#measuring-how-well-the-ai-fills-in-notes) first.
+- **For each project:** an owner turns on "Tidy automatically" (`自動で整える`) in the project settings. It works only on notes that people write after that.
+
+### When it works
+
+1. The indexer notices that a person changed the note and plans the work (`note_tidying`) for 2 minutes after the last change, and at least 1 hour after the note was last tidied. Text from AI and agents, values filled in by them, and imports do not count.
+2. `/tick` checks the cost limits and puts the job in the same queue as agents. It waits while an agent works on the same note.
+3. The worker gives AI the text of the note without the replies of AI and agents, the classes of the project, and the names in the text that match existing notes (`apps/api/src/ai/tidy-work.ts`). Of image files, it gives only the descriptions. It does not use AI if the text is 30 characters or shorter, or has not changed since the last time apart from spaces and check marks.
+4. Each answer must quote the sentence it is based on. Code drops every value whose quote is not in the note, that does not appear in the quote, or that does not fit the property. A person becomes a topic only if the title names them (`apps/api/src/ai/tidying.ts` and `apps/api/src/ai/evidence.ts`).
+5. What is left is written in one transaction, which first checks that nothing has changed in the meantime (`apps/api/src/notes/tidied.ts`).
+
+Agents, classes, and public notes are never tidied. A note whose title is only a date gets topics but no type, because it usually covers many things.
+
+### What it never does
+
+These rules are enforced by code and by the records in `tidied_fields`, not by instructions to AI.
+
+- **It never changes what people wrote.** It does not touch the text, and it fills in only fields that are empty or that hold nothing but its own values.
+- **Its values are always marked.** Each one has the mark `✦` until a person confirms it. Select the mark to see the sentence it is based on, and choose "Correct" (`合っている`) or "Remove" (`消す`).
+- **One step undoes everything.** "Undo all" (`すべて元に戻す`) removes every value that is still marked. That note is not tidied again.
+- **It does not repeat what a person rejected.** Once someone changes, removes, or confirms a value, that field belongs to people, even if it is empty. AI leaves it alone from then on.
+- **It does not invent types.** It chooses only from the classes that the project has and the ready-made ones. Once someone deletes a class, AI no longer offers it.
+
+If AI cannot be reached, the work is tried again every hour, for up to 6 hours after the last change.
+
+### What it costs
+
+The cost comes from the [balance](administration.md#ai-balances) of the owner who turned it on. With Haiku, one short note costs about $0.0003. Each run has a limit (`tidy_run`), and the daily and monthly limits are the same ones that apply to agents that run by themselves. When a limit is reached or the balance is low, the notes wait until there is enough again. Tidying also stops when that owner is no longer an owner of the project.
+
+It uses a lighter model than replies do. `AI_TIDY_MODEL` and `AI_TIDY_EFFORT` in `apps/api/src/env.ts` hold the default. Measure again before you change either one.
 
 ## Changing the model
 

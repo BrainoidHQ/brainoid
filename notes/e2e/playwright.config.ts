@@ -22,6 +22,8 @@ const shared = {
 export const AUTH_ACCOUNTS_URL = `http://127.0.0.1:${AUTH_PORT}/emulator/v1/projects/demo-brainoid/accounts`;
 /** 定価の1ドル分を250円とする。お試しは、試験の途中で使い切らない額にする。 */
 const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250' };
+/** まだ出していない機能も試す。 */
+const FEATURES = { AI_TIDYING: 'on' };
 /** 録音と画像の置き場。受け取るサーバーと、録音を文字にするワーカーで共有する。 */
 export const FILES_DIR = join(tmpdir(), 'brainoid-e2e-files');
 /** 使い始める前に、同意してもらう規約。 */
@@ -75,6 +77,7 @@ export default defineConfig({
         CONTACT_EMAIL: 'support@example.com',
         TERMS: JSON.stringify([TERMS]),
         ...PRICING,
+        ...FEATURES,
         FILES_DIR,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',
@@ -94,6 +97,7 @@ export default defineConfig({
         WORKER_URL,
         AI_PROVIDER: 'stand-in',
         ...PRICING,
+        ...FEATURES,
         FILES_DIR,
       },
     },

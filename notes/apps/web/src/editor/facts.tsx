@@ -11,6 +11,7 @@ import {
   type PropertyDefinition,
   parseSchedule,
   parseTrigger,
+  TYPE_NAME,
   whenAdded,
   whenChanged,
   whenEdited,
@@ -45,6 +46,8 @@ import { connectionsKey, notePath } from '../links.ts';
 import { ChoiceField, type FieldChoice } from '../parts/choice-field.tsx';
 import { Notice } from '../parts/notice.tsx';
 import { ValueText } from '../parts/value-text.tsx';
+import { useSteadyText } from './steady-text.ts';
+import { type Tidied, TidiedMark, TidiedNote } from './tidied.tsx';
 
 /**
  * タイトルの下の、型とプロパティの欄。
@@ -61,11 +64,14 @@ interface FactsProps {
   editor: LexicalEditor | null;
   /** 本文の行から移したばかりの欄。 */
   taken: string | null;
+  /** AIが自動で入れて、まだだれも触れていない値。 */
+  tidied: Tidied;
   /** 先頭に置く、種類のプルダウン。 */
   children: ReactNode;
 }
 
-export function Facts({ slug, title, kind, facts, editor, taken, children }: FactsProps) {
+export function Facts(props: FactsProps) {
+  const { slug, title, kind, facts, editor, taken, tidied, children } = props;
   const { type, properties } = useFacts(facts);
   const isEditable = useEditable(editor);
   const addPreset = useAddPreset(slug);
@@ -73,6 +79,7 @@ export function Facts({ slug, title, kind, facts, editor, taken, children }: Fac
   const typeClass = useClass(slug, addPreset.isPending ? null : type);
   const [opened, setOpened] = useState<string | null>(null);
   const area = useRef<HTMLDivElement>(null);
+  useSteadyText(area);
 
   // 型を選んだら、そのまま最初の欄に書き始められるようにする。
   const isTypeChosen = useRef(false);
@@ -97,6 +104,25 @@ export function Facts({ slug, title, kind, facts, editor, taken, children }: Fac
       .filter(({ name }) => !defined.has(noteKey(name)))
       .map((property) => ({ definition: null, ...property })),
   ];
+  const isMarked =
+    (type !== null && tidied.quoteOf(TYPE_NAME, type) !== null) ||
+    properties.some(({ name, values }) =>
+      values.some((value) => tidied.quoteOf(name, value) !== null),
+    );
+  /** AIが入れた値に付ける印。人が書いた値なら、何も出さない。 */
+  const markOf = (name: string, value: string, erase: () => void) => {
+    const quote = tidied.quoteOf(name, value);
+    if (quote === null || !facts) return null;
+    return (
+      <TidiedMark
+        value={linkedTitles(value)[0] ?? value}
+        quote={quote}
+        isEditable={isEditable}
+        onConfirm={() => tidied.confirm(name)}
+        onRemove={() => facts.edit(erase)}
+      />
+    );
+  };
   // 自分で「本」のようなノートをクラスにしたときも、用意してあるものから始められるようにする。
   const preset = kind === 'class' && !rows.length ? findPresetClass(title) : undefined;
   return (
@@ -108,6 +134,7 @@ export function Facts({ slug, title, kind, facts, editor, taken, children }: Fac
           <Type
             slug={slug}
             type={type}
+            mark={type !== null && markOf(TYPE_NAME, type, () => facts.setType(null))}
             isEditable={isEditable}
             onChange={(title, isPreset) => {
               isTypeChosen.current = title !== null;
@@ -153,6 +180,7 @@ export function Facts({ slug, title, kind, facts, editor, taken, children }: Fac
               values={values}
               definition={definition}
               facts={facts}
+              markOf={(value) => markOf(name, value, () => facts.removeValue(name, value))}
               isEditable={isEditable}
               isOpened={opened === noteKey(name)}
               onClosed={() => setOpened(null)}
@@ -171,6 +199,8 @@ export function Facts({ slug, title, kind, facts, editor, taken, children }: Fac
           }}
         />
       )}
+      {isMarked && <TidiedNote tidied={tidied} isEditable={isEditable} />}
+      <Notice error={tidied.error} />
       <p className="unseen" role="status">
         {taken && `「${taken}」の欄に移しました`}
       </p>
@@ -238,12 +268,13 @@ function useAddPreset(slug: string) {
 interface TypeProps {
   slug: string;
   type: string | null;
+  mark: ReactNode;
   isEditable: boolean;
   /** isPresetは、用意してあるクラスで、まだノートになっていないかもしれないもの。 */
   onChange(title: string | null, isPreset: boolean): void;
 }
 
-function Type({ slug, type, isEditable, onChange }: TypeProps) {
+function Type({ slug, type, mark, isEditable, onChange }: TypeProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const available = useQuery({
     queryKey: [...connectionsKey(slug), 'preset-classes'],
@@ -260,6 +291,7 @@ function Type({ slug, type, isEditable, onChange }: TypeProps) {
       <span className="fact-type">
         <span className="fact-name">型</span>
         <Link to={notePath(slug, type)}>{type}</Link>
+        {mark}
         {isEditable && (
           <Remove label={`型「${type}」を外す`} onRemove={() => onChange(null, false)} />
         )}
@@ -356,6 +388,7 @@ interface PropertyProps {
   /** 型のクラスで決めた欄。このノートだけの欄ならnull。 */
   definition: PropertyDefinition | null;
   facts: FactsStore;
+  markOf(value: string): ReactNode;
   isEditable: boolean;
   /** 足したばかりの欄。すぐに書き始められるようにする。 */
   isOpened: boolean;
@@ -365,7 +398,7 @@ interface PropertyProps {
 
 function Property(props: PropertyProps) {
   const { slug, kind, name, values, definition, facts, isEditable } = props;
-  const { isOpened, onClosed, isTaken } = props;
+  const { markOf, isOpened, onClosed, isTaken } = props;
   /** 書き直している値。新しく足すなら空、書いていなければnull。 */
   const [editing, setEditing] = useState<string | null>(null);
   const isChanging = editing !== null && values.includes(editing);
@@ -426,6 +459,7 @@ function Property(props: PropertyProps) {
               key={value}
               slug={slug}
               value={value}
+              mark={markOf(value)}
               isEditable={isEditable}
               onEdit={() => setEditing(value)}
               onRemove={() => facts.edit(() => facts.removeValue(name, value))}
@@ -457,13 +491,14 @@ function Property(props: PropertyProps) {
 interface ValueProps {
   slug: string;
   value: string;
+  mark: ReactNode;
   isEditable: boolean;
   onEdit(): void;
   onRemove(): void;
 }
 
 /** リンクは押すと開き、文字は押すと書き直せる。リンクの混じった文には、書き直すボタンを添える。 */
-function Value({ slug, value, isEditable, onEdit, onRemove }: ValueProps) {
+function Value({ slug, value, mark, isEditable, onEdit, onRemove }: ValueProps) {
   const isLink = /^\[\[[^[\]]+\]\]$/.test(value);
   const isText = !linkedTitles(value).length && !readImage(value) && !/https?:\/\//.test(value);
   const name = readImage(value) ? '画像' : isLink ? linkedTitles(value)[0] : value;
@@ -483,6 +518,7 @@ function Value({ slug, value, isEditable, onEdit, onRemove }: ValueProps) {
           <ValueText slug={slug} text={value} />
         </span>
       )}
+      {mark}
       {isEditable && !isText && !isLink && (
         <button type="button" className="quiet" aria-label={`「${name}」を直す`} onClick={onEdit}>
           直す

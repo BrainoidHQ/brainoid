@@ -64,7 +64,7 @@ A stand-in that never connects to the outside answers AI requests, so they cost 
 | `読んで` ("read this"), together with a URL | An answer that read an article                  |
 | `メール` ("email"), in agent instructions   | A warning that the agent cannot do what you ask |
 
-An agent run by the stand-in creates one note, or fills in the empty properties of the note that was added. To use the real Claude, see `AI_PROVIDER` in `.env.example`.
+An agent run by the stand-in creates one note, or fills in the empty properties of the note that was added. To try [tidying notes automatically](docs/ai.md#tidying-notes-automatically), set `AI_TIDYING=on` in `.env`. The stand-in picks a type whose name is in the text and reads properties written like `著者は宮沢賢治。` ("The author is Kenji Miyazawa."). To use the real Claude, see `AI_PROVIDER` in `.env.example`.
 
 For a recording, the stand-in does not listen to the file. It always hears the same short conversation and writes the same minutes. Images and recordings are kept in `FILES_DIR`.
 

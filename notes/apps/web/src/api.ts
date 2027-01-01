@@ -52,6 +52,7 @@ import type {
   StoredFileList,
   TaskList,
   TickTask,
+  TidiedField,
   Transcript,
   UndoneRun,
   Withdrawal,
@@ -167,8 +168,10 @@ export const api = {
   listProjects: () => request<ProjectSummary[]>('GET', '/projects'),
   createProject: (name: string) => request<ProjectSummary>('POST', '/projects', { name }),
   getProject: (slug: string) => request<ProjectSummary>('GET', project(slug)),
-  updateProject: (slug: string, changes: { name?: string; slug?: string; ai?: boolean }) =>
-    request<ProjectSummary>('PATCH', project(slug), changes),
+  updateProject: (
+    slug: string,
+    changes: { name?: string; slug?: string; ai?: boolean; tidies?: boolean },
+  ) => request<ProjectSummary>('PATCH', project(slug), changes),
   deleteProject: (slug: string) => request<void>('DELETE', project(slug)),
   restoreProject: (slug: string) => request<ProjectSummary>('POST', `${project(slug)}/restore`),
 
@@ -380,6 +383,13 @@ export const api = {
     request<LinkSuggestion[]>('GET', `${note(slug, noteId)}/suggestions`),
   decideSuggestion: (slug: string, noteId: string, id: string, accept: boolean) =>
     request<void>('POST', `${note(slug, noteId)}/suggestions/${id}`, { accept }),
+
+  listTidied: (slug: string, noteId: string) =>
+    request<TidiedField[]>('GET', `${note(slug, noteId)}/tidied`),
+  confirmTidied: (slug: string, noteId: string, name: string) =>
+    request<void>('POST', `${note(slug, noteId)}/tidied/confirm`, { name }),
+  undoTidied: (slug: string, noteId: string) =>
+    request<void>('POST', `${note(slug, noteId)}/tidied/undo`),
 
   listVersions: (slug: string, noteId: string) =>
     request<NoteVersion[]>('GET', `${note(slug, noteId)}/versions`),

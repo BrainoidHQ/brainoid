@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { BALANCE_PATH } from '../account/api.ts';
-import { serverHasAi, usesBalance } from '../ai.ts';
+import { serverCanTidy, serverHasAi, usesBalance } from '../ai.ts';
 import { api } from '../api.ts';
 import { useMe } from '../app.tsx';
 import { projectPath, settingsPath } from '../links.ts';
@@ -33,6 +33,7 @@ function Settings({ project }: { project: ProjectSummary }) {
       {isOwner && <Invites project={project} />}
       <PublishedNotes project={project} />
       {serverHasAi() && <Ai project={project} />}
+      {project.ai && serverCanTidy() && <Tidying project={project} />}
       <Transfer project={project} />
       <DeletedNotes project={project} />
       {/* 名前が変わったら、入力欄も新しい値から始める。 */}
@@ -194,7 +195,8 @@ function Ai({ project }: { project: ProjectSummary }) {
         <>
           <p>
             行に<code>@AI</code>
-            と書いてEnterを押すと、下に返事が来ます。聞いたときだけ、そのノートと、つながっているノートの文章をAIに送ります。
+            と書いてEnterを押すと、下に返事が来ます。聞いたとき{project.tidyBy ? 'に' : 'だけ'}
+            、そのノートと、つながっているノートの文章をAIに送ります。
           </p>
           <p>
             ノートだけではわからないときは、Webも調べ、返事に出典を付けます。検索の言葉は、外の検索サービスに送られます。
@@ -220,6 +222,44 @@ function Ai({ project }: { project: ProjectSummary }) {
       {project.role === 'owner' && (
         <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
           {project.ai ? 'AIを使わないようにする' : 'AIを使えるようにする'}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** 書いたノートを、自動で整えるか。 */
+function Tidying({ project }: { project: ProjectSummary }) {
+  const queries = useQueryClient();
+  const isOn = project.tidyBy !== null;
+  const members = useQuery({
+    queryKey: ['projects', project.slug, 'members'],
+    queryFn: () => api.listMembers(project.slug),
+  });
+  const payer = members.data?.find(({ userId }) => userId === project.tidyBy);
+  const change = useMutation({
+    mutationFn: () => api.updateProject(project.slug, { tidies: !isOn }),
+    onSuccess: (updated) => queries.setQueryData(['projects', project.slug], updated),
+  });
+  return (
+    <section>
+      <h2>自動で整える</h2>
+      <p>
+        {isOn
+          ? '書く手が2分止まると、AIがそのノートを読み、型、空いている欄、話題を入れます。'
+          : 'オンにすると、書く手が2分止まったときに、AIがそのノートを読み、型、空いている欄、話題を入れます。'}
+        本文と、人が書いた値は変わりません。AIが入れた値には「✦」が付き、ノートごとに1回で元に戻せます。
+      </p>
+      <p>
+        書いたノートの文章を、聞かなくてもAIに送ることになります。一般公開しているノートは送りません。費用は、
+        {payer ? `オンにした${payer.displayName}` : 'オンにした人'}
+        {usesBalance() ? 'の残高から引きます。' : 'の分に入ります。'}
+        自動で動くAIの上限に達したら、休みます。
+      </p>
+      <Notice error={change.error} />
+      {project.role === 'owner' && (
+        <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
+          {isOn ? '自動で整えるのをやめる' : '自動で整えるようにする'}
         </button>
       )}
     </section>

@@ -55,13 +55,14 @@ try {
     recordings,
     usesBalance,
     images,
+    tidying,
     inviteOnly,
     contactEmail,
     ...terms
   } = await api.config();
   const auth = connectAuth(config);
   syncWith(syncUrl);
-  prepareAi({ ai, recordings, usesBalance });
+  prepareAi({ ai, recordings, usesBalance, tidying });
   prepareImages(images, recordings);
   prepareSignup(inviteOnly);
   prepareContact(contactEmail);

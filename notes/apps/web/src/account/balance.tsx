@@ -116,6 +116,7 @@ const USE_NAMES: Record<string, string> = {
   'notes agent': 'エージェントの自動実行',
   'notes check': 'エージェントの指示の確かめ',
   'notes minutes': '録音からの議事録',
+  'notes tidy': 'ノートを自動で整える',
 };
 const nameOfUse = ({ product, use }: { product: string; use: string }) =>
   USE_NAMES[`${product} ${use}`] ?? 'AI';

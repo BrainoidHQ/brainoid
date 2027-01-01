@@ -94,11 +94,11 @@ Except when accepting an invitation or a coupon, a new account can be registered
 
 AI is charged by use. Each person has a balance in yen, and each use of AI takes what it cost from that balance. There are no plans and no monthly fees. Turn this on with `ai_balance` in Terraform, which sets how many yen one dollar of AI costs. The features for notes never depend on the balance.
 
-- **The person who asked pays.** For `@AI`, rewriting, chat, minutes from a recording, a mention of an agent, and "Run now" (`今すぐ実行`), that is the person who asked. When an agent runs by itself, at a set time or because something happened to a note, the person who approved it pays.
+- **The person who asked pays.** For `@AI`, rewriting, chat, minutes from a recording, a mention of an agent, and "Run now" (`今すぐ実行`), that is the person who asked. When an agent runs by itself, at a set time or because something happened to a note, the person who approved it pays. For [tidying notes automatically](ai.md#tidying-notes-automatically), the owner who turned it on pays.
 - **When the balance runs out, only AI stops.** People can keep writing, and nobody is charged for more.
 - **A failure on our side is free.** If AI was busy, could not be reached, or was interrupted, nothing is taken from the balance. The cost still counts toward `total_month`, because you pay for it.
 - **New people get a trial once.** Signing up again with the same sign-in account does not give it again. The trial and balances that people received expire after six months, and they are used before balances that were bought.
-- **Agents that run by themselves have their own limit.** It starts at 500 yen per month, and each person can set it between 0 and 10,000 yen on the account page. These agents also pause when the balance is below 100 yen, so that some is left for questions. A notice at the top of the screen says so once.
+- **AI that runs by itself has its own limit.** It covers agents that run by themselves and tidying notes. It starts at 500 yen per month, and each person can set it between 0 and 10,000 yen on the account page. This AI also pauses when the balance is below 100 yen, so that some is left for questions. A notice at the top of the screen says so once.
 
 The account page shows the balance, what it was used for this month, and each use. People who can no longer open a note do not see its title there.
 

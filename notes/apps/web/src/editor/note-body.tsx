@@ -46,6 +46,7 @@ import { type OpenRewrite, RewritePanel, readOpenRewrite } from './rewrite-panel
 import { SaveState } from './save-state.tsx';
 import { Suggestions } from './suggestions.tsx';
 import { TableMenu } from './table-menu.tsx';
+import { tidiedKey, useTidied } from './tidied.tsx';
 
 /** 端末の画像を、本文のカーソルの場所に入れる。 */
 export type InsertImages = (files: File[]) => void;
@@ -129,6 +130,10 @@ export function NoteBody(props: NoteBodyProps) {
     void queries.invalidateQueries({ queryKey: recordingsKey(props.slug, props.noteId) });
   };
 
+  const refreshTidied = useRef(() => {});
+  refreshTidied.current = () =>
+    void queries.invalidateQueries({ queryKey: tidiedKey(props.slug, props.noteId) });
+
   useEffect(() => {
     if (!root.current || !caretLayer.current) return;
     const { me, slug, title, noteId, canAsk, autoFocus } = latest.current;
@@ -179,7 +184,10 @@ export function NoteBody(props: NoteBodyProps) {
         carets.show(peers);
         latest.current.onPeers(peers);
       },
-      onNoteChanged: () => latest.current.onChanged(),
+      onNoteChanged() {
+        latest.current.onChanged();
+        refreshTidied.current();
+      },
       onRelatedChanged: () => latest.current.onSaved(),
       onRepliesChanged: () => refreshAi.current(),
     });
@@ -229,6 +237,7 @@ export function NoteBody(props: NoteBodyProps) {
     [editor],
   );
   const facts = (editor && opened.current?.facts) ?? null;
+  const tidied = useTidied(props.slug, props.kind === 'note' ? props.noteId : null);
   return (
     <>
       <SaveState editor={editor} status={status} schema={schema} />
@@ -262,6 +271,7 @@ export function NoteBody(props: NoteBodyProps) {
           facts={facts}
           editor={editor}
           taken={taken}
+          tidied={tidied}
         >
           {props.kindPicker}
         </Facts>

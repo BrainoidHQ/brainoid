@@ -41,6 +41,8 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - A **type** says what the note is about. Give a note one type with any name you like, such as "Book". The note then appears in the list on the note named "Book".
 - A **property** is a field such as "Author" or "Date read". It holds any number of values, and each value is a link or plain text. Properties are stored apart from the text, so the same property never appears twice on a note.
 
+In projects where it is turned on, AI fills in the type and the properties after you stop writing. Its values have the mark `✦`, and you can undo them in one step. See [Tidying notes automatically](ai.md#tidying-notes-automatically).
+
 ### Classes
 
 Set the kind of the note that names a type to Class to choose which properties its notes show and what each one holds, such as a person, a date, or an image. These properties also become the columns of the list.
