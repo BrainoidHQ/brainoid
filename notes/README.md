@@ -29,28 +29,28 @@ Brainoid Notes is under active development.
 
 ## Getting started
 
-You need Node.js 24 (see `.node-version`), Docker, and pnpm. The tests also need `ffmpeg`, as does making minutes with a real model:
+You need Node.js 24 (see `.node-version` at the top of the repository), Docker, and pnpm. The tests also need `ffmpeg`, as does making minutes with a real model:
 
 ```sh
 npm install --global pnpm@12.31.0
 ```
 
-Run all commands in this directory, `notes/`.
+Run all commands at the top of the repository, not in `notes/`.
 
 ```sh
 pnpm install
-cp .env.example .env      # set ALLOWED_EMAILS and ADMIN_EMAILS to your own email address
-pnpm services             # starts the database and a stand-in for sign-in; keep it running
+cp notes/.env.example notes/.env   # set ALLOWED_EMAILS and ADMIN_EMAILS to your own email address
+pnpm services                      # starts the database and a stand-in for sign-in; keep it running
 ```
 
 In another terminal:
 
 ```sh
 pnpm db:migrate
-pnpm dev                  # Notes: http://localhost:5173, Account: http://account.localhost:5173
+pnpm dev                           # Notes: http://localhost:5173, Account: http://account.localhost:5173
 ```
 
-Choose "Sign in" (`ログイン`), which takes you to Brainoid Account, and sign in there with the email address you put in `.env`. Leave the service (`サービス`) on Google. You then return to Notes. If your browser cannot open `account.localhost`, see [Development](docs/development.md#two-addresses-on-your-machine).
+Choose "Sign in" (`ログイン`), which takes you to Brainoid Account, and sign in there with the email address you put in `notes/.env`. Leave the service (`サービス`) on Google. You then return to Notes. If your browser cannot open `account.localhost`, see [Development](docs/development.md#two-addresses-on-your-machine).
 
 Your machine does not connect to Google or GitHub: the stand-in for sign-in accepts any address without checking it, so the server refuses to start with it when `NODE_ENV=production`. As in production, it treats addresses from GitHub as unverified, so `ALLOWED_EMAILS` and `ADMIN_EMAILS` do not apply to them. `SIGN_IN_PROVIDERS` in `.env` chooses which services appear.
 
@@ -87,12 +87,12 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | ------------------- | ------------------------------------------------------------------------------ |
 | `apps/api`          | The API, sync, and AI servers. Also serves the web app and runs scheduled jobs |
 | `apps/web`          | The web apps: Brainoid Notes, and Brainoid Account in `src/account`            |
-| `packages/account`  | Brainoid Account: sign-in and the AI balance, shared by Brainoid products      |
 | `packages/contract` | Types and validation shared by the API and the web app                         |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
-| `packages/drive`    | Where images and recordings are kept                                           |
 | `e2e`               | End-to-end tests in a browser                                                  |
 | `infra`             | Google Cloud infrastructure and deployment scripts                             |
+
+The server also uses two other products: [`account/core`](../account/) for sign-in and the AI balance, and [`drive/core`](../drive/) for images and recordings. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
 
 GitHub reads its settings only from the top of the repository, so the workflows and Dependabot settings are in `.github/workflows/notes-*.yml` and `.github/dependabot.yml`.
 
@@ -113,7 +113,7 @@ Brainoid Notes runs on Google Cloud. [Setting up Google Cloud](docs/setup-google
 
 | Environment | Purpose                                       | When it changes                                                |
 | ----------- | --------------------------------------------- | -------------------------------------------------------------- |
-| `dev`       | Developers try a change right away            | Automatically, when a change to `notes/` reaches `main`        |
+| `dev`       | Developers try a change right away            | Automatically, when a change to the code reaches `main`        |
 | `staging`   | Try the same version calmly before production | When you run `notes-promote.yml` by hand                       |
 | `prod`      | Everyday use                                  | When you run `notes-promote.yml` again, after trying `staging` |
 

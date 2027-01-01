@@ -4,8 +4,8 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { Upload } from '@brainoid/contract';
 import { type Context, Hono } from 'hono';
+import type { Upload } from './contract.ts';
 import {
   attachment,
   type FileSource,

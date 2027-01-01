@@ -115,7 +115,7 @@ If you run Notes for yourself or your team, leave `ai_balance` out. Each person 
 
 ### Where the balance is kept
 
-Balances belong to Brainoid Account, which other Brainoid products will share. The code is in `packages/account` and the tables are in the `account` schema of the same database. Product code calls `hold`, `settle`, and `cancel` from that package and never touches the tables (`apps/api/src/ai/spending.ts`). `account.entries` records every change, and the app can only add to it.
+Balances belong to Brainoid Account, which other Brainoid products will share. The code is in `account/core`, at the top of the repository, and the tables are in the `account` schema of the same database. Product code calls `hold`, `settle`, and `cancel` from that package and never touches the tables (`apps/api/src/ai/spending.ts`). `account.entries` records every change, and the app can only add to it.
 
 ### Coupons
 

@@ -1,3 +1,4 @@
+import type { Upload } from '@brainoid/drive/contract';
 import { z } from 'zod';
 import type { ReplyProblem } from './index.ts';
 
@@ -28,12 +29,6 @@ export const startRecordingSchema = z.strictObject({
   startedAt: z.iso.datetime({ offset: true }),
 });
 export type StartRecording = z.infer<typeof startRecordingSchema>;
-
-/** ファイルの送り先。この期限だけ使え、この大きさのものしか受け取らない。 */
-export interface Upload {
-  url: string;
-  headers: Record<string, string>;
-}
 
 export interface StartedRecording {
   recording: Recording;

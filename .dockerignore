@@ -1,0 +1,26 @@
+# イメージに要るものだけを渡す。組み立ての途中の層は、外から来たpull requestも読めるGitHub Actionsのキャッシュに残る。
+# 配備の途中では、Google Cloudの認証のファイル（gha-creds-*.json）が、リポジトリのルートに置かれる。
+*
+!account
+!drive
+!notes
+!shared
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+
+**/gha-creds-*.json
+**/*.log
+**/.env*
+**/*.tfstate*
+**/*.tfvars
+**/.terraform
+**/node_modules
+**/dist
+**/test
+**/playwright-report
+**/test-results
+notes/docs
+notes/e2e
+notes/infra

@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./contract": "./src/contract.ts",
     "./schema": "./src/schema.ts"
   },
   "scripts": {
@@ -13,7 +14,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@brainoid/contract": "workspace:*",
     "drizzle-orm": "0.45.4",
     "google-auth-library": "10.9.1",
     "hono": "5.0.6",

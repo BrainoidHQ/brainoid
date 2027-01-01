@@ -1,5 +1,5 @@
 {
-  "name": "brainoid-notes",
+  "name": "brainoid",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -8,8 +8,8 @@
     "node": ">=24"
   },
   "scripts": {
-    "services": "docker compose up -d --wait && firebase emulators:start --only auth --project demo-brainoid",
-    "dev": "pnpm --parallel --filter './apps/*' \"/^dev(:sync|:worker)?$/\"",
+    "services": "docker compose --file notes/compose.yaml up -d --wait && firebase --config notes/firebase.json emulators:start --only auth --project demo-brainoid",
+    "dev": "pnpm --parallel --filter './notes/apps/*' \"/^dev(:sync|:worker)?$/\"",
     "db:generate": "pnpm --filter @brainoid/api db:generate",
     "db:migrate": "pnpm --filter @brainoid/api db:migrate",
     "lint": "biome check .",
@@ -17,7 +17,7 @@
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "test:e2e": "pnpm --filter @brainoid/e2e test:e2e",
-    "build": "pnpm --filter './apps/*' build"
+    "build": "pnpm --filter './notes/apps/*' build"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

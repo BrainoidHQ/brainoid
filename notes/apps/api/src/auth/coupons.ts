@@ -24,7 +24,7 @@ import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts'
 import { findUser, registerUser } from './users.ts';
 
 /**
- * 残高をもらえるクーポン。クーポンと残高はAccount（packages/account）が持ち、ここでは、登録と、人の名前だけを受け持つ。
+ * 残高をもらえるクーポン。クーポンと残高はAccount（account/core）が持ち、ここでは、登録と、人の名前だけを受け持つ。
  * まだ登録していない人は、使うと同時に利用者になる。プロジェクトは、自分で作るところから始まる。
  */
 

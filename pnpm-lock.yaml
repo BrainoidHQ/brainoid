@@ -200,7 +200,63 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
-  apps/api:
+  account/core:
+    dependencies:
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  drive/core:
+    dependencies:
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      google-auth-library:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@7.2.0)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  notes/apps/api:
     dependencies:
       '@anthropic-ai/sdk':
         specifier: 1.25.0
@@ -210,7 +266,7 @@ importers:
         version: 1.2.3(supports-color@7.2.0)(zod@4.6.7)
       '@brainoid/account':
         specifier: workspace:*
-        version: link:../../packages/account
+        version: link:../../../account/core
       '@brainoid/contract':
         specifier: workspace:*
         version: link:../../packages/contract
@@ -219,7 +275,7 @@ importers:
         version: link:../../packages/document
       '@brainoid/drive':
         specifier: workspace:*
-        version: link:../../packages/drive
+        version: link:../../../drive/core
       '@google-cloud/cloud-sql-connector':
         specifier: 1.13.2
         version: 1.13.2(supports-color@7.2.0)
@@ -282,17 +338,20 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
-  apps/web:
+  notes/apps/web:
     dependencies:
       '@brainoid/account':
         specifier: workspace:*
-        version: link:../../packages/account
+        version: link:../../../account/core
       '@brainoid/contract':
         specifier: workspace:*
         version: link:../../packages/contract
       '@brainoid/document':
         specifier: workspace:*
         version: link:../../packages/document
+      '@brainoid/drive':
+        specifier: workspace:*
+        version: link:../../../drive/core
       '@lexical/rich-text':
         specifier: 0.54.0
         version: 0.54.0(typescript@7.1.2)
@@ -340,7 +399,7 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  e2e:
+  notes/e2e:
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.14.1
@@ -361,33 +420,11 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
-  packages/account:
+  notes/packages/contract:
     dependencies:
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-      uuid:
-        specifier: 14.0.3
-        version: 14.0.3
-      zod:
-        specifier: 4.6.7
-        version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: 24.19.5
-        version: 24.19.5
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
-
-  packages/contract:
-    dependencies:
+      '@brainoid/drive':
+        specifier: workspace:*
+        version: link:../../../drive/core
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -399,7 +436,7 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
-  packages/document:
+  notes/packages/document:
     dependencies:
       '@brainoid/contract':
         specifier: workspace:*
@@ -423,40 +460,6 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
-
-  packages/drive:
-    dependencies:
-      '@brainoid/contract':
-        specifier: workspace:*
-        version: link:../contract
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
-      google-auth-library:
-        specifier: 10.9.1
-        version: 10.9.1(supports-color@7.2.0)
-      hono:
-        specifier: 5.0.6
-        version: 5.0.6
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-      uuid:
-        specifier: 14.0.3
-        version: 14.0.3
-    devDependencies:
-      '@types/node':
-        specifier: 24.19.5
-        version: 24.19.5
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2

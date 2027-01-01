@@ -406,7 +406,7 @@ export const links = pgTable(
   ],
 );
 
-/** 欄と本文にある、入れた画像の写し。番号はpackages/driveのもので、外部キーは付けない。 */
+/** 欄と本文にある、入れた画像の写し。番号はdrive/coreのもので、外部キーは付けない。 */
 export const noteFiles = pgTable(
   'note_files',
   {
@@ -529,7 +529,7 @@ export const noteSearch = pgTable(
 
 /**
  * AIが1回働いた記録。本文は書き写さず、何を読み、いくらかかったかだけを残す。
- * 費用をだれの残高から引いたかは、Account（packages/account）が、同じ番号で記録する。プロジェクトを消すと、この行は消える。
+ * 費用をだれの残高から引いたかは、Account（account/core）が、同じ番号で記録する。プロジェクトを消すと、この行は消える。
  */
 export const agentRuns = pgTable(
   'agent_runs',

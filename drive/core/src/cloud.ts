@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { Upload } from '@brainoid/contract';
 import { GoogleAuth } from 'google-auth-library';
+import type { Upload } from './contract.ts';
 import {
   attachment,
   encodeStrictly,

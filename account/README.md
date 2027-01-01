@@ -1,0 +1,11 @@
+# Brainoid Account
+
+The account that people use for every Brainoid product: signing in, and the balance that pays for AI.
+
+| Path   | Contents                                                                                                    |
+| ------ | ----------------------------------------------------------------------------------------------------------- |
+| `core` | Logins and the AI balance, with their tables in the `account` schema. The server calls only these functions |
+
+Account has an address of its own, but for now the server in [`notes/apps/api`](../notes/apps/api/) runs it. Nothing here imports code from `notes/`, so it can move to a server of its own later. [Products and signing in](../notes/docs/architecture.md#products-and-signing-in) explains how the products share one login, and [AI balances](../notes/docs/administration.md#ai-balances) how the balance works.
+
+To run it on your machine, follow [Getting started](../notes/README.md#getting-started) in Brainoid Notes.

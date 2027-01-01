@@ -13,6 +13,7 @@
     "@brainoid/account": "workspace:*",
     "@brainoid/contract": "workspace:*",
     "@brainoid/document": "workspace:*",
+    "@brainoid/drive": "workspace:*",
     "@lexical/rich-text": "0.54.0",
     "@lexical/y": "0.54.0",
     "@tanstack/react-query": "5.108.10",

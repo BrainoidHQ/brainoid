@@ -1,7 +1,9 @@
 packages:
-  - apps/*
-  - packages/*
-  - e2e
+  - notes/apps/*
+  - notes/packages/*
+  - notes/e2e
+  - account/*
+  - drive/*
 saveExact: true
 engineStrict: true
 # インストール時に任意のスクリプトを実行させない。必要なものだけ true にする。

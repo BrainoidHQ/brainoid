@@ -1,4 +1,4 @@
-import type { Upload } from '@brainoid/contract';
+import type { Upload } from '@brainoid/drive/contract';
 import { ApiError, offline } from './api.ts';
 
 /** 録音や画像のファイルを、置き場に直接送るところ。 */

@@ -7,13 +7,10 @@ on:
 permissions:
   contents: read
 
-defaults:
-  run:
-    working-directory: notes
-
 # 仕事の名前は、必須の確かめを選ぶ画面に、ほかの製品のものと並んで出る。頭に製品の名前を付ける。
 jobs:
-  # ほかの製品だけを変えたpull requestでは、下の確かめを飛ばす。
+  # 動くものに関わらないpull requestでは、下の確かめを飛ばす。1つのサーバーが account/ と drive/ のコードも使うので、
+  # notes/ だけでなく、関わらないもののほかを全部見る。フォルダを増やしたときに、確かめから漏れないようにする。
   # on の paths で絞ると、確かめが「待ち」のまま残り、必須にしているとマージできなくなる。
   changes:
     name: notes-changes
@@ -28,11 +25,11 @@ jobs:
           fetch-depth: 2
       # pull requestでは、マージした結果がチェックアウトされる。1つ前が、マージ先のmain。
       - id: diff
-        working-directory: .
         run: |
           notes=true
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
-            git diff --quiet HEAD^1 HEAD -- notes .github/workflows/notes-ci.yml; then
+            git diff --quiet HEAD^1 HEAD -- . ':!infra' ':!.agents' ':!.github' ':(exclude,glob)*.md' &&
+            git diff --quiet HEAD^1 HEAD -- .github/workflows/notes-ci.yml; then
             notes=false
           fi
           echo "notes=$notes" | tee -a "$GITHUB_OUTPUT"
@@ -61,17 +58,17 @@ jobs:
       - &pnpm
         uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          package_json_file: notes/package.json
+          package_json_file: package.json
       - &node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version-file: notes/.node-version
+          node-version-file: .node-version
           cache: pnpm
-          cache-dependency-path: notes/pnpm-lock.yaml
+          cache-dependency-path: pnpm-lock.yaml
       - &install
         run: pnpm install --frozen-lockfile
       - &databases
-        run: psql postgres://brainoid:brainoid@127.0.0.1:5432/brainoid -f infra/local-databases.sql
+        run: psql postgres://brainoid:brainoid@127.0.0.1:5432/brainoid -f notes/infra/local-databases.sql
       # 録音を文字にする前に、形をそろえるのに使う。
       - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: pnpm lint
@@ -79,7 +76,7 @@ jobs:
       - name: 表の定義と移行ファイルがずれていないか
         run: |
           pnpm db:generate
-          test -z "$(git status --porcelain apps/api/migrations)"
+          test -z "$(git status --porcelain notes/apps/api/migrations)"
       # 1文字でも消えたら止める。lexicalやYjsの版を上げるときの関所。同期サーバーも本物を動かす。
       - run: pnpm test
         env:
@@ -120,8 +117,8 @@ jobs:
       postgres: *postgres
     steps:
       - *checkout
-      - run: docker build --tag brainoid:check .
-      - run: infra/check-image.sh brainoid:check
+      - run: docker build --tag brainoid:check --file notes/Dockerfile .
+      - run: notes/infra/check-image.sh brainoid:check
         env:
           DATABASE_URL: postgres://brainoid:brainoid@127.0.0.1:5432/brainoid
 
@@ -134,13 +131,13 @@ jobs:
     steps:
       - *checkout
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-      - run: terraform fmt -check -recursive infra/terraform
+      - run: terraform fmt -check -recursive notes/infra/terraform
       - run: |
           terraform init -backend=false
           terraform test
         working-directory: notes/infra/terraform/modules/environment
       - run: |
           for environment in dev staging prod; do
-            terraform -chdir="infra/terraform/environments/$environment" init -backend=false
-            terraform -chdir="infra/terraform/environments/$environment" validate
+            terraform -chdir="notes/infra/terraform/environments/$environment" init -backend=false
+            terraform -chdir="notes/infra/terraform/environments/$environment" validate
           done

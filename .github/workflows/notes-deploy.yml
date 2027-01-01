@@ -5,8 +5,13 @@ name: "Notes: devへ配備"
 on:
   push:
     branches: [main]
+    # 1つのサーバーが account/ と drive/ のコードも使う。動くものに関わらないもののほかは、全部見る。
     paths:
-      - notes/**
+      - "**"
+      - "!infra/**"
+      - "!.agents/**"
+      - "!.github/**"
+      - "!*.md"
       - .github/workflows/notes-ci.yml
       - .github/workflows/notes-deploy.yml
       - .github/workflows/notes-terraform.yml
@@ -64,10 +69,11 @@ jobs:
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           PROVIDER: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
-      # 版は、notes/ を最後に変えたコミット。ほかの製品だけが進んでも、版は変わらない。
+      # 版は、動くものに関わるところを最後に変えたコミット。上の paths と同じところを見る。
+      # 見るところが足りないと、版が変わらず、前に作ったイメージのまま、新しいコードが出ない。
       - name: 版を決める
         run: |
-          version=$(git log -1 --format=%H -- notes)
+          version=$(git log -1 --format=%H -- . ':!infra' ':!.agents' ':!.github' ':(exclude,glob)*.md')
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "IMAGE=$IMAGE_REPOSITORY:$version" >> "$GITHUB_ENV"
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
@@ -95,7 +101,8 @@ jobs:
           # 組み立ての記録を、ほかの人も取れる成果物にしない。
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
-          context: notes
+          context: .
+          file: notes/Dockerfile
           push: true
           tags: ${{ env.IMAGE }}
           build-args: APP_VERSION=${{ env.VERSION }}

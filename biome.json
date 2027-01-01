@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/migrations/meta", "!pnpm-lock.yaml"]
+    "includes": ["**", "!infra", "!.agents", "!*.md", "!**/migrations/meta", "!pnpm-lock.yaml"]
   },
   "formatter": {
     "indentStyle": "space",

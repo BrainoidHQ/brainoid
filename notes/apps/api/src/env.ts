@@ -53,7 +53,7 @@ const LIMITS_SCALE = z.coerce.number().positive().default(1);
 
 const bucketName = z.string().regex(/^[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]$/);
 
-/** ファイルの置き場（packages/drive）。どれも空なら、ファイルに関わるものは、何も出なくなる。 */
+/** ファイルの置き場（drive/core）。どれも空なら、ファイルに関わるものは、何も出なくなる。 */
 const filesSchema = z.object({
   /** 録音を置く、Cloud Storageのバケット。消したものを控えに残さない設定にする。 */
   RECORDINGS_BUCKET: optional(bucketName),

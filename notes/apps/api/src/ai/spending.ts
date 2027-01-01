@@ -15,7 +15,7 @@ import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
 
 /**
- * AIの費用を、だれの残高から、どう引くか。残高そのものはAccount（packages/account）が持ち、
+ * AIの費用を、だれの残高から、どう引くか。残高そのものはAccount（account/core）が持ち、
  * ここでは、ノートの仕事をAccountの言葉に直して渡す。円の計算も、残りの計算も、ここではしない。
  */
 

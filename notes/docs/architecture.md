@@ -1,6 +1,6 @@
 # Architecture
 
-This document explains how Brainoid Notes saves, syncs, and searches text, how people stay signed in, and how the server checks who may change what.
+This document explains how Brainoid Notes saves, syncs, and searches text, how people stay signed in, and how the server checks who may change what. Paths that start with `account/` or `drive/` are from the top of the repository. All others are in `notes/`.
 
 ## How text is saved
 
@@ -39,7 +39,7 @@ The cookies contain random characters, and the database keeps only hashes of the
 - **The sync server has an address of its own**, where the cookie does not arrive. The page asks the API for a pass and shows it when it connects.
 - **Some actions need a fresh sign-in.** Deleting the account and changing the ways to sign in ask the person to sign in again.
 
-To add a product, add its name to `PRODUCTS` in `packages/account/src/login/contract.ts` and give it an address. The code for signing in is in `packages/account/src/login` and `apps/api/src/http/login.ts`.
+To add a product, add its name to `PRODUCTS` in `account/core/src/login/contract.ts` and give it an address. The code for signing in is in `account/core/src/login` and `apps/api/src/http/login.ts`.
 
 ## Who may change what
 
@@ -59,7 +59,7 @@ If you change which lines are collected or what is stored about them, add a migr
 
 ## Files
 
-Images and recordings are kept in Cloud Storage by `packages/drive`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a product of their own later.
+Images and recordings are kept in Cloud Storage by `drive/core`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a product of their own later.
 
 - **The browser exchanges files directly with Cloud Storage** through signed URLs that expire. An upload accepts only the announced size, and a file that has arrived cannot be replaced.
 - **Deleting works in two steps.** The row is marked in the same transaction as the change that makes the file unnecessary. The file is then deleted from Cloud Storage, and the row goes last. If this stops partway, the daily cleanup (`jobs/purge.ts`) finishes it, so no file is left behind without a row.

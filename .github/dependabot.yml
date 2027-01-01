@@ -16,27 +16,28 @@ updates:
     commit-message:
       prefix: ci
 
-  # ここから下は、製品ごとに書く。
+  # npmの依存は、すべての製品の分が、ルートの pnpm-lock.yaml にまとまっている。
   - package-ecosystem: npm
-    directory: /notes
+    directory: /
     schedule:
       interval: weekly
     # 0にすると、脆弱性の修正だけになる。lexicalとYjsの版は、人が組で上げる（notes/docs/development.md）。
     open-pull-requests-limit: 0
     groups:
       # 大きな版の変更は壊れやすいので、まとめずに1つずつ出させる。
-      notes-security:
+      npm-security:
         applies-to: security-updates
         update-types: [minor, patch]
     commit-message:
-      prefix: fix(notes)
-      prefix-development: chore(notes)
+      prefix: fix(deps)
+      prefix-development: chore(deps)
 
+  # ここから下は、製品ごとに書く。
   - package-ecosystem: docker
     directory: /notes
     schedule:
       interval: weekly
-    # Node.jsの大きな版は、notes/.node-version と一緒に、人が上げる。
+    # Node.jsの大きな版は、.node-version と一緒に、人が上げる。
     ignore:
       - dependency-name: node
         update-types: ["version-update:semver-major"]

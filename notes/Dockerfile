@@ -1,3 +1,5 @@
+# リポジトリのルートから組み立てる。1つのサーバーに、account/ と drive/ のコードも入る。
+#   docker build --file notes/Dockerfile .
 FROM node:24.24.0-trixie-slim AS build
 WORKDIR /src
 RUN npm install --global pnpm@12.31.0
@@ -18,7 +20,7 @@ COPY --from=build /out/package.json ./
 COPY --from=build /out/node_modules ./node_modules
 COPY --from=build /out/dist ./dist
 COPY --from=build /out/migrations ./migrations
-COPY --from=build /src/apps/web/dist ./web
+COPY --from=build /src/notes/apps/web/dist ./web
 ARG APP_VERSION=dev
 ENV NODE_ENV=production NODE_OPTIONS=--enable-source-maps WEB_DIST=/app/web APP_VERSION=$APP_VERSION
 USER node

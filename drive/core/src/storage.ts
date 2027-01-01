@@ -1,4 +1,4 @@
-import type { Upload } from '@brainoid/contract';
+import type { Upload } from './contract.ts';
 
 /**
  * ファイルの中身の置き場。別の置き場に替えるときは、これを満たすものを1つ作る。

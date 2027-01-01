@@ -184,7 +184,7 @@ GitHub Actions proves its identity to Google Cloud with its own tokens, so you d
 3. Add the variable `NOTES_DEPLOY_ENABLED` with the value `true` to the repository.
 4. Block direct pushes to `main`, and allow only pull requests that passed CI. Select five required checks: `notes-changes`, `notes-check`, `notes-e2e`, `notes-image`, and `notes-terraform`. When a pull request does not change `notes/`, all of them except `notes-changes` are skipped and count as passed.
 
-For the first deployment, open **Actions** on GitHub, select the workflow `Notes: devへ配備` (`notes-deploy.yml`), and run it on `main`. After that, every change to `notes/` that reaches `main` is deployed to `dev` automatically.
+For the first deployment, open **Actions** on GitHub, select the workflow `Notes: devへ配備` (`notes-deploy.yml`), and run it on `main`. After that, every change to the code that reaches `main` is deployed to `dev` automatically.
 
 Open the URL from `terraform output app_url` and sign in with an account listed in `allowed_emails` or `admin_emails`.
 
@@ -389,7 +389,7 @@ Open **Actions** on GitHub, select the workflow `Notes: stagingかprodへ進め�
 
 This takes the version that is running in the previous environment. It is not built again: the image that you tried is the one that is deployed. A version whose deployment did not finish in the previous environment cannot be promoted. Promoting the same version twice does no harm.
 
-A version is the last commit that changed `notes/`. Changes to other products on `main` do not change the version.
+A version is the last commit that changed something the server uses. Changes to `infra/`, GitHub settings, and the documents at the top of the repository do not change the version.
 
 ## Scale up prod
 

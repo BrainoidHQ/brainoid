@@ -4,15 +4,17 @@
 
 Brainoid is a family of open source products, developed together in one repository.
 
-| Directory         | Product                                                                                                                      |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| [`notes`](notes/) | **Brainoid Notes**: a lightweight knowledge base designed so that your text is never lost, with AI writing in the same notes |
+| Directory             | Product                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| [`notes`](notes/)     | **Brainoid Notes**: a lightweight knowledge base designed so that your text is never lost, with AI writing in the same notes |
+| [`account`](account/) | **Brainoid Account**: signing in, and the AI balance, for every product                                                      |
+| [`drive`](drive/)     | **Brainoid Drive**: where images and recordings are kept. It has no pages of its own yet                                     |
 
 ## Getting started
 
-Each product runs, tests, and deploys from its own directory, with its own tools and dependency versions. Settings in Google Cloud that the products share, such as sign-in, are in [`infra`](infra/). To run a product on your machine, follow its `README.md`:
+The products look separate, but for now one server in [`notes/apps/api`](notes/apps/api/) runs all of them. They share one set of tools and dependency versions, and you run every command at the top of the repository. Settings in Google Cloud that the products share, such as sign-in, are in [`infra`](infra/).
 
-- [Brainoid Notes](notes/README.md#getting-started)
+To run Brainoid on your machine, follow [Getting started](notes/README.md#getting-started) in Brainoid Notes.
 
 ## Contributing
 

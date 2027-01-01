@@ -55,8 +55,8 @@ export default defineConfig({
   // 本番と同じ、組み立て済みのファイルを動かす。先に pnpm build が必要。
   webServer: [
     {
-      command: `pnpm exec firebase emulators:start --only auth --project demo-brainoid --config e2e/firebase.json`,
-      cwd: '..',
+      command: `pnpm exec firebase emulators:start --only auth --project demo-brainoid --config notes/e2e/firebase.json`,
+      cwd: '../..',
       url: `http://127.0.0.1:${AUTH_PORT}`,
       timeout: 60_000,
     },

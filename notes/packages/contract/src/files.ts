@@ -1,5 +1,6 @@
+import type { Upload } from '@brainoid/drive/contract';
 import { z } from 'zod';
-import { FILE_BYTES_MAX, type Upload } from './recordings.ts';
+import { FILE_BYTES_MAX } from './recordings.ts';
 
 /** ノートに入れる画像と、入れたファイルの容量のための、画面とサーバーの約束。 */
 

@@ -10,6 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@brainoid/drive": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
