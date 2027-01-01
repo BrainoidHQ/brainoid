@@ -194,10 +194,14 @@ test('2人が同じ表の別のセルに書いても、行を足しても、ど�
   ];
   await expect.poll(() => table(host.page)).toEqual(both);
   await expect.poll(() => table(guest.page)).toEqual(both);
-  // 相手のカーソルが、そのセルの中に出る。
-  const caret = await host.page.locator('.caret').boundingBox();
-  const cell = await cells(host.page).nth(6).boundingBox();
-  expect(caret && cell && caret.y >= cell.y && caret.y < cell.y + cell.height).toBe(true);
+  // 相手のカーソルが、そのセルの中に出る。文字とは別に届くので、少し遅れることがある。
+  await expect
+    .poll(async () => {
+      const caret = await host.page.locator('.caret').boundingBox();
+      const cell = await cells(host.page).nth(6).boundingBox();
+      return caret && cell && caret.y >= cell.y && caret.y < cell.y + cell.height;
+    })
+    .toBe(true);
   expect([...host.problems, ...guest.problems]).toEqual([]);
 });
 
