@@ -29,6 +29,43 @@ resource "google_storage_bucket" "recordings" {
   depends_on = [google_project_service.this]
 }
 
+# ノートに入れた画像と、その縮小版。縮小版は、公開ノートを開いた人にも、期限つきのURLで見せる。
+resource "google_storage_bucket" "images" {
+  project  = var.project_id
+  name     = "${local.name}-images-${data.google_project.this.number}"
+  location = var.region
+  labels   = { product = local.name }
+
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+
+  # 30日のごみ箱は、Notesが持つ。そこからも消したものは、その場でなくす。
+  soft_delete_policy {
+    retention_duration_seconds = 0
+  }
+
+  # 画面から画像を送れるようにする。見せるだけなら、要らない。
+  cors {
+    origin          = [local.app_url]
+    method          = ["PUT"]
+    response_header = ["Content-Type", "x-goog-content-length-range", "x-goog-if-generation-match"]
+    max_age_seconds = 3600
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.this]
+}
+
+# APIと掃除のジョブは、画像を受け取り、見せ、消す。
+resource "google_storage_bucket_iam_member" "images" {
+  bucket = google_storage_bucket.images.name
+  role   = "roles/storage.objectUser"
+  member = google_service_account.api.member
+}
+
 # APIと掃除のジョブは、録音を受け取り、聞かせ、消す。workerは読むだけ。
 resource "google_storage_bucket_iam_member" "recordings" {
   for_each = {

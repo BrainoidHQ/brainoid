@@ -101,7 +101,7 @@ grant "$applier" "--condition-from-file=$work/roles.json" roles/resourcemanager.
 cat >"$work/buckets.json" <<JSON
 {
   "title": "$name-buckets",
-  "expression": "resource.name.startsWith('projects/_/buckets/$name-recordings-')"
+  "expression": "resource.name.startsWith('projects/_/buckets/$name-recordings-') || resource.name.startsWith('projects/_/buckets/$name-images-')"
 }
 JSON
 grant "$applier" "--condition-from-file=$work/buckets.json" roles/storage.admin

@@ -253,6 +253,17 @@ variable "alert_slack" {
   default     = null
 }
 
+variable "storage_gb_per_person" {
+  description = "1人が入れておける、画像と録音を合わせた大きさ（GB）。減らしても、入れてあるものは消えず、新しく入れられなくなる"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.storage_gb_per_person > 0
+    error_message = "storage_gb_per_person は、0より大きくしてください。"
+  }
+}
+
 variable "database_alert_gb" {
   description = "データベースがこの大きさ（GB）を超えたら、毎日知らせる。ディスクは自動で増え、減らすことはできない"
   type        = number

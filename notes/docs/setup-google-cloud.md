@@ -117,7 +117,7 @@ As an extra precaution, set up a budget alert in Google Cloud Billing. To see co
 - **Search terms go to an external search service.** When `@AI` or an agent searches the web, the terms are sent to a search service chosen by Anthropic. The region setting below does not apply to them. To prevent this, turn off "Also search the web" (`Webも調べる`) when you approve an agent, and turn off AI in the project settings for `@AI`.
 - **Text used for questions is processed outside Japan.** Claude cannot currently be limited to Tokyo. With the default, `ai_location = "global"`, it runs in any region with free capacity. Set `us` or `eu` to keep processing inside that region, at a price 10% higher.
 
-- **Recordings are stored in the region of the service**, Tokyo by default, and stay there until someone deletes them. For the transcription, they are sent to Gemini on Google Cloud, which runs in any region with free capacity, even if you connect directly to Anthropic. The text of the conversation goes to the same place as the text used for questions.
+- **Images and recordings are stored in the region of the service**, Tokyo by default, and stay there until someone deletes them. Images are not sent to AI. For the transcription, recordings are sent to Gemini on Google Cloud, which runs in any region with free capacity, even if you connect directly to Anthropic. The text of the conversation goes to the same place as the text used for questions.
 
 ### Reading whole articles
 
@@ -425,9 +425,9 @@ If the notes for a version say that it adds infrastructure, run `terraform apply
 
 If you have done step 6, `dev` needs nothing. Merging to `main` applies the infrastructure first and then deploys. For `staging` and `prod`, run `Notes: 構成を反映する` (`notes-terraform.yml`) before you promote.
 
-### Upgrade to the version with recordings
+### Upgrade to the versions with recordings and images
 
-This version adds a bucket for recordings. If you have done step 6, GitHub Actions is not allowed to create it yet. Before you merge, run `infra/bootstrap-actions.sh` again for each environment to add the permission. It needs `terraform.tfvars`, and prints how to get it if it is missing.
+These versions add a bucket for recordings and a bucket for images. If you have done step 6, GitHub Actions is not allowed to create them yet. Before you merge, run `infra/bootstrap-actions.sh` again for each environment to add the permission, also if you already did so for recordings. It needs `terraform.tfvars`, and prints how to get it if it is missing.
 
 ### Upgrade to the version with AI balances
 
@@ -492,8 +492,8 @@ If the logs of `brainoid-notes-worker` contain `Webの道具を断られたの�
 **An agent does not work at its time.**
 Check whether the agent's note shows a reason for the pause below the text. If it shows nothing, check that `brainoid-notes-agents` is running in Cloud Scheduler, and that the logs of `brainoid-notes-worker` contain `/tick`. When many agents are due at the same time, they run four at a time, so some start late.
 
-**A recording cannot be sent (`送れませんでした`).**
-The bucket accepts uploads only from the URL printed by `terraform output app_url`. If the console of the browser shows a CORS error, check that you opened the service at that URL. If the logs of `brainoid-notes` contain `signBlob` and 403, run `terraform apply` again, because the API is not allowed to sign URLs.
+**An image or a recording cannot be sent (`送れませんでした`).**
+The buckets accept uploads only from the URL printed by `terraform output app_url`. If the console of the browser shows a CORS error, check that you opened the service at that URL. If the logs of `brainoid-notes` contain `signBlob` and 403, run `terraform apply` again, because the API is not allowed to sign URLs.
 
 **Minutes cannot be made (`議事録を作れませんでした`).**
 Look for `文字起こしの応答` ("response of the transcription") in the logs of `brainoid-notes-worker`. On 403 or 404, the transcription model cannot be used in this project.

@@ -98,6 +98,32 @@ run "without_domain" {
     ])
     error_message = "録音を受け取る、読む、消すところが、同じ置き場を見ること"
   }
+  assert {
+    condition     = google_storage_bucket.images.location == "asia-northeast1" && google_storage_bucket.images.public_access_prevention == "enforced"
+    error_message = "画像を東京に置き、だれにでも見える設定にできないこと"
+  }
+  assert {
+    condition     = google_storage_bucket.images.soft_delete_policy[0].retention_duration_seconds == 0
+    error_message = "ごみ箱からも消した画像を、残さないこと"
+  }
+  assert {
+    condition     = google_storage_bucket.images.cors[0].origin == tolist([output.app_url])
+    error_message = "画像を送れるのは、Notesの画面からだけであること"
+  }
+  assert {
+    condition = alltrue([
+      for containers in [
+        google_cloud_run_v2_service.app.template[0].containers,
+        google_cloud_run_v2_job.jobs["purge"].template[0].template[0].containers,
+      ] :
+      { for env in containers[0].env : env.name => env.value }["IMAGES_BUCKET"] == google_storage_bucket.images.name
+    ])
+    error_message = "画像を受け取るところと消すところが、同じ置き場を見ること"
+  }
+  assert {
+    condition     = !contains([for env in google_cloud_run_v2_service.worker.template[0].containers[0].env : env.name], "IMAGES_BUCKET")
+    error_message = "画像を読まないworkerに、置き場を教えないこと"
+  }
   # ここから2つは、同じプロジェクトにある、ほかのbrainoidの製品に触れないための決まり。
   assert {
     condition = alltrue([

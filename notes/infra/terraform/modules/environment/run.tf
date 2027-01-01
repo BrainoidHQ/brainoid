@@ -10,8 +10,12 @@ locals {
     DB_POOL_MAX        = tostring(var.database_pool)
   }
   # ロードバランサーを置いたら、それを通らない道を閉じる。
-  ingress   = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
-  files_env = { RECORDINGS_BUCKET = google_storage_bucket.recordings.name }
+  ingress        = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  recordings_env = { RECORDINGS_BUCKET = google_storage_bucket.recordings.name }
+  files_env = merge(local.recordings_env, {
+    IMAGES_BUCKET         = google_storage_bucket.images.name
+    STORAGE_GB_PER_PERSON = tostring(var.storage_gb_per_person)
+  })
   # 空のままなら、AIに関わるものは画面に何も出ない。
   ai_env = var.ai_enabled ? merge({
     WORKER_URL           = local.worker_url
@@ -85,8 +89,9 @@ resource "google_cloud_run_v2_service" "app" {
   }
 
   template {
-    service_account                  = google_service_account.api.email
-    timeout                          = "30s"
+    service_account = google_service_account.api.email
+    # ほとんどは、すぐに返る。画像ごと書き出すzipだけは、遅い回線だと長くかかる。
+    timeout                          = "900s"
     max_instance_request_concurrency = 80
 
     vpc_access {
@@ -260,7 +265,7 @@ resource "google_cloud_run_v2_service" "worker" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.files_env, local.ai_env, local.anthropic_env, {
+        for_each = merge(local.database_env, local.recordings_env, local.ai_env, local.anthropic_env, {
           DB_USER       = google_sql_user.worker.name
           AI_PROVIDER   = var.ai_anthropic == null ? "google-cloud" : "anthropic"
           AI_PROJECT_ID = var.project_id
