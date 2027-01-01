@@ -34,6 +34,7 @@ resource "google_project_service" "this" {
     "securetoken.googleapis.com", # ログインは1時間で切れる。続けるのに要る
     "servicenetworking.googleapis.com",
     "sqladmin.googleapis.com",
+    "storage.googleapis.com",
     "sts.googleapis.com",
   ])
   project            = var.project_id

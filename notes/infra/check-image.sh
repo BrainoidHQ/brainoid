@@ -41,6 +41,10 @@ for name in brainoid-check brainoid-check-sync brainoid-check-worker; do
   test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
 done
 
+echo "録音の形をそろえられる"
+docker run --rm "$image" sh -c 'test -s /etc/ssl/certs/ca-certificates.crt &&
+  ffmpeg -v error -f lavfi -i sine=d=1 -c:a libopus /tmp/check.ogg && ffprobe -v error /tmp/check.ogg'
+
 # 認証情報がないので必ず失敗する。Cloud SQLのライブラリを読み込めて、
 # 認証情報を探すところまで進めば、本番だけで起きる読み込みの失敗はない。
 echo "Cloud SQLにつなぐ経路を読み込める"

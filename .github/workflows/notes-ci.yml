@@ -72,6 +72,8 @@ jobs:
         run: pnpm install --frozen-lockfile
       - &databases
         run: psql postgres://brainoid:brainoid@127.0.0.1:5432/brainoid -f infra/local-databases.sql
+      # 録音を文字にする前に、形をそろえるのに使う。
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
       - run: pnpm lint
       - run: pnpm typecheck
       - name: 表の定義と移行ファイルがずれていないか

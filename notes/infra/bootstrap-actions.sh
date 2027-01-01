@@ -82,7 +82,8 @@ grant() {
 grant "$planner" --condition=None \
   roles/artifactregistry.reader roles/cloudscheduler.viewer roles/cloudsql.viewer roles/cloudtasks.viewer \
   roles/compute.networkViewer roles/compute.viewer roles/iam.securityReviewer roles/iam.workloadIdentityPoolViewer \
-  roles/monitoring.viewer roles/run.viewer roles/serviceusage.apiKeysViewer roles/serviceusage.serviceUsageConsumer
+  roles/monitoring.viewer roles/run.viewer roles/serviceusage.apiKeysViewer roles/serviceusage.serviceUsageConsumer \
+  roles/storage.bucketViewer
 grant "$applier" --condition=None \
   roles/artifactregistry.admin roles/cloudscheduler.admin roles/cloudsql.admin roles/cloudtasks.admin \
   roles/compute.loadBalancerAdmin roles/compute.networkAdmin roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser \
@@ -96,6 +97,14 @@ cat >"$work/roles.json" <<JSON
 }
 JSON
 grant "$applier" "--condition-from-file=$work/roles.json" roles/resourcemanager.projectIamAdmin
+# 触れるバケットは、storage.tf のものだけ。下で作る記録も、stateも、ほかの製品のものも、書き換えられないようにする。
+cat >"$work/buckets.json" <<JSON
+{
+  "title": "$name-buckets",
+  "expression": "resource.name.startsWith('projects/_/buckets/$name-recordings-')"
+}
+JSON
+grant "$applier" "--condition-from-file=$work/buckets.json" roles/storage.admin
 
 echo "4/4 値と記録の置き場所を作ります"
 # 変更の内容には、メールアドレスなども出る。プロジェクトの人だけが開けて、90日で消える場所に置く。

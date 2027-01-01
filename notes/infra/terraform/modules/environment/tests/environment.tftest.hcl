@@ -75,6 +75,29 @@ run "without_domain" {
     ])
     error_message = "画面が使うAPIを、すべて有効にすること。漏れると、1時間後にログインが切れる"
   }
+  assert {
+    condition     = google_storage_bucket.recordings.soft_delete_policy[0].retention_duration_seconds == 0
+    error_message = "消した録音を、残さないこと"
+  }
+  assert {
+    condition     = google_storage_bucket.recordings.location == "asia-northeast1" && google_storage_bucket.recordings.public_access_prevention == "enforced"
+    error_message = "録音を東京に置き、だれにでも見える設定にできないこと"
+  }
+  assert {
+    condition     = google_storage_bucket.recordings.cors[0].origin == tolist([output.app_url])
+    error_message = "録音を送れるのは、Notesの画面からだけであること"
+  }
+  assert {
+    condition = alltrue([
+      for containers in [
+        google_cloud_run_v2_service.app.template[0].containers,
+        google_cloud_run_v2_service.worker.template[0].containers,
+        google_cloud_run_v2_job.jobs["purge"].template[0].template[0].containers,
+      ] :
+      { for env in containers[0].env : env.name => env.value }["RECORDINGS_BUCKET"] == google_storage_bucket.recordings.name
+    ])
+    error_message = "録音を受け取る、読む、消すところが、同じ置き場を見ること"
+  }
   # ここから2つは、同じプロジェクトにある、ほかのbrainoidの製品に触れないための決まり。
   assert {
     condition = alltrue([

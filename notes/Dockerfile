@@ -9,6 +9,10 @@ RUN pnpm --filter @brainoid/api deploy --prod --legacy /out
 
 # API、同期サーバー、定期ジョブは同じイメージを使い、起動するファイルだけを変える。
 FROM node:24.24.0-trixie-slim
+# 録音の形をそろえるのに使う。証明書は、ffmpegが録音の置き場を確かめるのに要る。
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ca-certificates ffmpeg \
+  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=build /out/package.json ./
 COPY --from=build /out/node_modules ./node_modules

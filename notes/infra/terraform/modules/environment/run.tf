@@ -10,7 +10,8 @@ locals {
     DB_POOL_MAX        = tostring(var.database_pool)
   }
   # ロードバランサーを置いたら、それを通らない道を閉じる。
-  ingress = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  ingress   = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  files_env = { RECORDINGS_BUCKET = google_storage_bucket.recordings.name }
   # 空のままなら、AIに関わるものは画面に何も出ない。
   ai_env = var.ai_enabled ? {
     WORKER_URL           = local.worker_url
@@ -70,7 +71,7 @@ locals {
     }
     purge = {
       account = google_service_account.api.email
-      env = merge(local.database_env, {
+      env = merge(local.database_env, local.files_env, {
         DB_USER           = google_sql_user.api.name
         DATABASE_ALERT_GB = tostring(var.database_alert_gb)
       })
@@ -109,7 +110,7 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, local.payment_env, {
+        for_each = merge(local.database_env, local.files_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, local.payment_env, {
           DB_USER        = google_sql_user.api.name
           AUTH_API_KEY   = google_apikeys_key.web.key_string
           AUTH_DOMAIN    = local.auth_domain
@@ -281,7 +282,7 @@ resource "google_cloud_run_v2_service" "worker" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.ai_env, local.anthropic_env, {
+        for_each = merge(local.database_env, local.files_env, local.ai_env, local.anthropic_env, {
           DB_USER       = google_sql_user.worker.name
           AI_PROVIDER   = var.ai_anthropic == null ? "google-cloud" : "anthropic"
           AI_PROJECT_ID = var.project_id
@@ -296,8 +297,9 @@ resource "google_cloud_run_v2_service" "worker" {
 
       resources {
         limits = {
-          cpu    = "1"
-          memory = "2Gi" # とても長いノートの返事が、8つ重なっても足りる大きさ
+          cpu = "1"
+          # とても長いノートの返事が、8つ重なっても足りる大きさ。録音は、小さくしたものを、作る間だけここに置く（1時間で約30MB）。
+          memory = "2Gi"
         }
         cpu_idle          = true
         startup_cpu_boost = true
@@ -426,7 +428,7 @@ resource "google_cloud_scheduler_job" "purge" {
   project     = var.project_id
   region      = var.region
   name        = "${local.name}-purge"
-  description = "30日の猶予が過ぎたプロジェクト、ノート、履歴を完全に消す"
+  description = "30日の猶予が過ぎたプロジェクト、ノート、履歴と、消された録音を完全に消す"
   schedule    = "20 4 * * *"
   time_zone   = "Asia/Tokyo"
   http_target {
