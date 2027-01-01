@@ -129,6 +129,8 @@ module "environment" {
   database_pool        = 2
   # 作っている人が試すのに足りるだけにする。
   ai_limits_usd = { total_month = 10 }
+  # 正しく整えられるかを測り終えたので、本物のノートで試す。プロジェクトごとにオンにするまでは動かない。
+  ai_tidying = true
 }
 
 output "app_url" {
