@@ -195,6 +195,7 @@ test('長い返事の途中で2人が書いても、どちらの文字も消え�
   await expect(body(alice.page)).toContainText(typed.bob);
   await expect(body(bob.page)).toContainText(typed.alice);
   await expect.poll(() => stored('相談')).toContain(typed.alice);
+  await expect.poll(() => stored('相談')).toContain(typed.bob);
 
   const saved = await stored('相談');
   expect(saved).toContain(`読んだノートは**1つ**です。${typed.bob}`);
