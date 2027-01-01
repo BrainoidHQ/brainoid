@@ -1,4 +1,4 @@
-import { AI_NAME } from '@brainoid/contract';
+import { AI_NAME, dayLabel, dayTitle, namedDays } from '@brainoid/contract';
 import {
   $cellPlace,
   $insertDivider,
@@ -8,9 +8,11 @@ import {
   iconLink,
   type LineStyle,
   mention,
+  noteLink,
 } from '@brainoid/document';
 import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
+import { useToday } from '../parts/today.ts';
 import { type Choice, ChoiceList } from './choice-list.tsx';
 import type { OpenTyping } from './note-editor.ts';
 import { TABLE_COMMANDS } from './table-commands.ts';
@@ -22,23 +24,27 @@ interface CommandMenuProps {
   canAsk: boolean;
   /** 「画像」を選んだ。URLを書く欄を開く。 */
   onImage: () => void;
+  /** 「日付」を選んだ。日付を選ぶ欄を開く。 */
+  onDay: () => void;
   onClose: () => void;
 }
 
 interface Command extends Choice {
   /** 名前のほかに、この言葉で始まっても見つかる。 */
   words: readonly string[];
+  /** 探したときだけ出す。何も打っていないメニューを、長くしない。 */
+  isHidden?: boolean;
   $run: () => void;
 }
 
 /** 「/」で開くメニュー。右側に記号も出して、慣れたらメニューなしで書けるようにする。 */
 export function CommandMenu(props: CommandMenuProps) {
-  const { editor, command, username, canAsk, onImage, onClose } = props;
+  const { editor, command, onClose } = props;
   const $pick = useCallback(({ $run }: Command) => {
     if ($takeCommand()) $run();
   }, []);
   const isInTable = editor.getEditorState().read(() => $cellPlace() !== null);
-  const inline = listInline(username, canAsk, onImage);
+  const inline = listInline(props, useToday());
   return (
     <ChoiceList
       editor={editor}
@@ -99,7 +105,10 @@ const BLOCKS: readonly Command[] = [
 ];
 
 /** 文字の途中にも入れられるもの。 */
-function listInline(username: string, canAsk: boolean, onImage: () => void): Command[] {
+function listInline(
+  { username, canAsk, onImage, onDay }: CommandMenuProps,
+  today: string,
+): Command[] {
   const text = (
     name: string,
     hint: string | undefined,
@@ -154,19 +163,24 @@ function listInline(username: string, canAsk: boolean, onImage: () => void): Com
       'アイコン',
       'icon',
     ),
-    text('今日の日付', undefined, today, 'きょう', 'ひづけ', '日付', 'kyou', 'today', 'date'),
+    {
+      name: '日付',
+      hint: '今日、明日など',
+      words: ['ひづけ', 'hiduke', 'hizuke', 'カレンダー', 'かれんだー', 'date', 'calendar'],
+      $run: () => $onUpdate(onDay),
+    },
+    ...namedDays(today).map(({ name, words, day }) => ({
+      ...text(name, dayLabel(day), () => noteLink(dayTitle(day)), ...words),
+      isHidden: true,
+    })),
   ];
 }
-
-const today = () =>
-  new Date().toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
 
 function find(typed: string, commands: readonly Command[]): Command[] {
   // 「いんy」のように、ローマ字を打っている途中の子音は除いて探す。
   const key = fold(typed).replace(/(?<=[ぁ-ん])[a-z]+$/, '');
-  return commands.filter(
-    ({ name, words }) =>
-      fold(name).includes(key) || words.some((word) => fold(word).startsWith(key)),
+  return commands.filter(({ name, words, isHidden }) =>
+    key ? fold(name).includes(key) || words.some((word) => fold(word).startsWith(key)) : !isHidden,
   );
 }
 

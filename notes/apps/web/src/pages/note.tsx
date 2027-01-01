@@ -56,10 +56,12 @@ function NoteAt({ project }: { project: ProjectSummary }) {
     refetchInterval: ({ state }) => (state.data === null ? 5_000 : false),
   });
   // 新しいノートとしてタイトルを書いたときは、そのタイトルのノートがほしい。改名した別のノートではない。
+  const wantsNew = location.state === WANTS_NEW;
   const isOldName = note.data && noteKey(note.data.title) !== noteKey(title);
-  const current = isOldName && location.state === WANTS_NEW ? null : note.data;
-  // 「まだない」という古い答えで開くと、その後に書かれた本文が見えない。確かめ直すまで待つ。
-  const isKnown = current || (current === null && note.isFetchedAfterMount);
+  const current = isOldName && wantsNew ? null : note.data;
+  // 「まだない」という古い答えで開くと、その後に書かれた本文が見えない。改名する前の答えで開くと、
+  // そのタイトルのノートのつもりで、改名した別のノートに書いてしまう。どちらも、確かめ直すまで待つ。
+  const isKnown = (current && !wantsNew) || (current !== undefined && note.isFetchedAfterMount);
   const opened = useOpened(isKnown ? current : undefined, title);
 
   function show(next: NoteSummary) {

@@ -8,6 +8,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Kinds, types, and properties](#kinds-types-and-properties)
 - [Lists and cover images](#lists-and-cover-images)
 - [Names and links](#names-and-links)
+- [Days](#days)
 - [Import](#import)
 - [Export](#export)
 - [Mentions](#mentions)
@@ -84,6 +85,13 @@ A note without any image shows the beginning of its text.
 ## Names and links
 
 Types and property names are ordinary notes. Open the note "Author" to see a list for each author. Renaming a note also changes its name in properties. Links are looked up by name, so opening "Jane Austen" shows its list even if nobody has created that note.
+
+## Days
+
+A note whose title is a date, such as `2027年1月5日`, is the note of that day. It is an ordinary note that everyone in the project shares, and it is created when someone starts writing in it.
+
+- **Today.** The link under the project name (`今日`) opens the note of today. The day changes at midnight on the device.
+- **Writing a date.** Choose Date (`日付`) from the `/` menu, or type a word such as `明日` (tomorrow) after `[[`. Both write a link to the day, such as `[[2027年1月5日]]`. A date written as plain text is not a link, so it is never read as a date.
 
 ## Import
 

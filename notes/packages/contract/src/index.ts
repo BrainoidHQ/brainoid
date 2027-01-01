@@ -954,6 +954,7 @@ export interface NoteVersionContent extends NoteVersion {
   facts: NoteFacts;
   markdown: string;
 }
+export * from './days.ts';
 export * from './preset-classes.ts';
 export * from './schedule.ts';
 export * from './sync.ts';

@@ -5,6 +5,7 @@ import {
   type Member,
   noteKey,
   type Reply,
+  readDayTitle,
 } from '@brainoid/contract';
 import {
   $isReferenceNode,
@@ -201,6 +202,8 @@ export class ReferenceView {
   // ---- 開いても何もないリンク ----
 
   private checkLater(title: string): void {
+    // 日付のノートは、書くまでないのがふつう。書き間違いのようには見せない。
+    if (readDayTitle(title)) return;
     const key = noteKey(title);
     if (title.startsWith('/') || this.exists.has(key) || this.unchecked.has(key)) return;
     this.unchecked.set(key, title);

@@ -125,6 +125,17 @@ export async function start(browser: Browser): Promise<Visitor> {
   return visitor;
 }
 
+/** プロジェクトの最初の画面にある、いつも使うノートへの入口。 */
+export const shortcuts = (page: Page) => page.getByRole('navigation', { name: 'いつも使うノート' });
+
+/** 画面の時計で見た、今日から数えた日のノートのタイトル。 */
+export const dayTitle = (page: Page, after = 0) =>
+  page.evaluate((count) => {
+    const day = new Date();
+    day.setDate(day.getDate() + count);
+    return day.toLocaleDateString('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' });
+  }, after);
+
 export async function openNote(page: Page, title: string): Promise<void> {
   await page.goto(`/projects/notes/notes/${encodeURIComponent(title)}`);
   await ready(page);

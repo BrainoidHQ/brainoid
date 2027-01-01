@@ -1793,6 +1793,18 @@ label.check input:not(.body) {
   font-size: 0.875rem;
 }
 
+/* プロジェクトの最初の画面の、名前の下。 */
+.shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin-bottom: calc(var(--line) / 2);
+}
+
+.shortcuts a {
+  padding-block: 0.25rem;
+}
+
 .choices {
   display: flex;
   flex-wrap: wrap;
@@ -2037,6 +2049,41 @@ mark {
   grid-column: 1 / -1;
   padding-inline: 0.5rem;
   color: var(--shu);
+}
+
+/* 「日付」を選んだ場所に出る、日を選ぶ欄。 */
+.suggestions.day-field {
+  display: grid;
+  width: min(16rem, 100%);
+  max-height: none;
+}
+
+.day-field > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.suggestions.day-field > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem;
+  margin-top: 0.25rem;
+  padding: 0;
+  background: none;
+  cursor: default;
+}
+
+.day-field input {
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.25rem;
+  background: var(--paper);
 }
 
 /* 文字を選ぶと出るボタン。 */

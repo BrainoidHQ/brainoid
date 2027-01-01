@@ -1,9 +1,17 @@
-import { type Member, noteKey, noteTitleSchema } from '@brainoid/contract';
+import {
+  dayLabel,
+  dayTitle,
+  type Member,
+  namedDays,
+  noteKey,
+  noteTitleSchema,
+} from '@brainoid/contract';
 import { $completeLink } from '@brainoid/document';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { api } from '../api.ts';
+import { useToday } from '../parts/today.ts';
 import { type Choice, ChoiceList } from './choice-list.tsx';
 import type { OpenLink } from './note-editor.ts';
 
@@ -25,7 +33,7 @@ export function Suggestions(props: SuggestionsProps) {
     placeholderData: keepPreviousData,
     staleTime: 10_000,
   });
-  const choices = choose(typed, titles.data ?? [], members);
+  const choices = choose(typed, titles.data ?? [], members, useToday());
   const $pick = useCallback(({ name }: Choice) => void $completeLink(name), []);
   return (
     <ChoiceList
@@ -41,9 +49,23 @@ export function Suggestions(props: SuggestionsProps) {
   );
 }
 
-function choose(typed: string, titles: readonly string[], members: readonly Member[]): Choice[] {
+function choose(
+  typed: string,
+  titles: readonly string[],
+  members: readonly Member[],
+  today: string,
+): Choice[] {
   const key = noteKey(typed);
+  const hasTitle = titles.some((title) => noteKey(title) === key);
   const choices: Choice[] = titles.map((name) => ({ name }));
+  for (const { name, words, day } of typed ? namedDays(today) : []) {
+    const names = [name, ...words].map(noteKey);
+    if (!names.some((each) => each.startsWith(key))) continue;
+    const choice = { name: dayTitle(day), hint: name + dayLabel(day).replace(/^.+(?=（)/u, '') };
+    // 「明日」まで打った人は、その日を指したい。途中までなら、その言葉で始まるノートを先に見せる。
+    if (names.includes(key) && !hasTitle) choices.unshift(choice);
+    else choices.push(choice);
+  }
   if (typed) {
     for (const member of members) {
       const icon = member.usernames[0];

@@ -1,4 +1,6 @@
 import {
+  dayLabel,
+  dayTitle,
   noteKey,
   noteTitleSchema,
   type ProjectSummary,
@@ -12,6 +14,7 @@ import { type ListForm, ListFormChoices, useListForm } from '../parts/list-form.
 import { MoreButton } from '../parts/more-button.tsx';
 import { NoteGrid } from '../parts/note-grid.tsx';
 import { NoteLines } from '../parts/note-lines.tsx';
+import { useToday } from '../parts/today.ts';
 import { InProject } from './in-project.tsx';
 
 export function NoteListRoute() {
@@ -33,8 +36,27 @@ function NoteList({ project }: { project: ProjectSummary }) {
         {!query && <ListFormChoices form={form} onChoose={setForm} />}
         <Link to={settingsPath(slug)}>設定</Link>
       </nav>
-      {query ? <Found slug={slug} query={query} /> : <Recent slug={slug} form={form} />}
+      {query ? (
+        <Found slug={slug} query={query} />
+      ) : (
+        <>
+          <Shortcuts slug={slug} />
+          <Recent slug={slug} form={form} />
+        </>
+      )}
     </>
+  );
+}
+
+/** いつも使うノートへの入口。まだなければ、書き始めたときにできる。改名した別のノートには行かない。 */
+function Shortcuts({ slug }: { slug: string }) {
+  const today = useToday();
+  return (
+    <nav className="shortcuts" aria-label="いつも使うノート">
+      <Link to={notePath(slug, dayTitle(today))} state={WANTS_NEW}>
+        今日 {dayLabel(today)}
+      </Link>
+    </nav>
   );
 }
 

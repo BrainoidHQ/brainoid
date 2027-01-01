@@ -24,6 +24,7 @@ import { AgentPanel, agentKey } from './agent.tsx';
 import { Carets } from './carets.ts';
 import { CodeTools } from './code-tools.tsx';
 import { CommandMenu } from './command-menu.tsx';
+import { DayField } from './day-field.tsx';
 import { Facts, useTaken } from './facts.tsx';
 import { FormatBar } from './format-bar.tsx';
 import { ImageField } from './image-field.tsx';
@@ -84,6 +85,7 @@ export function NoteBody(props: NoteBodyProps) {
   const [mention, setMention] = useState<OpenTyping | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [imagePlace, setImagePlace] = useState<{ left: number; top: number } | null>(null);
+  const [dayPlace, setDayPlace] = useState<{ left: number; top: number } | null>(null);
   const [repeated, setRepeated] = useState<string | null>(null);
   const [isAiUsed, setAiUsed] = useState(false);
   const [openReply, setOpenReply] = useState<OpenReply | null>(null);
@@ -273,11 +275,15 @@ export function NoteBody(props: NoteBodyProps) {
               username={props.me.username}
               canAsk={props.canAsk}
               onImage={() => setImagePlace({ left: command.left, top: command.top })}
+              onDay={() => setDayPlace({ left: command.left, top: command.top })}
               onClose={close}
             />
           )}
           {editor && imagePlace && (
             <ImageField editor={editor} {...imagePlace} onClose={() => setImagePlace(null)} />
+          )}
+          {editor && dayPlace && (
+            <DayField editor={editor} {...dayPlace} onClose={() => setDayPlace(null)} />
           )}
           {editor && opened.current && (
             <FormatBar
