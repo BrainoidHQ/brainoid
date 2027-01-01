@@ -18,7 +18,7 @@ import { indexNote } from './indexing.ts';
 
 /** エージェントが、空のプロパティに値を入れる。人が書いた値がある欄には、書き足しもしない。 */
 
-async function readNoteFacts(db: Queryable, noteId: string) {
+export async function readNoteFacts(db: Queryable, noteId: string) {
   const { document } = await loadDocument(db, noteId);
   const facts = document.facts();
   const state = document.encode();

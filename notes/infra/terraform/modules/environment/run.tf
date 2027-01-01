@@ -27,6 +27,8 @@ locals {
     AI_MONTHLY_USD       = tostring(var.ai_limits_usd.person_month)
     AI_AGENT_DAILY_USD   = tostring(var.ai_limits_usd.agent_day)
     AI_TOTAL_MONTHLY_USD = tostring(var.ai_limits_usd.total_month)
+    AI_TIDYING           = var.ai_tidying ? "on" : "off"
+    AI_TIDY_RUN_USD      = tostring(var.ai_limits_usd.tidy_run)
     # 書かなければ、全体の4割。登録がいくら増えても、残高をもらった人の分は残る。
     AI_TRIAL_TOTAL_MONTHLY_USD = tostring(coalesce(var.ai_limits_usd.trial_total_month, var.ai_limits_usd.total_month * 0.4))
     }, var.ai_balance == null ? {} : {

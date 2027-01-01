@@ -25,6 +25,7 @@ export const heldByPerson = (userId: string, projectId: string | SQL) => sql`
 /**
  * AIがこの仕事を続けてよいか。頼んだ人が、いまも参加していること。
  * エージェントなら、承認した人が、いまも所有者であること。指示を確かめているだけなら、頼んだ人が所有者であること。
+ * 自動で整えているなら、オンのままで、オンにした人が、いまも所有者であること。
  */
 const standing = (runId: string | SQL) => sql`
   select run.project_id from agent_runs run
@@ -36,7 +37,9 @@ const standing = (runId: string | SQL) => sql`
   join project_members asking on asking.project_id = project.id and asking.user_id = asker.id
   join project_members approving
     on approving.project_id = project.id and approving.user_id = approver.id
-  where run.id = ${runId} and (run.agent_id is null or approving.role = 'owner')`;
+  where run.id = ${runId} and (run.agent_id is null or approving.role = 'owner')
+    and (run.purpose is distinct from 'tidy'
+      or (approving.role = 'owner' and project.tidy_by = approver.id))`;
 export const heldByRun = (runId: string) =>
   sql`${standing(runId)} for share of asker, approver, project, asking, approving`;
 export const isStanding = (runId: string | SQL) => sql`exists (${standing(runId)})`;

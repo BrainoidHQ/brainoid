@@ -9,6 +9,7 @@ import {
   askSchema,
   chatQuestionSchema,
   checkAgentSchema,
+  confirmTidiedSchema,
   createNoteSchema,
   createProjectSchema,
   decideSuggestionSchema,
@@ -118,6 +119,7 @@ import {
   stopPublication,
 } from '../notes/stopping.ts';
 import { listTasks, tickTask } from '../notes/tasks.ts';
+import { confirmTidied, listTidied, undoTidied } from '../notes/tidied.ts';
 import { exportNote, exportProject, importNotes } from '../notes/transfer.ts';
 import { addGuide } from '../projects/guide.ts';
 import {
@@ -185,6 +187,7 @@ export function createApp({
   const app = new Hono<Env>();
   const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
   const { visiting } = limited;
+  const canTidy = enqueue !== null && env.AI_TIDYING === 'on';
 
   app.use(secureHeaders(securityHeaders(env, files?.origin ?? null)));
   app.onError((error, c) => respondWithError(c, error));
@@ -249,6 +252,7 @@ export function createApp({
       ai: enqueue !== null,
       recordings: enqueue !== null && files?.drive.holds('recordings') === true,
       images: files?.drive.holds('images') === true,
+      tidying: canTidy,
       inviteOnly: env.SIGNUP_MODE === 'invite',
       contactEmail: env.CONTACT_EMAIL ?? null,
       terms: current,
@@ -439,6 +443,9 @@ export function createApp({
     .get('/:slug', async (c) => c.json(await getProject(db, c.get('user').id, c.req.param('slug'))))
     .patch('/:slug', async (c) => {
       const changes = await readJson(c, updateProjectSchema);
+      if (changes.tidies && !canTidy) {
+        throw new AppError('bad_request', 'いまは、ノートを自動で整えられません');
+      }
       return c.json(await updateProject(db, c.get('user').id, c.req.param('slug'), changes));
     })
     .delete('/:slug', async (c) => {
@@ -831,6 +838,19 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
     .post('/notes/:noteId/keep', async (c) =>
       c.json(await keepNote(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId')))),
     )
+    .get('/notes/:noteId/tidied', async (c) =>
+      c.json(await listTidied(db, c.get('project'), readId(c.req.param('noteId')))),
+    )
+    .post('/notes/:noteId/tidied/confirm', async (c) => {
+      const { name } = await readJson(c, confirmTidiedSchema);
+      const noteId = readId(c.req.param('noteId'));
+      await confirmTidied(db, c.get('project'), c.get('user').id, noteId, name);
+      return c.body(null, 204);
+    })
+    .post('/notes/:noteId/tidied/undo', limited.changing(1), async (c) => {
+      await undoTidied(db, c.get('project'), c.get('user').id, readId(c.req.param('noteId')));
+      return c.body(null, 204);
+    })
     .get('/notes/:noteId/suggestions', async (c) =>
       c.json(await listSuggestions(db, c.get('project'), readId(c.req.param('noteId')))),
     )

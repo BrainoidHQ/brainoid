@@ -7,13 +7,13 @@ import { $getRoot, $isTextNode, type ElementNode } from 'lexical';
 import { $adoptNotation } from './adoption.ts';
 import { maskedLine } from './fact-lines.ts';
 import { FACTS_ROOT, FactsStore, hasFacts } from './facts.ts';
-import { $createLineNode, $readLines, type Line, lineText } from './lines.ts';
+import { $createLineNode, $readLine, $readLines, type Line, lineText } from './lines.ts';
 import { formatMarkdown } from './markdown.ts';
 import { $isReferenceNode, $isSyntaxNode, documentNodes } from './nodes.ts';
 import { $lines, $textLines } from './positions.ts';
 import { $syncReferences } from './reference-sync.ts';
 import { scanReferences } from './references.ts';
-import { $addresseeOf, $findReference, replyMark } from './replies.ts';
+import { $addresseeOf, $endOfBlock, $findReference, replyIdOf, replyMark } from './replies.ts';
 
 export { $lines };
 
@@ -142,6 +142,22 @@ const prepared = (state: Bytes | null) => state ?? createDocument([]);
 
 export const readDocument = (state: Bytes | null): Line[] =>
   state ? readYState(state, config, $readLines) : [];
+
+/** 人が書いた行だけ。AIやエージェントの返事は、人が書き直していても、その下の行まで除く。 */
+export const readWritten = (state: Bytes | null): Line[] =>
+  state
+    ? readYState(state, config, () => {
+        const lines = $lines();
+        const replies = new Set<ElementNode>();
+        for (const [at, line] of lines.entries()) {
+          const references = line.getChildren().filter($isReferenceNode);
+          if (!references.some((node) => replyIdOf(node.getRefId()) !== null)) continue;
+          const last = lines.indexOf($endOfBlock(line));
+          for (const one of lines.slice(at, last + 1)) replies.add(one);
+        }
+        return lines.filter((line) => !replies.has(line)).map((line) => $readLine(line));
+      })
+    : [];
 
 export function readFacts(state: Bytes | null): NoteFacts {
   const document = new ServerDocument(state);

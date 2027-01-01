@@ -5,6 +5,7 @@ import {
   type NoteFacts,
   type NoteKind,
   noteKey,
+  TYPE_NAME,
 } from '@brainoid/contract';
 import {
   CELL_BREAK,
@@ -41,6 +42,7 @@ import { holdNote, loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';
 import { keepNotes } from './keeping.ts';
 import { type FoundTask, findTasks, placesOf } from './task-lines.ts';
+import { protectTouched, scheduleTidying, TYPE_KEY } from './tidied-records.ts';
 
 /** 欄と本文から作る写し：一覧の書き出し、リンク、プロパティ、やること、検索、履歴の版。いつでも作り直せる。 */
 
@@ -87,13 +89,18 @@ export async function indexNote(
       const version = await saveVersion(tx, noteId, seq, read);
       ({ isByHuman, isRewritten } = version);
     }
-    const { added, newType } = await saveLinks(
+    const { added, typeBefore, newType } = await saveLinks(
       tx,
       note,
       timed(() => findLinks(facts, lines, note.kind)),
     );
     const changes = await saveProperties(tx, note, facts);
     if (isByHuman) await keepTouched(tx, note, added);
+    const erased = changes.filter(({ before, after }) => before.length && !after.length);
+    await protectTouched(tx, noteId, facts, [
+      ...(isByHuman ? erased.map(({ nameKey }) => nameKey) : []),
+      ...(isByHuman && typeBefore !== null && facts.type === null ? [TYPE_KEY] : []),
+    ]);
     // AIが付けた型や、AIが入れた値では働かせない。エージェントが、互いを動かし続けないように。
     if (isByHuman && !isImported) {
       if (newType !== null) await recordArrival(tx, note, newType);
@@ -101,6 +108,7 @@ export async function indexNote(
       if (isEdited && facts.type !== null) {
         await recordChanges(tx, note, noteKey(facts.type), changes);
       }
+      if (isRewritten || newType !== null) await scheduleTidying(tx, noteId);
     }
     await saveFiles(
       tx,
@@ -218,9 +226,6 @@ async function keepTouched(tx: Queryable, note: NoteRow, added: FoundLink[]): Pr
 
 // ---- リンク ----
 
-/** 型のつながりに付ける名前。 */
-export const TYPE_NAME = '型';
-
 export interface FoundLink {
   targetKey: string;
   relationKey: string;
@@ -258,12 +263,12 @@ export function findLinks(
 
 type NoteRow = typeof notes.$inferSelect;
 
-/** リンクを入れ替え、この回に増えた分と、この回に付いた型を返す。 */
+/** リンクを入れ替え、この回に増えた分と、前の型と、この回に付いた型を返す。 */
 async function saveLinks(
   tx: Queryable,
   note: NoteRow,
   found: FoundLink[],
-): Promise<{ added: FoundLink[]; newType: string | null }> {
+): Promise<{ added: FoundLink[]; typeBefore: string | null; newType: string | null }> {
   const before = await tx.delete(links).where(eq(links.sourceId, note.id)).returning();
   if (found.length) {
     await tx
@@ -281,9 +286,11 @@ async function saveLinks(
   const typeOf = (list: readonly { relationKey: string; targetKey: string }[]) =>
     list.find((link) => isTypeRelation(link.relationKey))?.targetKey ?? null;
   const type = typeOf(found);
+  const typeBefore = typeOf(before);
   return {
     added: found.filter((link) => !known.has(link.targetKey)),
-    newType: type === typeOf(before) ? null : type,
+    typeBefore,
+    newType: type === typeBefore ? null : type,
   };
 }
 

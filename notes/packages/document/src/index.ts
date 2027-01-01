@@ -119,6 +119,7 @@ export {
   type ReferenceTarget,
   type Relation,
   readRelation,
+  renameLinks,
   scanReferences,
   scanUrls,
 } from './references.ts';

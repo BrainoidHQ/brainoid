@@ -156,6 +156,15 @@ variable "ai_enabled" {
   default     = true
 }
 
+variable "ai_tidying" {
+  description = <<-EOT
+    trueにすると、ノートを自動で整えるスイッチが、プロジェクトの設定に出る
+    オンにしたプロジェクトでは、書いた文章を、聞かれなくてもAIに送る。正しく整えられるかを測ってからにする（docs/development.md）
+  EOT
+  type        = bool
+  default     = false
+}
+
 variable "ai_model" {
   description = "使うClaudeのモデル。料金を apps/api/src/ai/pricing.ts に書いてあるものだけが使える"
   type        = string
@@ -226,13 +235,15 @@ variable "ai_limits_usd" {
     AIの費用の上限（ドル）。書かなかったものは、下の値になる
     reply：返事1つ、agent_run：エージェントの1回
     person_month：残高を使わないときに、1人が1か月に使える分
-    agent_day：1人の分で、自動で動くエージェントを合わせた1日
+    tidy_run：ノートを自動で整える1回
+    agent_day：1人の分で、自動で動くエージェントと、自動で整える分を合わせた1日
     total_month：すべての人を合わせた月。達しても、買った残高は使える
     trial_total_month：そのうち、登録したときにもらうお試しの分を、全員で合わせた額。書かなければ、total_month の4割
   EOT
   type = object({
     reply             = optional(number, 0.3)
     agent_run         = optional(number, 0.5)
+    tidy_run          = optional(number, 0.02)
     person_month      = optional(number, 5)
     agent_day         = optional(number, 1)
     total_month       = optional(number, 50)

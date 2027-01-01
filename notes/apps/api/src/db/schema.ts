@@ -12,6 +12,7 @@ import {
   REPLY_STATUSES,
   type RewriteRequest,
   ROLES,
+  type TidiedField,
   type Transcript,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
@@ -97,6 +98,8 @@ export const projects = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     aiEnabled: boolean().notNull().default(true),
+    /** 書いたノートを自動で整えるなら、オンにした所有者。費用は、この人から引く。 */
+    tidyBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 作った人。所有者は、あとから替われる。退会していれば空。 */
     createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
@@ -461,6 +464,51 @@ export const noteProperties = pgTable(
  * 検索のための写し。日本語は単語で区切れないので、2文字ずつに分けて探す。
  * 拡張機能を使わないので、手元のPostgreSQLでもCloud SQLでも同じに動く。
  */
+/** ノートを自動で整える予定と、前に整えたときのこと。 */
+export const noteTidying = pgTable(
+  'note_tidying',
+  {
+    noteId: noteId().primaryKey(),
+    /** 人が書いて、手が止まるのを待っている。この時刻を過ぎたら、整える。 */
+    dueAt: time(),
+    /** 最後にAIに読ませた日時と、そのときの文章の印。同じ文章は、もう一度読ませない。 */
+    tidiedAt: time(),
+    textHash: text(),
+    /** 人が元に戻した。もう自動では整えない。 */
+    isStopped: boolean().notNull().default(false),
+  },
+  (table) => [index('note_tidying_due_idx').on(table.dueAt).where(sql`${table.dueAt} is not null`)],
+);
+
+/** AIが値を入れた欄と、人が決めた欄。型も、「型」という名前の欄として持つ。 */
+export const tidiedFields = pgTable(
+  'tidied_fields',
+  {
+    noteId: noteId(),
+    nameKey: text().notNull(),
+    name: text().notNull(),
+    /** AIが入れたままの値と、よりどころにした文。人が直すか、確かめると、ここから外れる。 */
+    values: jsonb().$type<TidiedField['values']>().notNull().default([]),
+    /** 人が直したか、消したか、確かめた。空のままでも、AIはもう触らない。 */
+    isDecided: boolean().notNull().default(false),
+    /** AIが作った欄。入れた値がなくなれば、欄ごと消す。 */
+    isAdded: boolean().notNull().default(false),
+  },
+  (table) => [primaryKey({ columns: [table.noteId, table.nameKey] })],
+);
+
+/** 人が消したクラスの名前。AIは、同じ名前のクラスを二度と作らない。 */
+export const droppedClasses = pgTable(
+  'dropped_classes',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    titleKey: text().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.projectId, table.titleKey] })],
+);
+
 export const noteSearch = pgTable(
   'note_search',
   {
@@ -496,7 +544,7 @@ export const agentRuns = pgTable(
     agentId: uuid().references(() => notes.id, { onDelete: 'set null' }),
     /** 頼んだ人。 */
     userId: uuid().references(() => users.id, { onDelete: 'set null' }),
-    /** 費用を引かれる人。自動で働いたエージェントなら承認した人、ほかは頼んだ人。 */
+    /** 費用を引かれる人。自動で働いたエージェントなら承認した人、自動で整えたならオンにした人、ほかは頼んだ人。 */
     payerId: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** エージェントとして働いたなら、承認した人。この人が所有者でなくなれば、途中でも止める。 */
     approvedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -504,10 +552,10 @@ export const agentRuns = pgTable(
     question: text().notNull(),
     /**
      * 本文の行への返事でない仕事なら入る。選んだ文章を直すか（rewriting.ts）、チャットに答えるか（chatting.ts）、
-     * 録音から議事録を作るか（minutes.ts）。議事録のほかは、頼んだ人にだけ見せる。
-     * questionは、直すときは1回ごとに違う印、チャットでは会話のID、議事録では録音のIDになる。
+     * 録音から議事録を作るか（minutes.ts）、人が書いたノートを自動で整えるか（tidy-work.ts）。直すのとチャットは、頼んだ人にだけ見せる。
+     * questionは、直すときは1回ごとに違う印、チャットでは会話のID、議事録では録音のIDになる。自動で整えるときは、頼まれていないので空になる。
      */
-    purpose: text({ enum: ['rewrite', 'chat', 'minutes'] }),
+    purpose: text({ enum: ['rewrite', 'chat', 'minutes', 'tidy'] }),
     /** 働かずに、指示だけを確かめた記録なら入る（checking.ts）。questionは、何を確かめたかの印になる。 */
     checked: jsonb().$type<AgentPermission & { impossible: ImpossiblePart[] | null }>(),
     status: runStatus().notNull().default('waiting'),
@@ -516,7 +564,7 @@ export const agentRuns = pgTable(
     reads: uuid().array().notNull().default([]),
     /** エージェントが作ったノート。通常のノートになったあとも残す。 */
     writes: uuid().array().notNull().default([]),
-    /** エージェントが、空だった欄に入れた値。書いた先は、いつもnoteIdのノート。 */
+    /** エージェントが空だった欄に入れたか、自動で整えて入れた値。書いた先は、いつもnoteIdのノート。 */
     fills: jsonb().$type<NoteProperty[]>().notNull().default([]),
     /** ノートの変化で働いたなら、何が変わったか。追加されて働いたのなら空。 */
     change: jsonb().$type<NoteChange>(),

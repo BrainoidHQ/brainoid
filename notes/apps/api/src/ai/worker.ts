@@ -5,6 +5,7 @@ import type { Ears } from '../recordings/minutes.ts';
 import type { Model } from './model.ts';
 import type { FindPicture } from './pictures.ts';
 import type { AskingDependencies } from './runs.ts';
+import type { TidyingModel } from './tidy-work.ts';
 import { runDueAgents } from './turns.ts';
 import { work } from './work.ts';
 
@@ -15,19 +16,20 @@ import { work } from './work.ts';
 export function createWorker(
   options: AskingDependencies & {
     model: Model;
+    tidying?: TidyingModel;
     findPicture?: FindPicture;
     ears?: Ears | null;
     version: string;
   },
 ): Hono {
-  const { db, model, findPicture, ears, version } = options;
+  const { db, model, tidying, findPicture, ears, version } = options;
   return new Hono()
     .get('/health', (c) => c.json({ ok: true, version }))
     .post('/runs/:runId', async (c) => {
       const runId = z.uuid().safeParse(c.req.param('runId'));
       if (!runId.success) return c.json({ ok: false }, 404);
       try {
-        const result = await work(db, model, runId.data, findPicture, ears);
+        const result = await work(db, model, runId.data, findPicture, ears, tidying);
         return c.json({ ok: result === 'finished' }, result === 'finished' ? 200 : 503);
       } catch (err) {
         log.error({ err, runId: runId.data }, 'AIの仕事が、思わぬところで止まりました');

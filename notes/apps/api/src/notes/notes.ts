@@ -15,14 +15,15 @@ import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
-import { noteAliases, noteSearch, notes } from '../db/schema.ts';
+import { droppedClasses, noteAliases, noteSearch, notes } from '../db/schema.ts';
 import { AppError, noteNotFound } from '../http/errors.ts';
 import { addWork } from '../limits/work.ts';
 import { log } from '../log.ts';
 import { withAccess } from '../projects/access.ts';
 import { findCovers } from './covers.ts';
-import { editNote } from './edit.ts';
-import { announceNote, saveSearch } from './indexing.ts';
+import { editHeld } from './edit.ts';
+import { announceNote, indexNote, saveSearch } from './indexing.ts';
+import { renameTidied, scheduleTidying } from './tidied-records.ts';
 
 const PAGE_SIZE = 100;
 const SUGGESTIONS = 12;
@@ -347,6 +348,7 @@ export async function renameNote(
           set: { noteId, isPublic },
         });
     }
+    await scheduleTidying(tx, noteId);
     await publish(tx, { type: 'note', noteId });
     await announceNote(tx, before);
     return toSummary(after as SummaryRow);
@@ -411,13 +413,17 @@ export async function rewriteOldLinks(db: Database, limit: number): Promise<numb
   `);
   for (const { note_id: noteId, old_key: oldKey, title } of old) {
     try {
-      await editNote(
-        db,
-        noteId,
-        null,
-        () => $renameReferences(oldKey, title),
-        (facts) => facts.rename(oldKey, title),
-      );
+      await db.transaction(async (tx) => {
+        await editHeld(
+          tx,
+          noteId,
+          null,
+          () => $renameReferences(oldKey, title),
+          (facts) => facts.rename(oldKey, title),
+        );
+        await renameTidied(tx, noteId, oldKey, title);
+      });
+      await indexNote(db, noteId);
     } catch (err) {
       log.error({ err, noteId }, '改名したリンクを書き換えられませんでした');
     }
@@ -437,8 +443,13 @@ export async function deleteNote(
       // 参加者ならだれでも元に戻せる。戻しただけで、また公開されないようにする。
       .set({ deletedAt: new Date(), publishedAt: null })
       .where(and(inProject(project), eq(notes.id, noteId)))
-      .returning({ id: notes.id });
-    if (!deleted.length) throw noteNotFound();
+      .returning({ kind: notes.kind, titleKey: notes.titleKey });
+    const [note] = deleted;
+    if (!note) throw noteNotFound();
+    if (note.kind === 'class') {
+      const dropped = { projectId: project.id, titleKey: note.titleKey };
+      await tx.insert(droppedClasses).values(dropped).onConflictDoNothing();
+    }
     await publish(tx, { type: 'note', noteId });
     await announceNote(tx, { id: noteId, projectId: project.id });
   });

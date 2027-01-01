@@ -4,6 +4,7 @@ import {
   noteKey,
   noteTitleSchema,
   type ProjectSummary,
+  TYPE_NAME,
 } from '@brainoid/contract';
 import { toName } from '@brainoid/document';
 import { and, asc, eq, sql } from 'drizzle-orm';
@@ -11,7 +12,6 @@ import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { linkSuggestions } from '../db/schema.ts';
 import { AppError } from '../http/errors.ts';
-import { TYPE_NAME } from '../notes/indexing.ts';
 import { findNoteByTitle, getNote, TYPES } from '../notes/notes.ts';
 import { holdRun, withAccess } from '../projects/access.ts';
 

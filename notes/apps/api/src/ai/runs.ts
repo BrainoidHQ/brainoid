@@ -56,7 +56,12 @@ export async function reserve(
   env: AskingEnv,
   { payerId, use, isAuto = false, wanted }: ReserveOptions,
 ): Promise<Budget> {
-  const activeCount = await tx.$count(agentRuns, and(eq(agentRuns.payerId, payerId), active));
+  // 自動で整えている分は数えない。たくさん並んでも、人が頼んだことを待たせない。
+  const isAsked = sql`${agentRuns.purpose} is distinct from 'tidy'`;
+  const activeCount = await tx.$count(
+    agentRuns,
+    and(eq(agentRuns.payerId, payerId), active, isAsked),
+  );
   if (activeCount >= ACTIVE_MAX) return { state: 'wait' };
   const id = uuidv7();
   const held = await holdCost(tx, env, { runId: id, payerId, use, isAuto, cost: wanted });

@@ -27,6 +27,7 @@ const CHUNK = 7;
  * チャットでは、質問に名前が出てくるノートを読んで答える。
  * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
  * 議事録は、文字起こしの代役（recordings/stand-in.ts）の会話に合わせて、いつも同じものを書く。
+ * ノートを自動で整えるときは、本文に名前の出てくる型を付け、「著者は〇〇。」と書いてある項目だけを埋める。
  */
 export function createStandIn(delay = DELAY_MS): Model {
   return {
@@ -39,6 +40,7 @@ export function createStandIn(delay = DELAY_MS): Model {
       if (tools.some((tool) => tool.name === 'point_out')) return checkerOf(options, delay);
       if (prompt.includes('</selection>')) return editorOf(options, delay);
       if (prompt.includes('</transcript>')) return secretaryOf(options, delay);
+      if (options.answer) return tidierOf(options, delay);
       if (tools.some((tool) => tool.name === 'recent_notes')) return talkerOf(options, delay);
       const question = lineIn(prompt, 'question') ?? '';
       const isSearching = webSearch !== undefined && question.includes('検索');
@@ -123,6 +125,40 @@ function talkerOf({ prompt }: StartOptions, delay: number): Conversation {
         yield { type: 'text', text: answer.slice(at, at + CHUNK) };
       }
       yield { type: 'usage', usage: { ...usage, output: answer.length } };
+      yield { type: 'end', reason: 'done', calls: [] };
+    },
+  };
+}
+
+function tidierOf({ prompt }: StartOptions, delay: number): Conversation {
+  const text = prompt.match(/<note [^>]*>\n([\s\S]*?)\n<\/note>/)?.[1] ?? '';
+  const lineWith = (words: string) => text.split('\n').find((line) => line.includes(words)) ?? '';
+  const types = (inside(prompt, 'types') ?? '')
+    .split('\n')
+    .map((line) => line.match(/^- (.+?)（\d+件）(?:：(.*))?$/))
+    .map((match) => ({ title: match?.[1] ?? '', items: match?.[2]?.split('、') ?? [] }));
+  const given = prompt.match(/^型：(.+)$/m)?.[1] ?? '';
+  const type = types.find(({ title }) => title && (title === given || text.includes(title)));
+  const properties = (type?.items ?? []).flatMap((item) => {
+    const name = item.replace(/（.*）$/, '');
+    const [, after = ''] = text.split(`${name}は`);
+    const [value] = after.split(/[。、\n]/);
+    return value ? [{ name, values: [value], quote: `${name}は${value}` }] : [];
+  });
+  const answer = JSON.stringify({
+    type: type && type.title !== given ? type.title : '',
+    type_quote: type && type.title !== given ? lineWith(type.title) : '',
+    properties,
+    topics: [],
+  });
+  return {
+    async *next({ signal }): AsyncGenerator<ModelEvent> {
+      await sleep(delay * 5, undefined, { signal });
+      yield { type: 'text', text: answer };
+      yield {
+        type: 'usage',
+        usage: { ...NO_USAGE, input: prompt.length, output: answer.length },
+      };
       yield { type: 'end', reason: 'done', calls: [] };
     },
   };

@@ -1,6 +1,7 @@
 import { SIGN_IN_PROVIDERS, type Terms, termsVersionSchema } from '@brainoid/contract';
 import type { DriveSettings } from '@brainoid/drive';
 import { z } from 'zod';
+import { EFFORTS } from './ai/model.ts';
 
 const list = z
   .string()
@@ -84,6 +85,13 @@ const askingSchema = filesSchema.extend({
   /** エージェントの1回と、自動で動いた分の、1人あたりの1日の上限。1日で、月の分を使い切らないようにする。 */
   AI_AGENT_RUN_USD: dollars.default(0.5),
   AI_AGENT_DAILY_USD: dollars.default(1),
+  /**
+   * ノートを自動で整える機能を、出すか。offなら、設定のスイッチも出ず、オンにしたプロジェクトでも動かない。
+   * 正しく整えられるかを、本物のAIで測ってからonにする（docs/development.md）。
+   */
+  AI_TIDYING: z.enum(['off', 'on']).default('off'),
+  /** 自動で整える1回の上限。1日と1か月の上限は、自動で動くエージェントと合わせて数える。 */
+  AI_TIDY_RUN_USD: dollars.default(0.02),
   /**
    * AIの定価1ドル分の価格（円）。書くと、1人ずつが残高を持ち、使った分だけ引く。
    * 空なら残高を使わず、1人が1か月に使える量（AI_MONTHLY_USD）だけを決める。自分や仲間だけで使うサーバーは、空のままでよい。
@@ -202,6 +210,9 @@ const workerSchema = askingSchema.extend({
    */
   AI_PROVIDER: z.enum(['google-cloud', 'anthropic', 'stand-in']).default('stand-in'),
   AI_MODEL: z.string().default('claude-sonnet-5-6'),
+  /** ノートを自動で整えるモデルと、考える量。短い文章を何度も読むので、軽いものを使う。 */
+  AI_TIDY_MODEL: z.string().default('claude-haiku-5-5'),
+  AI_TIDY_EFFORT: z.enum(EFFORTS).default('low'),
   AI_LOCATION: z.string().default('global'),
   AI_PROJECT_ID: z.string().default(''),
   ANTHROPIC_ORGANIZATION_ID: z.string().default(''),

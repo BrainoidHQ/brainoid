@@ -33,7 +33,9 @@ export type Use =
   /** エージェントの指示を確かめた。 */
   | 'check'
   /** 録音から議事録を作った。 */
-  | 'minutes';
+  | 'minutes'
+  /** 人が書いたノートを、自動で整えた。 */
+  | 'tidy';
 
 export const policyOf = (env: AskingEnv): Policy => ({
   yenPerUsd: env.AI_YEN_PER_USD ?? 0,

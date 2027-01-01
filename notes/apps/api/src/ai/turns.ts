@@ -16,6 +16,7 @@ import {
   type Run,
   reserve,
 } from './runs.ts';
+import { startTidying } from './tidy-work.ts';
 
 /** 時刻が来たか、待っていたことがノートに起きたエージェントを、働かせる。 */
 
@@ -27,6 +28,7 @@ const UNSENT = sql`now() - interval '1 minute'`;
 /**
  * 1分ごとに呼ばれる。時刻の来たエージェントを1回ずつ働かせ、次の時刻に進める。
  * ノートに起きることを待っているエージェントは、そのノートごとに働かせる。
+ * 書く手の止まったノートを自動で整えるのも、ここから始める。
  * 同時に2回呼ばれても、止まっていた間に何回分が過ぎていても、働くのは1回だけ。
  */
 export async function runDueAgents(
@@ -55,6 +57,7 @@ export async function runDueAgents(
     await announce(db, run);
   }
   for (const run of await startArrivals(db, env)) started.push(run.id);
+  for (const run of await startTidying(db, env, now)) started.push(run.id);
 
   const unsent = await db
     .select()

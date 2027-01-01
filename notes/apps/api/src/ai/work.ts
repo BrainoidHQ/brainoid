@@ -14,6 +14,7 @@ import type { Model } from './model.ts';
 import { type FindPicture, findPicture } from './pictures.ts';
 import { rewrite } from './rewriting.ts';
 import { claimRun, finishRun, isNoteRun, type Run, type RunResult, releaseRun } from './runs.ts';
+import { type TidyingModel, tidyNote } from './tidy-work.ts';
 
 /** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、チャットの答えも、議事録も、ここから始まる。 */
 
@@ -33,12 +34,13 @@ export async function work(
   lookForPicture: FindPicture = findPicture,
   /** 録音を聞くのに要るもの。録音の置き場がなければnull。 */
   ears: Ears | null = null,
+  tidying: TidyingModel = { model, effort: 'low' },
 ): Promise<'finished' | 'taken'> {
   const run = await claimRun(db, runId);
   if (!run) return 'finished';
   if (run === 'taken') return 'taken';
   try {
-    const result = await start(db, model, run, lookForPicture, ears);
+    const result = await start(db, model, run, lookForPicture, ears, tidying);
     if (!result) {
       await finishRun(db, run, { status: 'stopped', cost: 0 });
       return 'finished';
@@ -64,6 +66,7 @@ async function start(
   run: Run,
   lookForPicture: FindPicture,
   ears: Ears | null,
+  tidying: TidyingModel,
 ): Promise<RunResult | null> {
   const project = run.stopRequested ? null : await findProject(db, run);
   if (!project) return null;
@@ -74,6 +77,7 @@ async function start(
   const place = { project, note };
   if (run.purpose === 'rewrite') return rewrite(db, model, run, place);
   if (run.purpose === 'minutes') return makeMinutes(db, model, ears, run, place);
+  if (run.purpose === 'tidy') return tidyNote(db, tidying, run, place);
   if (run.checked) return checkInstructions(db, model, run);
   return (run.question ? answer : workAsAgent)(db, model, run, place, lookForPicture);
 }
@@ -92,8 +96,8 @@ async function findProject(db: Database, run: Run): Promise<ProjectSummary | nul
       and(eq(projects.id, run.projectId), isNull(projects.deletedAt), eq(projects.aiEnabled, true)),
     );
   if (!row) return null;
-  const { id, slug, name, aiEnabled: ai } = row.project;
-  return { id, slug, name, ai, role: row.role, memberCount: 1, purgeAt: null };
+  const { id, slug, name, aiEnabled: ai, tidyBy } = row.project;
+  return { id, slug, name, ai, tidyBy, role: row.role, memberCount: 1, purgeAt: null };
 }
 
 async function findNote(

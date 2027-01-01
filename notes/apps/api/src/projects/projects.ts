@@ -3,8 +3,10 @@ import {
   PROJECT_SLUGS_MAX,
   type ProjectSummary,
   slugSchema,
+  type updateProjectSchema,
 } from '@brainoid/contract';
 import { and, asc, count, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
+import type { z } from 'zod';
 import { publish } from '../bus.ts';
 import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
 import { notes, projectMembers, projectSlugs, projects, users } from '../db/schema.ts';
@@ -19,6 +21,7 @@ const summaryColumns = {
   slug: projects.slug,
   name: projects.name,
   ai: projects.aiEnabled,
+  tidyBy: projects.tidyBy,
   deletedAt: projects.deletedAt,
   role: projectMembers.role,
   memberCount: sql<number>`(
@@ -125,6 +128,7 @@ export async function createProject(
           role: 'owner',
           memberCount: 1,
           ai: true,
+          tidyBy: null,
           purgeAt: null,
         };
       });
@@ -151,21 +155,23 @@ export async function updateProject(
   db: Database,
   userId: string,
   slug: string,
-  changes: { name?: string | undefined; slug?: string | undefined; ai?: boolean | undefined },
+  changes: z.infer<typeof updateProjectSchema>,
 ): Promise<ProjectSummary> {
   return db.transaction(async (tx) => {
     const project = await lockProject(tx, userId, slug);
     requireOwner(project);
-    const { name = project.name, slug: nextSlug = project.slug, ai = project.ai } = changes;
+    const { name = project.name, slug: nextSlug = project.slug, ai = project.ai, tidies } = changes;
+    // オンのまま送り直しても、費用を引かれる人は変わらない。
+    const tidyBy = tidies === false ? null : (project.tidyBy ?? (tidies ? userId : null));
     await tx
       .update(projects)
-      .set({ name, slug: nextSlug, aiEnabled: ai })
+      .set({ name, slug: nextSlug, aiEnabled: ai, tidyBy })
       .where(eq(projects.id, project.id));
     if (nextSlug !== project.slug) {
       await holdSlug(tx, project.id, nextSlug);
       await openSlug(tx, project);
     }
-    return { ...project, name, slug: nextSlug, ai };
+    return { ...project, name, slug: nextSlug, ai, tidyBy };
   });
 }
 

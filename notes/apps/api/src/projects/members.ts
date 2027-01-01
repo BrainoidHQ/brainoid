@@ -1,10 +1,10 @@
 import type { Member, Role } from '@brainoid/contract';
-import { and, asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, notExists } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { usernamesOf } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
-import { projectMembers, users } from '../db/schema.ts';
+import { projectMembers, projects, users } from '../db/schema.ts';
 import { handOverProjectFiles } from '../files/files.ts';
 import { AppError, projectNotFound } from '../http/errors.ts';
 import { revokeInvitesBy } from './invites.ts';
@@ -74,6 +74,24 @@ export async function removeMember(
   });
 }
 
+/** 自動で整える費用を引かれる人が、所有者でなくなったら、そこで止める。 */
+async function stopTidyingBy(tx: Queryable, projectId: string, userId: string): Promise<void> {
+  const isOwner = tx
+    .select({ role: projectMembers.role })
+    .from(projectMembers)
+    .where(
+      and(
+        eq(projectMembers.projectId, projectId),
+        eq(projectMembers.userId, userId),
+        eq(projectMembers.role, 'owner'),
+      ),
+    );
+  await tx
+    .update(projects)
+    .set({ tidyBy: null })
+    .where(and(eq(projects.id, projectId), eq(projects.tidyBy, userId), notExists(isOwner)));
+}
+
 type Change = (
   tx: Queryable,
   where: ReturnType<typeof and>,
@@ -100,6 +118,7 @@ async function changeMembership(
     if (!target) throw new AppError('not_found', 'この人は、プロジェクトに参加していません');
 
     await change(tx, where, project);
+    await stopTidyingBy(tx, id, targetId);
 
     const [owners] = await tx
       .select({ count: count() })

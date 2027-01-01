@@ -357,6 +357,8 @@ run "ai" {
         AGENT_TASK_QUEUE   = "projects/test-project/locations/asia-northeast1/queues/brainoid-notes-agents"
         AI_MONTHLY_USD     = "5"
         AI_AGENT_DAILY_USD = "1"
+        AI_TIDYING         = "off"
+        AI_TIDY_RUN_USD    = "0.02"
         # 書かなければ、全体の4割になる。
         AI_TRIAL_TOTAL_MONTHLY_USD = "20"
         } : alltrue([
@@ -377,6 +379,22 @@ run "ai" {
   assert {
     condition     = length(split(",", { for env in google_cloud_run_v2_job.jobs["migrate"].template[0].template[0].containers[0].env : env.name => env.value }["APP_DB_ROLES"])) == 2
     error_message = "AIのサーバーも、行の読み書きができること"
+  }
+}
+
+run "tidying_on" {
+  command = plan
+
+  variables {
+    ai_tidying = true
+  }
+
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.worker] :
+      { for env in service.template[0].containers[0].env : env.name => env.value }["AI_TIDYING"] == "on"
+    ])
+    error_message = "自動で整える機能は、スイッチを出すAPIと、整えるAIのサーバーの両方で、オンになること"
   }
 }
 

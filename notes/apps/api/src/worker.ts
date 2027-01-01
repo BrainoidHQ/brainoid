@@ -16,11 +16,11 @@ const TICK_MS = 60_000;
 
 run(async () => {
   const env = parseWorkerEnv(process.env);
-  const model =
+  const createModel = (model: string) =>
     env.AI_PROVIDER === 'stand-in'
       ? createStandIn()
       : createClaude({
-          model: env.AI_MODEL,
+          model,
           location: env.AI_LOCATION,
           ...(env.AI_PROVIDER === 'anthropic'
             ? {
@@ -32,6 +32,7 @@ run(async () => {
               }
             : { provider: env.AI_PROVIDER, projectId: env.AI_PROJECT_ID }),
         });
+  const model = createModel(env.AI_MODEL);
   const database = await openDatabase(parseDatabaseEnv(process.env));
   const enqueue = createQueue(env);
   const opened = openDrive(driveSettings(env));
@@ -50,6 +51,7 @@ run(async () => {
     env,
     enqueue,
     model,
+    tidying: { model: createModel(env.AI_TIDY_MODEL), effort: env.AI_TIDY_EFFORT },
     findPicture: env.AI_PROVIDER === 'stand-in' ? standInPicture : findPicture,
     ears: opened && { listener, drive: opened.drive },
     version: env.APP_VERSION,

@@ -70,6 +70,8 @@ export const updateProjectSchema = z
     slug: slugSchema.optional(),
     /** このプロジェクトで、AIに聞けるようにするか。 */
     ai: z.boolean().optional(),
+    /** 書いたノートを、AIが自動で整えるか。オンにした人の分から、費用を引く。 */
+    tidies: z.boolean().optional(),
   })
   .refine(
     (value) => Object.values(value).some((change) => change !== undefined),
@@ -164,6 +166,8 @@ export interface PublicConfig {
   recordings: boolean;
   /** 画像をノートに入れられるか。画像の置き場がなければ、URLの画像だけになる。 */
   images: boolean;
+  /** ノートを自動で整えられるか。できなければ、スイッチも出さない。 */
+  tidying: boolean;
   /** 招待かクーポンがないと、登録できないか。 */
   inviteOnly: boolean;
   /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
@@ -209,6 +213,8 @@ export interface ProjectSummary {
   memberCount: number;
   /** AIに聞けるようにしているか。所有者が切り替える。 */
   ai: boolean;
+  /** 書いたノートをAIが自動で整えるなら、費用を引かれる所有者。オフならnull。 */
+  tidyBy: string | null;
   /** 削除済みなら、完全に消える日時。 */
   purgeAt: string | null;
 }
@@ -790,6 +796,16 @@ export interface LinkSuggestion {
   target: string;
 }
 export const decideSuggestionSchema = z.strictObject({ accept: z.boolean() });
+
+// ---- 自動で整える ----
+
+/** AIが自動で入れて、人がまだ触れていない値。型は、「型」という名前の欄として入る。 */
+export interface TidiedField {
+  name: string;
+  /** quoteは、値のよりどころにした、本文の文。 */
+  values: { value: string; quote: string }[];
+}
+export const confirmTidiedSchema = z.strictObject({ name: z.string().min(1).max(200) });
 
 // ---- つながり ----
 
