@@ -372,6 +372,8 @@ Finish [step 1](#1-create-the-infrastructure) first, and then do this for each e
 
 Apply items 5 and 6 separately. If the environment was created by a version without `alert_slack`, changing both at once tries to delete the email channel while it is still in use, and the change fails. If that happens, restore `alert_email` and start again from item 5. Alerts keep arriving by email until then.
 
+GitHub Actions also sends alerts here when it cannot fix a vulnerability by itself. To check that they arrive, open **Actions**, select the workflow `脆弱性を修正する` (`updates.yml`), and run it on `main` with the checkbox for the test selected. It sends one message and updates nothing. If the step fails, run `infra/bootstrap-actions.sh` again, which lets the deployment account write the log entry that becomes the alert.
+
 ## Get told when costs rise
 
 Set a monthly amount, and a message arrives when the Google Cloud costs of the environment reach 100%, 150%, or 200% of it, or when they are heading for 150%. Pick an amount a little above an ordinary month. Costs take hours to show up, sometimes more than a day, and nothing stops when the amount is reached.
@@ -389,6 +391,8 @@ Google Cloud can send these messages only by email, not through the Slack channe
    ```
 
 Without `email`, the messages go to the administrators of the billing account.
+
+Google Cloud does not tell you when such an email cannot be delivered, so check it once. In **Billing** > **Budgets & alerts**, create a second budget for the same project with an amount of 1 and a threshold of 100% of the actual cost. Leave discounts and credits out of the cost, and select the same email notification channel. A message usually arrives within a day. Then delete that budget.
 
 If GitHub Actions applies your changes, run `infra/bootstrap-actions.sh` again first. It lets GitHub Actions manage the budget of this one project, and nothing else on the billing account. If you run `tofu apply` yourself, enable `cloudbilling.googleapis.com` and `billingbudgets.googleapis.com` in the project first, and [set the project to charge for API calls](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/billing_budget) with `GOOGLE_BILLING_PROJECT=<project-id>` and `USER_PROJECT_OVERRIDE=true`.
 

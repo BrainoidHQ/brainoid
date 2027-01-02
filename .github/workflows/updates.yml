@@ -13,6 +13,11 @@ on:
     types: [completed]
   # やり直したいときのため。両方を調べる。
   workflow_dispatch:
+    inputs:
+      test:
+        description: "何も更新せず、テスト通知だけをSlackに送る"
+        type: boolean
+        default: false
 
 concurrency:
   group: updates-${{ github.event_name }}-${{ github.event.schedule }}
@@ -25,7 +30,7 @@ jobs:
   merge:
     if: >-
       vars.DEPLOY_ENABLED == 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.event.schedule == '10 21 * * *')
+      ((github.event_name == 'workflow_dispatch' && !inputs.test) || github.event.schedule == '10 21 * * *')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -54,7 +59,7 @@ jobs:
   packages:
     if: >-
       vars.DEPLOY_ENABLED == 'true' &&
-      (github.event_name == 'workflow_dispatch' || github.event.schedule == '40 21 * * 0')
+      ((github.event_name == 'workflow_dispatch' && !inputs.test) || github.event.schedule == '40 21 * * 0')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: dev
@@ -135,6 +140,7 @@ jobs:
     needs: [merge, packages, refresh]
     if: >-
       !cancelled() && vars.DEPLOY_ENABLED == 'true' && (
+        inputs.test ||
         contains(needs.*.result, 'failure') ||
         needs.merge.outputs.waiting != '' ||
         needs.packages.outputs.unfixed == 'true' ||
@@ -159,6 +165,10 @@ jobs:
       - run: |
           page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           tell() { infra/alarm.sh "$1"; }
+          if [[ "$TEST" == true ]]; then
+            tell "テスト通知です。対応は不要です。GitHub ActionsからSlackに通知が届くことを確認しています。"
+            exit
+          fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
             tell "自動で取り込んだ更新を、devにデプロイできませんでした。現在は前のバージョンが動いています。 $page/actions/workflows/deploy.yml"
             exit
@@ -177,6 +187,7 @@ jobs:
           fi
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          TEST: ${{ inputs.test }}
           FAILED: ${{ contains(needs.*.result, 'failure') }}
           WAITING: ${{ needs.merge.outputs.waiting }}
           UNFIXED: ${{ needs.packages.outputs.unfixed }}
