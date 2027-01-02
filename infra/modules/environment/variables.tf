@@ -1,5 +1,5 @@
 variable "environment" {
-  description = "dev、staging、prodのどれか。GitHubのEnvironmentの名前は、頭に notes- を付けたもの"
+  description = "dev、staging、prodのどれか。GitHubのEnvironmentも、同じ名前"
   type        = string
   validation {
     condition     = contains(["dev", "staging", "prod"], var.environment)
@@ -96,18 +96,18 @@ variable "signup_mode" {
   default     = "invite"
 }
 
-variable "domain" {
-  description = "独自ドメイン。入れると、ロードバランサーとCDNを前に置く。nullならrun.appのURLで使う"
+variable "notes_domain" {
+  description = "Notesのドメイン。入れると、ロードバランサーとCDNを前に置く。nullならrun.appのURLで使う"
   type        = string
   default     = null
   validation {
-    condition     = var.domain == null ? true : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.domain))
+    condition     = var.notes_domain == null ? true : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.notes_domain))
     error_message = "notes.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
   }
 }
 
 variable "account_domain" {
-  description = "ログインとアカウントの画面（Brainoid Account）を開くドメイン。domainを書くなら、別の名前で必ず書く。同じサーバーが、ドメインを見て答え分ける"
+  description = "ログインとアカウントの画面（Brainoid Account）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く。同じサーバーが、ドメインを見て答え分ける"
   type        = string
   default     = null
   validation {
@@ -115,13 +115,13 @@ variable "account_domain" {
     error_message = "account.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
   }
   validation {
-    condition     = (var.account_domain == null) == (var.domain == null) && (var.domain == null || var.account_domain != var.domain)
-    error_message = "domainとaccount_domainは、両方を、別々の名前で書いてください。片方だけでは動きません。"
+    condition     = (var.account_domain == null) == (var.notes_domain == null) && (var.notes_domain == null || var.account_domain != var.notes_domain)
+    error_message = "notes_domainとaccount_domainは、両方を、別々の名前で書いてください。片方だけでは動きません。"
   }
 }
 
 variable "drive_domain" {
-  description = "入れた画像と録音を見る画面（Brainoid Drive）を開くドメイン。domainを書くなら、別の名前で必ず書く。これも、同じサーバーが答える"
+  description = "入れた画像と録音を見る画面（Brainoid Drive）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く。これも、同じサーバーが答える"
   type        = string
   default     = null
   validation {
@@ -129,13 +129,13 @@ variable "drive_domain" {
     error_message = "drive.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
   }
   validation {
-    condition     = (var.drive_domain == null) == (var.domain == null) && (var.domain == null || !contains(compact([var.domain, var.account_domain]), coalesce(var.drive_domain, "-")))
-    error_message = "drive_domainは、domainとaccount_domainと一緒に、別の名前で書いてください。"
+    condition     = (var.drive_domain == null) == (var.notes_domain == null) && (var.notes_domain == null || !contains(compact([var.notes_domain, var.account_domain]), coalesce(var.drive_domain, "-")))
+    error_message = "drive_domainは、notes_domainとaccount_domainと一緒に、別の名前で書いてください。"
   }
 }
 
 variable "admin_domain" {
-  description = "運営する人の管理画面（Brainoid Admin）を開くドメイン。domainを書くなら、別の名前で必ず書く"
+  description = "運営する人の管理画面（Brainoid Admin）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く"
   type        = string
   default     = null
   validation {
@@ -143,8 +143,8 @@ variable "admin_domain" {
     error_message = "admin.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
   }
   validation {
-    condition     = (var.admin_domain == null) == (var.domain == null) && (var.domain == null || !contains(compact([var.domain, var.account_domain, var.drive_domain]), coalesce(var.admin_domain, "-")))
-    error_message = "admin_domainは、domain、account_domain、drive_domainと一緒に、別の名前で書いてください。"
+    condition     = (var.admin_domain == null) == (var.notes_domain == null) && (var.notes_domain == null || !contains(compact([var.notes_domain, var.account_domain, var.drive_domain]), coalesce(var.admin_domain, "-")))
+    error_message = "admin_domainは、notes_domain、account_domain、drive_domainと一緒に、別の名前で書いてください。"
   }
 }
 
@@ -212,7 +212,7 @@ variable "ai_tidying" {
 }
 
 variable "ai_model" {
-  description = "使うClaudeのモデル。料金を apps/api/src/ai/pricing.ts に書いてあるものだけが使える"
+  description = "使うClaudeのモデル。料金を notes/core/src/ai/pricing.ts に書いてあるものだけが使える"
   type        = string
   default     = "claude-sonnet-5-6"
 }
@@ -310,6 +310,19 @@ variable "alert_slack" {
   default     = null
 }
 
+variable "budget" {
+  description = "1か月の、このプロジェクトのGoogle Cloudの費用。monthly（請求先アカウントの通貨）を超えたら、emailに知らせる。Slackのチャンネルに付けたメールアドレスを書くと、Slackに届く。emailがなければ、請求先アカウントを管理する人に届く。nullなら、知らせない"
+  type = object({
+    monthly = number
+    email   = optional(string)
+  })
+  default = null
+  validation {
+    condition     = try(var.budget.monthly, 1) >= 1 && try(floor(var.budget.monthly) == var.budget.monthly, true)
+    error_message = "budgetのmonthlyは、1以上の整数にしてください。"
+  }
+}
+
 variable "storage_gb_per_person" {
   description = "1人が入れておける、画像と録音を合わせた大きさ（GB）。減らしても、入れてあるものは消えず、新しく入れられなくなる"
   type        = number
@@ -342,8 +355,8 @@ variable "plus" {
 
 variable "payments" {
   description = <<-EOT
-    カードで、会費とAIの残高を払えるようにする。先に infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、払うボタンを出さない
-    portal：解約やカードの変更に使う、Stripeの画面の設定。infra/stripe.sh が出す
+    カードで、会費とAIの残高を払えるようにする。先に account/infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、払うボタンを出さない
+    portal：解約やカードの変更に使う、Stripeの画面の設定。account/infra/stripe.sh が出す
     disclosure_url：特定商取引法に基づく表記のURL。prodでは必ず要る
   EOT
   type = object({
@@ -353,7 +366,7 @@ variable "payments" {
   default = null
   validation {
     condition     = var.payments == null || try(startswith(var.payments.portal, "bpc_"), false)
-    error_message = "portalは、infra/stripe.sh が出した bpc_ で始まる文字にしてください。"
+    error_message = "portalは、account/infra/stripe.sh が出した bpc_ で始まる文字にしてください。"
   }
   validation {
     condition = var.payments == null || try(

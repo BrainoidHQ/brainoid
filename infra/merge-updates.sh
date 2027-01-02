@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dependabotが出した更新のうち、確かめに通ったものをmainに入れる。.github/workflows/notes-updates.yml から、1日1回呼ぶ。
+# Dependabotが出した更新のうち、確かめに通ったものをmainに入れる。.github/workflows/updates.yml から、1日1回呼ぶ。
 # 自動で入れるのは、脆弱性を直す小さな版の変更と、Node.jsのイメージの小さな版の変更だけ。大きな版の変更は壊れやすいので、人が見る。
 # pull requestの中身は、ここでは動かさない。mainに書ける鍵を持っているため。
 #   GH_TOKEN=... GITHUB_REPOSITORY=<持ち主>/<名前> infra/merge-updates.sh
@@ -12,15 +12,26 @@ label=needs-maintainer
 patience_days=7
 merged=0
 waiting=()
+cd "$(dirname "$0")/.."
+
+# 通っていないといけない確かめ。製品を足しても、ここは直さなくてよい。
+required=(shared/repository app/migrations app/image)
+for file in .github/workflows/*-ci.yml; do
+  product=$(basename "$file" -ci.yml)
+  [[ "$product" == product ]] && continue
+  required+=("$product/check")
+  if compgen -G "$product/test/browser/*.e2e.ts" >/dev/null; then required+=("$product/e2e"); fi
+  if compgen -G "$product/infra/*.tf" >/dev/null; then required+=("$product/infra"); fi
+done
 
 # verdict <コミット>：passed、failed、pendingのどれか。大事な確かめが動いていないときに、通ったことにしない。
 verdict() {
-  gh api "$repo/commits/$1/check-runs?per_page=100" --jq '
-    [.check_runs[] | {name, status, conclusion}] as $runs
+  gh api "$repo/commits/$1/check-runs?per_page=100" | jq --raw-output '
+    [.check_runs[] | {name: (.name | gsub(" "; "")), status, conclusion}] as $runs
     | if any($runs[]; .status == "completed" and (.conclusion | IN("success", "skipped", "neutral") | not)) then "failed"
       elif any($runs[]; .status != "completed") then "pending"
-      elif all("notes-check", "notes-e2e", "notes-image"; . as $name | any($runs[]; .name == $name and .conclusion == "success")) then "passed"
-      else "pending" end'
+      elif all($ARGS.positional[]; . as $name | any($runs[]; .name == $name and .conclusion == "success")) then "passed"
+      else "pending" end' --args "${required[@]}"
 }
 
 # retry <コミット>：失敗した仕事を、1度だけやり直す。公開から1日たっていない版は、翌日なら通る。もうやり直していたら失敗を返す。
@@ -41,7 +52,7 @@ while IFS=$'\t' read -r number sha branch is_told age; do
   needs_person=false
   case "$branch" in
     # .github/dependabot.yml の npm-security にまとめたもの。小さな版の変更だけが入る。
-    dependabot/npm_and_yarn/npm-security-* | dependabot/docker/notes/*)
+    dependabot/npm_and_yarn/npm-security-* | dependabot/docker/app/*)
       # だれかがあとから書き足したものは、自動では入れない。
       untouched=$(gh api "$repo/pulls/$number/commits?per_page=100" \
         --jq 'all(.[]; .author.login == "dependabot[bot]" and .commit.verification.verified)')

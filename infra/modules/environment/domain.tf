@@ -1,8 +1,9 @@
 # 独自ドメインを使うときだけ作る。CDNは、APIが付けたCache-Controlに従う。
 locals {
-  with_domain = var.domain == null ? 0 : 1
+  with_domain = var.notes_domain == null ? 0 : 1
   # ロードバランサーが、相手のIPアドレスで必ず上書きする。相手が同じ名前のヘッダーを送ってきても、届かない。
   client_ip_header = "x-client-ip"
+  visitor_headers  = ["${local.client_ip_header}:{client_ip_address}"]
 }
 
 resource "google_compute_global_address" "web" {
@@ -57,7 +58,7 @@ resource "google_compute_security_policy" "flood" {
 resource "google_compute_region_network_endpoint_group" "app" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = local.name
+  name                  = local.app
   region                = var.region
   network_endpoint_type = "SERVERLESS"
   cloud_run {
@@ -68,12 +69,12 @@ resource "google_compute_region_network_endpoint_group" "app" {
 resource "google_compute_backend_service" "app" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = local.name
+  name                  = local.app
   load_balancing_scheme = "EXTERNAL_MANAGED"
   security_policy       = google_compute_security_policy.flood[0].id
   enable_cdn            = true
   # APIが、ログインしていない相手を数えるために使う。
-  custom_request_headers = ["${local.client_ip_header}:{client_ip_address}"]
+  custom_request_headers = local.visitor_headers
   cdn_policy {
     cache_mode = "USE_ORIGIN_HEADERS"
     cache_key_policy {
@@ -87,67 +88,22 @@ resource "google_compute_backend_service" "app" {
   }
 }
 
-resource "google_compute_region_network_endpoint_group" "sync" {
-  count                 = local.with_domain
-  project               = var.project_id
-  name                  = "${local.name}-sync"
-  region                = var.region
-  network_endpoint_type = "SERVERLESS"
-  cloud_run {
-    service = google_cloud_run_v2_service.sync.name
-  }
-}
-
-resource "google_compute_backend_service" "sync" {
-  count                  = local.with_domain
-  project                = var.project_id
-  name                   = "${local.name}-sync"
-  load_balancing_scheme  = "EXTERNAL_MANAGED"
-  security_policy        = google_compute_security_policy.flood[0].id
-  custom_request_headers = ["${local.client_ip_header}:{client_ip_address}"]
-  backend {
-    group = google_compute_region_network_endpoint_group.sync[0].id
-  }
-}
-
-# 管理画面の入口は、Cloud Runの側に付けてある。ロードバランサーにも付けると、両方とも使えなくなる。CDNも、入口と一緒には使えない。
-resource "google_compute_region_network_endpoint_group" "admin" {
-  count                 = local.with_domain
-  project               = var.project_id
-  name                  = local.admin_name
-  region                = var.region
-  network_endpoint_type = "SERVERLESS"
-  cloud_run {
-    service = google_cloud_run_v2_service.admin.name
-  }
-}
-
-resource "google_compute_backend_service" "admin" {
-  count                 = local.with_domain
-  project               = var.project_id
-  name                  = local.admin_name
-  load_balancing_scheme = "EXTERNAL_MANAGED"
-  backend {
-    group = google_compute_region_network_endpoint_group.admin[0].id
-  }
-}
-
-resource "google_compute_url_map" "app" {
+resource "google_compute_url_map" "web" {
   count           = local.with_domain
   project         = var.project_id
   name            = local.name
   default_service = google_compute_backend_service.app[0].id
   # ほかのドメイン（AccountとDrive）は、上の行のとおり、いつもAPIへ向かう。
   host_rule {
-    hosts        = [var.domain]
-    path_matcher = "app"
+    hosts        = [var.notes_domain]
+    path_matcher = "notes"
   }
   path_matcher {
-    name            = "app"
+    name            = "notes"
     default_service = google_compute_backend_service.app[0].id
     path_rule {
       paths   = ["/sync", "/sync/*"]
-      service = google_compute_backend_service.sync[0].id
+      service = module.notes.sync_backend
     }
   }
   host_rule {
@@ -156,21 +112,21 @@ resource "google_compute_url_map" "app" {
   }
   path_matcher {
     name            = "admin"
-    default_service = google_compute_backend_service.admin[0].id
+    default_service = module.admin.backend
   }
 }
 
-resource "google_compute_managed_ssl_certificate" "app" {
+# ドメインごとに分ける。1つの証明書に名前を足すと、作り直しになり、開いている画面も止まる。
+resource "google_compute_managed_ssl_certificate" "notes" {
   count   = local.with_domain
   project = var.project_id
-  name    = local.name
+  name    = "${local.name}-notes"
   managed {
-    domains = [var.domain]
+    domains = [var.notes_domain]
   }
   depends_on = [google_project_service.this]
 }
 
-# ドメインごとに分ける。1つの証明書に名前を足すと、作り直しになり、開いているNotesも止まる。
 resource "google_compute_managed_ssl_certificate" "account" {
   count   = local.with_domain
   project = var.project_id
@@ -191,16 +147,6 @@ resource "google_compute_managed_ssl_certificate" "drive" {
   depends_on = [google_project_service.this]
 }
 
-resource "google_compute_managed_ssl_certificate" "admin" {
-  count   = local.with_domain
-  project = var.project_id
-  name    = local.admin_name
-  managed {
-    domains = [var.admin_domain]
-  }
-  depends_on = [google_project_service.this]
-}
-
 # 書かないと、2021年に廃止されたTLS 1.0と1.1でもつながる。
 resource "google_compute_ssl_policy" "modern" {
   count           = local.with_domain
@@ -211,17 +157,17 @@ resource "google_compute_ssl_policy" "modern" {
   depends_on      = [google_project_service.this]
 }
 
-resource "google_compute_target_https_proxy" "app" {
+resource "google_compute_target_https_proxy" "web" {
   count      = local.with_domain
   project    = var.project_id
   name       = local.name
-  url_map    = google_compute_url_map.app[0].id
+  url_map    = google_compute_url_map.web[0].id
   ssl_policy = google_compute_ssl_policy.modern[0].id
   ssl_certificates = [
-    google_compute_managed_ssl_certificate.app[0].id,
+    google_compute_managed_ssl_certificate.notes[0].id,
     google_compute_managed_ssl_certificate.account[0].id,
     google_compute_managed_ssl_certificate.drive[0].id,
-    google_compute_managed_ssl_certificate.admin[0].id,
+    module.admin.certificate,
   ]
 }
 
@@ -230,7 +176,7 @@ resource "google_compute_global_forwarding_rule" "https" {
   project               = var.project_id
   name                  = "${local.name}-https"
   load_balancing_scheme = "EXTERNAL_MANAGED"
-  target                = google_compute_target_https_proxy.app[0].id
+  target                = google_compute_target_https_proxy.web[0].id
   ip_address            = google_compute_global_address.web[0].id
   port_range            = "443"
 }

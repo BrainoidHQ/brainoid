@@ -4,6 +4,6 @@ project_id = "my-brainoid-staging"
 authorized_domains = [
   # ログインの小窓が戻ってくるところ。必ず要る
   "my-brainoid-staging.firebaseapp.com",
-  # Brainoid Account。notes/infra/terraform/environments/staging の terraform output account_url から、https:// を除いたもの
-  "account---brainoid-notes-123456789012.asia-northeast1.run.app",
+  # Brainoid Account。infra/environments/staging の tofu output account_url から、https:// を除いたもの
+  "account---brainoid-app-123456789012.asia-northeast1.run.app",
 ]

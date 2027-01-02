@@ -4,6 +4,6 @@ project_id = "my-brainoid-prod"
 authorized_domains = [
   # ログインの小窓が戻ってくるところ。必ず要る
   "my-brainoid-prod.firebaseapp.com",
-  # Brainoid Account。notes/infra/terraform/environments/prod の account_domain と同じもの
+  # Brainoid Account。infra/environments/prod の account_domain と同じもの
   "account.example.com",
 ]

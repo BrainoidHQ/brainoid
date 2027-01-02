@@ -7,13 +7,13 @@ terraform {
       version = "~> 8.12"
     }
   }
-  # バケットは、製品の準備で作ったもの（notes/infra/bootstrap.sh）を共用する。中の置き場所は、製品ごとに分かれている。
+  # バケットは infra/bootstrap.sh が作る。全体の構成（infra/environments）も、同じバケットの別の場所に入る。
   # tofu init -backend-config="bucket=<プロジェクトID>-tfstate"
   backend "gcs" {
     prefix = "brainoid-shared"
   }
   # stateと、ファイルに残す変更の一覧は、手元で暗号化してから保存する。バケットを読めても、鍵を使う権限がなければ中は見えない。
-  # enforcedは、暗号化されていないものを、読むことも書くことも断る。鍵は、根の infra/bootstrap.sh が作る。
+  # enforcedは、暗号化されていないものを、読むことも書くことも断る。鍵は infra/bootstrap.sh が作る。
   encryption {
     key_provider "gcp_kms" "state" {
       kms_encryption_key = "projects/${var.project_id}/locations/asia-northeast1/keyRings/brainoid-shared/cryptoKeys/state"
@@ -49,7 +49,7 @@ variable "authorized_domains" {
 }
 
 module "sign_in" {
-  source             = "../../modules/sign-in"
+  source             = "../.."
   project_id         = var.project_id
   authorized_domains = var.authorized_domains
 }

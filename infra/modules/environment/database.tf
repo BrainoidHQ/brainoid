@@ -56,45 +56,23 @@ resource "google_sql_database_instance" "main" {
 resource "google_sql_database" "main" {
   project  = var.project_id
   instance = google_sql_database_instance.main.name
-  name     = local.database
+  name     = local.name
 }
 
-# 表を作り変えられるのは移行ジョブだけ。
-resource "google_sql_user" "migrator" {
-  project        = var.project_id
-  instance       = google_sql_database_instance.main.name
-  name           = trimsuffix(google_service_account.migrator.email, ".gserviceaccount.com")
-  type           = "CLOUD_IAM_SERVICE_ACCOUNT"
-  database_roles = ["cloudsqlsuperuser"]
+# 表を作り変えられるのは移行のジョブだけ。ほかのサーバーには、移行のジョブが、行の読み書きだけを許す。
+module "migrator_client" {
+  source            = "../database-client"
+  project_id        = var.project_id
+  name              = "${local.name}-migrator"
+  description       = "データベースの移行"
+  database_instance = google_sql_database_instance.main.name
+  database_roles    = ["cloudsqlsuperuser"]
 }
 
-# ほかのサーバーには、移行ジョブが行の読み書きだけを許す。
-resource "google_sql_user" "api" {
-  project  = var.project_id
-  instance = google_sql_database_instance.main.name
-  name     = trimsuffix(google_service_account.api.email, ".gserviceaccount.com")
-  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
-}
-
-resource "google_sql_user" "worker" {
-  project  = var.project_id
-  instance = google_sql_database_instance.main.name
-  name     = trimsuffix(google_service_account.worker.email, ".gserviceaccount.com")
-  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
-}
-
-# 管理画面の名前を brainoid-notes-admin から替えたときに、データベースの前の利用者を、消さずに管理から外す。
-# 表の権限が付いたままの利用者は、消せない。サービスアカウントがなくなるので、もうだれもつなげない。
-removed {
-  from = google_sql_user.admin
-  lifecycle {
-    destroy = false
-  }
-}
-
-resource "google_sql_user" "admin_server" {
-  project  = var.project_id
-  instance = google_sql_database_instance.main.name
-  name     = trimsuffix(google_service_account.admin.email, ".gserviceaccount.com")
-  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+module "app_client" {
+  source            = "../database-client"
+  project_id        = var.project_id
+  name              = local.app
+  description       = "画面とAPIのサーバーと、定期のジョブ"
+  database_instance = google_sql_database_instance.main.name
 }

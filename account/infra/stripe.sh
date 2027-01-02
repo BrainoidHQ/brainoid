@@ -1,16 +1,17 @@
 #!/usr/bin/env bash
 # カードでの支払いに要るものを、StripeとSecret Managerに用意する。プロジェクトのオーナーが、環境ごとに1回動かす。
 # 何度動かしても害はない。鍵を入れ替えるときも、これをもう一度動かす。
-#   infra/stripe.sh <dev|staging|prod> <プロジェクトID>
+#   account/infra/stripe.sh <dev|staging|prod> <プロジェクトID>
 # 聞かれた鍵は、画面にも、ファイルにも、コマンドの引数にも残さない。
 set -euo pipefail
 
-usage="使い方: infra/stripe.sh <dev|staging|prod> <プロジェクトID>"
+usage="使い方: account/infra/stripe.sh <dev|staging|prod> <プロジェクトID>"
 environment="${1:?$usage}"
 project="${2:?$usage}"
 region="${REGION:-asia-northeast1}"
-# Terraformの local.name と local.admin_name と同じ。
-name=brainoid-notes
+# 構成（infra/modules/environment と admin/infra）が付けた名前と同じ。
+name=brainoid
+app=brainoid-app
 admin=brainoid-admin
 version=2026-12-16.endive
 for tool in gcloud curl jq; do
@@ -25,7 +26,7 @@ esac
 
 # 預けた値のほうが新しい。まだ預けていなければ、手元のものを見る。
 tfvars=$(gcloud secrets versions access latest --secret "$name-tfvars" --project "$project" 2>/dev/null) ||
-  tfvars=$(cat "$(dirname "$0")/terraform/environments/$environment/terraform.tfvars") ||
+  tfvars=$(cat "$(dirname "$0")/../../infra/environments/$environment/terraform.tfvars") ||
   { echo "terraform.tfvars が見つかりません。先に、環境を作ってください（docs/setup-google-cloud.md の1）" >&2; exit 1; }
 value_of() { sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\1/p" <<<"$tfvars"; }
 if [[ "$(value_of project_id)" != "$project" ]]; then
@@ -33,9 +34,9 @@ if [[ "$(value_of project_id)" != "$project" ]]; then
   exit 1
 fi
 number=$(gcloud projects describe "$project" --format 'value(projectNumber)')
-# 支払いの画面があるのは、Account。Terraformの local.account_url と同じ。
+# 支払いの画面があるのは、Account。構成の local.account_url と同じ。
 domain=$(value_of account_domain)
-url="https://${domain:-account---$name-$number.$region.run.app}"
+url="https://${domain:-account---$app-$number.$region.run.app}"
 
 # ask <何の鍵か> <始まりの文字>：打っても、画面に出さない。取り違えたら、何もせずに止まる
 ask() {
@@ -148,12 +149,12 @@ destination=$(jq -n --arg url "$url" '{
 }')
 signing=$(need "$setup" POST /v2/core/event_destinations \
   -H "Content-Type: application/json" --data-binary "$destination" | jq -er .webhook_endpoint.signing_secret)
-printf %s "$signing" | keep "$name-stripe-webhook" "$name-api"
+printf %s "$signing" | keep "$name-stripe-webhook" "$app"
 for id in $old; do need "$setup" DELETE "/v2/core/event_destinations/$id" >/dev/null; done
 
 echo "4/4 サービスが使う鍵を預けます"
 # 管理画面は、利用を止めた人の、次の引き落としを止めるのに使う。
-printf %s "$runtime" | keep "$name-stripe-key" "$name-api" "$admin"
+printf %s "$runtime" | keep "$name-stripe-key" "$app" "$admin"
 
 cat <<END
 
@@ -166,7 +167,7 @@ payments = {
 }
 
 もう反映してあって、鍵を入れ替えたのなら、次で読み直してください。そのあとで、前の鍵をStripeの画面で止めます。
-for service in $name $admin; do
+for service in $app $admin; do
   gcloud run services update \$service --project $project --region $region --update-secrets STRIPE_SECRET_KEY=$name-stripe-key:latest
 done
 END

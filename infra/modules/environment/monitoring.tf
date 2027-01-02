@@ -1,26 +1,26 @@
 locals {
   # 知らせのメールで、どの環境のことかが分かるようにする。
-  watched_name = var.environment == "prod" ? "Brainoid Notes" : "Brainoid Notes（${var.environment}）"
-  # 同じプロジェクトにある、ほかの製品のエラーでは知らせない。
-  own_services = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker, google_cloud_run_v2_service.admin] : service.name])
-  own_jobs     = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
+  watched_name    = var.environment == "prod" ? "Brainoid" : "Brainoid（${var.environment}）"
+  watched_product = { for id, name in { notes = "Brainoid Notes", account = "Brainoid Account", drive = "Brainoid Drive" } : id => replace(local.watched_name, "Brainoid", name) }
+  own_services    = join("\" OR \"", [google_cloud_run_v2_service.app.name, module.notes.sync_service, module.notes.worker_service, module.admin.service])
+  own_jobs        = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
   own_logs = join(" OR ", [
     "(resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\"))",
     "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"${local.own_jobs}\"))",
   ])
-  runbook_url    = "https://github.com/BrainoidHQ/brainoid/blob/main/notes/docs/incidents.md"
+  runbook_url    = "https://github.com/BrainoidHQ/brainoid/blob/main/docs/incidents.md"
   with_alerts    = var.alert_email != null || var.alert_slack != null
   alert_channels = concat(google_monitoring_notification_channel.email[*].id, data.google_monitoring_notification_channel.slack[*].name)
   watched = !local.with_alerts ? {} : merge(
-    { api = { name = local.watched_name, url = "${local.app_url}/api/ready" } },
+    { notes = { name = local.watched_product.notes, url = "${local.notes_url}/api/ready" } },
     # ドメインを分けたら、証明書とDNSも別になる。Accountだけが開けないと、だれもログインできない。
-    var.domain == null ? {} : {
-      account = { name = "${local.watched_name}のログイン", url = "${local.account_url}/api/ready" }
-      drive   = { name = "${local.watched_name}のDrive", url = "${local.drive_url}/api/ready" }
+    var.notes_domain == null ? {} : {
+      account = { name = local.watched_product.account, url = "${local.account_url}/api/ready" }
+      drive   = { name = local.watched_product.drive, url = "${local.drive_url}/api/ready" }
     },
     # 同期サーバーは、起きている間ずっと費用がかかる。使われない間は止める環境で見張ると、確認のたびに起きて、止まらなくなる。
     # 見張らなくても、エラーの記録があれば下の errors が知らせる。
-    var.min_instances == 0 ? {} : { sync = { name = "${local.watched_name}の同期", url = "${local.sync_url}/health" } },
+    var.min_instances == 0 ? {} : { sync = { name = "${local.watched_product.notes}の同期", url = "${local.sync_url}/health" } },
   )
 }
 
@@ -111,7 +111,7 @@ resource "google_monitoring_alert_policy" "errors" {
   }
 }
 
-# 攻撃のおそれ、自動で止めたこと、緊急の操作、残高の食い違い、自動で直せない脆弱性。文章は、アプリ（apps/api/src/guard/alarms.ts）と
+# 攻撃のおそれ、自動で止めたこと、緊急の操作、残高の食い違い、自動で直せない脆弱性。文章は、アプリ（shared/server/src/guard/alarms.ts）と
 # GitHub Actions（infra/alarm.sh）が書く。同じことを何度も知らせないのも、そちらで決める。
 resource "google_monitoring_alert_policy" "safety" {
   count                 = local.with_alerts ? 1 : 0

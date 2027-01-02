@@ -7,7 +7,12 @@ allowed_emails       = ["you@example.com"]
 admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
 # Slackで知らせるなら、先に画面でつなぐ。docs/setup-google-cloud.md の「Receive alerts in Slack」
-# alert_slack = "Brainoid Notes"
+# alert_slack = "Brainoid"
+# 1か月のGoogle Cloudの費用が、この額を超えたら知らせる。docs/setup-google-cloud.md の「Get told when costs rise」
+# budget = {
+#   monthly = 10000
+#   email   = "budget-alerts@example.com"
+# }
 # 公開ノートの問題を、外の人が知らせる窓口。だれにでも見える
 # contact_email = "support@example.com"
 # ログインに使えるサービス。書かなければ、Googleだけ。先に、画面でつなぐ。docs/setup-google-cloud.md の「Add GitHub sign-in」
@@ -33,7 +38,7 @@ alert_email          = "you@example.com"
 #   storage_gb = 30
 #   yen        = 680
 # }
-# カードでの支払い。先に infra/stripe.sh staging <プロジェクトID> を動かすと、portalが分かる
+# カードでの支払い。先に account/infra/stripe.sh staging <プロジェクトID> を動かすと、portalが分かる
 # docs/setup-google-cloud.md の「Accept card payments」
 # payments = {
 #   portal         = "bpc_..."
@@ -46,8 +51,8 @@ alert_email          = "you@example.com"
 #   service_account_id = "svac_..."
 #   workspace_id       = "wrkspc_..."
 # }
-# domain         = "staging.example.com"
+# notes_domain   = "staging.example.com"
 # account_domain = "account.staging.example.com"
 # drive_domain   = "drive.staging.example.com"
 # admin_domain   = "admin.staging.example.com"
-# next_deployer = "brainoid-notes-deployer@my-brainoid-prod.iam.gserviceaccount.com"
+# next_deployer = "brainoid-deployer@my-brainoid-prod.iam.gserviceaccount.com"

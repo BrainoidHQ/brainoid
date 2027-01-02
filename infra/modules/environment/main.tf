@@ -1,26 +1,24 @@
+# 1つの環境の、全製品で使うものと、全体の組み立て。
+# 1つの製品だけが使うものは、その製品の infra/ に置き、ここから呼ぶ（products.tf）。
+
 data "google_project" "this" {
   project_id = var.project_id
 }
 
 locals {
-  # Google Cloudの中の名前は、管理画面のほかは、すべてこれで始める。ほかのbrainoidの製品と、同じプロジェクトに置けるようにするため。
-  name = "brainoid-notes"
-  # 管理画面は、Notesだけのものではない。どの製品の利用者も、ここで扱う。
-  admin_name = "brainoid-admin"
-  database   = "brainoid_notes"
+  # 全製品で使うものの名前は、これで始める。1つの製品だけが使うものは、brainoid-notes のように、製品の名前で始める。
+  name = "brainoid"
+  # 画面とAPIのサーバー。Notes、Account、Driveのどれも、これがドメインを見て答え分ける。
+  app = "${local.name}-app"
   # Cloud RunのURLはプロジェクト番号から決まるので、作る前から分かる。
   run_suffix = "${data.google_project.this.number}.${var.region}.run.app"
-  run_url    = "https://${local.name}-${local.run_suffix}"
-  app_url    = var.domain == null ? local.run_url : "https://${var.domain}"
+  run_url    = "https://${local.app}-${local.run_suffix}"
+  notes_url  = var.notes_domain == null ? local.run_url : "https://${var.notes_domain}"
   # ドメインがなければ、同じサービスに付けた account と drive という札のURLで開く。札は infra/deploy.sh が付ける。
-  account_url = var.domain == null ? "https://account---${local.name}-${local.run_suffix}" : "https://${var.account_domain}"
-  drive_url   = var.domain == null ? "https://drive---${local.name}-${local.run_suffix}" : "https://${var.drive_domain}"
-  worker_url  = "https://${local.name}-worker-${local.run_suffix}"
-  admin_url   = var.domain == null ? "https://${local.admin_name}-${local.run_suffix}" : "https://${var.admin_domain}"
-  sync_url    = var.domain == null ? "https://${local.name}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"
+  account_url = var.notes_domain == null ? "https://account---${local.app}-${local.run_suffix}" : "https://${var.account_domain}"
+  drive_url   = var.notes_domain == null ? "https://drive---${local.app}-${local.run_suffix}" : "https://${var.drive_domain}"
+  sync_url    = var.notes_domain == null ? "https://brainoid-notes-sync-${local.run_suffix}/sync" : "https://${var.notes_domain}/sync"
   auth_domain = "${var.project_id}.firebaseapp.com"
-  # 最初の1回だけ使う仮のイメージ。以後はGitHub Actionsが差し替える。
-  placeholder_image = "us-docker.pkg.dev/cloudrun/container/hello"
 }
 
 resource "google_project_service" "this" {
@@ -28,6 +26,8 @@ resource "google_project_service" "this" {
     "aiplatform.googleapis.com",
     "apikeys.googleapis.com",
     "artifactregistry.googleapis.com",
+    "billingbudgets.googleapis.com",
+    "cloudbilling.googleapis.com", # 請求先アカウントを、プロジェクトから読む
     "cloudscheduler.googleapis.com",
     "cloudtasks.googleapis.com",
     "compute.googleapis.com",

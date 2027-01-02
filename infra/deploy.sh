@@ -6,33 +6,35 @@
 # 開いている画面は前の版のままなので、同期の約束も、前の版の画面と話せる形を保つこと。
 # 本文の形式を変えるときだけは、前の版の画面と話せない。画面が出るまで、書いた分はブラウザに残る。
 set -euo pipefail
-: "${PROJECT:?}" "${REGION:?}" "${IMAGE:?}" "${APP_URL:?}" "${SYNC_URL:?}" "${VERSION:?}"
+: "${PROJECT:?}" "${REGION:?}" "${IMAGE:?}" "${NOTES_URL:?}" "${SYNC_URL:?}" "${VERSION:?}"
 
-# Terraformの local.name と local.admin_name と同じ。
-name=brainoid-notes
+# 構成（modules/environment、notes/infra、admin/infra）が付けた名前と同じ。
+app=brainoid-app
+sync=brainoid-notes-sync
+worker=brainoid-notes-worker
 admin=brainoid-admin
 flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
 # 管理画面は、あとから足したサーバー。構成がまだの環境では、表に手を付ける前に止まる。
 if ! gcloud run services describe "$admin" "${flags[@]}" --format 'value(metadata.name)' >/dev/null; then
-  echo "::error::$admin がありません。先に、構成（infra/terraform）を反映してください"
+  echo "::error::$admin がありません。先に、構成（infra）を反映してください"
   exit 1
 fi
 
 # gcloudは、プロジェクト番号の入らない形の住所も出す。リポジトリは公開なので、どの住所もログに出さない。
-for service in "$name" "$name-sync" "$name-worker" "$admin"; do
+for service in "$app" "$sync" "$worker" "$admin"; do
   gcloud run services describe "$service" "${flags[@]}" --format json |
     jq --raw-output '[.. | strings | scan("[a-z0-9.-]+\\.run\\.app")] | unique[] | "::add-mask::\(.)"'
 done
 
-# AccountとDriveも、Notesと同じサービスが受ける。住所は、Terraformがサービスに渡した値をそのまま使う。
+# AccountとDriveも、Notesと同じサービスが受ける。住所は、OpenTofuがサービスに渡した値をそのまま使う。
 # address_of <設定の名前>
 address_of() {
   local url
-  url=$(gcloud run services describe "$name" "${flags[@]}" --format json |
+  url=$(gcloud run services describe "$app" "${flags[@]}" --format json |
     jq --raw-output --arg name "$1" '.spec.template.spec.containers[0].env[] | select(.name == $name).value')
   if [[ -z "$url" ]]; then
-    echo "::error::$name に $1 がありません。先に、構成（infra/terraform）を反映してください" >&2
+    echo "::error::$app に $1 がありません。先に、構成（infra）を反映してください" >&2
     return 1
   fi
   echo "$url"
@@ -55,7 +57,7 @@ answers() {
 # 独自ドメインがなければ、AccountとDriveの住所は、版に付けた account と drive という札で決まる。Notesと必ず同じ版に付ける。
 point() {
   local tags=()
-  if [[ "$1" == "$name" && "$account_url" == https://account---* ]]; then
+  if [[ "$1" == "$app" && "$account_url" == https://account---* ]]; then
     tags=(--update-tags "account=$2,drive=$2")
   fi
   gcloud run services update-traffic "$1" "$3" "${tags[@]}" "${flags[@]}"
@@ -84,12 +86,12 @@ release() {
 }
 
 for job in migrate purge; do
-  gcloud run jobs update "$name-$job" --image "$IMAGE" "${flags[@]}"
+  gcloud run jobs update "brainoid-$job" --image "$IMAGE" "${flags[@]}"
 done
-gcloud run jobs execute "$name-migrate" --wait "${flags[@]}"
+gcloud run jobs execute brainoid-migrate --wait "${flags[@]}"
 
-release "$name-sync" dist/sync-server.js "$SYNC_URL/health"
-release "$name-worker" dist/worker.js
+release "$sync" dist/sync-server.js "$SYNC_URL/health"
+release "$worker" dist/worker.js
 release "$admin" dist/admin-server.js
 # 入口（Identity-Aware Proxy）が外れていたら、だれにでも返事が届く。
 admin_url=$(gcloud run services describe "$admin" "${flags[@]}" --format 'value(status.url)')
@@ -97,5 +99,5 @@ if curl --silent --max-time 30 "$admin_url/api/health" | grep -qF '"ok":true'; t
   echo "::error::$admin が、入口を通らずに返事をしました"
   roll_back
 fi
-release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready" "$drive_url/api/ready"
+release "$app" dist/server.js "$NOTES_URL/api/ready" "$account_url/api/ready" "$drive_url/api/ready"
 echo "配備しました: $VERSION"

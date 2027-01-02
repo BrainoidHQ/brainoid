@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 管理画面の入口（Identity-Aware Proxy）に、OAuthのクライアントを渡す。
 # プロジェクトが組織に入っていないときと、組織の外のアカウントで開くときだけ要る。
-# 秘密の値は、Terraformにも、GitHubにも渡さない。自分のコンピューターで動かし、ここに貼る。何度動かしても害はない。
-#   infra/set-admin-client.sh <プロジェクトID>
+# 秘密の値は、OpenTofuにも、GitHubにも渡さない。自分のコンピューターで動かし、ここに貼る。何度動かしても害はない。
+#   admin/infra/set-oauth-client.sh <プロジェクトID>
 set -euo pipefail
-project="${1:?使い方: infra/set-admin-client.sh <プロジェクトID>}"
+project="${1:?使い方: admin/infra/set-oauth-client.sh <プロジェクトID>}"
 if [[ -n "${CI:-}" ]]; then
   echo "GitHub Actionsでは動かせません。公開のログに、秘密の値が残ることがあります" >&2
   exit 1

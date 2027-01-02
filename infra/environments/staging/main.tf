@@ -1,15 +1,35 @@
+# OpenTofuで動かす。下の encryption はTerraformにないので、まちがえて terraform で動かしても、何も起きずに止まる。
 terraform {
-  required_version = ">= 1.11"
+  required_version = ">= 1.13"
   required_providers {
     google = {
       source  = "hashicorp/google"
       version = "~> 8.12"
     }
   }
-  # バケットは infra/bootstrap.sh が作る。
-  # terraform init -backend-config="bucket=<プロジェクトID>-tfstate"
+  # バケットは infra/bootstrap.sh が作る。ログインの設定（infra/sign-in）も、同じバケットの別の場所に入る。
+  # tofu init -backend-config="bucket=<プロジェクトID>-tfstate"
   backend "gcs" {
-    prefix = "brainoid-notes"
+    prefix = "brainoid"
+  }
+  # stateと、ファイルに残す変更の一覧は、手元で暗号化してから保存する。バケットを読めても、鍵を使う権限がなければ中は見えない。
+  # enforcedは、暗号化されていないものを、読むことも書くことも断る。鍵は infra/bootstrap.sh が作る。
+  encryption {
+    key_provider "gcp_kms" "state" {
+      kms_encryption_key = "projects/${var.project_id}/locations/asia-northeast1/keyRings/brainoid-shared/cryptoKeys/environment"
+      key_length         = 32
+    }
+    method "aes_gcm" "state" {
+      keys = key_provider.gcp_kms.state
+    }
+    state {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
+    plan {
+      method   = method.aes_gcm.state
+      enforced = true
+    }
   }
 }
 
@@ -18,8 +38,8 @@ provider "google" {
   region                = "asia-northeast1"
   billing_project       = var.project_id
   user_project_override = true
-  # ほかの製品と同じプロジェクトでも、請求の画面で費用を分けて見られるようにする。
-  default_labels = { product = "brainoid-notes" }
+  # 請求の画面で、製品ごとの費用を分けて見られるようにする。1つの製品だけが使うものには、製品の infra/ が別の名前を付ける。
+  default_labels = { product = "brainoid" }
 }
 
 variable "project_id" {
@@ -83,7 +103,7 @@ variable "plus" {
 }
 
 variable "payments" {
-  description = "カードでの支払い。先に infra/stripe.sh を動かす。書き方は terraform.tfvars.example"
+  description = "カードでの支払い。先に account/infra/stripe.sh を動かす。書き方は terraform.tfvars.example"
   type = object({
     portal         = string
     disclosure_url = optional(string, "")
@@ -91,7 +111,7 @@ variable "payments" {
   default = null
 }
 
-variable "domain" {
+variable "notes_domain" {
   type    = string
   default = null
 }
@@ -118,6 +138,14 @@ variable "alert_email" {
 
 variable "alert_slack" {
   type    = string
+  default = null
+}
+
+variable "budget" {
+  type = object({
+    monthly = number
+    email   = optional(string)
+  })
   default = null
 }
 
@@ -150,12 +178,13 @@ module "environment" {
   ai_balance           = var.ai_balance
   plus                 = var.plus
   payments             = var.payments
-  domain               = var.domain
+  notes_domain         = var.notes_domain
   account_domain       = var.account_domain
   drive_domain         = var.drive_domain
   admin_domain         = var.admin_domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack
+  budget               = var.budget
   ai_anthropic         = var.ai_anthropic
   image_readers        = compact([var.next_deployer])
 
@@ -169,8 +198,8 @@ module "environment" {
   ai_limits_usd = { total_month = 20 }
 }
 
-output "app_url" {
-  value = module.environment.app_url
+output "notes_url" {
+  value = module.environment.notes_url
 }
 
 output "account_url" {

@@ -3,7 +3,7 @@ project_id = "my-brainoid-prod"
 # gh api repos/<持ち主>/brainoid --jq .id で出る番号
 github_repository_id = "123456789"
 # Notesを開くドメイン。使い始めたら変えない。docs/setup-google-cloud.md の「Prepare the domain for prod」
-domain         = "notes.example.com"
+notes_domain   = "notes.example.com"
 # ログインとアカウントの画面を開くドメイン。Notesとは別の名前にする
 account_domain = "account.example.com"
 # 入れた画像と録音を見る画面を開くドメイン。これも、別の名前にする
@@ -15,7 +15,12 @@ allowed_emails = ["you@example.com"]
 admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
 # Slackで知らせるなら、先に画面でつなぐ。docs/setup-google-cloud.md の「Receive alerts in Slack」
-# alert_slack = "Brainoid Notes"
+# alert_slack = "Brainoid"
+# 1か月のGoogle Cloudの費用が、この額を超えたら知らせる。docs/setup-google-cloud.md の「Get told when costs rise」
+# budget = {
+#   monthly = 10000
+#   email   = "budget-alerts@example.com"
+# }
 # 公開ノートの問題を、外の人が知らせる窓口。だれにでも見える
 # contact_email = "support@example.com"
 # ログインに使えるサービス。書かなければ、Googleだけ。先に、画面でつなぐ。docs/setup-google-cloud.md の「Add GitHub sign-in」
@@ -41,7 +46,7 @@ alert_email          = "you@example.com"
 #   storage_gb = 30
 #   yen        = 680
 # }
-# カードでの支払い。先に infra/stripe.sh prod <プロジェクトID> を動かすと、portalが分かる
+# カードでの支払い。先に account/infra/stripe.sh prod <プロジェクトID> を動かすと、portalが分かる
 # docs/setup-google-cloud.md の「Accept card payments」
 # payments = {
 #   portal         = "bpc_..."

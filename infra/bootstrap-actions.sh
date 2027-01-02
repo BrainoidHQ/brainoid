@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # GitHub Actionsが構成を反映できるようにする。プロジェクトのオーナーが、環境ごとに1回動かす。何度動かしても害はない。
-# ここで作るものは、Terraformには書かない。書くと、反映する側が、自分の権限を自分で変えられてしまう。
+# ここで作るものは、OpenTofuの構成には書かない。書くと、反映する側が、自分の権限を自分で変えられてしまう。
 #   infra/bootstrap-actions.sh <dev|staging|prod>
 set -euo pipefail
 
 environment="${1:?使い方: infra/bootstrap-actions.sh <dev|staging|prod>}"
 region="${REGION:-asia-northeast1}"
-# Terraformの local.name と同じ。
-name=brainoid-notes
+# 構成の local.name と同じ。どの製品にも働く役なので、製品の名前は付けない。
+name=brainoid
 
-tfvars="$(dirname "$0")/terraform/environments/$environment/terraform.tfvars"
+tfvars="$(dirname "$0")/environments/$environment/terraform.tfvars"
 if [[ ! -f "$tfvars" ]]; then
   echo "$tfvars がありません。もう預けてあるなら、次で取り出せます：" >&2
   echo "gcloud secrets versions access latest --secret=$name-tfvars --project=<プロジェクトID> --out-file=$tfvars" >&2
@@ -24,11 +24,11 @@ number=$(gcloud projects describe "$project" --format 'value(projectNumber)')
 
 state="gs://$project-tfstate"
 records="gs://$project-$name-plans"
-pool="$name-terraform"
+pool="$name-infra"
 # 調べる側は読むだけ。反映する側は構成を変えられるが、承認を通った処理だけが名乗れる。
 planner="$name-planner@$project.iam.gserviceaccount.com"
 applier="$name-applier@$project.iam.gserviceaccount.com"
-# アプリを配備する側。Terraform（iam.tf）が、先に作っている。
+# アプリを配備する側。構成（modules/environment/deployment.tf）が、先に作っている。
 deployer="$name-deployer@$project.iam.gserviceaccount.com"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -42,21 +42,22 @@ patiently() {
   return 1
 }
 
-# 管理画面の入口（Identity-Aware Proxy）が名乗るサービスアカウント。Terraformには、作る手段がない。
+# 管理画面の入口（Identity-Aware Proxy）が名乗るサービスアカウント。OpenTofuには、作る手段がない。
 gcloud services enable iap.googleapis.com --project "$project"
 patiently gcloud beta services identity create --service iap.googleapis.com --project "$project"
 
 echo "1/4 GitHubの身分証明を受け付けます"
-gcloud services enable iam.googleapis.com iamcredentials.googleapis.com secretmanager.googleapis.com \
-  sts.googleapis.com --project "$project"
+# cloudbillingがないと、OpenTofuが、予算を作る請求先アカウントを知ることができない。
+gcloud services enable billingbudgets.googleapis.com cloudbilling.googleapis.com iam.googleapis.com \
+  iamcredentials.googleapis.com secretmanager.googleapis.com sts.googleapis.com --project "$project"
 gcloud iam workload-identity-pools describe "$pool" --location global --project "$project" >/dev/null 2>&1 ||
   gcloud iam workload-identity-pools create "$pool" --location global --project "$project"
-# このリポジトリの、mainの notes-terraform.yml だけを通す。フォーク、pull request、ほかのブランチからは使えない。
+# このリポジトリの、mainの infra-apply.yml だけを通す。フォーク、pull request、ほかのブランチからは使えない。
 condition="assertion.repository_id == '$repository'
   && assertion.ref == 'refs/heads/main'
   && assertion.event_name in ['push', 'workflow_dispatch']
-  && assertion.job_workflow_ref.endsWith('/.github/workflows/notes-terraform.yml@refs/heads/main')
-  && assertion.environment in ['notes-$environment', 'notes-$environment-terraform']"
+  && assertion.job_workflow_ref.endsWith('/.github/workflows/infra-apply.yml@refs/heads/main')
+  && assertion.environment in ['$environment', '$environment-infra']"
 verb=create-oidc
 if gcloud iam workload-identity-pools providers describe actions --workload-identity-pool "$pool" \
   --location global --project "$project" >/dev/null 2>&1; then verb=update-oidc; fi
@@ -75,8 +76,8 @@ account() {
     --role roles/iam.workloadIdentityUser \
     --member "principalSet://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/attribute.environment/$3"
 }
-account "$name-planner" "構成の変更を調べる" "notes-$environment"
-account "$name-applier" "構成の変更を反映する" "notes-$environment-terraform"
+account "$name-planner" "構成の変更を調べる" "$environment"
+account "$name-applier" "構成の変更を反映する" "$environment-infra"
 
 echo "3/4 権限を付けます（1〜2分かかります）"
 # grant <相手> <条件の指定> <役割…>
@@ -96,7 +97,20 @@ grant "$applier" --condition=None \
   roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser \
   roles/iam.workloadIdentityPoolAdmin roles/iap.admin roles/logging.configWriter roles/monitoring.editor roles/run.admin \
   roles/serviceusage.apiKeysAdmin roles/serviceusage.serviceUsageAdmin
-# プロジェクト全体の権限のうち、配れるのは iam.tf に書いてある3つだけ。増やすときは、ここにも足して、もう一度動かす。
+# 予算（budget.tf）は、このプロジェクトだけのものを作る。請求先アカウントの権限は持たせない。
+# Googleが用意した役割でこれができるのは、オーナーや編集者など、何でもできるものだけ。
+# custom_role <名前> <説明> <できること>
+custom_role() {
+  local verb=create
+  if gcloud iam roles describe "$1" --project "$project" >/dev/null 2>&1; then verb=update; fi
+  gcloud iam roles "$verb" "$1" --project "$project" --title "$2" --permissions "$3" --stage GA --quiet >/dev/null
+}
+budget_role="${name//-/_}_budget"
+custom_role "${budget_role}_reader" "予算を見る" billing.resourcebudgets.read
+custom_role "${budget_role}_writer" "予算を決める" billing.resourcebudgets.read,billing.resourcebudgets.write
+grant "$planner" --condition=None "projects/$project/roles/${budget_role}_reader"
+grant "$applier" --condition=None "projects/$project/roles/${budget_role}_writer"
+# プロジェクト全体の権限のうち、配れるのは、構成に書いてある3つだけ。増やすときは、ここにも足して、もう一度動かす。
 cat >"$work/roles.json" <<JSON
 {
   "title": "$name-roles",
@@ -104,11 +118,11 @@ cat >"$work/roles.json" <<JSON
 }
 JSON
 grant "$applier" "--condition-from-file=$work/roles.json" roles/resourcemanager.projectIamAdmin
-# 触れるバケットは、storage.tf のものだけ。下で作る記録も、stateも、ほかの製品のものも、書き換えられないようにする。
+# 触れるバケットは、drive/infra のものだけ。下で作る記録も、stateも、ほかの製品のものも、書き換えられないようにする。
 cat >"$work/buckets.json" <<JSON
 {
   "title": "$name-buckets",
-  "expression": "resource.name.startsWith('projects/_/buckets/$name-recordings-') || resource.name.startsWith('projects/_/buckets/$name-images-')"
+  "expression": "resource.name.startsWith('projects/_/buckets/$name-drive-recordings-') || resource.name.startsWith('projects/_/buckets/$name-drive-images-')"
 }
 JSON
 grant "$applier" "--condition-from-file=$work/buckets.json" roles/storage.admin
@@ -125,7 +139,7 @@ gcloud storage buckets update "$records" --lifecycle-file "$work/lifecycle.json"
 gcloud secrets describe "$name-tfvars" --project "$project" >/dev/null 2>&1 ||
   gcloud secrets create "$name-tfvars" --project "$project" --labels "product=$name" \
     --replication-policy user-managed --locations "$region"
-# stateのバケットは、ほかの製品と共用する。中身に触れるのは、Notesの分だけにする。
+# stateのバケットは、ほかの製品と共用する。中身に触れるのは、この環境の分だけにする。
 cat >"$work/state.json" <<JSON
 {
   "title": "$name-state",
@@ -133,6 +147,9 @@ cat >"$work/state.json" <<JSON
 }
 JSON
 for member in "$planner" "$applier"; do
+  # stateと、変更の一覧を暗号化する鍵（infra/bootstrap.sh）。調べるだけでも、一覧を書くのに要る。
+  patiently gcloud kms keys add-iam-policy-binding environment --keyring brainoid-shared --location asia-northeast1 \
+    --project "$project" --member "serviceAccount:$member" --role roles/cloudkms.cryptoKeyEncrypterDecrypter --condition None
   # 書き足せるが、書き換えも消すこともできない。承認したあとで、内容をすり替えられないようにするため。
   for role in roles/storage.objectCreator roles/storage.objectViewer; do
     patiently gcloud storage buckets add-iam-policy-binding "$records" --member "serviceAccount:$member" --role "$role"
@@ -154,9 +171,9 @@ fi
 cat <<END
 
 できました。GitHubの環境に、次の2つを登録してください。
-TERRAFORM_IDENTITY_PROVIDER にはプロジェクト番号が入っているので、公開のログに出ないように、Variables ではなく Secrets に入れます。
-  notes-$environment の Variables：
-  GCP_PROJECT_ID              = $project
-  notes-$environment と notes-$environment-terraform の両方の Secrets：
-  TERRAFORM_IDENTITY_PROVIDER = projects/$number/locations/global/workloadIdentityPools/$pool/providers/actions
+INFRA_IDENTITY_PROVIDER にはプロジェクト番号が入っているので、公開のログに出ないように、Variables ではなく Secrets に入れます。
+  $environment の Variables：
+  GCP_PROJECT_ID          = $project
+  $environment と $environment-infra の両方の Secrets：
+  INFRA_IDENTITY_PROVIDER = projects/$number/locations/global/workloadIdentityPools/$pool/providers/actions
 END

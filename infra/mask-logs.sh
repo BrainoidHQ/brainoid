@@ -5,7 +5,7 @@
 set -euo pipefail
 
 if [[ ! "${PROVIDER:-}" =~ ^projects/([0-9]+)/ ]]; then
-  echo "::error::GitHubの環境の Secrets に、IDENTITY_PROVIDER で終わる値がありません。登録のしかたは notes/docs/setup-google-cloud.md の4と6"
+  echo "::error::GitHubの環境の Secrets に、IDENTITY_PROVIDER で終わる値がありません。登録のしかたは docs/setup-google-cloud.md の4と6"
   exit 1
 fi
 echo "::add-mask::${BASH_REMATCH[1]}"
