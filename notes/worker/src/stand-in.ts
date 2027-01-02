@@ -1,16 +1,16 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { REPLY_END, REPLY_START } from './agent-reply.ts';
+import type { FindPicture, WebSource } from '@brainoid/notes-core';
 import {
   type Conversation,
   type Model,
   ModelError,
   type ModelEvent,
+  NO_USAGE,
+  REPLY_END,
+  REPLY_START,
   type StartOptions,
   type ToolCall,
-} from './model.ts';
-import type { FindPicture } from './pictures.ts';
-import { NO_USAGE } from './pricing.ts';
-import type { WebSource } from './web.ts';
+} from '@brainoid/notes-core';
 
 const DELAY_MS = 60;
 const CHUNK = 7;
@@ -26,7 +26,7 @@ const CHUNK = 7;
  * ノートが追加されたり、変わったりして働くときは、空のプロパティを、代わりの値で埋める。
  * チャットでは、質問に名前が出てくるノートを読んで答える。
  * 文章を直すときは、何を頼まれたかを、それぞれの行の終わりに付ける。
- * 議事録は、文字起こしの代役（recordings/stand-in.ts）の会話に合わせて、いつも同じものを書く。
+ * 議事録は、文字起こしの代役（stand-in-listener.ts）の会話に合わせて、いつも同じものを書く。
  * ノートを自動で整えるときは、本文に名前の出てくる型を付け、「著者は〇〇。」と書いてある項目だけを埋める。
  */
 export function createStandIn(delay = DELAY_MS): Model {

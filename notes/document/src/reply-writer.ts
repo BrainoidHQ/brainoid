@@ -1,4 +1,5 @@
-import { AI_NAME, DOCUMENT_FORMAT } from '@brainoid/contract';
+import { DOCUMENT_FORMAT } from '@brainoid/notes-contract';
+import { AI_NAME } from '@brainoid/shared-contract';
 import { createYBinding } from '@lexical/y';
 import { createYDoc } from '@lexical/y/server';
 import * as Y from '@y/y';

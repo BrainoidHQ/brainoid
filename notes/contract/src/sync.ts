@@ -18,8 +18,8 @@ export const MAX_NOTE_BYTES = 1024 * 1024;
 /**
  * 本文を保存する形式の番号。次のどれかが変わるときに、1つ上げる（手順はdocs/development.md）。
  *
- * - 行や参照の種類と、その中身（packages/document/src/nodes.ts）
- * - 型とプロパティの置き方（packages/document/src/facts.ts）
+ * - 行や参照の種類と、その中身（notes/document/src/nodes.ts）
+ * - 型とプロパティの置き方（notes/document/src/facts.ts）
  * - `@lexical/y` が書く形式
  *
  * 保存した本文にも、画面が控えている分にも、この番号が付く。サーバーは、古い番号の本文を
@@ -125,4 +125,9 @@ export function encodeUpdate(id: number, body: Uint8Array): Uint8Array<ArrayBuff
 export function decodeUpdate(message: Uint8Array): { id: number; body: Uint8Array<ArrayBuffer> } {
   const view = new DataView(message.buffer, message.byteOffset, message.byteLength);
   return { id: view.getUint32(0), body: new Uint8Array(message.subarray(4)) };
+}
+
+/** 同期サーバーにつなぐための、1回だけ使える引換券。 */
+export interface SyncTicket {
+  ticket: string;
 }

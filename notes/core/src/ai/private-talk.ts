@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { ReplyProblem } from '@brainoid/contract';
-import type { Database } from '../db/client.ts';
-import { log } from '../log.ts';
+import type { ReplyProblem } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
+import { log } from '@brainoid/shared-server';
 import { ModelError } from './model.ts';
 import type { Usage } from './pricing.ts';
 import { type Run, renewRun } from './runs.ts';

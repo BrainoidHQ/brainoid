@@ -1,17 +1,21 @@
-import { countMismatches } from '@brainoid/account';
 import type {
   AccountNotice,
   CreateCoupon,
   CreatedCoupon,
   PaymentPage,
+  PersonUsage,
   Plus,
   UnusedBalance,
   UsedCoupon,
-} from '@brainoid/account/contract';
-import type { Me, PersonUsage, PublicConfig, StorageUse, Withdrawal } from '@brainoid/contract';
+  Withdrawal,
+} from '@brainoid/account-contract';
+import { countMismatches } from '@brainoid/account-core';
+import type { StorageUse } from '@brainoid/drive-contract';
+import type { Me, PublicConfig } from '@brainoid/shared-contract';
+import { log } from '@brainoid/shared-server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseAdminEnv, parseServerEnv } from '../src/env.ts';
-import { log } from '../src/log.ts';
+import { parseAdminEnv } from '../../../admin/api/src/env.ts';
+import { parseServerEnv } from '../../../app/src/parts/env.ts';
 import {
   alice,
   balanceOf,
@@ -28,9 +32,15 @@ import {
   startApi,
   URLS,
   useApi,
-} from './setup.ts';
-import { eventBody, PORTAL, StripeStandIn, sign, WEBHOOK_SECRET } from './stripe-stand-in.ts';
-import { until } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import {
+  eventBody,
+  PORTAL,
+  StripeStandIn,
+  sign,
+  WEBHOOK_SECRET,
+} from '../../../app/test/stripe-stand-in.ts';
+import { until } from '../../../app/test/sync-tools.ts';
 
 useApi();
 

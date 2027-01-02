@@ -3,14 +3,14 @@ import {
   noteKey,
   type ProjectSummary,
   type PropertyDefinition,
-} from '@brainoid/contract';
-import { editDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { editDocument } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, eq, sql } from 'drizzle-orm';
 import { active } from '../ai/runs.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { holdRun } from '../projects/access.ts';
+import { agentRuns } from '../schema.ts';
 import { findClass } from './classes.ts';
 import { appendUpdate, loadDocument, lockNote } from './content.ts';
 import { editHeld } from './edit.ts';

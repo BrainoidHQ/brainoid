@@ -1,24 +1,39 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { NoteSummary, ReplyProblem } from '@brainoid/contract';
-import { readAsked } from '@brainoid/document/server';
-import type { Database } from '../db/client.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
-import { indexNote, indexOwnEdits } from '../notes/indexing.ts';
-import { getNote } from '../notes/notes.ts';
+import type { NoteSummary, ReplyProblem } from '@brainoid/notes-contract';
+import type { FindPicture, Place } from '@brainoid/notes-core';
+import {
+  ALLOW_URL,
+  buildPrompt,
+  contextLimit,
+  gatherContext,
+  getNote,
+  indexNote,
+  indexOwnEdits,
+  type Model,
+  ModelError,
+  NO_USAGE,
+  type NoteRun,
+  type RunResult,
+  readWithTool,
+  recordReads,
+  renewRun,
+  SEARCHES_MAX,
+  SeenUrls,
+  SYSTEM,
+  searchCost,
+  Talk,
+  TIME_ZONE,
+  TOOLS,
+  TooLong,
+  textOf,
+  webFor,
+} from '@brainoid/notes-core';
+import { readAsked } from '@brainoid/notes-document/server';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
 import { AGENT_TIME_LIMIT_MS, hasWritten, prepareAgent, summaryOf } from './agent-work.ts';
-import { contextLimit, gatherContext } from './context.ts';
-import { type Model, ModelError } from './model.ts';
 import { Pacer } from './pacer.ts';
 import { NoteParticipant } from './participant.ts';
-import type { FindPicture } from './pictures.ts';
-import { NO_USAGE } from './pricing.ts';
-import { buildPrompt, SYSTEM, TIME_ZONE, TOOLS } from './prompt.ts';
-import { type NoteRun, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
-import { searchCost, Talk } from './talk.ts';
-import { readWithTool, textOf } from './tools.ts';
-import { ALLOW_URL, SEARCHES_MAX, SeenUrls, webFor } from './web.ts';
-import type { Place } from './work.ts';
 
 /** 届いた文字を、本文に書き足す間隔。1回ごとに保存するので、短くするほどデータベースの仕事が増える。 */
 const WRITE_INTERVAL_MS = 100;

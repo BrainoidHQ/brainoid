@@ -1,4 +1,4 @@
-import type { StorageUse } from '@brainoid/drive/contract';
+import type { StorageUse } from '@brainoid/drive-contract';
 import { PLUS_PATH } from '@brainoid/shared-web/links.ts';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { formatMegabytes } from '@brainoid/shared-web/parts/format.ts';

@@ -1,6 +1,6 @@
-import { $insertImage, imageText } from '@brainoid/document';
 import { chooseImages } from '@brainoid/drive-web/sending.ts';
 import { imagesIn } from '@brainoid/drive-web/shrink.ts';
+import { $insertImage, imageText } from '@brainoid/notes-document';
 import type { LexicalEditor } from 'lexical';
 import { type FormEvent, useRef, useState } from 'react';
 

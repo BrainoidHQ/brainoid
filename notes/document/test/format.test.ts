@@ -1,4 +1,4 @@
-import { DOCUMENT_FORMAT } from '@brainoid/contract';
+import { DOCUMENT_FORMAT } from '@brainoid/notes-contract';
 import * as Y from '@y/y';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatMarkdown, parseMarkdown } from '../src/index.ts';

@@ -1,25 +1,36 @@
-import { cancel, chargesOf, leftOf, type Refusal, settle } from '@brainoid/account';
+import {
+  cancel,
+  chargesOf,
+  ensureAccount,
+  isPaused,
+  leftOf,
+  type ProductWork,
+  pausedError,
+  policyOf,
+  type Refusal,
+  settle,
+  sumByPerson,
+} from '@brainoid/account-core';
 import {
   isActiveReply,
+  type NoteKind,
   type ProjectSummary,
   type Reply,
   type ReplyProblem,
   type ReplyStatus,
-} from '@brainoid/contract';
-import { and, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+} from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
+import { and, desc, eq, gte, inArray, isNull, lt, ne, not, or, sql } from 'drizzle-orm';
 import { v7 as uuidv7 } from 'uuid';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, notes } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
-import { isPaused, pausedError } from '../guard/pauses.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
 import { getNote } from '../notes/notes.ts';
 import { isStanding, withAccess } from '../projects/access.ts';
+import { agentRuns, notes } from '../schema.ts';
 import type { Usage } from './pricing.ts';
 import type { Enqueue } from './queue.ts';
-import { ensureAccount, holdCost, jobOf, PRODUCT, policyOf, type Use } from './spending.ts';
+import { holdCost, jobOf, PRODUCT, type Use } from './spending.ts';
 
 /** AIが働いた記録と、その始まりと終わり。返事の文章は本文にだけあり、ここには残さない。 */
 
@@ -43,6 +54,12 @@ export const active = inArray(agentRuns.status, ['waiting', 'writing']);
 /** いくつかが同時に始まっても、上限を超えて受け付けないように、1つずつ順に数える。 */
 export const lockBudget = (tx: Queryable) =>
   tx.execute(sql`select pg_advisory_xact_lock(${ASK_LOCK})`);
+
+/** 仕事をするノート。 */
+export interface Place {
+  project: ProjectSummary;
+  note: { id: string; title: string; kind: NoteKind };
+}
 
 /** 作る記録に、そのまま入れる値。idは、残高の側の記録と同じ番号になる。 */
 export type Reserved = Pick<Run, 'id' | 'cost'> & { payerId: string };
@@ -412,3 +429,30 @@ async function close(
     .returning({ id: agentRuns.id });
   return closed.length > 0;
 }
+
+// ---- 利用者ごと ----
+
+/** 使った費用を、人ごとに合わせる。働いている途中のものは、先に取った上限の分なので、数えない。 */
+export const aiUsage: ProductWork['aiUsage'] = (db, days) =>
+  sumByPerson(db, agentRuns, {
+    userId: agentRuns.payerId,
+    amount: agentRuns.cost,
+    where: and(gte(agentRuns.createdAt, sql`now() - make_interval(days => ${days})`), not(active)),
+  });
+
+/** この人が頼んだか、費用を払うか、承認した仕事を、やめさせる。 */
+export const stopWork: ProductWork['stopWork'] = async (tx, userId) => {
+  await tx
+    .update(agentRuns)
+    .set({ stopRequested: true })
+    .where(
+      and(
+        active,
+        or(
+          eq(agentRuns.userId, userId),
+          eq(agentRuns.payerId, userId),
+          eq(agentRuns.approvedBy, userId),
+        ),
+      ),
+    );
+};

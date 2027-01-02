@@ -1,6 +1,6 @@
-import { PRESET_CLASSES, type ProjectSummary } from '@brainoid/contract';
-import type { Database } from '../db/client.ts';
-import { log } from '../log.ts';
+import { PRESET_CLASSES, type ProjectSummary } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
+import { log } from '@brainoid/shared-server';
 import { importNotes } from '../notes/transfer.ts';
 
 export const GUIDE_TITLE = 'はじめに';

@@ -1,10 +1,7 @@
+import type { AskingDependencies, Ears, FindPicture, Model } from '@brainoid/notes-core';
+import { log } from '@brainoid/shared-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { log } from '../log.ts';
-import type { Ears } from '../recordings/minutes.ts';
-import type { Model } from './model.ts';
-import type { FindPicture } from './pictures.ts';
-import type { AskingDependencies } from './runs.ts';
 import type { TidyingModel } from './tidy-work.ts';
 import { runDueAgents } from './turns.ts';
 import { work } from './work.ts';

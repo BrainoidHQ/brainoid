@@ -1,9 +1,5 @@
-import {
-  type Person,
-  SIGN_IN_PROVIDERS,
-  type SignInProvider,
-  type SignInServices,
-} from '@brainoid/account/contract';
+import type { SignInServices } from '@brainoid/account-contract';
+import { type Person, SIGN_IN_PROVIDERS, type SignInProvider } from '@brainoid/shared-contract';
 import { Explained } from '@brainoid/shared-web/api.ts';
 import { announceLogin } from '@brainoid/shared-web/login.tsx';
 import { FirebaseError, initializeApp } from 'firebase/app';

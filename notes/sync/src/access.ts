@@ -1,10 +1,10 @@
-import type { PresenceUser } from '@brainoid/contract';
+import type { User } from '@brainoid/account-core';
+import { usernamesOf } from '@brainoid/account-core';
+import type { PresenceUser } from '@brainoid/notes-contract';
+import { isOpenableBy } from '@brainoid/notes-core';
+import { notes } from '@brainoid/notes-core/schema';
+import type { Queryable } from '@brainoid/shared-server';
 import { and, eq, isNull } from 'drizzle-orm';
-import { usernamesOf } from '../auth/usernames.ts';
-import type { User } from '../auth/users.ts';
-import type { Queryable } from '../db/client.ts';
-import { notes } from '../db/schema.ts';
-import { isOpenableBy } from '../notes/content.ts';
 
 /** この人が、このノートを開けるか。開けるなら、プロジェクトの番号を返す。 */
 export async function findOpenableNote(

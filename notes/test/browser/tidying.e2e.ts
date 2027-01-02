@@ -1,5 +1,4 @@
 import { expect, type Page, test } from '@playwright/test';
-import { WORKER_URL } from './playwright.config.ts';
 import {
   body,
   expectAccessible,
@@ -11,7 +10,8 @@ import {
   start,
   startSync,
   stored,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { WORKER_URL } from '../../../app/test/playwright.config.ts';
 
 /** 書いたノートを、自動で整えること。AIは代役で、「著者は〇〇。」と書いてある項目だけを埋める。 */
 

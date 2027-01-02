@@ -1,3 +1,4 @@
+import { chooseImages } from '@brainoid/drive-web/sending.ts';
 import {
   type Member,
   type NoteKind,
@@ -5,9 +6,8 @@ import {
   noteKey,
   noteTitleSchema,
   type ProjectSummary,
-} from '@brainoid/contract';
-import { fileUrl, linkStored, noteFileName, type Peer } from '@brainoid/document';
-import { chooseImages } from '@brainoid/drive-web/sending.ts';
+} from '@brainoid/notes-contract';
+import { fileUrl, linkStored, noteFileName, type Peer } from '@brainoid/notes-document';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

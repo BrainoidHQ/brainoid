@@ -8,7 +8,7 @@ import {
   type Span,
   scanReferences,
   splitCells,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Avatar } from './avatar.tsx';

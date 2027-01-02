@@ -4,7 +4,7 @@ import {
   type NoteKind,
   type NoteSummary,
   type ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   CELL_BREAK,
   formatFacts,
@@ -14,10 +14,10 @@ import {
   referencesOf,
   textLine,
   withFacts,
-} from '@brainoid/document';
-import { type AskedDocument, readDocument } from '@brainoid/document/server';
-import type { Database } from '../db/client.ts';
-import { timed } from '../limits/work.ts';
+} from '@brainoid/notes-document';
+import { type AskedDocument, readDocument } from '@brainoid/notes-document/server';
+import type { Database } from '@brainoid/shared-server';
+import { timed } from '@brainoid/shared-server';
 import { loadDocument } from '../notes/content.ts';
 import { findLinks } from '../notes/indexing.ts';
 import { findNoteByTitle } from '../notes/notes.ts';

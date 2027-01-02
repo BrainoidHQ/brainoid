@@ -1,21 +1,18 @@
 import {
   type CreatedInvite,
   dayTitle,
-  type Me,
   type NoteSummary,
   noteKey,
   type Task,
   type TaskList,
-} from '@brainoid/contract';
-import { parseMarkdown } from '@brainoid/document';
-import { $setLines } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { NotesMessage } from '@brainoid/notes-core';
+import { appendUpdate, findUnsearchable, indexNote, rewriteOldLinks } from '@brainoid/notes-core';
+import { parseMarkdown } from '@brainoid/notes-document';
+import { $setLines } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
+import { subscribe } from '@brainoid/shared-server';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { type BusMessage, subscribe } from '../src/bus.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { editNote } from '../src/notes/edit.ts';
-import { findUnsearchable, indexNote } from '../src/notes/indexing.ts';
-import { rewriteOldLinks } from '../src/notes/notes.ts';
-import { findTasks } from '../src/notes/task-lines.ts';
 import {
   alice,
   bob,
@@ -27,7 +24,9 @@ import {
   ok,
   type Person,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { editNote } from '../../core/src/notes/edit.ts';
+import { findTasks } from '../../core/src/notes/task-lines.ts';
 
 useApi();
 
@@ -287,8 +286,8 @@ describe('写し', () => {
 
   it('行が増えたか減ったところを、開いている人に知らせる', async () => {
     const keys = new Set<string>();
-    const subscription = await subscribe(database.openClient, {
-      onMessage: (message: BusMessage) => {
+    const subscription = await subscribe<NotesMessage>(database.openClient, {
+      onMessage: (message) => {
         if (message.type === 'links') for (const key of message.keys) keys.add(key);
       },
       onConnect() {},

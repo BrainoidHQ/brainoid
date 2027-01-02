@@ -1,11 +1,17 @@
-import { AI_NAME, type PresenceUser } from '@brainoid/contract';
-import type { ReferenceTarget } from '@brainoid/document';
-import { ReplyWriter } from '@brainoid/document/reply-writer';
-import { type Bytes, ServerDocument } from '@brainoid/document/server';
-import { type BusMessage, publish } from '../bus.ts';
-import type { Database } from '../db/client.ts';
-import { noteNotFound } from '../http/errors.ts';
-import { appendUpdate, loadDocument, updatesAfter } from '../notes/content.ts';
+import type { PresenceUser } from '@brainoid/notes-contract';
+import {
+  appendUpdate,
+  loadDocument,
+  type NotesMessage,
+  noteNotFound,
+  publish,
+  updatesAfter,
+} from '@brainoid/notes-core';
+import type { ReferenceTarget } from '@brainoid/notes-document';
+import { ReplyWriter } from '@brainoid/notes-document/reply-writer';
+import { type Bytes, ServerDocument } from '@brainoid/notes-document/server';
+import { AI_NAME } from '@brainoid/shared-contract';
+import type { Database } from '@brainoid/shared-server';
 
 interface ParticipantRun {
   id: string;
@@ -92,7 +98,7 @@ export class NoteParticipant {
     });
   }
 
-  private tell(message: BusMessage): Promise<void> {
+  private tell(message: NotesMessage): Promise<void> {
     return publish(this.db, message);
   }
 }

@@ -1,11 +1,10 @@
-import type { Chat, ChatSummary, CreatedInvite, Me, NoteSummary } from '@brainoid/contract';
+import type { Chat, ChatSummary, CreatedInvite, NoteSummary } from '@brainoid/notes-contract';
+import type { Model } from '@brainoid/notes-core';
+import { appendUpdate, indexNote } from '@brainoid/notes-core';
+import { createStandIn } from '@brainoid/notes-worker';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Model } from '../src/ai/model.ts';
-import { createStandIn } from '../src/ai/stand-in.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { scripted } from './ai-tools.ts';
+import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   balanceOf,
@@ -20,7 +19,8 @@ import {
   type Person,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { work } from '../../worker/src/work.ts';
 
 useApi();
 

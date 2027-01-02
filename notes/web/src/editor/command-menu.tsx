@@ -1,4 +1,4 @@
-import { AI_NAME, dayLabel, dayTitle, namedDays } from '@brainoid/contract';
+import { dayLabel, dayTitle, namedDays } from '@brainoid/notes-contract';
 import {
   $cellPlace,
   $insertDivider,
@@ -9,7 +9,8 @@ import {
   type LineStyle,
   mention,
   noteLink,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
+import { AI_NAME } from '@brainoid/shared-contract';
 import { $getSelection, $isRangeSelection, $onUpdate, type LexicalEditor } from 'lexical';
 import { useCallback } from 'react';
 import { canAddImages } from '../images/available.ts';

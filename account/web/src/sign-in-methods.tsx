@@ -1,4 +1,4 @@
-import type { Person, SignInProvider } from '@brainoid/account/contract';
+import type { Person, SignInProvider } from '@brainoid/shared-contract';
 import { PROVIDER_NAMES, usePerson } from '@brainoid/shared-web/login.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQueryClient } from '@tanstack/react-query';

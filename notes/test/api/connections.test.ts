@@ -1,15 +1,19 @@
 import type {
-  Me,
   NoteClass,
   NoteCollection,
   NoteSummary,
   RelatedNotes,
   SearchPage,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import {
+  appendUpdate,
+  findUnsearchable,
+  indexNote,
+  loadDocument,
+  rewriteOldLinks,
+} from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { findUnsearchable, indexNote } from '../src/notes/indexing.ts';
-import { rewriteOldLinks } from '../src/notes/notes.ts';
 import {
   alice,
   call,
@@ -19,7 +23,7 @@ import {
   expectError,
   ok,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 

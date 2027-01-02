@@ -4,21 +4,26 @@ import {
   type NoteSummary,
   noteKey,
   type ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import {
+  findNoteByTitle,
+  findRelated,
+  getNote,
+  indexOwnEdits,
+  listByConditions,
+  listLinkedFrom,
+  listLinksFrom,
+  listTypes,
+  OPERATORS,
+  readText,
+  searchNotes,
+} from '@brainoid/notes-core';
+import { notes } from '@brainoid/notes-core/schema';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
 import { type CallToolResult, McpServer } from '@modelcontextprotocol/server';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
-import { listLinkedFrom, readText } from '../ai/context.ts';
-import type { Database } from '../db/client.ts';
-import { notes } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
-import { indexOwnEdits } from '../notes/indexing.ts';
-import { findNoteByTitle, getNote } from '../notes/notes.ts';
-import { findRelated } from '../notes/related.ts';
-import { searchNotes } from '../notes/search.ts';
-import { OPERATORS } from './conditions.ts';
-import { listByConditions, listLinksFrom, listTypes } from './listing.ts';
 
 /**
  * 外部のAIが、ノートを読むための道具（MCPのツール）。読むことしかできない。

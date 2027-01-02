@@ -1,4 +1,10 @@
-import { $caret, $cellPlace, $isTableCellNode, $lineBelow, $placeCaret } from '@brainoid/document';
+import {
+  $caret,
+  $cellPlace,
+  $isTableCellNode,
+  $lineBelow,
+  $placeCaret,
+} from '@brainoid/notes-document';
 import { $getEditor, $getSelection, $isElementNode, $isRangeSelection } from 'lexical';
 
 /** 表の中でだけ、いつもの動きから変えるキー。画面を見ないと決まらないものを、ここに置く。 */

@@ -1,4 +1,4 @@
-import type { ListFiles, StoredFile } from '@brainoid/drive/contract';
+import type { ListFiles, StoredFile } from '@brainoid/drive-contract';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';

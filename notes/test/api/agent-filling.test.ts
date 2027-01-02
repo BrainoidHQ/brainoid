@@ -1,24 +1,19 @@
-import { settle as settleCost } from '@brainoid/account';
+import { settle as settleCost } from '@brainoid/account-core';
 import type {
   Agent,
   CreatedInvite,
-  Me,
   NoteKind,
   NoteList,
   NoteSummary,
   UndoneRun,
-} from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { FindPicture, Model } from '@brainoid/notes-core';
+import { appendUpdate, indexNote, loadDocument } from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Model } from '../src/ai/model.ts';
-import type { FindPicture } from '../src/ai/pictures.ts';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { editNote } from '../src/notes/edit.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
+import { marksIn, type ScriptedModel, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -31,7 +26,10 @@ import {
   ok,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { editNote } from '../../core/src/notes/edit.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
+import { work } from '../../worker/src/work.ts';
 
 /** ノートが追加されたら働くことと、空のプロパティに値を入れること。 */
 

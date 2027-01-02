@@ -1,4 +1,4 @@
-import { noteKey } from '@brainoid/contract';
+import { noteKey } from '@brainoid/notes-contract';
 import { maskedLine } from './fact-lines.ts';
 import { type Line, lineText, replaceText } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';

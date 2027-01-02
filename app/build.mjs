@@ -2,17 +2,19 @@ import { readFile, rm } from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const { dependencies } = JSON.parse(await readFile('package.json', 'utf8'));
+// まとめるのは自分たちのコードだけ。Google Cloudのライブラリは、自分の置き場所からファイルを読むので、
+// まとめると本番でだけ動かなくなる。製品が使うサーバーの部品は、この package.json の dependencies にも書く。
+const external = Object.keys(dependencies).filter((name) => !name.startsWith('@brainoid/'));
 
 await rm('dist', { recursive: true, force: true });
-await build({
-  // srcと同じ配置で出す。jobs/migrateは、どちらからも ../../migrations を読む。
+const { metafile } = await build({
   entryPoints: [
     'src/server.ts',
     'src/sync-server.ts',
     'src/worker.ts',
     'src/admin-server.ts',
-    'src/jobs/migrate.ts',
-    'src/jobs/purge.ts',
+    'src/migrate.ts',
+    'src/purge.ts',
   ],
   conditions: ['production'],
   outdir: 'dist',
@@ -23,8 +25,14 @@ await build({
   target: 'node24',
   format: 'esm',
   sourcemap: true,
-  // まとめるのは自分たちのコードだけ。Google Cloudのライブラリは、自分の置き場所から
-  // ファイルを読むので、まとめると本番でだけ動かなくなる。
-  external: Object.keys(dependencies).filter((name) => !name.startsWith('@brainoid/')),
+  external,
+  metafile: true,
   logLevel: 'warning',
 });
+
+const swallowed = Object.keys(metafile.inputs).find((path) =>
+  /node_modules\/(@google-cloud\/|google-|gcp-)/.test(path),
+);
+if (swallowed) {
+  throw new Error(`${swallowed} の部品を、app/package.json の dependencies に足してください`);
+}

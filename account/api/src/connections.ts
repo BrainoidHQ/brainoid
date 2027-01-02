@@ -1,11 +1,4 @@
 import {
-  allowApp,
-  canReturnTo,
-  describeApp,
-  endConnection,
-  type FindClient,
-} from '@brainoid/account';
-import {
   allowConnectionSchema,
   askConnectionSchema,
   type ConnectionList,
@@ -13,33 +6,32 @@ import {
   type ConnectionReply,
   type ConnectionRequest,
   changeConnectionSchema,
-} from '@brainoid/account/contract';
-import { Hono, type MiddlewareHandler } from 'hono';
-import type { Database } from '../db/client.ts';
+  MCP_PATH,
+} from '@brainoid/account-contract';
+import type { AppEnv, Entrance } from '@brainoid/account-core';
+import {
+  allowApp,
+  canReturnTo,
+  describeApp,
+  endConnection,
+  type FindClient,
+} from '@brainoid/account-core';
 import {
   listConnectable,
   listOwnConnections,
   requireOwnConnection,
   requireRoomForConnection,
   showProjects,
-} from '../outside/connecting.ts';
-import type { AppEnv } from './app.ts';
-import { AppError } from './errors.ts';
-import type { HttpLimits } from './limiting.ts';
-import { MCP_PATH } from './oauth.ts';
-import type { Places } from './places.ts';
-import { readId, readJson } from './reading.ts';
+} from '@brainoid/notes-core';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, readId, readJson } from '@brainoid/shared-server';
+import { Hono } from 'hono';
 
 /** 本人が、外部のアプリに許可を出し、あとから見直して、切る。Accountの画面だけが呼ぶ。 */
-export interface ConnectionDependencies {
+export interface ConnectionDependencies
+  extends Pick<Entrance, 'places' | 'limited' | 'members' | 'unlessPaused'> {
   db: Database;
-  places: Places;
-  limited: HttpLimits;
   findClient: FindClient;
-  /** ログインしている、登録済みの人だけを通す。 */
-  members: readonly [MiddlewareHandler<AppEnv>, MiddlewareHandler<AppEnv>];
-  /** 運営する人が、外部のAIとの連携を止めていない間だけ通す。 */
-  open: MiddlewareHandler;
 }
 
 export function connectionRoutes({
@@ -48,8 +40,10 @@ export function connectionRoutes({
   limited,
   findClient,
   members,
-  open,
+  unlessPaused,
 }: ConnectionDependencies): Hono<AppEnv> {
+  /** 運営する人が、外部のAIとの連携を止めていない間だけ通す。 */
+  const open = unlessPaused('outside');
   const address = places.urlOf('notes', MCP_PATH).href;
   const issuer = places.urlOf('account').origin;
 

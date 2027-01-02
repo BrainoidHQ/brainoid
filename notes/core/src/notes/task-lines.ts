@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { addDays, dayTitle, noteKey, readDayTitle, TASKS_TITLE } from '@brainoid/contract';
+import { addDays, dayTitle, noteKey, readDayTitle, TASKS_TITLE } from '@brainoid/notes-contract';
 import {
   $isTaskLineNode,
   $lines,
@@ -9,7 +9,7 @@ import {
   linkedTitles,
   maskedLine,
   scanReferences,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 
 /** 本文の中の、チェックリストの行。終わっていないものを写しておき、一覧で押されたら、元の行を探す。 */
 

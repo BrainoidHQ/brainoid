@@ -1,4 +1,4 @@
-import { isAiName } from '@brainoid/contract';
+import { isAiName } from '@brainoid/shared-contract';
 import * as Y from '@y/y';
 import { $getRoot, type ElementNode } from 'lexical';
 import { describe, expect, it } from 'vitest';

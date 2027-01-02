@@ -1,7 +1,8 @@
-import type { ProjectSummary, Task, TaskList, TickTask } from '@brainoid/contract';
+import type { ProjectSummary, Task, TaskList, TickTask } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { type SQL, sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { AppError, noteNotFound } from '../http/errors.ts';
+import { noteNotFound } from '../projects/missing.ts';
 import { editHeld } from './edit.ts';
 import { indexNote } from './indexing.ts';
 import { $tickLine } from './task-lines.ts';

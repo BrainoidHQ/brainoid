@@ -1,5 +1,5 @@
-import type { NoteFacts } from '@brainoid/contract';
-import { readImage, scanReferences } from '@brainoid/document';
+import type { NoteFacts } from '@brainoid/notes-contract';
+import { readImage, scanReferences } from '@brainoid/notes-document';
 import { Fragment, type ReactNode, useMemo } from 'react';
 import { NoteLink, UrlLink, urlLabel } from './note-link.tsx';
 import { Picture } from './picture.tsx';

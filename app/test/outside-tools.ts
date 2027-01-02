@@ -3,7 +3,7 @@ import type {
   ConnectionList,
   ConnectionReply,
   ConnectionRequest,
-} from '@brainoid/account/contract';
+} from '@brainoid/account-contract';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { call, descriptions, ok, type Person, rawRequest, URLS } from './setup.ts';
 

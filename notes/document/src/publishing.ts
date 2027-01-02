@@ -1,4 +1,4 @@
-import type { NoteFacts } from '@brainoid/contract';
+import type { NoteFacts } from '@brainoid/notes-contract';
 import { maskedLine } from './fact-lines.ts';
 import { type Line, replaceText } from './lines.ts';
 import { iconLink, mention, type ReferenceTarget, scanReferences } from './references.ts';

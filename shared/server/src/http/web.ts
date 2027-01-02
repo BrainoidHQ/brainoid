@@ -6,26 +6,22 @@ import { AppError } from './errors.ts';
 
 /** 決まったURLで配るファイル。 */
 const FILES = ['/favicon.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
-export type Page = 'index.html' | 'account.html' | 'admin.html' | 'drive.html';
 
 /**
  * 画面のファイルを配る。APIと同じイメージに入れるので、画面とAPIの版がずれず、
  * 前の版に戻すときも一緒に戻る。CDNを前に置けば、そのままキャッシュされる。
- * openは、開いたアドレスに出す画面を決める。URLを返すと、そこへ送る。
+ * namesは、このサーバーが出す画面。openは、そのうちのどれを、開いたアドレスに出すかを決める。URLを返すと、そこへ送る。
  */
-export function serveWeb<E extends Env>(
+export function serveWeb<E extends Env, Page extends string>(
   app: Hono<E>,
   directory: string,
+  names: readonly Page[],
   open: (c: Context) => Page | URL,
 ): void {
   const root = resolve(directory);
-  const read = (name: Page) => readFileSync(join(root, name), 'utf8');
-  const pages: Record<Page, string> = {
-    'index.html': read('index.html'),
-    'account.html': read('account.html'),
-    'admin.html': read('admin.html'),
-    'drive.html': read('drive.html'),
-  };
+  const pages = new Map<string, string>(
+    names.map((name) => [name, readFileSync(join(root, name), 'utf8')]),
+  );
 
   app.use(
     '/assets/*',
@@ -46,6 +42,6 @@ export function serveWeb<E extends Env>(
   app.get('*', (c) => {
     c.header('Cache-Control', 'no-cache');
     const page = open(c);
-    return page instanceof URL ? c.redirect(String(page), 302) : c.html(pages[page]);
+    return page instanceof URL ? c.redirect(String(page), 302) : c.html(pages.get(page) ?? '');
   });
 }

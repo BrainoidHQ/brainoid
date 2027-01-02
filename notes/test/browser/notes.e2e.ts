@@ -13,7 +13,7 @@ import {
   startSync,
   stored,
   type Visitor,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
 
 let sync: Sync | null = null;
 test.beforeEach(async () => {
@@ -692,6 +692,8 @@ test('ユーザー名は重ならず、変えても、前に書いたアイコ�
   await page.keyboard.press('Control+i');
   await expect.poll(() => stored('サイン')).toContain('[[alice.icon]]');
   await page.getByRole('link', { name: 'アカウント' }).click();
+  // Accountのアドレスに移る。画面が出るまで待つ。
+  await expect(page.getByLabel('ユーザー名')).toBeVisible();
   await expectAccessible(page);
   await query(`with mei as (
       insert into users (id, auth_uid, email, display_name)

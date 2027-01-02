@@ -1,5 +1,4 @@
-import type { Service } from '@brainoid/account/contract';
-import type { Me } from '@brainoid/shared-contract';
+import type { Me, Service } from '@brainoid/shared-contract';
 import { usePerson } from '@brainoid/shared-web/login.tsx';
 import { Members } from '@brainoid/shared-web/members.tsx';
 import { Logo } from '@brainoid/shared-web/parts/logo.tsx';

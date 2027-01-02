@@ -1,17 +1,26 @@
-import { createToken, hashToken, type Identity } from '@brainoid/account';
+import {
+  createToken,
+  findUser,
+  hashToken,
+  type Identity,
+  recordAgreement,
+  registerUser,
+  requireAgreement,
+  type TermsPolicy,
+  type User,
+  users,
+} from '@brainoid/account-core';
 import {
   type CreatedInvite,
   INVITE_VALID_DAYS,
   type Invite,
   type InvitePreview,
   type ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, Suspicious } from '@brainoid/shared-server';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
-import { recordAgreement, requireAgreement, type TermsPolicy } from '../auth/terms.ts';
-import { findUser, registerUser, type User } from '../auth/users.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { projectInvites, projectMembers, projects, users } from '../db/schema.ts';
-import { AppError, Suspicious } from '../http/errors.ts';
+import { projectInvites, projectMembers, projects } from '../schema.ts';
 import { holdAccess, withAccess } from './access.ts';
 import { getProject, requireOwner } from './projects.ts';
 

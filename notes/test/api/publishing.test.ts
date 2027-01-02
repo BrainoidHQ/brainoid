@@ -4,16 +4,13 @@ import type {
   ProjectSummary,
   Publication,
   PublicationStop,
-  PublicConfig,
   PublicNote,
   PublicNoteList,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote } from '@brainoid/notes-core';
+import type { PublicConfig } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { marksIn, scripted } from './ai-tools.ts';
+import { marksIn, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -31,8 +28,10 @@ import {
   rawRequest,
   startApi,
   useApi,
-} from './setup.ts';
-import { until } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { until } from '../../../app/test/sync-tools.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
+import { work } from '../../worker/src/work.ts';
 
 /** ノートごとの一般公開。ログインしていない人に見えるものと、見えないもの。 */
 

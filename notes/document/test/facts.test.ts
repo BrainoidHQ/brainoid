@@ -1,4 +1,9 @@
-import { NO_FACTS, type NoteFacts, PROPERTY_URL_MAX, PROPERTY_VALUE_MAX } from '@brainoid/contract';
+import {
+  NO_FACTS,
+  type NoteFacts,
+  PROPERTY_URL_MAX,
+  PROPERTY_VALUE_MAX,
+} from '@brainoid/notes-contract';
 import { createYDoc } from '@lexical/y';
 import * as Y from '@y/y';
 import { describe, expect, it } from 'vitest';

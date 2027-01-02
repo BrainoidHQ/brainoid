@@ -1,4 +1,4 @@
-import { FILE_BYTES_MAX, type Upload } from '@brainoid/drive/contract';
+import { FILE_BYTES_MAX, type Upload } from '@brainoid/drive-contract';
 import { z } from 'zod';
 import type { ReplyProblem } from './index.ts';
 

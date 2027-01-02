@@ -1,4 +1,4 @@
-import type { Upload } from './contract.ts';
+import type { Upload } from '@brainoid/drive-contract';
 
 /**
  * ファイルの中身の置き場。別の置き場に替えるときは、これを満たすものを1つ作る。

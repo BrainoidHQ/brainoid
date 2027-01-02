@@ -1,5 +1,11 @@
-import { addDays, dayLabel, dayTitle, speakerLabel, type Utterance } from '@brainoid/contract';
-import { mention } from '@brainoid/document';
+import {
+  addDays,
+  dayLabel,
+  dayTitle,
+  speakerLabel,
+  type Utterance,
+} from '@brainoid/notes-contract';
+import { mention } from '@brainoid/notes-document';
 import { clean, TIME_ZONE } from '../ai/prompt.ts';
 
 /** 録音から議事録を書いてもらうときの、頼み方。 */

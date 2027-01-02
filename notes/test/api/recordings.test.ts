@@ -1,27 +1,22 @@
 import { readdir } from 'node:fs/promises';
 import type {
   CreatedInvite,
-  Me,
   NoteSummary,
   Recording,
   RecordingAllowance,
   StartedRecording,
   TaskList,
   Transcript,
-} from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { Model, Word } from '@brainoid/notes-core';
+import { appendUpdate, indexNote, type Listener, loadDocument } from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import { createStandIn, createStandInListener } from '@brainoid/notes-worker';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Model } from '../src/ai/model.ts';
-import { createStandIn } from '../src/ai/stand-in.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { purgeExpired } from '../src/purge.ts';
-import { AudioError, type Listener } from '../src/recordings/listening.ts';
-import { createStandInListener } from '../src/recordings/stand-in.ts';
-import type { Word } from '../src/recordings/voices.ts';
-import { scripted } from './ai-tools.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
+import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   balanceOf,
@@ -40,7 +35,9 @@ import {
   rawRequest,
   spend,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { AudioError } from '../../core/src/recordings/listening.ts';
+import { work } from '../../worker/src/work.ts';
 
 useApi();
 

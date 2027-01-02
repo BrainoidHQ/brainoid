@@ -1,4 +1,4 @@
-import { DOCUMENT_FORMAT } from '@brainoid/contract';
+import { DOCUMENT_FORMAT } from '@brainoid/notes-contract';
 import { $createHeadingNode } from '@lexical/rich-text';
 import { createYBinding, createYDoc, describeStorage } from '@lexical/y';
 import * as Y from '@y/y';

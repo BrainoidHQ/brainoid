@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Pacer } from '../src/ai/pacer.ts';
+import { Pacer } from '../../worker/src/pacer.ts';
 
 const TICK_MS = 100;
 

@@ -1,4 +1,4 @@
-import type { ReplyProblem } from '@brainoid/contract';
+import type { ReplyProblem } from '@brainoid/notes-contract';
 import type { Model, StartOptions, ToolCall, ToolResult } from './model.ts';
 import { costOf, NO_USAGE, type Price, rateFor, type Usage } from './pricing.ts';
 import type { WebSource } from './web.ts';

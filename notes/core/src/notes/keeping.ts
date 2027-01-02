@@ -1,7 +1,7 @@
+import type { Queryable } from '@brainoid/shared-server';
 import { and, eq, type SQL } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Queryable } from '../db/client.ts';
-import { notes } from '../db/schema.ts';
+import { notes } from '../schema.ts';
 
 /** 通常のノートにする。もともと通常なら、何も起きない。 */
 export async function keepNotes(tx: Queryable, where: SQL | undefined): Promise<void> {

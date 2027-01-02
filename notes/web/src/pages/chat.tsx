@@ -5,7 +5,7 @@ import {
   isActiveReply,
   type ProjectSummary,
   type ReplyProblem,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';

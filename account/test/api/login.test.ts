@@ -1,16 +1,15 @@
-import { usePass } from '@brainoid/account';
+import type { LoginDevice, SignInServices } from '@brainoid/account-contract';
+import { usePass } from '@brainoid/account-core';
+import type { CreatedInvite, ProjectSummary, SyncTicket } from '@brainoid/notes-contract';
+import type { Me } from '@brainoid/shared-contract';
 import {
   LOGIN_FAILED,
-  type LoginDevice,
   type LoginState,
   PERSON_HEADER,
   type Product,
-  type SignInServices,
-  type SyncTicket,
-} from '@brainoid/account/contract';
-import type { CreatedInvite, Me, ProjectSummary } from '@brainoid/contract';
+} from '@brainoid/shared-contract';
 import { describe, expect, it } from 'vitest';
-import { purgeExpired } from '../src/purge.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -25,7 +24,7 @@ import {
   startApi,
   URLS,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 
@@ -162,7 +161,7 @@ describe('1つのログインで、どの製品にも入る', () => {
     const secure = startApi(
       {},
       {
-        APP_URL: 'https://notes.example.com',
+        NOTES_URL: 'https://notes.example.com',
         ACCOUNT_URL: 'https://account.example.com',
         DRIVE_URL: 'https://drive.example.com',
       },

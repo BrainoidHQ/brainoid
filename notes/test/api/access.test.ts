@@ -1,20 +1,23 @@
 import type {
   CreatedInvite,
-  Me,
   NoteKind,
   NoteSummary,
   ProjectSummary,
   Reply as ReplyNote,
-} from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import {
+  appendUpdate,
+  claimRun,
+  exportProject,
+  indexNote,
+  loadDocument,
+  renewRun,
+} from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { claimRun, renewRun } from '../src/ai/runs.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { exportProject } from '../src/notes/transfer.ts';
-import { marksIn, scripted } from './ai-tools.ts';
+import { marksIn, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   bob,
@@ -29,8 +32,9 @@ import {
   queue,
   type Reply,
   useApi,
-} from './setup.ts';
-import { until } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { until } from '../../../app/test/sync-tools.ts';
+import { work } from '../../worker/src/work.ts';
 
 /** 操作の途中で、外されたり、所有者でなくなったりした人のこと。外したあとに、その人のしたことが残らないようにする。 */
 

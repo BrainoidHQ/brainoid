@@ -1,24 +1,23 @@
+import type { Pausable, Pause } from '@brainoid/account-contract';
+import { pausedError } from '@brainoid/account-core';
+import type { SignedOut } from '@brainoid/admin-contract';
 import {
   CLOSE,
   type CreatedInvite,
   DOCUMENT_FORMAT,
   type NoteSummary,
-  type Pausable,
-  type Pause,
   type ProjectSummary,
-  type PublicConfig,
   type PublicNote,
-  type SignedOut,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote } from '@brainoid/notes-core';
+import type { PublicConfig } from '@brainoid/shared-contract';
+import { log } from '@brainoid/shared-server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { PauseBoard, pausedError } from '../src/guard/pauses.ts';
-import { log } from '../src/log.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { scripted } from './ai-tools.ts';
-import { allow, connect, knock, listConnections } from './outside-tools.ts';
+import { PauseBoard } from '../../../account/core/src/guard/pauses.ts';
+import { runDueAgents } from '../../../notes/worker/src/turns.ts';
+import { work } from '../../../notes/worker/src/work.ts';
+import { scripted } from '../ai-tools.ts';
+import { allow, connect, knock, listConnections } from '../outside-tools.ts';
 import {
   alice,
   asking,
@@ -35,8 +34,8 @@ import {
   queue,
   signToken,
   useApi,
-} from './setup.ts';
-import { Line, until } from './sync-tools.ts';
+} from '../setup.ts';
+import { Line, until } from '../sync-tools.ts';
 
 /** 管理画面の「緊急」。だれが使えるかは、admin.test.tsで確かめる。 */
 
@@ -232,6 +231,7 @@ async function closedBy(act: () => Promise<unknown>): Promise<[string, number][]
     const opened = new Set<string>();
     const closed: [string, number][] = [];
     for (const who of [alice, bob]) {
+      // つなぐ前に用意する。待っている間につながると、onopenを取りこぼす。
       const token = await signToken(who);
       const socket = new WebSocket(line.url);
       const open = { type: 'open', token, noteId: note.id, format: DOCUMENT_FORMAT, since: null };

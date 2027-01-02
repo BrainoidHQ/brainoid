@@ -1,0 +1,29 @@
+{
+  "name": "@brainoid/admin-api",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "@brainoid/account-contract": "workspace:*",
+    "@brainoid/account-core": "workspace:*",
+    "@brainoid/admin-contract": "workspace:*",
+    "@brainoid/notes-core": "workspace:*",
+    "@brainoid/shared-server": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.6",
+    "jose": "6.3.1",
+    "zod": "4.6.7"
+  }
+}

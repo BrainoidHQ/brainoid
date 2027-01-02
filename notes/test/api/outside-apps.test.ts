@@ -2,8 +2,9 @@ import type {
   ConnectionList,
   ConnectionPreview,
   ConnectionReply,
-} from '@brainoid/account/contract';
-import type { CreatedInvite, Me, ProjectConnection, ProjectSummary } from '@brainoid/contract';
+} from '@brainoid/account-contract';
+import type { CreatedInvite, ProjectConnection, ProjectSummary } from '@brainoid/notes-contract';
+import type { Me } from '@brainoid/shared-contract';
 import {
   Client,
   type OAuthClientProvider,
@@ -11,7 +12,7 @@ import {
   UnauthorizedError,
 } from '@modelcontextprotocol/client';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../src/purge.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   allow,
   CLAUDE,
@@ -26,7 +27,7 @@ import {
   refresh,
   requestOf,
   use,
-} from './outside-tools.ts';
+} from '../../../app/test/outside-tools.ts';
 import {
   alice,
   bob,
@@ -42,7 +43,7 @@ import {
   startApi,
   URLS,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 

@@ -1,28 +1,22 @@
+import { type PeopleView, type PersonUsage, USAGE_DAYS } from '@brainoid/account-contract';
+import { Refusals, recordWriting } from '@brainoid/account-core';
 import {
   type Agent,
   CLOSE,
   type CreatedInvite,
   DOCUMENT_FORMAT,
-  type Me,
   type NoteKind,
   type NoteSummary,
-  type PeopleView,
-  type PersonUsage,
   type ProjectSummary,
   type PublicNote,
-  USAGE_DAYS,
-} from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote, loadDocument, stopWork } from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { Refusals } from '../src/limits/refusals.ts';
-import { recordWriting } from '../src/limits/writing.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { purgeExpired } from '../src/purge.ts';
-import { scripted } from './ai-tools.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
+import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -41,8 +35,10 @@ import {
   startApi,
   useApi,
   viaGitHub,
-} from './setup.ts';
-import { Line, until } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { Line, until } from '../../../app/test/sync-tools.ts';
+import { runDueAgents } from '../../../notes/worker/src/turns.ts';
+import { work } from '../../../notes/worker/src/work.ts';
 
 useApi();
 
@@ -172,11 +168,11 @@ describe('上限に届いた時間', () => {
   const minutes = async () => (await find('refusals')).map((it) => [it.id, it.refusedMinutes]);
 
   it('1分の間に何度断っても1と数え、次の分からは足していく', async () => {
-    const refusals = new Refusals(database.db, { ADMIN_EMAILS: [] });
+    const refusals = new Refusals(database.db, { ADMIN_EMAILS: [] }, stopWork);
     for (let n = 0; n < 5; n++) refusals.add({ userId: bobId });
     await until(async () => (await minutes())[0]?.[1] === 1, '数える');
     // 別のサーバーが断った分も、同じところに足す。
-    new Refusals(database.db, { ADMIN_EMAILS: [] }).add({ uid: bob.uid });
+    new Refusals(database.db, { ADMIN_EMAILS: [] }, stopWork).add({ uid: bob.uid });
     await until(async () => (await minutes())[0]?.[1] === 2, '足す');
     expect(await minutes()).toEqual([
       [bobId, 2],

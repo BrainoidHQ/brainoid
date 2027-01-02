@@ -1,12 +1,11 @@
+import { isKeyFetchFailure, Suspicious } from '@brainoid/shared-server';
 import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from 'jose';
-import { Suspicious } from '../http/errors.ts';
-import { isKeyFetchFailure } from './verify.ts';
 
 /**
  * 管理画面の入口（Google CloudのIdentity-Aware Proxy）が、通した人のことを書いて付ける証明書を確かめる。
  *
  * 入口が外れていても、別の道から届いても、ここで断る。返すのは、確かめられたメールアドレス。
- * その人が運営する人かどうかは、まだわからない（http/admin.ts）。
+ * その人が運営する人かどうかは、まだわからない（app.ts）。
  */
 export type VerifyOperator = (assertion: string | undefined) => Promise<string>;
 

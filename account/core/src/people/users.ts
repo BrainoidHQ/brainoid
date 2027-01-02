@@ -1,12 +1,13 @@
-import { type Identity, unfreezeAccount } from '@brainoid/account';
-import { type Me, NAMELESS, type ProfileUpdate } from '@brainoid/contract';
-import { and, desc, eq, lte, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { users } from '../db/schema.ts';
-import type { ServerEnv } from '../env.ts';
+import { NAMELESS, type ProfileUpdate } from '@brainoid/account-contract';
+import type { Me } from '@brainoid/shared-contract';
+import type { Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
+import { and, desc, eq, inArray, lte, sql } from 'drizzle-orm';
+import type { Administration, SignupEnv } from '../env.ts';
 import { isPaused, pausedError } from '../guard/pauses.ts';
-import { AppError } from '../http/errors.ts';
+import { type Identity, unfreezeAccount } from '../index.ts';
 import { takeWritingBack } from '../limits/writing.ts';
+import { users } from './schema.ts';
 import {
   mustAgree,
   recordAgreement,
@@ -17,8 +18,6 @@ import {
 import { ensureUsername } from './usernames.ts';
 
 export type User = typeof users.$inferSelect;
-
-export type Administration = Pick<ServerEnv, 'ADMIN_EMAILS'>;
 
 /** このサービスを運営する人か。確かめられたメールアドレスだけで決める。 */
 export const isAdmin = ({ email }: Pick<Identity, 'email'>, { ADMIN_EMAILS }: Administration) =>
@@ -63,7 +62,7 @@ export async function endSuspensions(db: Queryable, userId?: string): Promise<vo
 
 export const NOT_DISABLED = { disabledAt: null, disabledReason: null, disabledUntil: null };
 
-/** 管理画面を使う人の、利用者としての行。メールアドレスは、管理画面の入口で確かめてある（auth/iap.ts）。 */
+/** 管理画面を使う人の、利用者としての行。メールアドレスは、管理画面の入口で確かめてある（admin/api/src/iap.ts）。 */
 export async function findOperator(db: Queryable, email: string): Promise<User> {
   const [user] = await db
     .select()
@@ -159,15 +158,11 @@ export async function updateProfile(
   return user;
 }
 
-export type SignupPolicy = Pick<ServerEnv, 'SIGNUP_MODE' | 'ALLOWED_EMAILS'> &
-  Administration &
-  TermsPolicy;
-
 /** ログイン直後に呼ぶ。登録済みなら、確かめられたメールアドレスの変更を取り込む。 */
 export async function openSession(
   db: Queryable,
   identity: Identity,
-  policy: SignupPolicy,
+  policy: SignupEnv,
   /** いま画面で同意した、規約の版。 */
   agreed?: string,
   /** 許可リストにない人が、招待もクーポンもなしで登録する前に呼ぶ。 */
@@ -195,4 +190,18 @@ export async function openSession(
   const current = !changed ? user : await registerUser(db, identity);
   await recordAgreement(db, policy, current.id, agreed);
   return current;
+}
+
+/** 名前だけを、まとめて読む。退会した人の分はない。 */
+export async function displayNamesOf(
+  db: Queryable,
+  userIds: readonly string[],
+): Promise<Map<string, string>> {
+  const rows = userIds.length
+    ? await db
+        .select({ id: users.id, displayName: users.displayName })
+        .from(users)
+        .where(inArray(users.id, [...userIds]))
+    : [];
+  return new Map(rows.map(({ id, displayName }) => [id, displayName]));
 }

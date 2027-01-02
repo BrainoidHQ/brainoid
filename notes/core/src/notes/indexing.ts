@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
+import { recordWriting } from '@brainoid/account-core';
 import {
   isTypeRelation,
   NO_FACTS,
@@ -6,7 +7,7 @@ import {
   type NoteKind,
   noteKey,
   TYPE_NAME,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   CELL_BREAK,
   fileIdOf,
@@ -19,11 +20,12 @@ import {
   readImage,
   scanReferences,
   withFacts,
-} from '@brainoid/document';
-import { type Bytes, readDocument, takeDocumentWarnings } from '@brainoid/document/server';
+} from '@brainoid/notes-document';
+import { type Bytes, readDocument, takeDocumentWarnings } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { log, timed } from '@brainoid/shared-server';
 import { and, asc, desc, eq, exists, gt, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
 import {
   links,
   noteFiles,
@@ -33,10 +35,7 @@ import {
   notes,
   noteTasks,
   noteUpdates,
-} from '../db/schema.ts';
-import { timed } from '../limits/work.ts';
-import { recordWriting } from '../limits/writing.ts';
-import { log } from '../log.ts';
+} from '../schema.ts';
 import { type PropertyChange, recordArrival, recordChanges } from './arrivals.ts';
 import { holdNote, loadDocument } from './content.ts';
 import { foldText, gramsOf } from './folding.ts';

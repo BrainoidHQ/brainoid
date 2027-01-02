@@ -1,4 +1,4 @@
-import { isTypeRelation, noteKey, type TidiedField } from '@brainoid/contract';
+import { isTypeRelation, noteKey, type TidiedField } from '@brainoid/notes-contract';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '../api.ts';

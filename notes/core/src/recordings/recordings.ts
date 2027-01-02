@@ -1,4 +1,5 @@
-import { cancel } from '@brainoid/account';
+import { cancel, users } from '@brainoid/account-core';
+import { type Drive, removeFiles, reportUnerased } from '@brainoid/drive-core';
 import {
   dayTitle,
   MEETING_CLASS,
@@ -12,10 +13,11 @@ import {
   type StartedRecording,
   type StartRecording,
   type Transcript,
-} from '@brainoid/contract';
-import { noteLink } from '@brainoid/document';
-import { readFacts } from '@brainoid/document/server';
-import { type Drive, removeFiles } from '@brainoid/drive';
+} from '@brainoid/notes-contract';
+import { noteLink } from '@brainoid/notes-document';
+import { readFacts } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
 import { and, asc, eq } from 'drizzle-orm';
 import { requireAi } from '../ai/agents.ts';
 import {
@@ -32,16 +34,12 @@ import {
 } from '../ai/runs.ts';
 import { jobOf } from '../ai/spending.ts';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, recordings, users } from '../db/schema.ts';
-import { reportUnerased } from '../files/files.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
 import { loadDocument } from '../notes/content.ts';
 import { editNote } from '../notes/edit.ts';
 import { getNote } from '../notes/notes.ts';
 import { addPresetClass } from '../notes/preset-classes.ts';
 import { withAccess } from '../projects/access.ts';
+import { agentRuns, recordings } from '../schema.ts';
 import { affordableSeconds, minutesCost } from './costs.ts';
 import { dayIn } from './prompt.ts';
 

@@ -1,24 +1,22 @@
 import { randomUUID } from 'node:crypto';
+import type { Withdrawal } from '@brainoid/account-contract';
+import { keepWriting, recordWriting, writtenToday } from '@brainoid/account-core';
 import {
   type Chat,
   CLOSE,
   type CreatedInvite,
   DOCUMENT_FORMAT,
-  type Me,
   type Member,
   type NoteSummary,
   type NoteVersion,
   type ProjectSummary,
   type Rewrite,
-  WITHDRAWN_NAME,
-  type Withdrawal,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { appendUpdate } from '@brainoid/notes-core';
+import { createStandIn } from '@brainoid/notes-worker';
+import { type Me, WITHDRAWN_NAME } from '@brainoid/shared-contract';
 import { describe, expect, it, vi } from 'vitest';
-import { createStandIn } from '../src/ai/stand-in.ts';
-import { work } from '../src/ai/work.ts';
-import { keepWriting, recordWriting, writtenToday } from '../src/limits/writing.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { purgeExpired } from '../src/purge.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   balanceOf,
@@ -36,13 +34,14 @@ import {
   signToken,
   spend,
   useApi,
-} from './setup.ts';
-import { Line, until } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { Line, until } from '../../../app/test/sync-tools.ts';
+import { work } from '../../../notes/worker/src/work.ts';
 
 /** 次に作る、仮の名前の文字。空なら、いつもどおりに作る。 */
 const letters = vi.hoisted((): string[] => []);
-vi.mock('../src/random.ts', async (load) => {
-  const { randomLetters } = await load<typeof import('../src/random.ts')>();
+vi.mock('../../../shared/server/src/random.ts', async (load) => {
+  const { randomLetters } = await load<typeof import('../../../shared/server/src/random.ts')>();
   return { randomLetters: (length: number) => letters.shift() ?? randomLetters(length) };
 });
 

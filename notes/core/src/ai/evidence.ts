@@ -1,5 +1,5 @@
-import { noteKey, type PropertyDefinition } from '@brainoid/contract';
-import { linkedTitles } from '@brainoid/document';
+import { noteKey, type PropertyDefinition } from '@brainoid/notes-contract';
+import { linkedTitles } from '@brainoid/notes-document';
 
 /**
  * AIが決めた値が、本当にノートに書かれていることかを確かめる。AIへの頼み方ではなく、ここで守る。

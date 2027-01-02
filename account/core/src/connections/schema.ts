@@ -1,7 +1,7 @@
+import type { Service } from '@brainoid/shared-contract';
 import { index, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { account } from '../database.ts';
-import type { Service } from '../login/contract.ts';
 
 /**
  * 外部のアプリとの連携の表。アプリに渡した文字は、ログインと同じく、元に戻せない形だけを残す。

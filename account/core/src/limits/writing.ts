@@ -1,6 +1,6 @@
+import type { Queryable } from '@brainoid/shared-server';
 import { and, eq, type SQL, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { dailyWriting } from '../db/schema.ts';
+import { dailyWriting } from '../people/schema.ts';
 
 /**
  * 1人が1日に書いた量。データベースの大きさは、一度増えると戻せないので、日をまたいでも効くように表で数える。

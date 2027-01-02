@@ -1,10 +1,10 @@
+import type { Database } from '@brainoid/shared-server';
+import { alarm, Meter } from '@brainoid/shared-server';
 import { and, gt, isNotNull, sql } from 'drizzle-orm';
-import { disable, holdPerson } from '../auth/people.ts';
-import { type Administration, isAdmin } from '../auth/users.ts';
-import type { Database } from '../db/client.ts';
-import { users } from '../db/schema.ts';
-import { Meter } from '../limits/meter.ts';
-import { alarm } from './alarms.ts';
+import type { Administration } from '../env.ts';
+import { disable, holdPerson, type StopWork } from '../people/people.ts';
+import { users } from '../people/schema.ts';
+import { isAdmin } from '../people/users.ts';
 
 /**
  * 断られ続ける人の利用を、自動で止める。運営する人が寝ていても、攻撃が朝まで続かないように。
@@ -22,7 +22,12 @@ const LOCK = 727_003;
 const REASON = `非常に多くの操作が長時間続いたため、停止しました。${SUSPENDED_HOURS}時間後に自動で再開されます。心当たりがない場合は、お問い合わせください`;
 const told = new Meter({ burst: 1, perSecond: 1 / (24 * 3600) });
 
-export async function suspend(db: Database, policy: Administration, userId: string): Promise<void> {
+export async function suspend(
+  db: Database,
+  policy: Administration,
+  stopWork: StopWork,
+  userId: string,
+): Promise<void> {
   const result = await db.transaction(async (tx) => {
     // 何人かが同時に届いても、数え間違えない。
     await tx.execute(sql`select pg_advisory_xact_lock(${LOCK})`);
@@ -33,7 +38,7 @@ export async function suspend(db: Database, policy: Administration, userId: stri
       and(isNotNull(users.disabledUntil), gt(users.disabledAt, sql`now() - interval '1 day'`)),
     );
     if (count >= SUSPENDED_PER_DAY) return 'too-many';
-    await disable(tx, userId, REASON, new Date(Date.now() + SUSPENDED_HOURS * 3600_000));
+    await disable(tx, stopWork, userId, REASON, new Date(Date.now() + SUSPENDED_HOURS * 3600_000));
     return 'suspended';
   });
   if (result === 'suspended') {

@@ -1,3 +1,5 @@
+import { usernamesOf, users } from '@brainoid/account-core';
+import type { Drive } from '@brainoid/drive-core';
 import {
   MEETING_PEOPLE,
   MINUTES_QUESTIONS_MAX,
@@ -6,7 +8,7 @@ import {
   noteTitleSchema,
   type ReplyProblem,
   type Transcript,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   $addMinutes,
   $nameSpeaker,
@@ -17,13 +19,15 @@ import {
   type SpeakerName,
   speakersIn,
   undatedTasks,
-} from '@brainoid/document';
-import { editDocument } from '@brainoid/document/server';
-import type { Drive } from '@brainoid/drive';
+} from '@brainoid/notes-document';
+import { editDocument } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { log, timed } from '@brainoid/shared-server';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { readText } from '../ai/context.ts';
 import { type Model, ModelError } from '../ai/model.ts';
 import type { Usage } from '../ai/pricing.ts';
+import type { Place } from '../ai/runs.ts';
 import {
   active,
   announce,
@@ -34,17 +38,12 @@ import {
   TooLong,
 } from '../ai/runs.ts';
 import { Talk } from '../ai/talk.ts';
-import type { Place } from '../ai/work.ts';
-import { usernamesOf } from '../auth/usernames.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, notes, projectMembers, recordings, users } from '../db/schema.ts';
-import { noteNotFound } from '../http/errors.ts';
-import { timed } from '../limits/work.ts';
-import { log } from '../log.ts';
 import { appendUpdate, loadDocument, lockNote } from '../notes/content.ts';
 import { indexNote } from '../notes/indexing.ts';
 import { existingTitles } from '../notes/notes.ts';
 import { holdRun } from '../projects/access.ts';
+import { noteNotFound } from '../projects/missing.ts';
+import { agentRuns, notes, projectMembers, recordings } from '../schema.ts';
 import { minutesCost } from './costs.ts';
 import { AudioError, type Listener } from './listening.ts';
 import { buildMinutesPrompt, MINUTES_SYSTEM, readWrittenMinutes } from './prompt.ts';

@@ -1,4 +1,4 @@
-import type { NoteFacts } from '@brainoid/contract';
+import type { NoteFacts } from '@brainoid/notes-contract';
 import type { Bytes } from '../src/server.ts';
 import format1 from './format-1.json' with { type: 'json' };
 import layout3 from './layout-3.json' with { type: 'json' };

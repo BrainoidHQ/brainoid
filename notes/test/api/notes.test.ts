@@ -1,25 +1,22 @@
-import {
-  type CreatedInvite,
-  type DeletedNote,
-  type ImportResult,
-  type Me,
-  type Member,
-  type NoteList,
-  type NoteOrigin,
-  type NoteSummary,
-  type NoteVersion,
-  type NoteVersionContent,
-  type SearchPage,
-  WITHDRAWN_NAME,
-} from '@brainoid/contract';
-import { type FactsStore, parseMarkdown, readNoteFile } from '@brainoid/document';
-import { $setLines } from '@brainoid/document/server';
+import type {
+  CreatedInvite,
+  DeletedNote,
+  ImportResult,
+  Member,
+  NoteList,
+  NoteOrigin,
+  NoteSummary,
+  NoteVersion,
+  NoteVersionContent,
+  SearchPage,
+} from '@brainoid/notes-contract';
+import { indexNote, rewriteOldLinks } from '@brainoid/notes-core';
+import { type FactsStore, parseMarkdown, readNoteFile } from '@brainoid/notes-document';
+import { $setLines } from '@brainoid/notes-document/server';
+import { type Me, WITHDRAWN_NAME } from '@brainoid/shared-contract';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { editNote } from '../src/notes/edit.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { rewriteOldLinks } from '../src/notes/notes.ts';
-import { purgeExpired } from '../src/purge.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -33,7 +30,8 @@ import {
   rawRequest,
   signToken,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { editNote } from '../../core/src/notes/edit.ts';
 
 useApi();
 

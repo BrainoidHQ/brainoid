@@ -1,5 +1,6 @@
-import { AI_NAME, type Member, noteKey } from '@brainoid/contract';
-import { $completeMention, mention, noteMention } from '@brainoid/document';
+import { type Member, noteKey } from '@brainoid/notes-contract';
+import { $completeMention, mention, noteMention } from '@brainoid/notes-document';
+import { AI_NAME } from '@brainoid/shared-contract';
 import { useQuery } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { useCallback } from 'react';

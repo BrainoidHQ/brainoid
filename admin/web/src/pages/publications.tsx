@@ -1,4 +1,5 @@
-import { type Publication, type PublicationStop, STOP_REASON_MAX } from '@brainoid/contract';
+import { STOP_REASON_MAX } from '@brainoid/admin-contract';
+import type { Publication, PublicationStop } from '@brainoid/notes-contract';
 import { notePath, previewPath } from '@brainoid/shared-web/links.ts';
 import { formatDate } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

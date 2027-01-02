@@ -1,10 +1,10 @@
+import { DEPOSIT_MAX, type PaymentPage, type PaymentReturn } from '@brainoid/account-contract';
 import { and, eq, inArray, lte, sql } from 'drizzle-orm';
 import type Stripe from 'stripe';
 import { depositsOf, grant, returnedFrom, setReturned, unusedDeposits } from '../balance/people.ts';
 import { accounts, credits } from '../balance/schema.ts';
 import type { Queryable } from '../database.ts';
 import { addPlus } from '../plus/plus.ts';
-import { DEPOSIT_MAX, type PaymentPage, type PaymentReturn } from './contract.ts';
 import { cards } from './schema.ts';
 import {
   ask,

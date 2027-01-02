@@ -1,7 +1,8 @@
-import type { Me, NoteSummary, ProjectSummary } from '@brainoid/contract';
+import type { NoteSummary, ProjectSummary } from '@brainoid/notes-contract';
+import { appendUpdate } from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { appendUpdate } from '../src/notes/content.ts';
-import { connect, use } from './outside-tools.ts';
+import { connect, use } from '../../../app/test/outside-tools.ts';
 import {
   alice,
   call,
@@ -11,7 +12,7 @@ import {
   ok,
   URLS,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 

@@ -1,6 +1,6 @@
-import type { NoteKind, ProjectSummary, SearchPage } from '@brainoid/contract';
+import type { NoteKind, ProjectSummary, SearchPage } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
 import { sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
 import { foldText, gramsToFind, makeSnippet, searchTerms } from './folding.ts';
 import { contains } from './notes.ts';
 

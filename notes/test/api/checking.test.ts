@@ -1,15 +1,18 @@
-import type { Agent, AgentCheck, CreatedInvite, Me, NoteSummary, Reply } from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+import type {
+  Agent,
+  AgentCheck,
+  CreatedInvite,
+  NoteSummary,
+  Reply,
+} from '@brainoid/notes-contract';
+import type { Model } from '@brainoid/notes-core';
+import { appendUpdate, indexNote, loadDocument } from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import { createStandIn } from '@brainoid/notes-worker';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AGENT_TOOLS, describeAgent } from '../src/ai/agent-tools.ts';
-import type { Model } from '../src/ai/model.ts';
-import { createStandIn } from '../src/ai/stand-in.ts';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { scripted } from './ai-tools.ts';
+import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -25,7 +28,10 @@ import {
   type Person,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { AGENT_TOOLS, describeAgent } from '../../core/src/ai/agent-tools.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
+import { work } from '../../worker/src/work.ts';
 
 useApi();
 

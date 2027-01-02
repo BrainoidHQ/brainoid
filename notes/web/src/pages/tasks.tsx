@@ -6,8 +6,8 @@ import {
   readDayTitle,
   TASKS_TITLE,
   type Task,
-} from '@brainoid/contract';
-import { scanReferences } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { scanReferences } from '@brainoid/notes-document';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useId, useState } from 'react';

@@ -1,16 +1,16 @@
-import { and, arrayOverlaps, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import type { Queryable } from '../database.ts';
-import { extendPlus } from '../payments/payments.ts';
-import type { Cashier } from '../payments/stripe.ts';
-import { showPlus } from '../plus/plus.ts';
-import { createCode, hashToken, readCode } from '../tokens.ts';
 import {
   COUPON_VALID_DAYS,
   type Coupon,
   type CouponPreview,
   type CreateCoupon,
   type UsedCoupon,
-} from './contract.ts';
+} from '@brainoid/account-contract';
+import { and, arrayOverlaps, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { Queryable } from '../database.ts';
+import { extendPlus } from '../payments/payments.ts';
+import type { Cashier } from '../payments/stripe.ts';
+import { showPlus } from '../plus/plus.ts';
+import { createCode, hashToken, readCode } from '../tokens.ts';
 import { balancesOf, grant } from './people.ts';
 import { accounts, coupons, couponUses } from './schema.ts';
 

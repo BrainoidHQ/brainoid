@@ -1,4 +1,4 @@
-import type { ErrorBody, ErrorCode } from '@brainoid/contract';
+import type { ErrorBody, ErrorCode } from '@brainoid/shared-contract';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import { type Sign, sawSign } from '../guard/signs.ts';
@@ -83,14 +83,3 @@ export function respondWithError(c: Context, error: unknown, who?: string): Resp
   }
   return c.json(body, shown.status);
 }
-
-/** 参加していない人には、あるかどうかも教えない。 */
-export const projectNotFound = () =>
-  new Suspicious(
-    'prowling',
-    'not_found',
-    'プロジェクトが見つかりません。URLが正しいか、プロジェクトに参加しているかを確認してください',
-  );
-
-export const noteNotFound = () =>
-  new AppError('not_found', 'ノートが見つかりません。削除されたか、別のプロジェクトのノートです');

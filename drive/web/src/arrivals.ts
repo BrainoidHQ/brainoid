@@ -1,4 +1,4 @@
-import type { FileHome, StartImage } from '@brainoid/drive/contract';
+import type { FileHome, StartImage } from '@brainoid/drive-contract';
 import { useSyncExternalStore } from 'react';
 import { driveApi } from './api.ts';
 import { holdWindow, inTurn, isFinal, sendPrepared } from './sending.ts';

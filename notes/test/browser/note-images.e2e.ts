@@ -1,8 +1,15 @@
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { choose, draw, expectShown, figures, give, IMAGE, PLACE } from './pictures.ts';
-import { DRIVE_URL, FILES_DIR } from './playwright.config.ts';
+import {
+  choose,
+  draw,
+  expectShown,
+  figures,
+  give,
+  IMAGE,
+  PLACE,
+} from '../../../app/test/browser/pictures.ts';
 import {
   body,
   expectAccessible,
@@ -15,7 +22,8 @@ import {
   start,
   startSync,
   stored,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { DRIVE_URL, FILES_DIR } from '../../../app/test/playwright.config.ts';
 
 /** 端末の画像を、ノートに入れる。外にある画像のURLは、images.e2e.tsで見る。 */
 

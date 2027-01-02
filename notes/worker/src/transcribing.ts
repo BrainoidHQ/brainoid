@@ -1,9 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Transcriber, Word } from '@brainoid/notes-core';
+import { ModelError } from '@brainoid/notes-core';
 import { GoogleAuth } from 'google-auth-library';
 import { z } from 'zod';
-import { ModelError } from '../ai/model.ts';
-import type { Transcriber } from './listening.ts';
-import type { Word } from './voices.ts';
 
 /**
  * Google Cloudの、文字起こしのモデル。このやりとりは、このファイルの中だけに書く。

@@ -1,4 +1,9 @@
-import { isActiveReply, type Reply, type ReplyProblem, type ReplyStatus } from '@brainoid/contract';
+import {
+  isActiveReply,
+  type Reply,
+  type ReplyProblem,
+  type ReplyStatus,
+} from '@brainoid/notes-contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

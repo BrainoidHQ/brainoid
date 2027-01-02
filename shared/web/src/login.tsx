@@ -1,4 +1,4 @@
-import type { Person, SignInProvider } from '@brainoid/account/contract';
+import type { Person, SignInProvider } from '@brainoid/shared-contract';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useSyncExternalStore } from 'react';
 import { onSignedOut, sessionApi, speakAs } from './api.ts';

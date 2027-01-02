@@ -4,15 +4,15 @@ import {
   type ChatSummary,
   isActiveReply,
   type ProjectSummary,
-} from '@brainoid/contract';
-import { parseMarkdown, referencesOf, tidyAnswer } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { parseMarkdown, referencesOf, tidyAnswer } from '@brainoid/notes-document';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, chats, chatTurns } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { indexOwnEdits } from '../notes/indexing.ts';
 import { listTitles } from '../notes/notes.ts';
 import { withAccess } from '../projects/access.ts';
+import { agentRuns, chats, chatTurns } from '../schema.ts';
 import { requireAi } from './agents.ts';
 import type { Model } from './model.ts';
 import { runInPrivate } from './private-talk.ts';

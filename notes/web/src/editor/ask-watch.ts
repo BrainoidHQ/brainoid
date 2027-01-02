@@ -6,7 +6,7 @@ import {
   $requestIn,
   type Addressee,
   type ReferenceNode,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import {
   $getNodeByKey,
   COLLABORATION_TAG,

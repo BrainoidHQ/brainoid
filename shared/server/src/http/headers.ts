@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
-import type { ServerEnv } from '../env.ts';
+import type { Mode } from '../env.ts';
 
 /** その画面だけに許すもの。省いたものは、どれも許さない。 */
 export interface Allowed {
@@ -14,7 +14,7 @@ export interface Allowed {
 
 /** 画面で動いてよいものと、つないでよい相手。 */
 export function protectPage(
-  { NODE_ENV }: Pick<ServerEnv, 'NODE_ENV'>,
+  { NODE_ENV }: { NODE_ENV: Mode },
   {
     scripts = [],
     connections = [],

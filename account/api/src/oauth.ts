@@ -1,10 +1,20 @@
-import { endConnectionOf, registerClient, renewTokens, useConnectionCode } from '@brainoid/account';
-import { CLIENT_ID_MAX, READ_NOTES } from '@brainoid/account/contract';
+import {
+  CLIENT_ID_MAX,
+  CONNECT_PATH,
+  MCP_METADATA_PATH,
+  MCP_PATH,
+  READ_NOTES,
+  RESOURCE_METADATA_PATH,
+} from '@brainoid/account-contract';
+import type { AppEnv, Entrance } from '@brainoid/account-core';
+import {
+  endConnectionOf,
+  registerClient,
+  renewTokens,
+  useConnectionCode,
+} from '@brainoid/account-core';
+import type { Database } from '@brainoid/shared-server';
 import { type Context, Hono } from 'hono';
-import type { Database } from '../db/client.ts';
-import type { AppEnv } from './app.ts';
-import type { HttpLimits } from './limiting.ts';
-import type { Places } from './places.ts';
 
 /**
  * 外部のアプリ（ClaudeやChatGPTなど）に、本人の許可を渡す入口。決まりはOAuth 2.1と、MCPの「Authorization」に合わせる。
@@ -13,18 +23,11 @@ import type { Places } from './places.ts';
  *     → アプリへ戻る → Account /api/oauth/token（引換券を、鍵に替える）→ Notes /mcp
  *
  * ここを呼ぶのは、アプリのサーバーで、画面ではない。cookieは見ない。失敗の形も、OAuthの決まりに合わせる。
- * 本人が許可するところは、http/connections.ts にある。
+ * 本人が許可するところは、connections.ts にある。
  */
 
-export const CONNECT_PATH = '/connect';
-export const MCP_PATH = '/mcp';
-const METADATA = '/.well-known/oauth-protected-resource';
-export const MCP_METADATA_PATH = `${METADATA}${MCP_PATH}`;
-
-interface OAuthDependencies {
+interface OAuthDependencies extends Pick<Entrance, 'places' | 'limited'> {
   db: Database;
-  places: Places;
-  limited: HttpLimits;
 }
 
 /** アプリが最初に読む、つなぎ方の説明。決まった場所に置く。 */
@@ -58,7 +61,7 @@ export function oauthMetadata({ places, limited }: Omit<OAuthDependencies, 'db'>
   const atAccount = places.only('account');
   return (
     new Hono<AppEnv>()
-      .get(METADATA, atNotes, visiting, (c) => c.json(resource))
+      .get(RESOURCE_METADATA_PATH, atNotes, visiting, (c) => c.json(resource))
       .get(MCP_METADATA_PATH, atNotes, visiting, (c) => c.json(resource))
       .get('/.well-known/oauth-authorization-server', atAccount, visiting, (c) => c.json(server))
       // 画面を返すと、ほかの場所も探しているアプリが、読めない答えを受け取ってしまう。

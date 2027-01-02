@@ -1,3 +1,5 @@
+import { findUsernames } from '@brainoid/account-core';
+import { findFiles, type StoredFile } from '@brainoid/drive-core';
 import {
   type NoteFacts,
   noteKey,
@@ -7,18 +9,17 @@ import {
   type PublicNoteList,
   type PublicProject,
   slugSchema,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   formatMarkdown,
   hideNames,
   type NoteText,
   namesIn,
   parseMarkdown,
-} from '@brainoid/document';
-import { findFiles, type StoredFile } from '@brainoid/drive';
+} from '@brainoid/notes-document';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, asc, desc, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
-import { findUsernames } from '../auth/usernames.ts';
-import type { Database, Queryable } from '../db/client.ts';
 import {
   links,
   noteAliases,
@@ -28,15 +29,14 @@ import {
   notes,
   projectSlugs,
   projects,
-} from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
+} from '../schema.ts';
 import { findCovers } from './covers.ts';
 import { excerptOf } from './indexing.ts';
 import { TYPES } from './notes.ts';
 
 /**
  * ログインしていない人にも見せるもの。公開中のノートと、その一覧と、プロジェクトの名前だけ。
- * ここから外に出してよいのは、packages/contractの `Public…` に書いたものだけ。
+ * ここから外に出してよいのは、notes/contractの `Public…` に書いたものだけ。
  */
 
 const PAGE_SIZE = 60;

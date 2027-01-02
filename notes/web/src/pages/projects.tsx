@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@brainoid/contract';
+import type { ProjectSummary } from '@brainoid/notes-contract';
 import { formatDate } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

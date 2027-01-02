@@ -1,5 +1,5 @@
 # フォルダの名前から決めると、ほかの製品とぶつかりやすい。
-name: brainoid-notes
+name: brainoid
 services:
   postgres:
     image: postgres:17-alpine
@@ -10,7 +10,7 @@ services:
     ports: ["127.0.0.1:5432:5432"]
     volumes:
       - postgres:/var/lib/postgresql/data
-      - ./infra/local-databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
+      - ./local-databases.sql:/docker-entrypoint-initdb.d/databases.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U brainoid -d brainoid_e2e"]
       interval: 2s

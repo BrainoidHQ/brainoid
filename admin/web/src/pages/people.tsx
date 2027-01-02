@@ -1,11 +1,12 @@
-import { GIFT_MAX, GIVEN_MONTHS } from '@brainoid/account/contract';
 import {
+  GIFT_MAX,
+  GIVEN_MONTHS,
   PEOPLE_MAX,
   type PeopleView,
   type PersonUsage,
-  STOP_REASON_MAX,
   USAGE_DAYS,
-} from '@brainoid/contract';
+} from '@brainoid/account-contract';
+import { STOP_REASON_MAX } from '@brainoid/admin-contract';
 import { getContactEmail } from '@brainoid/shared-web/contact.ts';
 import { Avatar } from '@brainoid/shared-web/parts/avatar.tsx';
 import { Choice, Choices } from '@brainoid/shared-web/parts/choice.tsx';

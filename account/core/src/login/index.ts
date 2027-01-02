@@ -21,3 +21,4 @@ export {
   startSession,
   usePass,
 } from './logins.ts';
+export { cutLogins } from './signing-out.ts';

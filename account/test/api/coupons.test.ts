@@ -1,12 +1,12 @@
-import { createToken, hashToken } from '@brainoid/account';
 import type {
   Coupon,
   CouponPreview,
   CreateCoupon,
   CreatedCoupon,
   UsedCoupon,
-} from '@brainoid/account/contract';
-import type { ProjectSummary } from '@brainoid/contract';
+} from '@brainoid/account-contract';
+import { createToken, hashToken } from '@brainoid/account-core';
+import type { ProjectSummary } from '@brainoid/notes-contract';
 import { describe, expect, it } from 'vitest';
 import {
   alice,
@@ -22,7 +22,7 @@ import {
   type Person,
   startAdmin,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 

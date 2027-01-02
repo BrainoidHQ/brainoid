@@ -1,22 +1,23 @@
 {
-  "name": "@brainoid/web",
+  "name": "@brainoid/notes-web",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
+  "exports": {
+    "./main.tsx": "./src/main.tsx"
+  },
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@brainoid/account": "workspace:*",
+    "@brainoid/account-contract": "workspace:*",
     "@brainoid/account-web": "workspace:*",
-    "@brainoid/admin-web": "workspace:*",
-    "@brainoid/contract": "workspace:*",
-    "@brainoid/document": "workspace:*",
-    "@brainoid/drive": "workspace:*",
+    "@brainoid/drive-contract": "workspace:*",
     "@brainoid/drive-web": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
+    "@brainoid/notes-document": "workspace:*",
+    "@brainoid/shared-contract": "workspace:*",
     "@brainoid/shared-web": "workspace:*",
     "@lexical/rich-text": "0.54.0",
     "@lexical/y": "0.54.0",
@@ -31,7 +32,6 @@
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
-    "@vitejs/plugin-react": "6.4.0",
     "typescript": "7.1.2",
     "vite": "8.4.6"
   }

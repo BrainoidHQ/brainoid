@@ -1,4 +1,4 @@
-import { isAiName } from '@brainoid/contract';
+import { isAiName } from '@brainoid/shared-contract';
 import { type AvatarProps, Avatar as PersonAvatar } from '@brainoid/shared-web/parts/avatar.tsx';
 
 /** ノートに名前が出る、人かAIの印。 */

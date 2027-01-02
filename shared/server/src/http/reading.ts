@@ -40,3 +40,7 @@ export function readId(value: string): string {
   if (!result.success) throw new AppError('not_found', '見つかりません');
   return result.data;
 }
+
+const skipSchema = z.coerce.number().int().min(0).max(10_000).catch(0);
+/** 一覧を、いくつ飛ばして読むか。 */
+export const readSkip = (c: Context) => skipSchema.parse(c.req.query('skip'));

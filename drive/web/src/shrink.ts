@@ -6,7 +6,7 @@ import {
   type StartImage,
   THUMB_BYTES_MAX,
   THUMB_SIDE,
-} from '@brainoid/drive/contract';
+} from '@brainoid/drive-contract';
 import { Explained } from '@brainoid/shared-web/api.ts';
 
 /** 画像を、送る前に縮めるところ。Notesの画面も使う。 */

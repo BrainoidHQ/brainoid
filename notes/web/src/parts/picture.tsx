@@ -1,4 +1,4 @@
-import { fileIdOf } from '@brainoid/document';
+import { fileIdOf } from '@brainoid/notes-document';
 import { driveUrl } from '@brainoid/shared-web/urls.ts';
 import { type ReactNode, useContext, useState } from 'react';
 import { reportBroken, type Shown, useImage } from '../images/images.ts';

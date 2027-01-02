@@ -9,11 +9,13 @@ import type {
   LoginDevice,
   PaymentPage,
   Plus,
+  ProfileUpdate,
   SignInServices,
   UsedCoupon,
   UsePage,
-} from '@brainoid/account/contract';
-import type { Me, ProfileUpdate, Withdrawal } from '@brainoid/shared-contract';
+  Withdrawal,
+} from '@brainoid/account-contract';
+import type { Me } from '@brainoid/shared-contract';
 import { request } from '@brainoid/shared-web/api.ts';
 import { getTerms } from '@brainoid/shared-web/terms.ts';
 

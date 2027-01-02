@@ -1,5 +1,4 @@
-import type { Person } from '@brainoid/account/contract';
-import type { PublicConfig } from '@brainoid/shared-contract';
+import type { Person, PublicConfig } from '@brainoid/shared-contract';
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ReactNode, StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

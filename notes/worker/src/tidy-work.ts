@@ -1,16 +1,42 @@
 import { createHash } from 'node:crypto';
-import { cancel } from '@brainoid/account';
+import { cancel, users } from '@brainoid/account-core';
 import {
   isTypeRelation,
   noteKey,
   PRESET_CLASSES,
   type ProjectSummary,
   type ReplyProblem,
-} from '@brainoid/contract';
-import { definitionsOf, fileIdOf, formatMarkdown } from '@brainoid/document';
-import { readWritten } from '@brainoid/document/server';
-import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
+} from '@brainoid/notes-contract';
+import type { AskingEnv, Place } from '@brainoid/notes-core';
+import {
+  addPresetClass,
+  applyTidied,
+  DOLLAR,
+  type Effort,
+  indexNote,
+  inProject,
+  isQuoted,
+  jobOf,
+  type KnownClass,
+  listPresetClasses,
+  lockBudget,
+  type Model,
+  ModelError,
+  namesIn,
+  type Proposal,
+  type Run,
+  type RunResult,
+  readNoteFacts,
+  readTidied,
+  readTidiedRows,
+  renewRun,
+  reserve,
+  type TidySource,
+  TYPE_KEY,
+  TYPES,
+  wholeOf,
+  withoutTidied,
+} from '@brainoid/notes-core';
 import {
   agentRuns,
   droppedClasses,
@@ -18,22 +44,12 @@ import {
   noteTidying,
   projectMembers,
   projects,
-  users,
-} from '../db/schema.ts';
-import type { AskingEnv } from '../env.ts';
-import { log } from '../log.ts';
-import { readNoteFacts } from '../notes/filling.ts';
-import { indexNote } from '../notes/indexing.ts';
-import { inProject, TYPES } from '../notes/notes.ts';
-import { addPresetClass, listPresetClasses } from '../notes/preset-classes.ts';
-import { applyTidied, type Proposal, withoutTidied } from '../notes/tidied.ts';
-import { readTidiedRows, TYPE_KEY } from '../notes/tidied-records.ts';
-import { isQuoted } from './evidence.ts';
-import { type Effort, type Model, ModelError } from './model.ts';
-import { DOLLAR, lockBudget, type Run, type RunResult, renewRun, reserve } from './runs.ts';
-import { jobOf } from './spending.ts';
-import { type KnownClass, namesIn, readTidied, type TidySource, wholeOf } from './tidying.ts';
-import type { Place } from './work.ts';
+} from '@brainoid/notes-core/schema';
+import { definitionsOf, fileIdOf, formatMarkdown } from '@brainoid/notes-document';
+import { readWritten } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { log } from '@brainoid/shared-server';
+import { and, asc, eq, isNull, lte, sql } from 'drizzle-orm';
 
 /**
  * 人が書いたノートを、手が止まったころに整える。頼まれなくても働くので、

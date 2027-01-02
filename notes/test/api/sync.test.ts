@@ -1,25 +1,20 @@
-import { endLogin } from '@brainoid/account';
+import { cutLogins, endLogin } from '@brainoid/account-core';
 import {
   CLOSE,
   type CreatedInvite,
   DOCUMENT_FORMAT,
   decodeFrame,
   encodeUpdate,
-  type Me,
   type NoteSummary,
   type ProjectSummary,
   type ServerMessage,
-} from '@brainoid/contract';
-import { $lines, lineText, parseMarkdown } from '@brainoid/document';
-import { type Bytes, createDocument, readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote, loadDocument } from '@brainoid/notes-core';
+import { $lines, lineText, parseMarkdown } from '@brainoid/notes-document';
+import { type Bytes, createDocument, readDocument } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
 import type pg from 'pg';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { $split, $type } from '../../../packages/document/test/client.ts';
-import { cutLogins } from '../src/auth/signing-out.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { Room, type Session } from '../src/sync/room.ts';
-import { Shelf } from '../src/sync/shelf.ts';
 import {
   alice,
   bob,
@@ -32,8 +27,11 @@ import {
   type Person,
   signToken,
   useApi,
-} from './setup.ts';
-import { Line, MemoryStore, sleep, until, Writer } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { Line, MemoryStore, sleep, until, Writer } from '../../../app/test/sync-tools.ts';
+import { $split, $type } from '../../document/test/client.ts';
+import { Room, type Session } from '../../sync/src/room.ts';
+import { Shelf } from '../../sync/src/shelf.ts';
 
 useApi();
 

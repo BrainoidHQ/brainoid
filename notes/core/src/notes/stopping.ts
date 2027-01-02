@@ -1,22 +1,17 @@
+import { users } from '@brainoid/account-core';
 import {
   noteKey,
   type ProjectSummary,
   type Publication,
   type PublicationStop,
   slugSchema,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, asc, desc, eq, isNotNull, isNull, or } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import {
-  notes,
-  projectMembers,
-  projects,
-  publicationStops,
-  stoppedUrls,
-  users,
-} from '../db/schema.ts';
-import { AppError, noteNotFound } from '../http/errors.ts';
+import { noteNotFound } from '../projects/missing.ts';
+import { notes, projectMembers, projects, publicationStops, stoppedUrls } from '../schema.ts';
 import { inProject } from './notes.ts';
 import { findPublicNote, isPublic } from './public.ts';
 

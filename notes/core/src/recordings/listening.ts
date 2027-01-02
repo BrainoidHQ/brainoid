@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { type AudioProblem, RECORDING_SECONDS_MAX } from '@brainoid/contract';
-import type { FileSource } from '@brainoid/drive';
+import type { FileSource } from '@brainoid/drive-core';
+import { type AudioProblem, RECORDING_SECONDS_MAX } from '@brainoid/notes-contract';
+import { log } from '@brainoid/shared-server';
 import { ModelError } from '../ai/model.ts';
-import { log } from '../log.ts';
 import { joinParts, type Part, type Word } from './voices.ts';
 
 /** 録音を文字にする。音声の形と長さをそろえて分け、文字にする相手に渡し、つなぎ直すところまでを受け持つ。 */

@@ -1,4 +1,4 @@
-import { $isReferenceNode, ReferenceNode } from '@brainoid/document';
+import { $isReferenceNode, ReferenceNode } from '@brainoid/notes-document';
 import {
   $getNodeByKey,
   type LexicalEditor,

@@ -1,10 +1,16 @@
 import { writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
-import { TYPE_NAME } from '@brainoid/contract';
-import { createClaude } from '../../src/ai/claude.ts';
-import { EFFORTS, type Effort, type Model, ModelError } from '../../src/ai/model.ts';
-import { DOLLAR } from '../../src/ai/runs.ts';
-import { readTidied, TOPIC_NAME } from '../../src/ai/tidying.ts';
+import { TYPE_NAME } from '@brainoid/notes-contract';
+import {
+  DOLLAR,
+  EFFORTS,
+  type Effort,
+  type Model,
+  ModelError,
+  readTidied,
+} from '@brainoid/notes-core';
+import { TOPIC_NAME } from '../../../core/src/ai/tidying.ts';
+import { createClaude } from '../../src/claude.ts';
 import { parseWorkerEnv } from '../../src/env.ts';
 import { CHECKS, SAMPLES, type Sample } from './samples.ts';
 import { type Score, scoreOf, sourceOf } from './score.ts';

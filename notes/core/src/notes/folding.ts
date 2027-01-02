@@ -1,4 +1,4 @@
-import type { SnippetPart } from '@brainoid/contract';
+import type { SnippetPart } from '@brainoid/notes-contract';
 
 /** 検索のための文字の扱い。探す側と探される側が、必ず同じ関数を通ること。 */
 

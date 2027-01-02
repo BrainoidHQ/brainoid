@@ -1,19 +1,24 @@
-import {
-  type ImageView,
-  isTimeZone,
-  type ProjectSummary,
-  type StartedImage,
-  type StorageUse,
-} from '@brainoid/contract';
+import { displayNamesOf } from '@brainoid/account-core';
+import type {
+  addImageSchema,
+  FileHome,
+  FileMonths,
+  listFilesSchema,
+  StartedImage,
+  StorageUse,
+  StoredFile,
+  StoredFileDetail,
+  StoredFileList,
+} from '@brainoid/drive-contract';
 import {
   type Drive,
-  FileExists,
+  fileNotFound,
   findFiles,
-  handOverFiles,
   listFiles,
   listMonths,
   type Reach,
   removeTrashOf,
+  reportUnerased,
   restoreFile,
   type StoredFile as Stored,
   sizeOf,
@@ -21,33 +26,25 @@ import {
   trashFile,
   usedBy,
   type Wanted,
-} from '@brainoid/drive';
-import type {
-  addImageSchema,
-  FileHome,
-  FileLink,
-  FileMonths,
-  listFilesSchema,
-  StoredFile,
-  StoredFileDetail,
-  StoredFileList,
-  startImageSchema,
-} from '@brainoid/drive/contract';
-import { and, asc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
+} from '@brainoid/drive-core';
+import { isTimeZone, type ProjectSummary } from '@brainoid/notes-contract';
+import {
+  type FileUse,
+  findPlace,
+  findUses,
+  getProject,
+  holdAccess,
+  listProjects,
+  startImage,
+} from '@brainoid/notes-core';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import type { z } from 'zod';
-import type { Database, Queryable } from '../db/client.ts';
-import { noteFiles, notes, projectMembers, projects, recordings, users } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
-import { holdAccess, withAccess } from '../projects/access.ts';
-import { notePath } from '../projects/paths.ts';
-import { getProject, listProjects } from '../projects/projects.ts';
 
 /**
- * ノートに入れた画像と、Driveの画面に出すファイル、1人の容量の枠。
+ * Driveの画面に出すファイルと、1人の容量の枠。
  *
  * ファイルそのものはdrive/coreが預かり、番号だけで話す。だれが見てよいかは、ここで確かめる。
- * 画像は、入れたプロジェクトの参加者なら、だれでも見られる。ノートから外しても、ごみ箱に入れるまでは残る。
  */
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -56,50 +53,7 @@ const PAGE_SIZE = 60;
 const SCAN_SIZE = 200;
 const SCANS = 5;
 
-const notFound = () =>
-  new AppError(
-    'not_found',
-    'ファイルが見つかりません。削除されたか、アクセスできないプロジェクトのファイルです',
-  );
-
-export const reportUnerased = (err: unknown, fileId: string) =>
-  log.error({ err, fileId }, 'ファイルの本体を削除できませんでした。あとで再試行します');
-
 // ---- 入れる ----
-
-export async function startImage(
-  db: Database,
-  drive: Drive,
-  project: ProjectSummary,
-  userId: string,
-  input: z.output<typeof startImageSchema>,
-): Promise<StartedImage> {
-  try {
-    return await withAccess(db, project, userId, async (tx) => {
-      const file = { ...input, projectId: project.id, userId, shelf: 'images' } as const;
-      const { upload, small, thumb } = await drive.start(tx, file);
-      return { upload, small, thumb };
-    });
-  } catch (error) {
-    if (!(error instanceof FileExists)) throw error;
-    throw new AppError('bad_request', 'この画像は、すでに追加の処理が始まっています');
-  }
-}
-
-/** 送り終えた。ここから、ほかの人にも見える。projectは、ノートから入れたときだけ確かめる。 */
-export async function finishImage(
-  db: Database,
-  drive: Drive,
-  project: { id: string } | null,
-  userId: string,
-  fileId: string,
-): Promise<void> {
-  const [file] = await findFiles(db, [fileId]);
-  const isHere = file && isImageOf(project ?? { id: file.projectId }, file);
-  if (!isHere || file.userId !== userId) throw notFound();
-  if (await drive.finish(db, fileId)) return;
-  throw new AppError('bad_request', '画像がまだ届いていません。もう一度試してください');
-}
 
 /** Driveの画面から、画像を直接入れる。どのノートにも、まだつながっていない。 */
 export async function addImage(
@@ -117,29 +71,7 @@ export async function listHomes(db: Database, userId: string): Promise<FileHome[
   return places.map(({ slug, name, memberCount }) => ({ slug, name, memberCount }));
 }
 
-const isImageOf = (project: { id: string }, file: Stored) =>
-  file.projectId === project.id && file.shelf === 'images';
-
 // ---- 見る ----
-
-/** 本文に出す画像。ほかのプロジェクトの画像は、番号を書いても見られない。 */
-export async function viewImages(
-  db: Database,
-  drive: Drive,
-  project: ProjectSummary,
-  ids: readonly string[],
-): Promise<ImageView[]> {
-  const found = new Map((await findFiles(db, ids)).map((file) => [file.id, file]));
-  return Promise.all(
-    [...new Set(ids)].map(async (id): Promise<ImageView> => {
-      const file = found.get(id);
-      if (!file || !isImageOf(project, file)) return { id, state: 'missing' };
-      if (file.trashedAt) return { id, state: 'trashed' };
-      if (!file.uploadedAt) return { id, state: 'uploading' };
-      return { id, state: 'ready', url: await drive.linkToSmall(file) };
-    }),
-  );
-}
 
 interface Opened {
   file: Stored;
@@ -149,13 +81,10 @@ interface Opened {
 /** ファイルを見られる人かを確かめる。自分の枠を使っているものは、プロジェクトを削除したあとでも片付けられる。 */
 async function openFile(db: Queryable, userId: string, fileId: string): Promise<Opened> {
   const [file] = await findFiles(db, [fileId]);
-  if (!file?.uploadedAt) throw notFound();
-  const [place] = await db
-    .select({ slug: projects.slug, deletedAt: projects.deletedAt })
-    .from(projects)
-    .where(eq(projects.id, file.projectId));
+  if (!file?.uploadedAt) throw fileNotFound();
+  const place = await findPlace(db, file.projectId);
   const isOwn = file.userId === userId;
-  if (!place || (place.deletedAt && !isOwn)) throw notFound();
+  if (!place || (place.deletedAt && !isOwn)) throw fileNotFound();
   const project = place.deletedAt ? null : await getProject(db, userId, place.slug);
   return { file, project };
 }
@@ -172,24 +101,21 @@ export async function getFile(
     drive.linkTo(db, fileId),
     drive.downloadLinkTo(db, fileId),
   ]);
-  if (!url || !downloadUrl) throw notFound();
-  const [uses, [owner]] = await Promise.all([
+  if (!url || !downloadUrl) throw fileNotFound();
+  const [uses, names] = await Promise.all([
     findUses(db, [file]),
-    db
-      .select({ displayName: users.displayName })
-      .from(users)
-      .where(eq(users.id, file.userId ?? NOBODY)),
+    displayNamesOf(db, file.userId ? [file.userId] : []),
   ]);
+  const displayName = names.get(file.userId ?? '');
   return {
     ...(await toStoredFile(drive, file, project, mayTrash, uses.get(fileId))),
     type: file.type,
     smallUrl: file.shelf === 'images' ? await drive.linkToSmall(file) : null,
     url,
     downloadUrl,
-    owner: owner ? { displayName: owner.displayName, isMe: file.userId === userId } : null,
+    owner: displayName === undefined ? null : { displayName, isMe: file.userId === userId },
   };
 }
-const NOBODY = '00000000-0000-0000-0000-000000000000';
 
 /** 参加している、削除していないプロジェクト。 */
 const listPlaces = async (db: Queryable, userId: string) =>
@@ -223,7 +149,7 @@ export async function listOwnFiles(
   // どのノートにつながっているかは、Driveは知らない。多めに読んで、つながっているものを除く。
   const isLoose = where === 'unlinked';
   const limit = isLoose ? SCAN_SIZE : PAGE_SIZE + 1;
-  const found: { file: Stored; use: Use | undefined }[] = [];
+  const found: { file: Stored; use: FileUse | undefined }[] = [];
   let from = readCursor(after);
   let hasMore = true;
   for (let scans = 0; hasMore && found.length < PAGE_SIZE && scans < SCANS; scans++) {
@@ -288,7 +214,7 @@ async function toStoredFile(
   file: Stored,
   project: { slug: string; name: string } | null,
   mayTrash: boolean,
-  use: Use | undefined,
+  use: FileUse | undefined,
 ): Promise<StoredFile> {
   const { id, name, trashedAt } = file;
   const isImage = file.shelf === 'images';
@@ -306,46 +232,6 @@ async function toStoredFile(
     mayTrash,
     thumbUrl: isImage ? await drive.linkToThumb(file) : null,
   };
-}
-
-interface Use {
-  links: FileLink[];
-  /** 録音の長さ。画像ならnull。 */
-  seconds: number | null;
-}
-
-/** 画像を見せているか、録音を入れてあるノート。 */
-async function findUses(db: Queryable, files: readonly Stored[]): Promise<Map<string, Use>> {
-  const uses = new Map<string, Use>();
-  const ids = files.map(({ id }) => id);
-  if (!ids.length) return uses;
-  const place = { title: notes.title, projectId: notes.projectId, slug: projects.slug };
-  const isHere = isNull(notes.deletedAt);
-  const rows = [
-    ...(await db
-      .select({ ...place, fileId: noteFiles.fileId, seconds: sql<null>`null` })
-      .from(noteFiles)
-      .innerJoin(notes, and(eq(notes.id, noteFiles.noteId), isHere))
-      .innerJoin(projects, eq(projects.id, notes.projectId))
-      .where(inArray(noteFiles.fileId, ids))
-      .orderBy(asc(notes.createdAt))),
-    ...(await db
-      .select({ ...place, fileId: recordings.fileId, seconds: recordings.seconds })
-      .from(recordings)
-      .leftJoin(notes, and(eq(notes.id, recordings.noteId), isHere))
-      .leftJoin(projects, eq(projects.id, notes.projectId))
-      .where(inArray(recordings.fileId, ids))),
-  ];
-  const homes = new Map(files.map(({ id, projectId }) => [id, projectId]));
-  for (const { fileId, title, slug, projectId, seconds } of rows) {
-    if (!fileId) continue;
-    const use = uses.get(fileId) ?? { links: [], seconds };
-    uses.set(fileId, use);
-    // ほかのプロジェクトのノートに番号を書き写されていても、そのタイトルは見せない。
-    if (title === null || slug === null || homes.get(fileId) !== projectId) continue;
-    use.links.push({ title, path: notePath(slug, title) });
-  }
-  return uses;
 }
 
 // ---- 容量を空ける ----
@@ -395,27 +281,4 @@ export async function emptyTrash(db: Database, drive: Drive, userId: string): Pr
   await removeTrashOf(db, userId);
   // すぐに消す。置き場につながらなくても、1日1回の片付けで、もう一度消す。
   await drive.sweep(db, reportUnerased);
-}
-
-/** 抜ける人が入れたファイルを、残る所有者の枠に移す。 */
-export async function handOverProjectFiles(
-  tx: Queryable,
-  userId: string,
-  projectIds: readonly string[],
-): Promise<void> {
-  for (const projectId of projectIds) {
-    const [owner] = await tx
-      .select({ userId: projectMembers.userId })
-      .from(projectMembers)
-      .where(
-        and(
-          eq(projectMembers.projectId, projectId),
-          eq(projectMembers.role, 'owner'),
-          ne(projectMembers.userId, userId),
-        ),
-      )
-      .orderBy(asc(projectMembers.joinedAt), asc(projectMembers.userId))
-      .limit(1);
-    await handOverFiles(tx, { projectId, from: userId, to: owner?.userId ?? null });
-  }
 }

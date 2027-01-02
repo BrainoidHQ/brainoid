@@ -1,5 +1,5 @@
-import { MEMO_MAX, type ProjectSummary } from '@brainoid/contract';
-import { readPageUrl, readShared, type SharedPage } from '@brainoid/document';
+import { MEMO_MAX, type ProjectSummary } from '@brainoid/notes-contract';
+import { readPageUrl, readShared, type SharedPage } from '@brainoid/notes-document';
 import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

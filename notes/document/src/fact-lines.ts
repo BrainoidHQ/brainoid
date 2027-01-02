@@ -7,7 +7,7 @@ import {
   noteTitleSchema,
   PROPERTIES_MAX,
   PROPERTY_VALUES_MAX,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import type { ElementNode } from 'lexical';
 import { type FactsStore, isShortEnough, toName } from './facts.ts';
 import { $readLine, CELL_BREAK, type Line, lineText, textLine } from './lines.ts';

@@ -1,8 +1,8 @@
-import { type NoteKind, type NoteTrigger, noteKey, parseTrigger } from '@brainoid/contract';
-import { readWhen } from '@brainoid/document';
+import { type NoteKind, type NoteTrigger, noteKey, parseTrigger } from '@brainoid/notes-contract';
+import { readWhen } from '@brainoid/notes-document';
+import type { Queryable } from '@brainoid/shared-server';
 import { and, eq, isNotNull, isNull, not, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { agentArrivals, agentRuns, agents } from '../db/schema.ts';
+import { agentArrivals, agentRuns, agents } from '../schema.ts';
 
 /**
  * 人が型を付けたか、書き換えたノートを、それを待っているエージェントの列に並べる。

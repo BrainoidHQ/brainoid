@@ -1,5 +1,4 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { WORKER_URL } from './playwright.config.ts';
 import {
   body,
   expectAccessible,
@@ -14,7 +13,8 @@ import {
   startSync,
   stored,
   watchGrowth,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { WORKER_URL } from '../../../app/test/playwright.config.ts';
 
 let sync: Sync | null = null;
 test.beforeEach(async () => {

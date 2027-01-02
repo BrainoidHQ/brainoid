@@ -1,4 +1,4 @@
-import { dayOf } from '@brainoid/contract';
+import { dayOf } from '@brainoid/notes-contract';
 import { useSyncExternalStore } from 'react';
 
 const CHECK_MS = 30_000;

@@ -1,7 +1,7 @@
-import type { NoteCollection, NoteList, NoteSummary } from '@brainoid/contract';
+import type { NoteCollection, NoteList, NoteSummary } from '@brainoid/notes-contract';
+import { findUnsearchable, indexNote } from '@brainoid/notes-core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { findUnsearchable, indexNote } from '../src/notes/indexing.ts';
-import { alice, call, createBlankProject, database, ok, useApi } from './setup.ts';
+import { alice, call, createBlankProject, database, ok, useApi } from '../../../app/test/setup.ts';
 
 useApi();
 

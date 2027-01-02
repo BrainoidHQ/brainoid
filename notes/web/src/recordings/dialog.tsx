@@ -1,4 +1,5 @@
-import { FILE_BYTES_MAX, type NoteSummary, RECORDING_SECONDS_MAX } from '@brainoid/contract';
+import { FILE_BYTES_MAX } from '@brainoid/drive-contract';
+import { type NoteSummary, RECORDING_SECONDS_MAX } from '@brainoid/notes-contract';
 import { usesBalance } from '@brainoid/shared-web/ai.ts';
 import { BALANCE_PATH } from '@brainoid/shared-web/links.ts';
 import { formatLength, formatMegabytes } from '@brainoid/shared-web/parts/format.ts';

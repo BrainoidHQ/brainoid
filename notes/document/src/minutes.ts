@@ -1,4 +1,4 @@
-import { dayTitle, readDayTitle } from '@brainoid/contract';
+import { dayTitle, readDayTitle } from '@brainoid/notes-contract';
 import { $createParagraphNode, $createTextNode, $isTextNode, type ElementNode } from 'lexical';
 import { maskedLine } from './fact-lines.ts';
 import { $createLineNode, $readLine, type Line, lineText, textLine } from './lines.ts';

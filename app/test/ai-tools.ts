@@ -1,14 +1,14 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { $isReferenceNode, $lines } from '@brainoid/document';
 import {
   type Model,
   ModelError,
   type ModelEvent,
+  NO_USAGE,
   type StartOptions,
   type Turn,
-} from '../src/ai/model.ts';
-import { NoteParticipant } from '../src/ai/participant.ts';
-import { NO_USAGE } from '../src/ai/pricing.ts';
+} from '@brainoid/notes-core';
+import { $isReferenceNode, $lines } from '@brainoid/notes-document';
+import { NoteParticipant } from '../../notes/worker/src/participant.ts';
 import { database } from './setup.ts';
 
 /** 1回分の台本。文字は届く文章、数字は待つミリ秒、関数はその場ですること。 */

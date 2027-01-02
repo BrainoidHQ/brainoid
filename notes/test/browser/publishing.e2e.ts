@@ -1,5 +1,4 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
-import { ADMIN_URL } from './playwright.config.ts';
 import {
   body,
   entrance,
@@ -14,7 +13,8 @@ import {
   start,
   startSync,
   stored,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { ADMIN_URL } from '../../../app/test/playwright.config.ts';
 
 let sync: Sync;
 test.beforeAll(async () => {

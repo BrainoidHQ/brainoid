@@ -1,10 +1,6 @@
-import {
-  AI_NAME,
-  type NoteChange,
-  type PropertyDefinition,
-  type RewriteOrder,
-} from '@brainoid/contract';
-import { iconLink, mention } from '@brainoid/document';
+import type { NoteChange, PropertyDefinition, RewriteOrder } from '@brainoid/notes-contract';
+import { iconLink, mention } from '@brainoid/notes-document';
+import { AI_NAME } from '@brainoid/shared-contract';
 import { REPLY_END, REPLY_START } from './agent-reply.ts';
 import { type AskedContext, kindLabel, REPLY_PLACE, type Source } from './context.ts';
 import type { Tool } from './model.ts';

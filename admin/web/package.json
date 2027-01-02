@@ -11,8 +11,9 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@brainoid/account": "workspace:*",
-    "@brainoid/contract": "workspace:*",
+    "@brainoid/account-contract": "workspace:*",
+    "@brainoid/admin-contract": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
     "@brainoid/shared-web": "workspace:*",
     "@tanstack/react-query": "5.108.10",
     "react": "19.3.1",

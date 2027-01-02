@@ -5,14 +5,14 @@ import {
   type ReplyProblem,
   type Rewrite,
   type RewriteOrder,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   $insertBelowPassage,
   $isPassageUnchanged,
   $replacePassage,
   $selectedPassage,
   type Passage,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import type { YCollabBinding } from '@lexical/y';

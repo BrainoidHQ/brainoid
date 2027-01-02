@@ -1,8 +1,10 @@
 import { createServer, get as getPlain, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { isOpenable, isPublicAddress } from '@brainoid/shared-server';
+import { findPicture } from '@brainoid/notes-worker';
+import { isOpenable } from '@brainoid/shared-server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { decode, findPicture, readPicture } from '../src/ai/pictures.ts';
+import { isPublicAddress } from '../../../shared/server/src/public-fetch.ts';
+import { decode, readPicture } from '../../worker/src/pictures.ts';
 
 /** 外部のサイトの代わりに、手元のサーバーが答える。宛先の番号の確かめは、別に試す。 */
 let server: Server;

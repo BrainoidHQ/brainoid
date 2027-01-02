@@ -1,4 +1,4 @@
-import type { Peer } from '@brainoid/document';
+import type { Peer } from '@brainoid/notes-document';
 import type { YCollabBinding } from '@lexical/y';
 import { getDOMTextNode, type LexicalEditor, type PointType } from 'lexical';
 

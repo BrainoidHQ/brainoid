@@ -1,6 +1,7 @@
-import type { CreatedInvite, Me, ProjectSummary, PublicConfig } from '@brainoid/contract';
+import type { CreatedInvite, ProjectSummary } from '@brainoid/notes-contract';
+import type { Me, PublicConfig } from '@brainoid/shared-contract';
 import { describe, expect, it } from 'vitest';
-import { parseServerEnv } from '../src/env.ts';
+import { parseServerEnv } from '../../../app/src/parts/env.ts';
 import {
   alice,
   bob,
@@ -14,7 +15,7 @@ import {
   startApi,
   useApi,
   viaGitHub,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 
@@ -178,20 +179,20 @@ describe('設定と入口', () => {
     const read = (urls: Record<string, string>, NODE_ENV = 'production') =>
       parseServerEnv({ ...base, NODE_ENV, ...urls });
     const real = {
-      APP_URL: 'https://notes.example.com',
+      NOTES_URL: 'https://notes.example.com',
       ACCOUNT_URL: 'https://account.example.com',
       DRIVE_URL: 'https://drive.example.com',
     };
     read(real);
-    read({ APP_URL: 'http://localhost:1' }, 'development');
+    read({ NOTES_URL: 'http://localhost:1' }, 'development');
     expect(() => read({})).toThrow('https');
     for (const name of Object.keys(real)) {
       expect(() => read({ ...real, [name]: 'http://x.example.com' }), name).toThrow('https');
     }
-    expect(() => read({ ...real, DRIVE_URL: `${real.APP_URL}/drive` })).toThrow(
+    expect(() => read({ ...real, DRIVE_URL: `${real.NOTES_URL}/drive` })).toThrow(
       'それぞれ異なるURL',
     );
-    const one = { APP_URL: 'http://localhost:1', ACCOUNT_URL: 'http://localhost:1' };
+    const one = { NOTES_URL: 'http://localhost:1', ACCOUNT_URL: 'http://localhost:1' };
     expect(() => read(one, 'development')).toThrow('それぞれ異なるURL');
   });
 

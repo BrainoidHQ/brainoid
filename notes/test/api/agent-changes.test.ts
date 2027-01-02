@@ -1,13 +1,10 @@
-import type { Agent, Me, NoteKind, NoteSummary } from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+import type { Agent, NoteKind, NoteSummary } from '@brainoid/notes-contract';
+import { appendUpdate, indexNote, loadDocument } from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { editNote } from '../src/notes/edit.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { type ScriptedModel, scripted } from './ai-tools.ts';
+import { type ScriptedModel, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -19,7 +16,10 @@ import {
   ok,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { editNote } from '../../core/src/notes/edit.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
+import { work } from '../../worker/src/work.ts';
 
 /** ノートの値や本文が変わったら働くこと。 */
 

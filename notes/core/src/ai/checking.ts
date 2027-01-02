@@ -4,16 +4,15 @@ import type {
   AgentPermission,
   ImpossiblePart,
   ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
 import { and, desc, eq, gt, inArray, or, sql } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
 import { indexNote } from '../notes/indexing.ts';
 import { getNote } from '../notes/notes.ts';
 import { withAccess } from '../projects/access.ts';
 import { requireOwner } from '../projects/projects.ts';
+import { agentRuns } from '../schema.ts';
 import { describeAgent } from './agent-tools.ts';
 import { readAgentNote, requireAi } from './agents.ts';
 import { type Model, ModelError } from './model.ts';

@@ -1,4 +1,4 @@
-import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
+import type { NoteSummary, ProjectSummary } from '@brainoid/notes-contract';
 import { getContactEmail } from '@brainoid/shared-web/contact.ts';
 import { ContactLink } from '@brainoid/shared-web/parts/contact-link.tsx';
 import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';

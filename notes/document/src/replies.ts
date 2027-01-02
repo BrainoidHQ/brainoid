@@ -1,4 +1,4 @@
-import { isAiName } from '@brainoid/contract';
+import { isAiName } from '@brainoid/shared-contract';
 import { $isElementNode, type ElementNode, type LexicalNode } from 'lexical';
 import { $indentOf, $isReferenceNode, $isTableRowNode, type ReferenceNode } from './nodes.ts';
 import { $blockOf, $caret, $textLines } from './positions.ts';

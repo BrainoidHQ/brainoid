@@ -9,7 +9,7 @@ import {
   type SavedPage,
   type SavePage,
   TASKS_TITLE,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   pageKey,
   parseMarkdown,
@@ -17,14 +17,13 @@ import {
   sharedHost,
   siteOf,
   toPageTitle,
-} from '@brainoid/document';
-import { $appendLines } from '@brainoid/document/server';
+} from '@brainoid/notes-document';
+import { $appendLines } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, timed } from '@brainoid/shared-server';
 import { and, asc, eq, sql } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { noteProperties, notes } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
-import { timed } from '../limits/work.ts';
 import { withAccess } from '../projects/access.ts';
+import { noteProperties, notes } from '../schema.ts';
 import { editHeld, editNote } from './edit.ts';
 import { indexNote } from './indexing.ts';
 import {

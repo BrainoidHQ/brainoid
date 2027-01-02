@@ -1,7 +1,7 @@
+import type { Product, SignInProvider } from '@brainoid/shared-contract';
 import { index, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { account } from '../database.ts';
-import type { Product, SignInProvider } from './contract.ts';
 
 /** ログインの表。ブラウザに渡した文字は、元に戻せない形だけを残すので、ここが漏れても、ログインには使えない。 */
 

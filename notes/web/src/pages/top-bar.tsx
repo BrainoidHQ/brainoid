@@ -1,4 +1,4 @@
-import type { Me } from '@brainoid/contract';
+import type { Me } from '@brainoid/shared-contract';
 import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
 import { accountUrl, driveUrl } from '@brainoid/shared-web/urls.ts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';

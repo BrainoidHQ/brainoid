@@ -3,13 +3,11 @@ import {
   MAX_NOTE_BYTES,
   type PresenceUser,
   type ServerMessage,
-} from '@brainoid/contract';
-import { InvalidUpdateError, type ServerDocument } from '@brainoid/document/server';
-import type { Database } from '../db/client.ts';
-import { addWork, timed, workingFor } from '../limits/work.ts';
-import { log } from '../log.ts';
-import { appendUpdate, loadDocument, updatesAfter } from '../notes/content.ts';
-import { indexNote } from '../notes/indexing.ts';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote, loadDocument, updatesAfter } from '@brainoid/notes-core';
+import { InvalidUpdateError, type ServerDocument } from '@brainoid/notes-document/server';
+import type { Database } from '@brainoid/shared-server';
+import { addWork, log, timed, workingFor } from '@brainoid/shared-server';
 import { Shelf } from './shelf.ts';
 
 /** 1つの接続。1人が2つの画面で開けば、2つになる。 */

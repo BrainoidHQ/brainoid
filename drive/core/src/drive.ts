@@ -1,8 +1,8 @@
+import type { Upload } from '@brainoid/drive-contract';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres';
 import type { PgTransaction } from 'drizzle-orm/pg-core';
 import { v7 } from 'uuid';
-import type { Upload } from './contract.ts';
 import { files, type Shelf } from './schema.ts';
 import type { FileSource, FileStorage } from './storage.ts';
 

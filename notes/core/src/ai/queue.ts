@@ -1,6 +1,6 @@
+import { log } from '@brainoid/shared-server';
 import { GoogleAuth } from 'google-auth-library';
 import type { AskingEnv } from '../env.ts';
-import { log } from '../log.ts';
 import type { Run } from './runs.ts';
 
 /** AIの仕事を、workerに渡す。同じ仕事を2回渡しても、1つになる。渡せなければ例外になる。 */
@@ -64,3 +64,9 @@ function throughCloudTasks(
     });
   };
 }
+
+/** ノートを、自動で整えるか。 */
+export const canTidy = (
+  { AI_TIDYING }: Pick<AskingEnv, 'AI_TIDYING'>,
+  enqueue: Enqueue | null,
+): boolean => enqueue !== null && AI_TIDYING === 'on';

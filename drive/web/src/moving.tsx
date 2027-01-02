@@ -1,4 +1,4 @@
-import type { StoredFile } from '@brainoid/drive/contract';
+import type { StoredFile } from '@brainoid/drive-contract';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQueryClient } from '@tanstack/react-query';

@@ -1,4 +1,4 @@
-import type { StoredFileDetail } from '@brainoid/drive/contract';
+import type { StoredFileDetail } from '@brainoid/drive-contract';
 import { projectPath } from '@brainoid/shared-web/links.ts';
 import { formatDate, formatDay, formatLength } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

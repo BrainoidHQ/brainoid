@@ -2,7 +2,6 @@ import type {
   Agent,
   CreatedInvite,
   LinkSuggestion,
-  Me,
   NoteKind,
   NoteList,
   NoteOrigin,
@@ -12,19 +11,15 @@ import type {
   Reply,
   SearchPage,
   UndoneRun,
-} from '@brainoid/contract';
-import { formatFacts } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { Model } from '@brainoid/notes-core';
+import { appendUpdate, claimRun, indexNote, loadDocument } from '@brainoid/notes-core';
+import { formatFacts } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import { createWorker } from '@brainoid/notes-worker';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Model } from '../src/ai/model.ts';
-import { claimRun } from '../src/ai/runs.ts';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import { createWorker } from '../src/ai/worker.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { editNote } from '../src/notes/edit.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
+import { marksIn, type ScriptedModel, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -41,7 +36,10 @@ import {
   queue,
   spend,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { editNote } from '../../core/src/notes/edit.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
+import { work } from '../../worker/src/work.ts';
 
 useApi();
 

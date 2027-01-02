@@ -4,16 +4,16 @@ import {
   noteKey,
   type ProjectSummary,
   type UndoneRun,
-} from '@brainoid/contract';
-import { type Line, takeFacts, withoutTaken } from '@brainoid/document';
-import { createDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { type Line, takeFacts, withoutTaken } from '@brainoid/notes-document';
+import { createDocument } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { active } from '../ai/runs.ts';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, linkSuggestions, notes, noteUpdates } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { holdRun, withAccess } from '../projects/access.ts';
+import { agentRuns, linkSuggestions, notes, noteUpdates } from '../schema.ts';
 import { clearFills } from './filling.ts';
 import { indexNote } from './indexing.ts';
 import { keepNotes } from './keeping.ts';

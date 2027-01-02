@@ -1,6 +1,6 @@
-import { type DeletedNote, noteKey, type ProjectSummary } from '@brainoid/contract';
 import { holdWindow, inTurn } from '@brainoid/drive-web/sending.ts';
 import { prepareImage, UnusableImage } from '@brainoid/drive-web/shrink.ts';
+import { type DeletedNote, noteKey, type ProjectSummary } from '@brainoid/notes-contract';
 import { ApiError, patiently } from '@brainoid/shared-web/api.ts';
 import { formatDate, formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

@@ -4,7 +4,7 @@ import {
   type ImportNotes,
   NOTE_TITLE_MAX,
   noteTitleSchema,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   type CosenseExport,
   type CosensePage,
@@ -15,7 +15,7 @@ import {
   parseMarkdown,
   readNoteFile,
   unlinkStored,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import { canAddImages } from '../images/available.ts';
 import { readZip, type ZipEntry } from './zip.ts';
 

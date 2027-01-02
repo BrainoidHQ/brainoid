@@ -1,5 +1,5 @@
-import { type LoginState, PERSON_HEADER } from '@brainoid/account/contract';
 import type { ErrorBody, ErrorCode, Me, PublicConfig } from '@brainoid/shared-contract';
+import { type LoginState, PERSON_HEADER } from '@brainoid/shared-contract';
 
 /** 画面にそのまま出せる失敗。messageが空なら、伝えることはない。 */
 export class Explained extends Error {}

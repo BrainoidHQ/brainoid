@@ -1,4 +1,4 @@
-import type { ReplyProblem } from '@brainoid/contract';
+import type { ReplyProblem } from '@brainoid/notes-contract';
 import type { Price, Usage } from './pricing.ts';
 
 /**

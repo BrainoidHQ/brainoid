@@ -1,7 +1,7 @@
+import { PAYMENT_STATES } from '@brainoid/account-contract';
 import { integer, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { accounts } from '../balance/schema.ts';
 import { account } from '../database.ts';
-import { PAYMENT_STATES } from './contract.ts';
 
 const time = () => timestamp({ withTimezone: true, mode: 'date' });
 export const paymentState = account.enum('payment_state', PAYMENT_STATES);

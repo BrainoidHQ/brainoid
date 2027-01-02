@@ -1,4 +1,4 @@
-import type { LoginDevice } from '@brainoid/account/contract';
+import type { LoginDevice } from '@brainoid/account-contract';
 import { formatTime } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';

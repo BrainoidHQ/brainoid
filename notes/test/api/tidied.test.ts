@@ -1,23 +1,17 @@
 import type {
   CreatedInvite,
-  Me,
   NoteKind,
   NoteSummary,
   ProjectSummary,
-  PublicConfig,
   TidiedField,
-} from '@brainoid/contract';
-import { type FactsStore, formatFacts, parseMarkdown } from '@brainoid/document';
-import { $setLines, readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { AskingDependencies, AskingEnv } from '@brainoid/notes-core';
+import { appendUpdate, indexNote, loadDocument } from '@brainoid/notes-core';
+import { type FactsStore, formatFacts, parseMarkdown } from '@brainoid/notes-document';
+import { $setLines, readDocument } from '@brainoid/notes-document/server';
+import type { Me, PublicConfig } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AskingDependencies } from '../src/ai/runs.ts';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { work } from '../src/ai/work.ts';
-import type { AskingEnv } from '../src/env.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { editNote } from '../src/notes/edit.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
+import { marksIn, type ScriptedModel, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -33,7 +27,10 @@ import {
   queue,
   startApi,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { editNote } from '../../core/src/notes/edit.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
+import { work } from '../../worker/src/work.ts';
 
 /** 人が書いたノートを、自動で整えること。人が書いた値を守ることと、元に戻せること。 */
 

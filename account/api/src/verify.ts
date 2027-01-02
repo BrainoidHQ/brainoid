@@ -1,17 +1,16 @@
-import type { Identity } from '@brainoid/account';
-import type { SignInProvider } from '@brainoid/account/contract';
-import { NAMELESS } from '@brainoid/contract';
+import { NAMELESS } from '@brainoid/account-contract';
+import type { Identity } from '@brainoid/account-core';
+import type { SignInProvider } from '@brainoid/shared-contract';
+import { AppError, isKeyFetchFailure, Suspicious } from '@brainoid/shared-server';
 import {
   createRemoteJWKSet,
   decodeJwt,
-  errors,
   type JWTPayload,
   type JWTVerifyGetKey,
   jwtVerify,
 } from 'jose';
-import { AppError, Suspicious } from '../http/errors.ts';
 
-/** Identity Platformの通行証を確かめる。受け取るのは、Accountでログインするときだけ（http/login.ts）。 */
+/** Identity Platformの通行証を確かめる。受け取るのは、Accountでログインするときだけ（login.ts）。 */
 export type VerifyToken = (token: string) => Promise<Identity>;
 
 const GOOGLE_KEYS =
@@ -62,12 +61,6 @@ export function createVerifier(options: VerifierOptions): VerifyToken {
     });
     return toIdentity(payload, allowed);
   };
-}
-
-/** 公開鍵を取りに行けなかったか。通行証がおかしいのとは違い、少し待てば直る。 */
-export function isKeyFetchFailure(error: unknown): boolean {
-  if (!(error instanceof errors.JOSEError)) return true;
-  return error instanceof errors.JWKSTimeout || error.code === 'ERR_JOSE_GENERIC';
 }
 
 function decodeOrThrow(token: string): JWTPayload {

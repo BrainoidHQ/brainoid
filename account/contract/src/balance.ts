@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PLUS_MONTHS, type Plus } from '../plus/contract.ts';
+import { PLUS_MONTHS, type Plus } from './plus.ts';
 
 /** AIの残高について、APIと画面が共有する約束。どの製品の画面からも使うので、製品の側の約束は読み込まない。 */
 
@@ -52,6 +52,12 @@ export const ACCOUNT_NOTICES = ['plusFailing', 'low', 'auto', 'plusEnding', 'plu
 export const accountNoticeSchema = z.enum(ACCOUNT_NOTICES);
 export type AccountNotice = z.infer<typeof accountNoticeSchema>;
 
+/** 残高を使った場所。名前と、その製品の中での開き方。 */
+export interface UsePlace {
+  title: string;
+  path: string;
+}
+
 /** 残高から引いた1回分。 */
 export interface UseLine {
   id: string;
@@ -61,7 +67,7 @@ export interface UseLine {
   yen: number;
   at: string;
   /** どこで使ったか。見る人が、いまも開けるものだけを、製品の側が入れる。 */
-  place: { title: string; path: string } | null;
+  place: UsePlace | null;
 }
 export interface UsePage {
   lines: UseLine[];

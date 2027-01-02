@@ -1,4 +1,4 @@
-import { noteKey } from '@brainoid/contract';
+import { noteKey } from '@brainoid/notes-contract';
 import { closingFence, codeReader, FENCE, splitIndent } from './markdown.ts';
 import { fileIdOf, fileUrl, matchReference, noteLink } from './references.ts';
 import { trimEndOf } from './trim.ts';

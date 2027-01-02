@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 
 /**
  * 試験で使う、Stripeの代役。このサービスが呼ぶ分だけを、覚えて返す。
- * 払う画面と、解約の画面も持つので、ブラウザで通しで試せる（e2e/payments.e2e.ts）。
+ * 払う画面と、解約の画面も持つので、ブラウザで通しで試せる（account/test/browser/payments.e2e.ts）。
  *
  * STRIPE_MOCK_URLに、Stripeが配っているstripe-mockのURLを入れると、送った項目が仕様に合うかも確かめる。
  */

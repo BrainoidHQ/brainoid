@@ -1,13 +1,14 @@
-import type { Member, Role } from '@brainoid/contract';
+import { usernamesOf, users } from '@brainoid/account-core';
+import type { Member, Role } from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, asc, count, eq, notExists } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { usernamesOf } from '../auth/usernames.ts';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { projectMembers, projects, users } from '../db/schema.ts';
-import { handOverProjectFiles } from '../files/files.ts';
-import { AppError, projectNotFound } from '../http/errors.ts';
+import { handOverProjectFiles } from '../files/images.ts';
+import { projectMembers, projects } from '../schema.ts';
 import { revokeInvitesBy } from './invites.ts';
+import { projectNotFound } from './missing.ts';
 import { getProject, lockProject, requireOwner } from './projects.ts';
 
 export async function listMembers(db: Queryable, userId: string, slug: string): Promise<Member[]> {

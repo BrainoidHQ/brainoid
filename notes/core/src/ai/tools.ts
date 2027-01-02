@@ -1,5 +1,5 @@
-import type { ProjectSummary } from '@brainoid/contract';
-import type { Database } from '../db/client.ts';
+import type { ProjectSummary } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
 import { findNoteByTitle, listNotes } from '../notes/notes.ts';
 import { searchNotes } from '../notes/search.ts';
 import { kindLabel, listLinkedFrom, readText } from './context.ts';

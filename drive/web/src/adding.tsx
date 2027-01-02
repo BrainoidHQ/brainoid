@@ -1,4 +1,4 @@
-import type { FileHome } from '@brainoid/drive/contract';
+import type { FileHome } from '@brainoid/drive-contract';
 import { Explained } from '@brainoid/shared-web/api.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';

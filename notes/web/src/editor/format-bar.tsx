@@ -7,7 +7,7 @@ import {
   $toggleLineStyle,
   type Format,
   type LineStyle,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import type { YCollabBinding } from '@lexical/y';
 import {
   COMMAND_PRIORITY_LOW,

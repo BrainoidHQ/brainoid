@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
+import type { Person, Product, Service } from '@brainoid/shared-contract';
 import { and, type Column, desc, eq, gt, inArray, lt, ne, not, or, type SQL } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
 import { createToken, hashToken } from '../tokens.ts';
-import type { Person, Product, Service } from './contract.ts';
 import { logins, passes, sessions } from './schema.ts';
 
 /**

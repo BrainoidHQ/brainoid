@@ -1,4 +1,4 @@
-import { GIVEN_MONTHS } from '@brainoid/account/contract';
+import { GIVEN_MONTHS } from '@brainoid/account-contract';
 import { describePerson, SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
 import { formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

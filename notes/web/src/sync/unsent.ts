@@ -1,5 +1,5 @@
-import { DOCUMENT_FORMAT, noteKey } from '@brainoid/contract';
-import type { UnsentStore } from '@brainoid/document';
+import { DOCUMENT_FORMAT, noteKey } from '@brainoid/notes-contract';
+import type { UnsentStore } from '@brainoid/notes-document';
 
 /** サーバーに保存し終えていない更新を、ブラウザの中に控える。送り終えたら消す。 */
 

@@ -1,18 +1,12 @@
-import { findConnection, type OpenConnection } from '@brainoid/account';
-import { READ_NOTES } from '@brainoid/account/contract';
+import { MCP_METADATA_PATH, MCP_PATH, READ_NOTES } from '@brainoid/account-contract';
+import type { AppEnv, Entrance } from '@brainoid/account-core';
+import { findConnection, findUser, type OpenConnection } from '@brainoid/account-core';
+import { listShown } from '@brainoid/notes-core';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { findUser } from '../auth/users.ts';
-import type { Database } from '../db/client.ts';
-import type { ServerEnv } from '../env.ts';
-import { log } from '../log.ts';
-import { listShown } from '../outside/connecting.ts';
-import { createNotesServer, type Reader } from '../outside/server.ts';
-import type { AppEnv } from './app.ts';
-import { AppError } from './errors.ts';
-import type { HttpLimits } from './limiting.ts';
-import { MCP_METADATA_PATH, MCP_PATH } from './oauth.ts';
-import type { Places } from './places.ts';
+import { type Context, Hono } from 'hono';
+import { createNotesServer, type Reader } from './mcp-server.ts';
 
 /**
  * 外部のAI（ClaudeやChatGPTなど）が、ノートを読みに来る入口（MCP）。
@@ -23,16 +17,19 @@ import type { Places } from './places.ts';
  */
 const MAX_BODY_BYTES = 64 * 1024;
 
-interface McpDependencies {
+interface McpDependencies extends Pick<Entrance, 'places' | 'limited' | 'unlessPaused'> {
   db: Database;
-  env: Pick<ServerEnv, 'APP_VERSION'>;
-  places: Places;
-  limited: HttpLimits;
-  /** 運営する人が、外部のAIとの連携を止めていない間だけ通す。 */
-  open: MiddlewareHandler;
+  env: { APP_VERSION: string };
 }
 
-export function mcpRoutes({ db, env, places, limited, open }: McpDependencies): Hono<AppEnv> {
+export function mcpRoutes({
+  db,
+  env,
+  places,
+  limited,
+  unlessPaused,
+}: McpDependencies): Hono<AppEnv> {
+  const open = unlessPaused('outside');
   const metadata = places.urlOf('notes', MCP_METADATA_PATH).href;
   const { origin } = places.urlOf('notes');
 

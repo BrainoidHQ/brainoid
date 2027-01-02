@@ -1,3 +1,4 @@
+import { AgentReply } from '@brainoid/notes-core';
 import {
   finishedLength,
   formatMarkdown,
@@ -5,9 +6,8 @@ import {
   parseMarkdown,
   type ReferenceTarget,
   withoutLinks,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import { describe, expect, it } from 'vitest';
-import { AgentReply } from '../src/ai/agent-reply.ts';
 
 const isEvil = (target: ReferenceTarget) =>
   (target.kind === 'url' || target.kind === 'image') && target.url.includes('evil');

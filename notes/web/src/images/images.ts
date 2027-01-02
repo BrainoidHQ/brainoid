@@ -1,7 +1,7 @@
-import type { ImageView } from '@brainoid/contract';
-import { FILES_AT_ONCE } from '@brainoid/drive/contract';
+import { FILES_AT_ONCE } from '@brainoid/drive-contract';
 import { holdWindow, inTurn, isFinal, sendPrepared } from '@brainoid/drive-web/sending.ts';
 import { type Prepared, prepareImage, UnusableImage } from '@brainoid/drive-web/shrink.ts';
+import type { ImageView } from '@brainoid/notes-contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { useCallback, useSyncExternalStore } from 'react';
 import { api } from '../api.ts';

@@ -1,12 +1,12 @@
-import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
+import type { NoteSummary, ProjectSummary } from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, desc, eq, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { notes } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { withAccess } from '../projects/access.ts';
 import { requireOwner } from '../projects/projects.ts';
+import { notes } from '../schema.ts';
 import { indexNote } from './indexing.ts';
 import { getNote, inProject, summaryColumns, toSummary } from './notes.ts';
 

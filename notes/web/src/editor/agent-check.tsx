@@ -3,7 +3,7 @@ import {
   type AgentPermission,
   type ImpossiblePart,
   isActiveReply,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

@@ -3,11 +3,11 @@ import {
   noteKey,
   type ProjectSummary,
   type PropertyDefinition,
-} from '@brainoid/contract';
-import { definitionsOf } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { definitionsOf } from '@brainoid/notes-document';
+import type { Queryable } from '@brainoid/shared-server';
 import { asc, eq, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { noteProperties } from '../db/schema.ts';
+import { noteProperties } from '../schema.ts';
 import { contains, findNoteByTitle } from './notes.ts';
 
 /**

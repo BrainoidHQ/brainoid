@@ -1,17 +1,10 @@
+import type { Model, StartOptions } from '@brainoid/notes-core';
+import { isQuoted, NO_USAGE, namesIn, readTidied, type TidySource } from '@brainoid/notes-core';
 import { describe, expect, it } from 'vitest';
-import { CHECKS, SAMPLES } from '../eval/tidying/samples.ts';
-import { scoreOf, sourceOf } from '../eval/tidying/score.ts';
-import { datesIn, groundedValue, isQuoted } from '../src/ai/evidence.ts';
-import type { Model, StartOptions } from '../src/ai/model.ts';
-import { NO_USAGE } from '../src/ai/pricing.ts';
-import {
-  acceptTidied,
-  buildTidyPrompt,
-  namesIn,
-  readTidied,
-  TIDY_SYSTEM,
-  type TidySource,
-} from '../src/ai/tidying.ts';
+import { datesIn, groundedValue } from '../../core/src/ai/evidence.ts';
+import { acceptTidied, buildTidyPrompt, TIDY_SYSTEM } from '../../core/src/ai/tidying.ts';
+import { CHECKS, SAMPLES } from '../../worker/eval/tidying/samples.ts';
+import { scoreOf, sourceOf } from '../../worker/eval/tidying/score.ts';
 
 /** AIが見つけた値を、ノートに書いてあることだけに絞るところ。AIは代役で、本物の正しさは eval/tidying で測る。 */
 

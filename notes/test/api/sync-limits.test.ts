@@ -1,18 +1,18 @@
+import type { Limits } from '@brainoid/account-core';
+import { recordWriting } from '@brainoid/account-core';
 import {
   CLOSE,
   type CreatedInvite,
   DOCUMENT_FORMAT,
   encodeUpdate,
-  type Me,
   type NoteSummary,
   type ServerMessage,
-} from '@brainoid/contract';
-import { textLine } from '@brainoid/document';
-import { $setLines, createDocument, editDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { appendUpdate } from '@brainoid/notes-core';
+import { textLine } from '@brainoid/notes-document';
+import { $setLines, createDocument, editDocument } from '@brainoid/notes-document/server';
+import type { Me } from '@brainoid/shared-contract';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Limits } from '../src/limits/limits.ts';
-import { recordWriting } from '../src/limits/writing.ts';
-import { appendUpdate } from '../src/notes/content.ts';
 import {
   alice,
   bob,
@@ -25,8 +25,8 @@ import {
   type Person,
   signToken,
   useApi,
-} from './setup.ts';
-import { Line, sleep, until, Writer } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { Line, sleep, until, Writer } from '../../../app/test/sync-tools.ts';
 
 useApi();
 

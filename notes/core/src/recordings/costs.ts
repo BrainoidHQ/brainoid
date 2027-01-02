@@ -1,4 +1,4 @@
-import { RECORDING_SECONDS_MAX } from '@brainoid/contract';
+import { RECORDING_SECONDS_MAX } from '@brainoid/notes-contract';
 import { DOLLAR } from '../ai/runs.ts';
 
 /** 録音から議事録を作るのに、先に取っておく費用。使った分が決まったら、そこまで減らす。 */

@@ -1,19 +1,13 @@
-import { DOCUMENT_FORMAT } from '@brainoid/contract';
-import { type Bytes, migrateDocument, ServerDocument } from '@brainoid/document/server';
+import { users } from '@brainoid/account-core';
+import { DOCUMENT_FORMAT } from '@brainoid/notes-contract';
+import { type Bytes, migrateDocument, ServerDocument } from '@brainoid/notes-document/server';
+import type { Queryable } from '@brainoid/shared-server';
+import { timed } from '@brainoid/shared-server';
 import { and, asc, desc, eq, gt, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Queryable } from '../db/client.ts';
-import {
-  noteSnapshots,
-  notes,
-  noteUpdates,
-  projectMembers,
-  projects,
-  users,
-} from '../db/schema.ts';
-import { noteNotFound } from '../http/errors.ts';
-import { timed } from '../limits/work.ts';
 import { heldByPerson, heldByRun } from '../projects/access.ts';
+import { noteNotFound } from '../projects/missing.ts';
+import { noteSnapshots, notes, noteUpdates, projectMembers, projects } from '../schema.ts';
 
 /** 本文の保存と読み出し。画面からの更新も、サーバーの編集も、必ずここを通る。 */
 

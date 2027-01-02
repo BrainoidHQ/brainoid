@@ -1,3 +1,5 @@
+import { chooseImages } from '@brainoid/drive-web/sending.ts';
+import { checkImage, imagesIn } from '@brainoid/drive-web/shrink.ts';
 import {
   findPresetClass,
   NO_FACTS,
@@ -15,7 +17,7 @@ import {
   whenAdded,
   whenChanged,
   whenEdited,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   type FactsStore,
   fileIdOf,
@@ -26,9 +28,7 @@ import {
   noteLink,
   readImage,
   toName,
-} from '@brainoid/document';
-import { chooseImages } from '@brainoid/drive-web/sending.ts';
-import { checkImage, imagesIn } from '@brainoid/drive-web/shrink.ts';
+} from '@brainoid/notes-document';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';

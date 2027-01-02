@@ -1,22 +1,19 @@
 import type {
   CreatedInvite,
-  Me,
   NoteSummary,
   Reply,
   Rewrite,
   RewriteRequest,
-} from '@brainoid/contract';
-import { formatMarkdown } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { Model } from '@brainoid/notes-core';
+import { appendUpdate, indexNote, loadDocument } from '@brainoid/notes-core';
+import { formatMarkdown } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import { createStandIn } from '@brainoid/notes-worker';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Model } from '../src/ai/model.ts';
-import { aroundOf } from '../src/ai/rewriting.ts';
-import { createStandIn } from '../src/ai/stand-in.ts';
-import { work } from '../src/ai/work.ts';
-import { appendUpdate, loadDocument } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { purgeExpired } from '../src/purge.ts';
-import { scripted } from './ai-tools.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
+import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   balanceOf,
@@ -31,7 +28,9 @@ import {
   type Person,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { aroundOf } from '../../core/src/ai/rewriting.ts';
+import { work } from '../../worker/src/work.ts';
 
 useApi();
 

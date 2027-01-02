@@ -1,4 +1,4 @@
-import { MEMO_MAX, NOTE_TITLE_MAX } from '@brainoid/contract';
+import { MEMO_MAX, NOTE_TITLE_MAX } from '@brainoid/notes-contract';
 import { trimEndOf } from './trim.ts';
 
 /**

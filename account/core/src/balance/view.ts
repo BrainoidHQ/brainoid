@@ -1,15 +1,15 @@
-import { and, asc, desc, eq, gt, gte, inArray, lt, or, type SQLWrapper, sql } from 'drizzle-orm';
-import type { Queryable } from '../database.ts';
-import { cards } from '../payments/schema.ts';
-import { PLUS_NOTICE_DAYS } from '../plus/contract.ts';
-import { plusEndsAt } from '../plus/plus.ts';
 import {
   ACCOUNT_NOTICES,
   type AccountNotice,
   type AiAccount,
   AUTO_LIMIT_YEN,
+  PLUS_NOTICE_DAYS,
   type UseLine,
-} from './contract.ts';
+} from '@brainoid/account-contract';
+import { and, asc, desc, eq, gt, gte, inArray, lt, or, type SQLWrapper, sql } from 'drizzle-orm';
+import type { Queryable } from '../database.ts';
+import { cards } from '../payments/schema.ts';
+import { plusEndsAt } from '../plus/plus.ts';
 import { hasBalance, isUsable, MICRO, monthStart, nextMonth, type Policy } from './db.ts';
 import { allowanceOf, autoUsed, sum } from './jobs.ts';
 import { accounts, credits, jobs } from './schema.ts';

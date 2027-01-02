@@ -2,15 +2,14 @@ import {
   type CreatedInvite,
   type Invite,
   type InvitePreview,
-  type Me,
   type Member,
   type NoteList,
   PROJECT_SLUGS_MAX,
   type ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { GUIDE_TITLE, guideText } from '../src/projects/guide.ts';
-import { purgeExpired } from '../src/purge.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -21,7 +20,8 @@ import {
   ok,
   type Person,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { GUIDE_TITLE, guideText } from '../../core/src/projects/guide.ts';
 
 useApi();
 beforeEach(() => ok(call(alice, 'POST', '/session')));

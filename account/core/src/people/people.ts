@@ -1,32 +1,32 @@
 import {
+  PEOPLE_MAX,
+  type PeopleView,
+  type PersonUsage,
+  USAGE_DAYS,
+} from '@brainoid/account-contract';
+import { nameKey } from '@brainoid/shared-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
+import { and, desc, eq, exists, gt, isNotNull, or, type SQL, sql } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import { publish } from '../bus.ts';
+import type { Administration, BalanceEnv } from '../env.ts';
+import {
   balancesOf,
   type Cashier,
   freezeAccount,
   grant,
   hasBalance,
+  MICRO,
   plusOf,
   stopRenewing,
   unfreezeAccount,
-} from '@brainoid/account';
-import {
-  noteKey,
-  PEOPLE_MAX,
-  type PeopleView,
-  type PersonUsage,
-  USAGE_DAYS,
-} from '@brainoid/contract';
-import { and, desc, eq, exists, gt, gte, isNotNull, not, or, type SQL, sql } from 'drizzle-orm';
-import { active, DOLLAR } from '../ai/runs.ts';
-import { ensureAccount, policyOf } from '../ai/spending.ts';
-import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, dailyRefusals, dailyWriting, usernames, users } from '../db/schema.ts';
-import type { AskingEnv } from '../env.ts';
-import { AppError } from '../http/errors.ts';
+} from '../index.ts';
 import { today } from '../limits/writing.ts';
-import { log } from '../log.ts';
+import { ensureAccount, policyOf } from './balance.ts';
+import { dailyRefusals, dailyWriting, usernames, users } from './schema.ts';
 import { usernamesOf } from './usernames.ts';
-import { type Administration, isAdmin, NOT_DISABLED, type User } from './users.ts';
+import { isAdmin, NOT_DISABLED, type User } from './users.ts';
 
 /**
  * 運営する人が、だれが多く使っているかを見て、使いすぎる人の利用を止める。
@@ -36,24 +36,36 @@ import { type Administration, isAdmin, NOT_DISABLED, type User } from './users.t
  * API（findUser）、同期と保存（isOpenableBy）、エージェント（agentStatus）が、それぞれ確かめる。
  */
 
+/** 製品の仕事のうち、外から受け取るもの。Accountは、製品が何をしているかを知らない。 */
+export interface ProductWork {
+  /** 使ったAIの費用（100万分の1ドル）を、人ごとに合わせる問い合わせ。使っていない人の行はない。 */
+  aiUsage(db: Queryable, days: number): AiUsage;
+  /** この人が頼んだ仕事を、すべてやめさせる。利用を止めるのと同じ取引の中で呼ぶ。 */
+  stopWork: StopWork;
+}
+export type StopWork = (tx: Queryable, userId: string) => Promise<void>;
+export type AiUsage = ReturnType<typeof sumByPerson>;
+
+/** 人ごとの合計の形。製品が、自分の表から作る。 */
+export const sumByPerson = (
+  db: Queryable,
+  table: PgTable,
+  { userId, amount, where }: { userId: PgColumn; amount: PgColumn | SQL; where: SQL | undefined },
+) =>
+  db
+    .select({ userId: sql<string>`${userId}`.as('user_id'), amount: sum(amount).as('amount') })
+    .from(table)
+    .where(where)
+    .groupBy(userId)
+    .as('ai');
+
+const sum = (amount: SQL | PgColumn) =>
+  sql<number>`coalesce(sum(${amount}), 0)::float8`.mapWith(Number);
+
 /** 使った量を、人ごとに合わせる。使っていない人の行はない。 */
 function usageOf(db: Queryable) {
-  const sum = (amount: SQL | typeof agentRuns.cost) =>
-    sql<number>`coalesce(sum(${amount}), 0)::float8`.mapWith(Number);
   const firstDay = sql`${today} - ${USAGE_DAYS}::int`;
   return {
-    // 働いている途中のものは、先に取った上限の分なので、使った量が決まるまで数えない。
-    ai: db
-      .select({ userId: agentRuns.payerId, amount: sum(agentRuns.cost).as('ai_cost') })
-      .from(agentRuns)
-      .where(
-        and(
-          gte(agentRuns.createdAt, sql`now() - make_interval(days => ${USAGE_DAYS})`),
-          not(active),
-        ),
-      )
-      .groupBy(agentRuns.payerId)
-      .as('ai'),
     writing: db
       .select({
         userId: dailyWriting.userId,
@@ -77,11 +89,13 @@ function usageOf(db: Queryable) {
 
 export async function findPeople(
   db: Queryable,
-  env: Administration & AskingEnv,
+  env: Administration & BalanceEnv,
+  { aiUsage }: Pick<ProductWork, 'aiUsage'>,
   view: PeopleView,
   query: string,
 ): Promise<PersonUsage[]> {
-  const { ai, writing, refusals } = usageOf(db);
+  const ai = aiUsage(db, USAGE_DAYS);
+  const { writing, refusals } = usageOf(db);
   const amounts = {
     ai: sql<number>`coalesce(${ai.amount}, 0)`,
     writing: sql<number>`coalesce(${writing.amount}, 0)`,
@@ -121,7 +135,7 @@ export async function findPeople(
     balanceYen: balances && (balances.get(user.id) ?? 0),
     plus: plusHere(user.id),
     isAdmin: isAdmin(user, env),
-    aiDollars: used.ai / DOLLAR,
+    aiDollars: used.ai / MICRO,
     writtenBytes: used.writing,
     refusedMinutes: used.refusals,
     stopped: user.disabledAt && {
@@ -146,7 +160,7 @@ function matches(db: Queryable, query: string): SQL | undefined {
         .where(
           and(
             eq(usernames.userId, users.id),
-            has(sql`${usernames.nameKey}`, noteKey(query.replace(/^@/, ''))),
+            has(sql`${usernames.nameKey}`, nameKey(query.replace(/^@/, ''))),
           ),
         ),
     ),
@@ -158,14 +172,18 @@ function matches(db: Queryable, query: string): SQL | undefined {
 const noSuchPerson = () =>
   new AppError('not_found', 'この利用者は見つかりません。退会した可能性があります');
 
+export interface StopDependencies extends Pick<ProductWork, 'stopWork'> {
+  db: Database;
+  env: Administration & BalanceEnv;
+  cashier: Cashier | null;
+}
+
 /**
  * 利用を止める。開いている画面も、頼んだAIの仕事も、その場で止まる。書いたものは、何も消さない。
  * 残高は減らさず、使えなくするだけ。会費の次の引き落としも止める。
  */
 export async function stopPerson(
-  db: Database,
-  env: Administration & AskingEnv,
-  cashier: Cashier | null,
+  { db, env, cashier, stopWork }: StopDependencies,
   operatorId: string,
   userId: string,
   reason: string,
@@ -179,7 +197,7 @@ export async function stopPerson(
     if (user.disabledAt && !user.disabledUntil) return false;
     // 残高の持ち主でなければ、止めた印を残せない。申し込みの途中の人に、払う画面を開いてしまう。
     await ensureAccount(tx, env, userId);
-    await disable(tx, userId, reason, null);
+    await disable(tx, stopWork, userId, reason, null);
     return true;
   });
   if (isStopped) log.warn({ userId, operatorId }, '利用を停止しました');
@@ -195,6 +213,7 @@ export async function holdPerson(tx: Queryable, userId: string): Promise<User> {
 /** 利用を止める。untilがあれば、その時刻に、自動で元に戻る。 */
 export async function disable(
   tx: Queryable,
+  stopWork: StopWork,
   userId: string,
   reason: string,
   until: Date | null,
@@ -203,19 +222,7 @@ export async function disable(
     .update(users)
     .set({ disabledAt: new Date(), disabledReason: reason, disabledUntil: until })
     .where(eq(users.id, userId));
-  await tx
-    .update(agentRuns)
-    .set({ stopRequested: true })
-    .where(
-      and(
-        active,
-        or(
-          eq(agentRuns.userId, userId),
-          eq(agentRuns.payerId, userId),
-          eq(agentRuns.approvedBy, userId),
-        ),
-      ),
-    );
+  await stopWork(tx, userId);
   await freezeAccount(tx, userId);
   await publish(tx, { type: 'person', userId });
 }
@@ -241,7 +248,7 @@ export async function restorePerson(
 /** 1人の残高を足す。お礼や、間違って減った分を戻すときに使う。もらった残高になり、期限が付く。 */
 export async function giveBalance(
   db: Database,
-  env: AskingEnv,
+  env: BalanceEnv,
   operatorId: string,
   userId: string,
   yen: number,

@@ -1,10 +1,7 @@
-import { usePass } from '@brainoid/account';
-import { openDatabase } from './db/client.ts';
-import { parseDatabaseEnv, parseSyncEnv } from './env.ts';
-import { AppError } from './http/errors.ts';
-import { LIMITS, scaleLimits } from './limits/limits.ts';
-import { log, run } from './log.ts';
-import { SyncServer } from './sync/server.ts';
+import { LIMITS, scaleLimits, usePass } from '@brainoid/account-core';
+import { SyncServer } from '@brainoid/notes-sync';
+import { AppError, log, openDatabase, parseDatabaseEnv, run } from '@brainoid/shared-server';
+import { parseSyncEnv } from './parts/env.ts';
 
 run(async () => {
   const env = parseSyncEnv(process.env);

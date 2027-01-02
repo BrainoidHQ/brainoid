@@ -1,17 +1,18 @@
-import { openDrive } from '@brainoid/drive';
+import { openDrive } from '@brainoid/drive-core';
+import { createListener, createQueue } from '@brainoid/notes-core';
+import {
+  createClaude,
+  createStandIn,
+  createStandInListener,
+  createTranscriber,
+  createWorker,
+  findPicture,
+  parseWorkerEnv,
+  standInPicture,
+} from '@brainoid/notes-worker';
+import { log, openDatabase, parseDatabaseEnv, run } from '@brainoid/shared-server';
 import { serve } from '@hono/node-server';
-import { createClaude } from './ai/claude.ts';
-import { findPicture } from './ai/pictures.ts';
-import { createQueue } from './ai/queue.ts';
-import { createStandIn, standInPicture } from './ai/stand-in.ts';
-import { createWorker } from './ai/worker.ts';
-import { openDatabase } from './db/client.ts';
-import { parseDatabaseEnv, parseWorkerEnv } from './env.ts';
-import { driveSettings } from './files/space.ts';
-import { log, run } from './log.ts';
-import { createListener } from './recordings/listening.ts';
-import { createStandInListener } from './recordings/stand-in.ts';
-import { createTranscriber } from './recordings/transcribing.ts';
+import { driveSettings } from './parts/storage.ts';
 
 const TICK_MS = 60_000;
 

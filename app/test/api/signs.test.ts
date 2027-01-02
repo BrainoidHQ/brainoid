@@ -1,10 +1,9 @@
-import { createClientFinder } from '@brainoid/account';
-import type { ProjectSummary } from '@brainoid/contract';
+import { createClientFinder } from '@brainoid/account-core';
+import type { ProjectSummary } from '@brainoid/notes-contract';
+import { log, sawSign, sawUnreadable } from '@brainoid/shared-server';
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
-import { findPicture } from '../src/ai/pictures.ts';
-import { IAP_HEADER } from '../src/auth/iap.ts';
-import { sawSign, sawUnreadable } from '../src/guard/signs.ts';
-import { log } from '../src/log.ts';
+import { IAP_HEADER } from '../../../admin/api/src/iap.ts';
+import { findPicture } from '../../../notes/worker/src/pictures.ts';
 import {
   ADMIN_URL,
   alice,
@@ -18,7 +17,7 @@ import {
   startAdmin,
   URLS,
   useApi,
-} from './setup.ts';
+} from '../setup.ts';
 
 /** 攻撃の兆し。断り方は、それぞれの試験で確かめる。ここでは、数えて、知らせることだけを見る。 */
 

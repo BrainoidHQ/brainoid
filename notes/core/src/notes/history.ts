@@ -1,18 +1,19 @@
-import {
-  AI_NAME,
-  type NoteOrigin,
-  type NoteVersion,
-  type NoteVersionContent,
-  type ProjectSummary,
-  WITHDRAWN_NAME,
-} from '@brainoid/contract';
-import { parseMarkdown } from '@brainoid/document';
-import { $setLines } from '@brainoid/document/server';
+import { users } from '@brainoid/account-core';
+import type {
+  NoteOrigin,
+  NoteVersion,
+  NoteVersionContent,
+  ProjectSummary,
+} from '@brainoid/notes-contract';
+import { parseMarkdown } from '@brainoid/notes-document';
+import { $setLines } from '@brainoid/notes-document/server';
+import { AI_NAME, WITHDRAWN_NAME } from '@brainoid/shared-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, noteSnapshots, notes, users } from '../db/schema.ts';
-import { AppError, noteNotFound } from '../http/errors.ts';
+import { noteNotFound } from '../projects/missing.ts';
+import { agentRuns, noteSnapshots, notes } from '../schema.ts';
 import { editNote } from './edit.ts';
 import { closeVersion, indexNote } from './indexing.ts';
 import { getNote, inProject } from './notes.ts';

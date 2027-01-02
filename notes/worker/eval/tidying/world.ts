@@ -1,6 +1,6 @@
-import { PRESET_CLASSES } from '@brainoid/contract';
-import { definitionsOf } from '@brainoid/document';
-import type { KnownClass } from '../../src/ai/tidying.ts';
+import { PRESET_CLASSES } from '@brainoid/notes-contract';
+import type { KnownClass } from '@brainoid/notes-core';
+import { definitionsOf } from '@brainoid/notes-document';
 
 /** 見本のノートがある、架空のプロジェクト。人、会社、店は、どれも実在しない。 */
 

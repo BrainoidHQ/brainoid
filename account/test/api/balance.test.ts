@@ -1,3 +1,4 @@
+import type { AccountNotice, AiAccount, UsePage } from '@brainoid/account-contract';
 import {
   cancel,
   expireCredits,
@@ -6,18 +7,17 @@ import {
   type Hold,
   hold,
   type Policy,
+  policyOf,
   settle,
   unfreezeAccount,
-} from '@brainoid/account';
-import type { AccountNotice, AiAccount, UsePage } from '@brainoid/account/contract';
-import type { CreatedInvite, Me } from '@brainoid/contract';
+} from '@brainoid/account-core';
+import type { CreatedInvite } from '@brainoid/notes-contract';
+import { giveUpAbandoned } from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
+import { log } from '@brainoid/shared-server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { giveUpAbandoned } from '../src/ai/runs.ts';
-import { policyOf } from '../src/ai/spending.ts';
-import { work } from '../src/ai/work.ts';
-import { log } from '../src/log.ts';
-import { purgeExpired } from '../src/purge.ts';
-import { scripted } from './ai-tools.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
+import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -36,7 +36,8 @@ import {
   spend,
   startApi,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { work } from '../../../notes/worker/src/work.ts';
 
 useApi();
 

@@ -1,23 +1,17 @@
 import type {
   CreatedInvite,
-  Me,
   NoteSummary,
   NoteVersion,
   ProjectSummary,
   Reply,
-} from '@brainoid/contract';
-import { $findReference, $lines } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import type { Model } from '@brainoid/notes-core';
+import { appendUpdate, claimRun, indexNote, priceOf } from '@brainoid/notes-core';
+import { $findReference, $lines } from '@brainoid/notes-document';
+import { createWorker } from '@brainoid/notes-worker';
+import type { Me } from '@brainoid/shared-contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $type } from '../../../packages/document/test/client.ts';
-import type { Model } from '../src/ai/model.ts';
-import { NoteParticipant } from '../src/ai/participant.ts';
-import { priceOf } from '../src/ai/pricing.ts';
-import { claimRun } from '../src/ai/runs.ts';
-import { work as answer } from '../src/ai/work.ts';
-import { createWorker } from '../src/ai/worker.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { marksIn, type ScriptedModel, scripted } from './ai-tools.ts';
+import { marksIn, type ScriptedModel, scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
   asking,
@@ -36,8 +30,11 @@ import {
   queue,
   spend,
   useApi,
-} from './setup.ts';
-import { Line, sleep, until, Writer } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { Line, sleep, until, Writer } from '../../../app/test/sync-tools.ts';
+import { $type } from '../../document/test/client.ts';
+import { NoteParticipant } from '../../worker/src/participant.ts';
+import { work as answer } from '../../worker/src/work.ts';
 
 useApi();
 
@@ -77,8 +74,8 @@ const repliesPath = (note: NoteSummary) => `${root}/notes/${note.id}/replies`;
 const replies = (note: NoteSummary) => ok(call<Reply[]>(alice, 'GET', repliesPath(note)));
 const markdown = async (note: NoteSummary) => {
   const participant = await join(note);
-  const { formatMarkdown } = await import('@brainoid/document');
-  const { readDocument } = await import('@brainoid/document/server');
+  const { formatMarkdown } = await import('@brainoid/notes-document');
+  const { readDocument } = await import('@brainoid/notes-document/server');
   participant.writer.dispose();
   return formatMarkdown(readDocument(participant.state())).split('\n');
 };

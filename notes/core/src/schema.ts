@@ -1,3 +1,4 @@
+import { users } from '@brainoid/account-core';
 import {
   type AgentPermission,
   AUDIO_PROBLEMS,
@@ -8,14 +9,14 @@ import {
   type NoteChange,
   type NoteFacts,
   type NoteProperty,
-  PAUSABLE,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
   type RewriteRequest,
   ROLES,
   type TidiedField,
   type Transcript,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { createdAt, id, time } from '@brainoid/shared-server';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -33,11 +34,9 @@ import {
   primaryKey,
   smallint,
   text,
-  timestamp,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { v7 as uuidv7 } from 'uuid';
 
 const bytes = customType<{ data: Uint8Array<ArrayBuffer>; driverData: Buffer }>({
   dataType: () => 'bytea',
@@ -51,48 +50,11 @@ const documentFormat = () =>
     .notNull()
     .$defaultFn(() => DOCUMENT_FORMAT);
 
-const id = () =>
-  uuid()
-    .primaryKey()
-    .$defaultFn(() => uuidv7());
-const time = () => timestamp({ withTimezone: true, mode: 'date' });
-const createdAt = () => time().notNull().defaultNow();
-
 export const memberRole = pgEnum('member_role', ROLES);
 export const noteKind = pgEnum('note_kind', NOTE_KINDS);
 export const runStatus = pgEnum('run_status', REPLY_STATUSES);
 export const runProblem = pgEnum('run_problem', REPLY_PROBLEMS);
 export const suggestionStatus = pgEnum('suggestion_status', ['open', 'accepted', 'declined']);
-
-export const users = pgTable('users', {
-  id: id(),
-  /** Identity Platformが発行する、変わらない利用者番号。 */
-  authUid: text().notNull().unique('users_auth_uid_unique'),
-  /** 本人のものと確かめられたものだけ。GitHubなどで登録した人は、空のことがある。 */
-  email: text(),
-  displayName: text().notNull(),
-  photoUrl: text(),
-  createdAt: createdAt(),
-  /** 入っていれば、運営する人が利用を止めている（auth/people.ts）。 */
-  disabledAt: time(),
-  /** 止めた理由。止められた本人に見せる。 */
-  disabledReason: text(),
-  /** 自動で止めたとき（guard/suspending.ts）に、元に戻る時刻。運営する人が止めたなら空で、自動では戻らない。 */
-  disabledUntil: time(),
-});
-
-/** 利用規約とプライバシーポリシーに、いつ、どの版で同意したか（auth/terms.ts）。 */
-export const agreements = pgTable(
-  'agreements',
-  {
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    version: date().notNull(),
-    agreedAt: createdAt(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.version] })],
-);
 
 export const projects = pgTable(
   'projects',
@@ -204,32 +166,6 @@ export const projectInvites = pgTable(
 );
 
 /**
- * ユーザー名と、使っている人。サービス全体で重ならない。名前を変えても前の名前は残し、
- * ほかの人には渡さない。書き終えた本文の `[[名前.icon]]` に、同じ人の顔が出続けるようにするため。
- */
-export const usernames = pgTable(
-  'usernames',
-  {
-    nameKey: text().primaryKey(),
-    name: text().notNull(),
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    chosenAt: createdAt(),
-  },
-  (table) => [index('usernames_user_id_idx').on(table.userId, table.chosenAt)],
-);
-
-/**
- * 退会した人が使っていたユーザー名。共同のノートに残る `@名前` に、ほかの人がなりすませないようにする。
- * 本名かもしれないので、名前もだれのものだったかも残さず、ハッシュだけを残す。
- */
-export const retiredUsernames = pgTable('retired_usernames', {
-  nameHash: text().primaryKey(),
-  retiredAt: createdAt(),
-});
-
-/**
  * 運営する人が、ノートの一般公開を止めた記録。あとで説明できるように、ノートが消えても残す。
  * 消えたノートの中身は残さないように、タイトルが入るURLは、stopped_urlsに分ける。
  */
@@ -239,13 +175,6 @@ export const publicationStops = pgTable('publication_stops', {
   stoppedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
   liftedAt: time(),
-});
-
-/** 運営する人が、いま止めている機能（guard/pauses.ts）。元に戻すと、行が消える。 */
-export const pauses = pgTable('pauses', {
-  what: text({ enum: PAUSABLE }).primaryKey(),
-  pausedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
-  createdAt: createdAt(),
 });
 
 export const notes = pgTable(
@@ -358,37 +287,6 @@ export const noteUpdates = pgTable(
     primaryKey({ columns: [table.noteId, table.seq] }),
     index('note_updates_created_at_idx').on(table.createdAt),
   ],
-);
-
-/**
- * 1人が1日に書いた量（limits/writing.ts）。上限に使うのはその日の分だけ。
- * 運営する人が、多く書いている人を見分けられるように、30日残す。退会した人の分は、1日1回の片付けで消す。
- * その日の分だけは、登録し直したときに数えるので、だれのものかわからない番号に替えて、次の日まで残す。
- * 利用者の表とはつながない。書き込むたびに利用者の行を押さえると、退会と待ち合って止まることがある。
- */
-export const dailyWriting = pgTable(
-  'daily_writing',
-  {
-    userId: uuid().notNull(),
-    /** 日本時間の日付。 */
-    day: date().notNull(),
-    bytes: bigint({ mode: 'number' }).notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.day] })],
-);
-
-/** 上限に届いた人を断った時間（limits/refusals.ts）。1分の間に何度断っても、1と数える。30日残す。 */
-export const dailyRefusals = pgTable(
-  'daily_refusals',
-  {
-    userId: uuid()
-      .notNull()
-      .references(() => users.id, { onDelete: 'cascade' }),
-    /** 日本時間の日付。 */
-    day: date().notNull(),
-    minutes: integer().notNull(),
-  },
-  (table) => [primaryKey({ columns: [table.userId, table.day] })],
 );
 
 /** ある番号までの更新をまとめた本文。早く開くためと、履歴のため。 */

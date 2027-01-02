@@ -4,12 +4,28 @@
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
-  "exports": "./src/public-fetch.ts",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "@brainoid/shared-contract": "workspace:*",
+    "@google-cloud/cloud-sql-connector": "1.13.2",
+    "@hono/node-server": "2.2.0",
+    "drizzle-orm": "0.45.4",
+    "hono": "5.0.6",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "uuid": "14.0.3",
+    "zod": "4.6.7"
   }
 }

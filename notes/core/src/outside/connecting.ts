@@ -1,21 +1,22 @@
 import {
+  CONNECTIONS_MAX,
+  type ConnectableProject,
+  type Connection,
+} from '@brainoid/account-contract';
+import {
   findConnections,
   listConnections,
   type OpenConnection,
   purgeConnections,
   toApp,
-} from '@brainoid/account';
-import {
-  CONNECTIONS_MAX,
-  type ConnectableProject,
-  type Connection,
-} from '@brainoid/account/contract';
-import type { ProjectConnection, ProjectSummary } from '@brainoid/contract';
+  users,
+} from '@brainoid/account-core';
+import type { ProjectConnection, ProjectSummary } from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { connectedProjects, projectMembers, users } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { listProjects } from '../projects/projects.ts';
+import { connectedProjects, projectMembers } from '../schema.ts';
 
 /**
  * 外部のAI（ClaudeやChatGPTなど）に、どのプロジェクトを見せるか。

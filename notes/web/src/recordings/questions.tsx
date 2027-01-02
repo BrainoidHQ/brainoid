@@ -5,8 +5,8 @@ import {
   namedDays,
   type Recording,
   speakerLabel,
-} from '@brainoid/contract';
-import { scanReferences } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { scanReferences } from '@brainoid/notes-document';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';

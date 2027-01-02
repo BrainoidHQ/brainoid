@@ -1,4 +1,4 @@
-import { PAYMENT_RETURNS, type PaymentPage, type PaymentReturn } from '@brainoid/account/contract';
+import { PAYMENT_RETURNS, type PaymentPage, type PaymentReturn } from '@brainoid/account-contract';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { getPayments } from '@brainoid/shared-web/payments.ts';
 import { useMutation, useQuery } from '@tanstack/react-query';

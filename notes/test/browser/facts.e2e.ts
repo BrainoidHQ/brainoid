@@ -12,7 +12,7 @@ import {
   start,
   startSync,
   stored,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
 
 let sync: Sync | null = null;
 test.beforeEach(async () => {

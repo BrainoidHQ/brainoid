@@ -1,3 +1,5 @@
+import { usernamesOf } from '@brainoid/account-core';
+import { type Drive, listProjectFiles, type StoredFile } from '@brainoid/drive-core';
 import {
   type ImportNotes,
   type ImportResult,
@@ -5,7 +7,7 @@ import {
   NO_FACTS,
   noteKey,
   type ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   conceptType,
   type FindFile,
@@ -17,19 +19,16 @@ import {
   takeFacts,
   type Writer,
   withoutTaken,
-} from '@brainoid/document';
-import { createDocument, leastSizeOf } from '@brainoid/document/server';
-import { type Drive, listProjectFiles, type StoredFile } from '@brainoid/drive';
+} from '@brainoid/notes-document';
+import { createDocument, leastSizeOf } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, asNow, log, timed } from '@brainoid/shared-server';
 import { and, asc, desc, eq, gt, isNotNull, isNull, notExists, or, sql } from 'drizzle-orm';
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
-import { usernamesOf } from '../auth/usernames.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, noteAliases, noteSnapshots, notes, noteUpdates } from '../db/schema.ts';
-import { AppError, noteNotFound } from '../http/errors.ts';
-import { asNow, timed } from '../limits/work.ts';
-import { log } from '../log.ts';
 import { withAccess } from '../projects/access.ts';
+import { noteNotFound } from '../projects/missing.ts';
 import { getProject } from '../projects/projects.ts';
+import { agentRuns, noteAliases, noteSnapshots, notes, noteUpdates } from '../schema.ts';
 import { isOpenableBy } from './content.ts';
 import { indexNote } from './indexing.ts';
 import { getNote, inProject } from './notes.ts';

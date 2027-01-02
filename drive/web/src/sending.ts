@@ -1,4 +1,4 @@
-import type { StartedImage, StartImage, Upload } from '@brainoid/drive/contract';
+import type { StartedImage, StartImage, Upload } from '@brainoid/drive-contract';
 import { ApiError, offline, patiently } from '@brainoid/shared-web/api.ts';
 import { type Prepared, UnusableImage } from './shrink.ts';
 

@@ -1,28 +1,31 @@
-import type { NoteKind, ProjectSummary } from '@brainoid/contract';
+import { isPaused, users } from '@brainoid/account-core';
+import type { ProjectSummary } from '@brainoid/notes-contract';
+import type { FindPicture, Model } from '@brainoid/notes-core';
+import {
+  answerInChat,
+  checkInstructions,
+  claimRun,
+  type Ears,
+  finishRun,
+  inProject,
+  isNoteRun,
+  makeMinutes,
+  type Place,
+  type Run,
+  type RunResult,
+  releaseRun,
+  rewrite,
+} from '@brainoid/notes-core';
+import { notes, projectMembers, projects } from '@brainoid/notes-core/schema';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, log } from '@brainoid/shared-server';
 import { and, eq, isNull } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { notes, projectMembers, projects, users } from '../db/schema.ts';
-import { isPaused } from '../guard/pauses.ts';
-import { AppError } from '../http/errors.ts';
-import { log } from '../log.ts';
-import { inProject } from '../notes/notes.ts';
-import { type Ears, makeMinutes } from '../recordings/minutes.ts';
 import { workAsAgent } from './agent-work.ts';
 import { answer } from './answer.ts';
-import { answerInChat } from './chatting.ts';
-import { checkInstructions } from './checking.ts';
-import type { Model } from './model.ts';
-import { type FindPicture, findPicture } from './pictures.ts';
-import { rewrite } from './rewriting.ts';
-import { claimRun, finishRun, isNoteRun, type Run, type RunResult, releaseRun } from './runs.ts';
+import { findPicture } from './pictures.ts';
 import { type TidyingModel, tidyNote } from './tidy-work.ts';
 
 /** AIの仕事を1つ受け持つ。頼まれた行への返事も、エージェントの予定の仕事も、チャットの答えも、議事録も、ここから始まる。 */
-
-export interface Place {
-  project: ProjectSummary;
-  note: { id: string; title: string; kind: NoteKind };
-}
 
 /**
  * finishedなら済んだ（失敗も含む）。takenなら、ほかのサーバーが受け持っている。

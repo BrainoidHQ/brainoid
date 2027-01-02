@@ -2,16 +2,13 @@ import type {
   AccountNotice,
   CreateCoupon,
   CreatedCoupon,
+  PersonUsage,
   Plus,
   UsedCoupon,
-} from '@brainoid/account/contract';
-import type {
-  PersonUsage,
-  PublicConfig,
-  StartedImage,
-  StorageUse,
   Withdrawal,
-} from '@brainoid/contract';
+} from '@brainoid/account-contract';
+import type { StartedImage, StorageUse } from '@brainoid/drive-contract';
+import type { PublicConfig } from '@brainoid/shared-contract';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -26,7 +23,7 @@ import {
   type Person,
   startApi,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 

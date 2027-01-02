@@ -4,11 +4,11 @@ import {
   type NoteTrigger,
   noteKey,
   patienceFor,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Queryable } from '@brainoid/shared-server';
 import { and, asc, eq, exists, isNull, lte, not, or, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { agentArrivals, links, noteProperties, notes } from '../db/schema.ts';
 import { TYPES } from '../notes/notes.ts';
+import { agentArrivals, links, noteProperties, notes } from '../schema.ts';
 
 /** ノートに起きたことを待つエージェントの、番を待っているノート。並べるのは、索引を作るとき（notes/arrivals.ts）。 */
 

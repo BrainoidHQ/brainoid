@@ -7,7 +7,6 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { ACCOUNT_URL, APP_URL } from './playwright.config.ts';
 import {
   body,
   expectAccessible,
@@ -19,7 +18,8 @@ import {
   start,
   startSync,
   stored,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { ACCOUNT_URL, NOTES_URL } from '../../../app/test/playwright.config.ts';
 
 let sync: Sync;
 test.beforeAll(async () => {
@@ -28,7 +28,7 @@ test.beforeAll(async () => {
 test.afterAll(() => sync.stop());
 test.beforeEach(resetDatabase);
 
-const MCP = `${APP_URL}/mcp`;
+const MCP = `${NOTES_URL}/mcp`;
 
 /** Nodeは、localhostの下の名前（Accountのアドレス）を引けないことがある。ブラウザと同じく、自分につなぐ。 */
 const fetchHere = async (url: string | URL, init?: RequestInit): Promise<Response> => {

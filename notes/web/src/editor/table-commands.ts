@@ -5,7 +5,7 @@ import {
   $removeColumn,
   $removeRow,
   $removeTable,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 
 export interface TableCommand {
   name: string;

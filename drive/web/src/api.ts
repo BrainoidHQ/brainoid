@@ -7,8 +7,8 @@ import type {
   StorageUse,
   StoredFileDetail,
   StoredFileList,
-} from '@brainoid/drive/contract';
-import { FILES_AT_ONCE } from '@brainoid/drive/contract';
+} from '@brainoid/drive-contract';
+import { FILES_AT_ONCE } from '@brainoid/drive-contract';
 import { request } from '@brainoid/shared-web/api.ts';
 
 /** Driveの問い合わせ。ノートの中身は、何も読み込まない。 */

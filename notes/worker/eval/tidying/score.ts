@@ -1,5 +1,6 @@
-import { noteKey } from '@brainoid/contract';
-import { namesIn, type Tidied, type TidySource, TOPIC_NAME } from '../../src/ai/tidying.ts';
+import { noteKey } from '@brainoid/notes-contract';
+import { namesIn, type TidySource } from '@brainoid/notes-core';
+import { type Tidied, TOPIC_NAME } from '../../../core/src/ai/tidying.ts';
 import type { Sample } from './samples.ts';
 import { CLASSES, NAMES } from './world.ts';
 

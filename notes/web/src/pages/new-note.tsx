@@ -1,4 +1,4 @@
-import { noteTitleSchema, type ProjectSummary } from '@brainoid/contract';
+import { noteTitleSchema, type ProjectSummary } from '@brainoid/notes-contract';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { notePath, projectPath, WANTS_NEW } from '../links.ts';

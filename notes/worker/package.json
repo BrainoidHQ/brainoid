@@ -1,0 +1,35 @@
+{
+  "name": "@brainoid/notes-worker",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "eval:tidying": "tsx --env-file-if-exists=../../app/.env eval/tidying/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@anthropic-ai/vertex-sdk": "1.2.3",
+    "@brainoid/account-core": "workspace:*",
+    "@brainoid/drive-core": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
+    "@brainoid/notes-core": "workspace:*",
+    "@brainoid/notes-document": "workspace:*",
+    "@brainoid/shared-contract": "workspace:*",
+    "@brainoid/shared-server": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "google-auth-library": "10.9.1",
+    "hono": "5.0.6",
+    "zod": "4.6.7"
+  }
+}

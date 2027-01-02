@@ -1,9 +1,8 @@
+import { createVerifier } from '@brainoid/account-api';
+import { log, openDatabase, parseDatabaseEnv, run } from '@brainoid/shared-server';
 import { serve } from '@hono/node-server';
-import { createVerifier } from './auth/verify.ts';
-import { openDatabase } from './db/client.ts';
-import { parseDatabaseEnv, parseServerEnv } from './env.ts';
-import { createApp } from './http/app.ts';
-import { log, run } from './log.ts';
+import { parseServerEnv } from './parts/env.ts';
+import { createApp } from './parts/site.ts';
 
 run(async () => {
   const env = parseServerEnv(process.env);

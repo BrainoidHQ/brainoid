@@ -1,5 +1,5 @@
-import type { NoteKind } from '@brainoid/contract';
-import { type ConnectionOptions, NoteConnection } from '@brainoid/document';
+import type { NoteKind } from '@brainoid/notes-contract';
+import { type ConnectionOptions, NoteConnection } from '@brainoid/notes-document';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { isReplaced } from '@brainoid/shared-web/replaced.ts';
 import { createYDoc } from '@lexical/y';

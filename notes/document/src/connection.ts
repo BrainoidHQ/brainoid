@@ -7,7 +7,7 @@ import {
   MAX_UPDATE_BYTES,
   type PresenceUser,
   type ServerMessage,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import * as Y from '@y/y';
 
 /** 画面で開いている本文を、同期サーバーと合わせ続ける。 */

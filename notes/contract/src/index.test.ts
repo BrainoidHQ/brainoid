@@ -1,11 +1,6 @@
+import { usernameSchema } from '@brainoid/account-contract';
 import { describe, expect, it } from 'vitest';
-import {
-  createProjectSchema,
-  noteTitleSchema,
-  slugSchema,
-  updateProjectSchema,
-  usernameSchema,
-} from './index.ts';
+import { createProjectSchema, noteTitleSchema, slugSchema, updateProjectSchema } from './index.ts';
 
 describe('slugSchema', () => {
   it.each(['abc', 'my-notes', '2026', `a${'b'.repeat(30)}c`, 'admin', 'projects'])(

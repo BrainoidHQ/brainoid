@@ -1,4 +1,4 @@
-import { MEMO_MAX, NOTE_TITLE_MAX, noteTitleSchema } from '@brainoid/contract';
+import { MEMO_MAX, NOTE_TITLE_MAX, noteTitleSchema } from '@brainoid/notes-contract';
 import { describe, expect, it } from 'vitest';
 import {
   pageKey,

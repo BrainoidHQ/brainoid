@@ -2,14 +2,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createListener, type Transcriber } from '@brainoid/notes-core';
+import { createTranscriber } from '@brainoid/notes-worker';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import {
-  createListener,
-  inputOf,
-  splitSeconds,
-  type Transcriber,
-} from '../src/recordings/listening.ts';
-import { createTranscriber } from '../src/recordings/transcribing.ts';
+import { inputOf, splitSeconds } from '../../core/src/recordings/listening.ts';
 
 describe('録音を分ける', () => {
   it('29分までなら、分けない', () => {
@@ -80,7 +76,8 @@ describe.skipIf(!hasFfmpeg && !process.env.CI)('録音を読む', () => {
     expect(heard.spent).toBe(7);
   });
 
-  it('長ければ分けて読み、時刻を録音の始まりから数える', async () => {
+  // ffmpegが200秒分の音を直す。ほかのテストと並んで動くと、ふだんの5秒では足りないことがある。
+  it('長ければ分けて読み、時刻を録音の始まりから数える', { timeout: 30_000 }, async () => {
     const heard = await listen(sound('long.mp3', 200), 200);
     expect(calls.map(({ seconds }) => Math.round(seconds))).toEqual([145, 145]);
     expect(heard.spent).toBe(14);

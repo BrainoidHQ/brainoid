@@ -1,5 +1,5 @@
-import { type Member, noteKey } from '@brainoid/contract';
-import { mention } from '@brainoid/document';
+import { type Member, noteKey } from '@brainoid/notes-contract';
+import { mention } from '@brainoid/notes-document';
 import { type ReactNode, useState } from 'react';
 
 /** 参加者が多いときに、並べすぎない。 */

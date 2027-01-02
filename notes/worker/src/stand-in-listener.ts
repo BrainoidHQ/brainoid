@@ -1,9 +1,9 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Listener } from './listening.ts';
+import type { Listener } from '@brainoid/notes-core';
 
 /**
  * 手元の開発と画面の試験で使う、文字起こしの代役。録音は読まず、いつも同じ会話を聞いたことにする。
- * この会話から作る議事録は、AIの代役（ai/stand-in.ts）が書く。
+ * この会話から作る議事録は、AIの代役（stand-in.ts）が書く。
  */
 const TALK: readonly [speaker: string, text: string][] = [
   ['a', 'では始めます。公開の日を決めましょう。'],

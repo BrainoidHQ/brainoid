@@ -1,4 +1,4 @@
-import type { ListedNote } from '@brainoid/contract';
+import type { ListedNote } from '@brainoid/notes-contract';
 import { Link } from 'react-router';
 import { KindMark, ProvisionalMark, PublishedMark } from './note-lines.tsx';
 import { Cover } from './picture.tsx';

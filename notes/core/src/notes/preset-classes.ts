@@ -4,10 +4,10 @@ import {
   noteKey,
   PRESET_CLASSES,
   type ProjectSummary,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { sql } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { AppError } from '../http/errors.ts';
 import { findClass } from './classes.ts';
 import { findNoteByTitle, list, TYPES } from './notes.ts';
 import { importNotes } from './transfer.ts';

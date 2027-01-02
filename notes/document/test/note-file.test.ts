@@ -1,4 +1,4 @@
-import { NO_FACTS, type NoteFacts, PROPERTY_VALUE_MAX } from '@brainoid/contract';
+import { NO_FACTS, type NoteFacts, PROPERTY_VALUE_MAX } from '@brainoid/notes-contract';
 import { describe, expect, it } from 'vitest';
 import {
   formatIndexFile,

@@ -1,4 +1,9 @@
-import { $codeBlocks, $codeText, $isCodeLineNode, type CodeLineNode } from '@brainoid/document';
+import {
+  $codeBlocks,
+  $codeText,
+  $isCodeLineNode,
+  type CodeLineNode,
+} from '@brainoid/notes-document';
 import {
   $getNodeByKey,
   $isTextNode,

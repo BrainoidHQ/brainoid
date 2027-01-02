@@ -1,4 +1,4 @@
-import { $caret, $cellPlace } from '@brainoid/document';
+import { $caret, $cellPlace } from '@brainoid/notes-document';
 import type { YCollabBinding } from '@lexical/y';
 import { type LexicalEditor, mergeRegister } from 'lexical';
 import { useEffect, useRef, useState } from 'react';

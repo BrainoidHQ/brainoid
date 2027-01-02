@@ -1,5 +1,5 @@
-import { noteKey } from '@brainoid/contract';
-import { fileIdOf } from '@brainoid/document';
+import { noteKey } from '@brainoid/notes-contract';
+import { fileIdOf } from '@brainoid/notes-document';
 import { driveUrl } from '@brainoid/shared-web/urls.ts';
 import { createContext, type ReactNode, useContext } from 'react';
 import { Link } from 'react-router';

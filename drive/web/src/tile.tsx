@@ -1,4 +1,4 @@
-import type { StoredFile } from '@brainoid/drive/contract';
+import type { StoredFile } from '@brainoid/drive-contract';
 import { formatLength } from '@brainoid/shared-web/parts/format.ts';
 import { type ReactNode, useState } from 'react';
 import { Link, useLocation } from 'react-router';

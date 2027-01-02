@@ -5,15 +5,15 @@ import {
   noteTitleSchema,
   type ProjectSummary,
   TYPE_NAME,
-} from '@brainoid/contract';
-import { toName } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { toName } from '@brainoid/notes-document';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, asc, eq, sql } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { linkSuggestions } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { findNoteByTitle, getNote, TYPES } from '../notes/notes.ts';
 import { holdRun, withAccess } from '../projects/access.ts';
+import { linkSuggestions } from '../schema.ts';
 
 /** エージェントが見つけた、つながりの提案。人が足すまでは、どの一覧にも影響しない。 */
 

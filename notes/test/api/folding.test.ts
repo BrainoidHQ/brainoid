@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { foldText, gramsOf, gramsToFind, makeSnippet, searchTerms } from '../src/notes/folding.ts';
+import {
+  foldText,
+  gramsOf,
+  gramsToFind,
+  makeSnippet,
+  searchTerms,
+} from '../../core/src/notes/folding.ts';
 
 const show = (body: string, query: string) =>
   makeSnippet(body, searchTerms(query))

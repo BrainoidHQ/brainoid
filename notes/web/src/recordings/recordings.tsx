@@ -1,4 +1,4 @@
-import { isMakingMinutes, type Member, type Recording } from '@brainoid/contract';
+import { isMakingMinutes, type Member, type Recording } from '@brainoid/notes-contract';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { formatLength, formatTime } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

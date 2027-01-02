@@ -1,9 +1,6 @@
+import { createAdminApp, createOperatorVerifier, parseAdminEnv } from '@brainoid/admin-api';
+import { log, openDatabase, parseDatabaseEnv, run } from '@brainoid/shared-server';
 import { serve } from '@hono/node-server';
-import { createOperatorVerifier } from './auth/iap.ts';
-import { openDatabase } from './db/client.ts';
-import { parseAdminEnv, parseDatabaseEnv } from './env.ts';
-import { createAdminApp } from './http/admin.ts';
-import { log, run } from './log.ts';
 
 run(async () => {
   const env = parseAdminEnv(process.env);

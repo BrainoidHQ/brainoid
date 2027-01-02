@@ -10,34 +10,10 @@ import { log } from './log.ts';
  * 保存が確定したときにだけ届く。台数が増えて足りなくなったら、
  * この1ファイルをMemorystoreに置き換える。
  */
-export type BusMessage =
-  /** 本文の更新を、この番号まで保存した。 */
-  | { type: 'updates'; noteId: string; seq: number }
-  /** タイトルが変わったか、ノートが消えた・戻った。 */
-  | { type: 'note'; noteId: string }
-  /** AIの返事の状態が変わった。 */
-  | { type: 'replies'; noteId: string }
-  /** この名前のノートにつながるノートが変わった。 */
-  | { type: 'links'; projectId: string; keys: string[] }
-  /** 参加者かプロジェクトが変わった。開いている人の権限を確かめ直す。 */
-  | { type: 'access'; projectId: string }
-  /** 運営する人が、この人の利用を止めた。開いている画面を、すべて確かめ直す。 */
-  | { type: 'person'; userId: string }
-  /** このログインを切った。同じログインで開いている画面を、すべて切る。 */
-  | { type: 'login'; loginId: string }
-  /** 全員をログアウトさせたか、サービスを止めた。開いている画面を、すべて確かめ直す。 */
-  | { type: 'everyone' }
-  | {
-      type: 'presence';
-      from: string;
-      noteId: string;
-      sessionId: string;
-      user: unknown;
-      cursor: unknown;
-    }
-  | { type: 'left'; from: string; noteId: string; sessionId: string }
-  /** このノートを開いた。いる人は、自分の場所を知らせてほしい。 */
-  | { type: 'who'; from: string; noteId: string };
+/** 知らせの種類。中身は、送る製品が決める。 */
+export interface BusMessage {
+  type: string;
+}
 
 const CHANNEL = 'brainoid';
 // NOTIFYで送れるのは8000バイトまで。
@@ -55,8 +31,8 @@ export interface Subscription {
   close(): Promise<void>;
 }
 
-export interface Listener {
-  onMessage(message: BusMessage): void;
+export interface Listener<Message extends BusMessage> {
+  onMessage(message: Message): void;
   /** つながるたびに呼ぶ。つながっていなかった間の連絡は届かないので、抜けを確かめること。 */
   onConnect(): void;
   /** 切れると呼ぶ。次につながるまで、連絡は届かない。 */
@@ -64,9 +40,9 @@ export interface Listener {
 }
 
 /** 連絡を受け取り続ける。切れたら、つなぎ直す。 */
-export async function subscribe(
+export async function subscribe<Message extends BusMessage>(
   openClient: () => Promise<pg.Client>,
-  { onMessage, onConnect, onDisconnect }: Listener,
+  { onMessage, onConnect, onDisconnect }: Listener<Message>,
 ): Promise<Subscription> {
   let client: pg.Client | undefined;
   let closed = false;
@@ -75,7 +51,7 @@ export async function subscribe(
     const next = await openClient();
     next.on('notification', ({ payload }) => {
       try {
-        onMessage(JSON.parse(payload ?? '') as BusMessage);
+        onMessage(JSON.parse(payload ?? '') as Message);
       } catch (err) {
         log.error({ err }, '通知を処理できませんでした');
       }

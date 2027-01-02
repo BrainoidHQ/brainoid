@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
-import { noteKey } from '@brainoid/contract';
+import { nameKey } from '@brainoid/shared-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, randomLetters } from '@brainoid/shared-server';
 import { desc, eq, inArray } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { retiredUsernames, usernames } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
-import { randomLetters } from '../random.ts';
+import { retiredUsernames, usernames } from './schema.ts';
 
 /** 利用者ごとのユーザー名。新しい順で、先頭が今の名前。 */
 export async function usernamesOf(
@@ -32,17 +31,17 @@ export async function ensureUsername(db: Queryable, userId: string): Promise<str
   if (current) return current;
   for (;;) {
     const name = `user-${randomLetters(6)}`;
-    const nameKey = noteKey(name);
+    const key = nameKey(name);
     const isMine = await db.transaction(async (tx) => {
       const [taken] = await tx
         .insert(usernames)
-        .values({ nameKey, name, userId })
+        .values({ nameKey: key, name, userId })
         .onConflictDoNothing()
         .returning();
       if (!taken) return false;
       // 退会した人の仮の名前と、たまたま同じになることもある。その名前は、本文に残っている。
-      if (!(await findRetired(tx, [nameKey])).length) return true;
-      await tx.delete(usernames).where(eq(usernames.nameKey, nameKey));
+      if (!(await findRetired(tx, [key])).length) return true;
+      await tx.delete(usernames).where(eq(usernames.nameKey, key));
       return false;
     });
     if (isMine) return name;
@@ -61,11 +60,11 @@ export async function changeUsername(
       `「${name}」は、運営者と間違えられやすいため使えません。別の名前を入力してください`,
     );
   }
-  const nameKey = noteKey(name);
+  const key = nameKey(name);
   await db.transaction(async (tx) => {
     const [saved] = await tx
       .insert(usernames)
-      .values({ nameKey, name, userId })
+      .values({ nameKey: key, name, userId })
       // 自分が前に使っていた名前なら、選び直せる。
       .onConflictDoUpdate({
         target: usernames.nameKey,
@@ -74,7 +73,7 @@ export async function changeUsername(
       })
       .returning();
     // 退会と同時に来ても、名前が空いてから、退会した人の名前だと気づけるように、あとから確かめる。
-    if (!saved || (await findRetired(tx, [nameKey])).length) {
+    if (!saved || (await findRetired(tx, [key])).length) {
       throw new AppError(
         'username_taken',
         `「${name}」は、すでに使われています。別の名前を入力してください`,
@@ -100,9 +99,9 @@ export async function retireUsernames(tx: Queryable, userId: string): Promise<vo
     .onConflictDoNothing();
 }
 
-/** 渡した名前のうち、だれかのユーザー名か、退会した人のユーザー名だったもの。`noteKey` の形で返す。 */
+/** 渡した名前のうち、だれかのユーザー名か、退会した人のユーザー名だったもの。`nameKey` の形で返す。 */
 export async function findUsernames(db: Queryable, names: readonly string[]): Promise<Set<string>> {
-  const keys = [...new Set(names.map(noteKey))];
+  const keys = [...new Set(names.map(nameKey))];
   if (!keys.length) return new Set();
   const rows = await db
     .select({ key: usernames.nameKey })
@@ -124,7 +123,7 @@ const hashName = (nameKey: string) => createHash('sha256').update(nameKey).diges
 
 /** 飾りの記号を足しただけの名前も、同じ名前とみなす。 */
 const plain = (name: string) =>
-  noteKey(name)
+  nameKey(name)
     .normalize('NFKD')
     .replace(/[\p{M}_-]+/gu, '');
 

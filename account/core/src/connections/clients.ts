@@ -1,6 +1,6 @@
+import { CLIENT_ID_MAX, type ConnectingApp } from '@brainoid/account-contract';
 import { getPublic, readBytes } from '@brainoid/shared-server';
 import { z } from 'zod';
-import { CLIENT_ID_MAX, type ConnectingApp } from './contract.ts';
 
 /**
  * つなごうとしている外部のアプリが、だれなのかを確かめる。

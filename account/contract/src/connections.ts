@@ -87,3 +87,13 @@ export interface ConnectionList {
   /** アプリに登録してもらう、入口のアドレス。 */
   address: string;
 }
+
+// ---- 場所 ----
+
+/** 本人が、外部のアプリに許可を出す画面。Accountのアドレスにある。 */
+export const CONNECT_PATH = '/connect';
+/** 外部のAIが、ノートを読みに来るところ。Notesのアドレスにある。 */
+export const MCP_PATH = '/mcp';
+/** アプリが最初に読む、つなぎ方の説明の場所。 */
+export const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource';
+export const MCP_METADATA_PATH = `${RESOURCE_METADATA_PATH}${MCP_PATH}`;

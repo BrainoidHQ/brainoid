@@ -1,4 +1,4 @@
-import type { ConnectableProject } from '@brainoid/account/contract';
+import type { ConnectableProject } from '@brainoid/account-contract';
 
 const REASONS = {
   ai_off: 'AIを使わない設定になっています',

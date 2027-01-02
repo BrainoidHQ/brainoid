@@ -1,5 +1,5 @@
-import type { Database } from '../db/client.ts';
-import { log } from '../log.ts';
+import type { Database } from '@brainoid/shared-server';
+import { log } from '@brainoid/shared-server';
 import { findUnindexed, indexNote } from './indexing.ts';
 
 const BATCH = 50;

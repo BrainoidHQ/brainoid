@@ -1,8 +1,8 @@
+import { PLUS_MONTHS_MAX, type Plus } from '@brainoid/account-contract';
 import { and, eq, gt, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { accounts } from '../balance/schema.ts';
 import type { Queryable } from '../database.ts';
 import { cards } from '../payments/schema.ts';
-import { PLUS_MONTHS_MAX, type Plus } from './contract.ts';
 
 /**
  * 会費のBrainoid Plusを、いま使えるか、いつまで使えるか。

@@ -1,25 +1,40 @@
-import type { NoteChange, NoteKind, ProjectSummary, ReplyProblem } from '@brainoid/contract';
-import { parseMarkdown, referencesOf } from '@brainoid/document';
-import { type AskedDocument, readDocument } from '@brainoid/document/server';
+import type { NoteChange, NoteKind, ProjectSummary, ReplyProblem } from '@brainoid/notes-contract';
+import type { FindPicture, Place } from '@brainoid/notes-core';
+import {
+  AGENT_REPLY_SYSTEM,
+  AGENT_SYSTEM,
+  AgentHands,
+  AgentReply,
+  agentStatus,
+  agentTools,
+  buildAgentPrompt,
+  contextLimit,
+  type FillTask,
+  findAgent,
+  gatherContext,
+  getNote,
+  isPublished,
+  isTriggered,
+  listEmptyProperties,
+  loadDocument,
+  type Model,
+  ModelError,
+  type Run,
+  type RunResult,
+  readAgentNote,
+  recordReads,
+  renewRun,
+  SeenUrls,
+  Talk,
+  TooLong,
+  webFor,
+} from '@brainoid/notes-core';
+import { agentRuns, linkSuggestions, notes } from '@brainoid/notes-core/schema';
+import { parseMarkdown, referencesOf } from '@brainoid/notes-document';
+import { type AskedDocument, readDocument } from '@brainoid/notes-document/server';
+import type { Database } from '@brainoid/shared-server';
+import { log } from '@brainoid/shared-server';
 import { desc, eq, inArray, sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { agentRuns, linkSuggestions, notes } from '../db/schema.ts';
-import { log } from '../log.ts';
-import { loadDocument } from '../notes/content.ts';
-import { listEmptyProperties } from '../notes/filling.ts';
-import { getNote } from '../notes/notes.ts';
-import { isPublished } from '../notes/publishing.ts';
-import { AgentReply } from './agent-reply.ts';
-import { AgentHands, agentTools, type FillTask } from './agent-tools.ts';
-import { agentStatus, findAgent, isTriggered, readAgentNote } from './agents.ts';
-import { contextLimit, gatherContext } from './context.ts';
-import { type Model, ModelError } from './model.ts';
-import type { FindPicture } from './pictures.ts';
-import { AGENT_REPLY_SYSTEM, AGENT_SYSTEM, buildAgentPrompt } from './prompt.ts';
-import { type Run, type RunResult, recordReads, renewRun, TooLong } from './runs.ts';
-import { Talk } from './talk.ts';
-import { SeenUrls, webFor } from './web.ts';
-import type { Place } from './work.ts';
 
 export const AGENT_TIME_LIMIT_MS = 8 * 60_000;
 const CHECK_INTERVAL_MS = 1_000;

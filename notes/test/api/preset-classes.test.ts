@@ -1,14 +1,12 @@
 import {
-  type Me,
   type NoteClass,
   type NoteList,
   type NoteSummary,
   PRESET_CLASSES,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote } from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
 import {
   alice,
   asking,
@@ -21,7 +19,8 @@ import {
   ok,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
 
 useApi();
 

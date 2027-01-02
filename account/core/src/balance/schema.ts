@@ -1,3 +1,4 @@
+import { CREDIT_KINDS } from '@brainoid/account-contract';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -13,7 +14,6 @@ import {
 } from 'drizzle-orm/pg-core';
 import { v7 as uuidv7 } from 'uuid';
 import { account } from '../database.ts';
-import { CREDIT_KINDS } from './contract.ts';
 
 /** AIの残高の表。 */
 

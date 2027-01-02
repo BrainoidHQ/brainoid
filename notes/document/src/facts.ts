@@ -8,7 +8,7 @@ import {
   PROPERTY_VALUE_MAX,
   PROPERTY_VALUES_MAX,
   type PropertyDefinition,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import type * as Y from '@y/y';
 import { readImage } from './images.ts';
 import { isRelationName, isUrl, linkedTitles, renameLinks } from './references.ts';

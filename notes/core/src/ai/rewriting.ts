@@ -1,17 +1,18 @@
 import { randomUUID } from 'node:crypto';
-import type { ProjectSummary, Rewrite, RewriteRequest } from '@brainoid/contract';
-import { tidyRewrite } from '@brainoid/document';
+import type { ProjectSummary, Rewrite, RewriteRequest } from '@brainoid/notes-contract';
+import { tidyRewrite } from '@brainoid/notes-document';
+import type { Database } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, eq } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { agentRuns, rewrites } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { getNote } from '../notes/notes.ts';
 import { withAccess } from '../projects/access.ts';
+import { agentRuns, rewrites } from '../schema.ts';
 import { requireAi } from './agents.ts';
 import { readText } from './context.ts';
 import type { Model } from './model.ts';
 import { runInPrivate } from './private-talk.ts';
 import { buildRewritePrompt, REWRITE_SYSTEM } from './prompt.ts';
+import type { Place } from './runs.ts';
 import {
   type AskingDependencies,
   giveUpAbandoned,
@@ -24,7 +25,6 @@ import {
   requireRoom,
 } from './runs.ts';
 import { Talk } from './talk.ts';
-import type { Place } from './work.ts';
 
 /**
  * 選んだ文章を、AIが直した案を作る。

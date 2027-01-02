@@ -1,4 +1,4 @@
-import { ICON_SUFFIX, NOTE_TITLE_MAX, noteKey } from '@brainoid/contract';
+import { ICON_SUFFIX, NOTE_TITLE_MAX, noteKey } from '@brainoid/notes-contract';
 import { trimEndOf } from './trim.ts';
 
 /**

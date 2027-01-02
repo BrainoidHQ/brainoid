@@ -1,4 +1,4 @@
-import type { Utterance } from '@brainoid/contract';
+import type { Utterance } from '@brainoid/notes-contract';
 
 /** 分けて文字にした録音を、1つの会話につなぎ直す。時刻は、どれも録音の始まりからの秒数。 */
 

@@ -1,4 +1,4 @@
-import { DOCUMENT_FORMAT, NO_FACTS, type NoteFacts, noteKey } from '@brainoid/contract';
+import { DOCUMENT_FORMAT, NO_FACTS, type NoteFacts, noteKey } from '@brainoid/notes-contract';
 import { DEFAULT_ROOT_NAME } from '@lexical/y';
 import { createYWriter, editYState, readYState, seedYState } from '@lexical/y/headless';
 import { createYDoc, prepareYRoom } from '@lexical/y/server';

@@ -1,4 +1,4 @@
-import type { SyncTicket } from '@brainoid/account/contract';
+import type { StartedImage, StartImage, StorageUse } from '@brainoid/drive-contract';
 import type {
   Agent,
   AgentCheck,
@@ -37,17 +37,15 @@ import type {
   SavedPage,
   SavePage,
   SearchPage,
-  StartedImage,
   StartedRecording,
-  StartImage,
   StartRecording,
-  StorageUse,
+  SyncTicket,
   TaskList,
   TickTask,
   TidiedField,
   Transcript,
   UndoneRun,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { request, send } from '@brainoid/shared-web/api.ts';
 import { getTerms } from '@brainoid/shared-web/terms.ts';
 

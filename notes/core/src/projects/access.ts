@@ -1,7 +1,8 @@
-import type { ProjectSummary, Role } from '@brainoid/contract';
+import type { ProjectSummary, Role } from '@brainoid/notes-contract';
+import type { Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { type SQL, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { AppError, projectNotFound } from '../http/errors.ts';
+import { projectNotFound } from './missing.ts';
 
 /**
  * 書き換えが済むまで、権限が変わらないように押さえておく。
@@ -26,7 +27,7 @@ export const heldByPerson = (userId: string, projectId: string | SQL) => sql`
  * AIがこの仕事を続けてよいか。頼んだ人が、いまも参加していること。
  * エージェントなら、承認した人が、いまも所有者であること。指示を確かめているだけなら、頼んだ人が所有者であること。
  * 自動で整えているなら、オンのままで、オンにした人が、いまも所有者であること。
- * 運営する人がAIを止めたら（guard/pauses.ts）、どの仕事も続けない。
+ * 運営する人がAIを止めたら（account/core/src/guard/pauses.ts）、どの仕事も続けない。
  */
 const standing = (runId: string | SQL) => sql`
   select run.project_id from agent_runs run

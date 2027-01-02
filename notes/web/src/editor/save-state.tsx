@@ -1,4 +1,4 @@
-import { $readLines, type ConnectionStatus, formatMarkdown } from '@brainoid/document';
+import { $readLines, type ConnectionStatus, formatMarkdown } from '@brainoid/notes-document';
 import type { YStatus } from '@lexical/y';
 import type { LexicalEditor } from 'lexical';
 import { useEffect, useState } from 'react';

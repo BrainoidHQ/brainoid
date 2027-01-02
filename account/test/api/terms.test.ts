@@ -1,8 +1,9 @@
-import type { CreatedCoupon } from '@brainoid/account/contract';
-import type { CreatedInvite, Me, ProjectSummary, Terms } from '@brainoid/contract';
+import type { CreatedCoupon } from '@brainoid/account-contract';
+import { termsOf } from '@brainoid/account-core';
+import type { CreatedInvite, ProjectSummary } from '@brainoid/notes-contract';
+import type { Me, Terms } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { termsOf } from '../src/auth/terms.ts';
-import type { createApp } from '../src/http/app.ts';
+import type { createApp } from '../../../app/src/parts/site.ts';
 import {
   alice,
   bob,
@@ -16,7 +17,7 @@ import {
   signToken,
   startApi,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 useApi();
 

@@ -1,4 +1,4 @@
-import { $codeBlocks, $isNumberLineNode, $lines, countNumbers } from '@brainoid/document';
+import { $codeBlocks, $isNumberLineNode, $lines, countNumbers } from '@brainoid/notes-document';
 import type { LexicalEditor } from 'lexical';
 import { languageLabel } from '../parts/code-tokens.ts';
 

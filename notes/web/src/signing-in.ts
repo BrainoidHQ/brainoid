@@ -1,4 +1,4 @@
-import { LOGIN_FAILED } from '@brainoid/account/contract';
+import { LOGIN_FAILED } from '@brainoid/shared-contract';
 
 /** ログインを選んだページ。ほかのアドレスへ行って戻るまで、このタブに覚えておく。 */
 const STORED = 'brainoid-signing-in';

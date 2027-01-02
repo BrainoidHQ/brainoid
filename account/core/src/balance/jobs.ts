@@ -1,6 +1,6 @@
+import { AUTO_LIMIT_YEN, AUTO_RESERVE_YEN, type CreditKind } from '@brainoid/account-contract';
 import { and, arrayOverlaps, asc, eq, gt, inArray, type SQL, sql } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
-import { AUTO_LIMIT_YEN, AUTO_RESERVE_YEN, type CreditKind } from './contract.ts';
 import { dayStart, hasBalance, isUsable, lockHolds, MICRO, monthStart, type Policy } from './db.ts';
 import { accounts, credits, entries, jobs } from './schema.ts';
 

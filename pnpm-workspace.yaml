@@ -1,10 +1,11 @@
 packages:
-  - notes/apps/*
-  - notes/packages/*
-  - notes/e2e
   - account/*
   - admin/*
+  - app
+  - app/pages
+  - app/test
   - drive/*
+  - notes/*
   - shared/*
 saveExact: true
 engineStrict: true

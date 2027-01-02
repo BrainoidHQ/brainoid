@@ -1,15 +1,15 @@
-import type { Terms } from '@brainoid/contract';
+import type { Terms } from '@brainoid/shared-contract';
+import type { Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, eq } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { agreements } from '../db/schema.ts';
-import type { ServerEnv } from '../env.ts';
-import { AppError } from '../http/errors.ts';
+import type { SignupEnv } from '../env.ts';
+import { agreements } from './schema.ts';
 
 /**
  * 利用規約とプライバシーポリシーへの同意。だれが、いつ、どの版に同意したかを残す。
  * 決めていないサーバーでは、何も尋ねず、何も残さない。
  */
-export type TermsPolicy = Pick<ServerEnv, 'TERMS'>;
+export type TermsPolicy = Pick<SignupEnv, 'TERMS'>;
 
 const japaneseDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo' });
 

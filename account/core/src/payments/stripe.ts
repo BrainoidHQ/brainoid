@@ -1,9 +1,9 @@
+import type { PaymentState } from '@brainoid/account-contract';
 import Stripe from 'stripe';
-import type { PaymentState } from './contract.ts';
 
 /** Stripeとのつなぎ目。Stripeの言葉から、このサービスの言葉への言い換えを、ここにまとめる。 */
 
-/** Stripeに置いた商品の番号。infra/stripe.sh が、この番号で作る。 */
+/** Stripeに置いた商品の番号。account/infra/stripe.sh が、この番号で作る。 */
 export const PLUS_PRODUCT = 'brainoid-plus';
 export const BALANCE_PRODUCT = 'brainoid-ai-balance';
 /** 引き落としの失敗や、知らせの遅れがあっても、この日数はPlusのままにする。 */

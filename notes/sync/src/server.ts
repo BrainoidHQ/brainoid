@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { Socket } from 'node:net';
 import type { Duplex } from 'node:stream';
-import { findAlive, type Login } from '@brainoid/account';
+import type { Administration } from '@brainoid/account-core';
+import {
+  findAlive,
+  findUser,
+  isPaused,
+  LIMITS,
+  type Limits,
+  type Login,
+  Refusals,
+  writtenToday,
+} from '@brainoid/account-core';
 import {
   CLOSE,
   type ClientMessage,
@@ -12,24 +22,29 @@ import {
   MAX_UPDATE_BYTES,
   type PresenceUser,
   SYNC_PATH,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import {
+  CatchingUp,
+  findUnsearchable,
+  indexNote,
+  type NotesMessage,
+  publish,
+  rewriteOldLinks,
+  stopWork,
+} from '@brainoid/notes-core';
+import { notes } from '@brainoid/notes-core/schema';
+import type { DatabaseHandle } from '@brainoid/shared-server';
+import {
+  AppError,
+  log,
+  Meter,
+  type Subscription,
+  subscribe,
+  Turns,
+  visitorFrom,
+} from '@brainoid/shared-server';
 import { and, inArray } from 'drizzle-orm';
 import { type RawData, type WebSocket, WebSocketServer } from 'ws';
-import { type Administration, findUser } from '../auth/users.ts';
-import { type BusMessage, publish, type Subscription, subscribe } from '../bus.ts';
-import type { DatabaseHandle } from '../db/client.ts';
-import { notes } from '../db/schema.ts';
-import { isPaused } from '../guard/pauses.ts';
-import { AppError } from '../http/errors.ts';
-import { LIMITS, type Limits } from '../limits/limits.ts';
-import { Meter, Turns } from '../limits/meter.ts';
-import { Refusals } from '../limits/refusals.ts';
-import { visitorFrom } from '../limits/visitor.ts';
-import { writtenToday } from '../limits/writing.ts';
-import { log } from '../log.ts';
-import { CatchingUp } from '../notes/catching-up.ts';
-import { findUnsearchable, indexNote } from '../notes/indexing.ts';
-import { rewriteOldLinks } from '../notes/notes.ts';
 import { findOpenableNote, toPresenceUser } from './access.ts';
 import { Room, type Session } from './room.ts';
 import { Shelf } from './shelf.ts';
@@ -153,7 +168,7 @@ export class SyncServer {
     this.database = database;
     this.admit = admit;
     this.catchingUp = new CatchingUp(database.db);
-    this.refusals = new Refusals(database.db, policy);
+    this.refusals = new Refusals(database.db, policy, stopWork);
     this.limits = limits;
     this.ipHeader = ipHeader;
     this.connects = new Meter(limits.connect);
@@ -185,7 +200,7 @@ export class SyncServer {
   }
 
   async start(port: number): Promise<number> {
-    this.subscription = await subscribe(this.database.openClient, {
+    this.subscription = await subscribe<NotesMessage>(this.database.openClient, {
       onMessage: (message) => this.hear(message),
       onConnect: () => this.checkMissed(),
       onDisconnect: () => {
@@ -530,14 +545,14 @@ export class SyncServer {
 
   // ---- ほかのサーバーとの連絡 ----
 
-  private tell(message: BusMessage): void {
+  private tell(message: NotesMessage): void {
     const told = publish(this.database.db, message)
       .catch((err: unknown) => log.warn({ err }, 'ほかのサーバーに通知できませんでした'))
       .finally(() => this.telling.delete(told));
     this.telling.add(told);
   }
 
-  private hear(message: BusMessage): void {
+  private hear(message: NotesMessage): void {
     if (message.type === 'access') {
       void this.recheck(({ projectId }) => projectId === null || projectId === message.projectId);
       return;

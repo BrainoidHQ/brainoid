@@ -3,7 +3,7 @@ import {
   type NoteKind,
   type NoteSummary,
   type SearchResult,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { formatDate } from '@brainoid/shared-web/parts/format.ts';
 import { Link } from 'react-router';
 import { notePath } from '../links.ts';

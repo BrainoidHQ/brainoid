@@ -1,6 +1,6 @@
+import type { Service } from '@brainoid/shared-contract';
 import { and, desc, eq, gt, inArray, isNull, lt, or, type SQL } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
-import type { Service } from '../login/contract.ts';
 import { challengeOf } from '../login/logins.ts';
 import { createToken, hashToken } from '../tokens.ts';
 import { accessTokens, connectionCodes, connections, refreshTokens } from './schema.ts';

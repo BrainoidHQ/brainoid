@@ -1,4 +1,4 @@
-import { $relationRange } from '@brainoid/document';
+import { $relationRange } from '@brainoid/notes-document';
 import {
   $getNodeByKey,
   $isParagraphNode,

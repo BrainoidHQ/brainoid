@@ -1,27 +1,18 @@
+import type { Withdrawal } from '@brainoid/account-contract';
 import {
   balancesOf,
   type Cashier,
-  closeAccount,
   depositsOf,
-  endAllConnections,
-  endAllLogins,
-  endPayment,
+  eraseUser,
+  holdUser,
   type Identity,
+  keepWriting,
+  requireFreshSignIn,
   showPlus,
-} from '@brainoid/account';
-import type { Withdrawal } from '@brainoid/contract';
-import { removeProjectFiles } from '@brainoid/drive';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
-import { active } from '../ai/runs.ts';
-import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, projectMembers, projects, rewrites, users } from '../db/schema.ts';
-import { handOverProjectFiles } from '../files/files.ts';
-import { AppError } from '../http/errors.ts';
-import { keepWriting } from '../limits/writing.ts';
-import { cutLogins } from './signing-out.ts';
-import { retireUsernames } from './usernames.ts';
-import { holdUser, requireFreshSignIn } from './users.ts';
+} from '@brainoid/account-core';
+import { leaveProjects, sortOwned } from '@brainoid/notes-core';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { sql } from 'drizzle-orm';
 
 /**
  * 退会。その人の情報と、その人だけのものを、すぐに消す。元には戻せない。
@@ -37,7 +28,7 @@ export async function previewWithdrawal(db: Queryable, userId: string): Promise<
   const { vanishing, blocking } = await sortOwned(db, userId);
   const plus = await showPlus(db, userId);
   const deposits = await depositsOf(db, userId);
-  const toShown = ({ slug, name }: Owned) => ({ slug, name });
+  const toShown = ({ slug, name }: { slug: string; name: string }) => ({ slug, name });
   return {
     vanishing: vanishing.map(toShown),
     blocking: blocking.map(toShown),
@@ -57,98 +48,12 @@ export async function withdraw(
   requireFreshSignIn(identity);
   const user = await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('statement_timeout', ${TIME_LIMIT}, true)`);
-    // 確かめてから消すまでの間に、新しく作ったり、誰かが参加したり、所有者が抜けたりしないようにする。
+    // 確かめてから消すまでの間に、新しく作ったりしないようにする。
     // 利用を止められた人は、退会できない。登録し直せば、また使えてしまう。
     const leaving = await holdUser(tx, userId, 'update');
-    const joined = await tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(
-        inArray(
-          projects.id,
-          tx
-            .select({ id: projectMembers.projectId })
-            .from(projectMembers)
-            .where(eq(projectMembers.userId, userId)),
-        ),
-      )
-      .orderBy(asc(projects.id))
-      .for('update');
-
-    const { vanishing, blocking } = await sortOwned(tx, userId);
-    if (blocking.length) {
-      const names = blocking.map(({ name }) => `「${name}」`).join('');
-      throw new AppError(
-        'last_owner',
-        `${names}の所有者はあなただけです。先に、ほかの人を所有者にするか、プロジェクトを削除してください`,
-      );
-    }
-
-    // 変更案は、頼んだ人にだけ見せるもの。会話は、下で人と一緒に消える。
-    const own = eq(agentRuns.userId, userId);
-    await tx
-      .delete(rewrites)
-      .where(inArray(rewrites.runId, tx.select({ id: agentRuns.id }).from(agentRuns).where(own)));
-    await tx.update(agentRuns).set({ stopRequested: true }).where(and(own, active));
-
-    const isVanishing = inArray(
-      projects.id,
-      vanishing.map(({ id }) => id),
-    );
-    await tx.delete(projects).where(isVanishing);
-    await removeProjectFiles(
-      tx,
-      vanishing.map(({ id }) => id),
-    );
-    const gone = new Set(vanishing.map(({ id }) => id));
-    await handOverProjectFiles(
-      tx,
-      userId,
-      joined.flatMap(({ id }) => (gone.has(id) ? [] : [id])),
-    );
-    await retireUsernames(tx, userId);
-    await tx.delete(users).where(eq(users.id, userId));
-    await cutLogins(tx, (inner) => endAllLogins(inner, identity.uid));
-    await endAllConnections(tx, identity.uid);
-    // 取り消せないので、ほかのことが済んでから頼む。止められなければ、退会そのものをやめる。
-    await endPayment(tx, cashier, userId);
-    // 増減の記録は、だれのものかがすぐにはわからない形で残る。登録し直しても、お試しを2度は渡さない。
-    await closeAccount(tx, userId);
-    for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
+    await leaveProjects(tx, userId);
+    await eraseUser(tx, cashier, identity, userId);
     return leaving;
   });
   await keepWriting(db, user);
-}
-
-type Owned = { id: string; slug: string; name: string };
-
-/** 自分だけが所有者のプロジェクトを、一緒に消すものと、先に片付けてもらうものに分ける。 */
-async function sortOwned(
-  db: Queryable,
-  userId: string,
-): Promise<{ vanishing: Owned[]; blocking: Owned[] }> {
-  const others = sql`from ${projectMembers} as other
-    where other.project_id = ${projects.id} and other.user_id <> ${userId}`;
-  const rows = await db
-    .select({
-      id: projects.id,
-      slug: projects.slug,
-      name: projects.name,
-      // 削除したものは、元に戻せる人がいなくなる。ほかの参加者にも、もう見えていない。
-      isVanishing: sql<boolean>`${projects.deletedAt} is not null or not exists (select 1 ${others})`,
-    })
-    .from(projects)
-    .innerJoin(projectMembers, eq(projectMembers.projectId, projects.id))
-    .where(
-      and(
-        eq(projectMembers.userId, userId),
-        eq(projectMembers.role, 'owner'),
-        sql`not exists (select 1 ${others} and other.role = 'owner')`,
-      ),
-    )
-    .orderBy(asc(projectMembers.joinedAt), asc(projects.id));
-  return {
-    vanishing: rows.filter((row) => row.isVanishing),
-    blocking: rows.filter((row) => !row.isVanishing),
-  };
 }

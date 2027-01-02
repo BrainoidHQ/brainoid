@@ -1,4 +1,4 @@
-import { noteKey, type PublicNote, type PublicProject } from '@brainoid/contract';
+import { noteKey, type PublicNote, type PublicProject } from '@brainoid/notes-contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { getContactEmail } from '@brainoid/shared-web/contact.ts';
 import { ContactLink } from '@brainoid/shared-web/parts/contact-link.tsx';

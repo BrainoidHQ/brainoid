@@ -1,8 +1,8 @@
+import { users } from '@brainoid/account-core';
 import { sql } from 'drizzle-orm';
 import { expect, it } from 'vitest';
-import { users } from '../src/db/schema.ts';
-import { describeError } from '../src/log.ts';
-import { database, useApi } from './setup.ts';
+import { describeError } from '../../../shared/server/src/log.ts';
+import { database, useApi } from '../setup.ts';
 
 useApi();
 

@@ -1,4 +1,4 @@
-import type { Allowance } from './meter.ts';
+import type { Allowance } from '@brainoid/shared-server';
 
 /**
  * 1人や少数の相手に、サービスを止められたり、費用を膨らまされたりしないための上限。

@@ -1,7 +1,13 @@
 import { readdir, rm } from 'node:fs/promises';
 import { expect, type Page, test } from '@playwright/test';
-import { choose, draw, expectShown, figures, give, IMAGE } from './pictures.ts';
-import { DRIVE_URL, FILES_DIR } from './playwright.config.ts';
+import {
+  choose,
+  draw,
+  expectShown,
+  figures,
+  give,
+  IMAGE,
+} from '../../../app/test/browser/pictures.ts';
 import {
   body,
   entrance,
@@ -15,7 +21,8 @@ import {
   start,
   startSync,
   stored,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { DRIVE_URL, FILES_DIR } from '../../../app/test/playwright.config.ts';
 
 /** Brainoid Driveの画面。ノートに画像を入れるところは、note-images.e2e.tsで見る。 */
 

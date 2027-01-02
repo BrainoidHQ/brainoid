@@ -5,8 +5,8 @@ import {
   namedDays,
   noteKey,
   noteTitleSchema,
-} from '@brainoid/contract';
-import { $completeLink } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { $completeLink } from '@brainoid/notes-document';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
 import { useCallback } from 'react';

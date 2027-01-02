@@ -1,4 +1,5 @@
-import type { ProjectSummary, PublicConfig } from '@brainoid/contract';
+import type { ProjectSummary } from '@brainoid/notes-contract';
+import type { PublicConfig } from '@brainoid/shared-contract';
 import { serverHasAi } from '@brainoid/shared-web/ai.ts';
 
 let server = { recordings: false, tidying: false };

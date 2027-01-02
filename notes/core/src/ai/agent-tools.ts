@@ -7,7 +7,7 @@ import {
   patienceFor,
   SCHEDULE_EXAMPLES,
   SCHEDULE_TIMES_MAX,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   formatMarkdown,
   imageText,
@@ -23,18 +23,26 @@ import {
   textLine,
   tidyAgentLines,
   withoutLinks,
-} from '@brainoid/document';
-import type { Database } from '../db/client.ts';
+} from '@brainoid/notes-document';
+import type { Database } from '@brainoid/shared-server';
 import { fillProperty } from '../notes/filling.ts';
 import { findNoteByTitle } from '../notes/notes.ts';
 import { createProvisionalNote } from '../notes/provisional.ts';
 import type { Tool, ToolCall } from './model.ts';
-import type { FindPicture } from './pictures.ts';
 import { clean, RECENT_NOTES, TOOLS } from './prompt.ts';
 import type { Run } from './runs.ts';
 import { suggestLink } from './suggestions.ts';
 import { readWithTool, type ToolOutcome, textOf } from './tools.ts';
 import { ALLOW_URL, READS_MAX, type SeenUrls } from './web.ts';
+
+/** Webのページの持ち主が、紹介するときに使ってほしいと書いた画像。 */
+export interface Picture {
+  url: string;
+  /** ページの題。違う本の画像でないかを、AIが確かめる。 */
+  title: string;
+}
+/** 画像がないか、読めなければnull。 */
+export type FindPicture = (pageUrl: string, signal: AbortSignal) => Promise<Picture | null>;
 
 const BODY_MAX = 20_000;
 const SUGGESTIONS_MAX = 20;

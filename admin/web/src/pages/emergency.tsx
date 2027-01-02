@@ -1,4 +1,4 @@
-import { PAUSABLE, type Pausable, type Pause } from '@brainoid/contract';
+import { PAUSABLE, type Pausable, type Pause } from '@brainoid/account-contract';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { formatTime } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

@@ -1,4 +1,4 @@
-import { type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/contract';
+import { type NoteFacts, noteKey, WHEN_RELATIONS } from '@brainoid/notes-contract';
 import { formatFacts, maskedLine, takeFacts } from './fact-lines.ts';
 import { joinSpans, type Line, lineText, mapSpans, replaceText, type Span } from './lines.ts';
 import { formatMarkdown, parseMarkdown } from './markdown.ts';

@@ -1,4 +1,4 @@
-import type { PlusPayment } from '../payments/contract.ts';
+import type { PlusPayment } from './payments.ts';
 
 /** Brainoid Plusについて、APIと画面が共有する約束。会費と、どれだけ広く使えるかは、サーバーの設定で決める。 */
 

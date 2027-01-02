@@ -1,17 +1,23 @@
+import { users } from '@brainoid/account-core';
 import {
   PROJECT_RETENTION_DAYS,
   PROJECT_SLUGS_MAX,
   type ProjectSummary,
   slugSchema,
   type updateProjectSchema,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import {
+  AppError,
+  type Database,
+  isUniqueViolation,
+  type Queryable,
+  randomLetters,
+} from '@brainoid/shared-server';
 import { and, asc, count, eq, exists, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import type { z } from 'zod';
 import { publish } from '../bus.ts';
-import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
-import { notes, projectMembers, projectSlugs, projects, users } from '../db/schema.ts';
-import { AppError, projectNotFound } from '../http/errors.ts';
-import { randomLetters } from '../random.ts';
+import { notes, projectMembers, projectSlugs, projects } from '../schema.ts';
+import { projectNotFound } from './missing.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 const SLUG_CONSTRAINT = 'project_slugs_pkey';
@@ -53,6 +59,18 @@ export async function listProjects(db: Queryable, userId: string): Promise<Proje
     )
     .orderBy(asc(projectMembers.joinedAt), asc(projects.id));
   return rows.map(toSummary);
+}
+
+/** プロジェクトの、いまのURLの名前。参加者かどうかは確かめない。なければundefined。 */
+export async function findPlace(
+  db: Queryable,
+  projectId: string,
+): Promise<{ slug: string; deletedAt: Date | null } | undefined> {
+  const [place] = await db
+    .select({ slug: projects.slug, deletedAt: projects.deletedAt })
+    .from(projects)
+    .where(eq(projects.id, projectId));
+  return place;
 }
 
 export interface FindOptions {

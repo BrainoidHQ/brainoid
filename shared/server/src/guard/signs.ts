@@ -1,5 +1,5 @@
-import { InnerAddressError } from '@brainoid/shared-server';
 import { type Allowance, Meter } from '../limits/meter.ts';
+import { InnerAddressError } from '../public-fetch.ts';
 import { alarm } from './alarms.ts';
 
 /**

@@ -1,84 +1,29 @@
+import { depositSchema, openPaymentSchema, type PaymentPage } from '@brainoid/account-contract';
+import type { AppEnv, BalanceEnv, Entrance } from '@brainoid/account-core';
 import {
   type Card,
-  type Cashier,
   catchUp,
-  connectStripe,
+  ensureAccount,
   openPayment,
   PaymentError,
-  type Report,
   receiveDeposits,
   receiveEvent,
   refreshPayment,
   showPlus,
   startDeposit,
   startPlus,
-} from '@brainoid/account';
-import { depositSchema, openPaymentSchema, type PaymentPage } from '@brainoid/account/contract';
-import type { PublicConfig } from '@brainoid/contract';
-import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { ensureAccount } from '../ai/spending.ts';
-import type { Database } from '../db/client.ts';
-import type { AdminEnv, ServerEnv } from '../env.ts';
-import { plusOffer } from '../files/space.ts';
-import { log } from '../log.ts';
-import type { AppEnv } from './app.ts';
-import { AppError } from './errors.ts';
-import type { HttpLimits } from './limiting.ts';
-import { readJson } from './reading.ts';
+} from '@brainoid/account-core';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, readJson } from '@brainoid/shared-server';
+import { type Context, Hono } from 'hono';
 
 /** カードでの支払いの入口。支払いそのものはAccount（account/core）が持ち、ここでは、設定と、だれが頼んだかだけを渡す。 */
 
-const report: Report = (details, message) => log.error(details, message);
-
-/** 支払いを止めるのに要るもの。Stripeの設定がなければnull。 */
-export const connectCashier = ({
-  STRIPE_SECRET_KEY: key,
-  STRIPE_API_URL,
-  ACCOUNT_URL,
-}: Pick<AdminEnv, 'STRIPE_SECRET_KEY' | 'STRIPE_API_URL' | 'ACCOUNT_URL'>): Cashier | null =>
-  key
-    ? {
-        stripe: connectStripe(key, STRIPE_API_URL),
-        accountUrl: new URL(ACCOUNT_URL).origin,
-        report,
-      }
-    : null;
-
-/** カードで払ってもらうのに要るもの。設定がなければnullで、申し込みも入金もできない。 */
-export function connectCard(env: ServerEnv): Card | null {
-  const cashier = connectCashier(env);
-  const { STRIPE_WEBHOOK_SECRET: webhookSecret, STRIPE_PORTAL: portal, DISCLOSURE_URL } = env;
-  if (!cashier || !webhookSecret || !portal) return null;
-  return {
-    ...cashier,
-    webhookSecret,
-    portal,
-    plus: plusOffer(env),
-    disclosureUrl: DISCLOSURE_URL ?? null,
-  };
-}
-
-/** 画面に伝える、支払いのこと。 */
-export const describePayments = (env: ServerEnv): PublicConfig['payments'] =>
-  env.STRIPE_SECRET_KEY
-    ? {
-        disclosureUrl: env.DISCLOSURE_URL ?? null,
-        isTest: env.STRIPE_SECRET_KEY.includes('_test_'),
-      }
-    : null;
-
-export const paymentFailed = ({ reason, message }: PaymentError) =>
-  new AppError(reason === 'refused' ? 'bad_request' : 'payment_unavailable', message);
-
-export interface PaymentDependencies {
+export interface PaymentDependencies
+  extends Pick<Entrance, 'limited' | 'members' | 'unlessPaused'> {
   db: Database;
-  env: ServerEnv;
+  env: BalanceEnv;
   card: Card | null;
-  limited: HttpLimits;
-  /** ログインしている、登録済みの人だけを通す。 */
-  members: readonly [MiddlewareHandler<AppEnv>, MiddlewareHandler<AppEnv>];
-  /** 運営する人が、カードでの支払いを止めていない間だけ通す。 */
-  open: MiddlewareHandler;
 }
 
 /** Brainoid Plusの様子。払うはずの日を過ぎていれば、Stripeに聞き直してから返す。 */
@@ -89,7 +34,16 @@ export const plusRoutes = ({ db, card, members }: PaymentDependencies) =>
     return c.json(await showPlus(db, id));
   });
 
-export function paymentRoutes({ db, env, card, limited, members, open }: PaymentDependencies) {
+export function paymentRoutes({
+  db,
+  env,
+  card,
+  limited,
+  members,
+  unlessPaused,
+}: PaymentDependencies) {
+  /** 運営する人が、カードでの支払いを止めていない間だけ通す。 */
+  const open = unlessPaused('payments');
   const needCard = () => {
     if (card) return card;
     throw new AppError('payment_unavailable', '現在、カードでの支払いを受け付けていません');

@@ -1,10 +1,10 @@
-import type { ProjectSummary, Reply } from '@brainoid/contract';
-import { readAsked } from '@brainoid/document/server';
-import { agentRuns } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
+import type { ProjectSummary, Reply } from '@brainoid/notes-contract';
+import { readAsked } from '@brainoid/notes-document/server';
+import { AppError } from '@brainoid/shared-server';
 import { loadDocument } from '../notes/content.ts';
 import { getNote } from '../notes/notes.ts';
 import { withAccess } from '../projects/access.ts';
+import { agentRuns } from '../schema.ts';
 import { findReadyAgent } from './agents.ts';
 import {
   type AskingDependencies,

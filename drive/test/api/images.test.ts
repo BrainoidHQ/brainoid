@@ -1,21 +1,23 @@
 import type {
-  CreatedInvite,
-  ImageView,
-  Me,
-  NoteList,
-  NoteSummary,
-  PublicConfig,
-  PublicNote,
-  PublicNoteList,
+  FileHome,
   StartedImage,
   StorageUse,
-} from '@brainoid/contract';
-import type { FileHome, StoredFileDetail, StoredFileList } from '@brainoid/drive/contract';
+  StoredFileDetail,
+  StoredFileList,
+} from '@brainoid/drive-contract';
+import type {
+  CreatedInvite,
+  ImageView,
+  NoteList,
+  NoteSummary,
+  PublicNote,
+  PublicNoteList,
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote } from '@brainoid/notes-core';
+import type { Me, PublicConfig } from '@brainoid/shared-contract';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { purgeExpired } from '../src/purge.ts';
+import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -32,7 +34,7 @@ import {
   signToken,
   startApi,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
 
 /** ノートに入れた画像。だれが見られるか、いつ消えるか、どれだけ入るか。 */
 

@@ -1,7 +1,7 @@
-import type { FactsStore } from '@brainoid/document';
-import { editDocument } from '@brainoid/document/server';
-import type { Database, Queryable } from '../db/client.ts';
-import { timed } from '../limits/work.ts';
+import type { FactsStore } from '@brainoid/notes-document';
+import { editDocument } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { timed } from '@brainoid/shared-server';
 import { appendUpdate, holdWriter, loadDocument, lockNote } from './content.ts';
 import { indexNote } from './indexing.ts';
 

@@ -1,4 +1,4 @@
-import { noteTitleSchema } from '@brainoid/contract';
+import { noteTitleSchema } from '@brainoid/notes-contract';
 import { describe, expect, it } from 'vitest';
 import { linkedTitles, noteLink, scanReferences } from '../src/index.ts';
 

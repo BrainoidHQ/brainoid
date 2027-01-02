@@ -1,5 +1,5 @@
-import { dayLabel, dayTitle, isDay, namedDays } from '@brainoid/contract';
-import { noteLink } from '@brainoid/document';
+import { dayLabel, dayTitle, isDay, namedDays } from '@brainoid/notes-contract';
+import { noteLink } from '@brainoid/notes-document';
 import { $getSelection, $isRangeSelection, type LexicalEditor } from 'lexical';
 import { type FormEvent, useState } from 'react';
 import { useToday } from '../parts/today.ts';

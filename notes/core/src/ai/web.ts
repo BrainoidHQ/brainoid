@@ -1,4 +1,4 @@
-import { fileIdOf, type ReferenceTarget, scanReferences } from '@brainoid/document';
+import { fileIdOf, type ReferenceTarget, scanReferences } from '@brainoid/notes-document';
 import type { Model, StartOptions, Tool } from './model.ts';
 
 /** 1つの頼みごとの中で、Webを検索してよい数。 */

@@ -1,5 +1,5 @@
-import { $insertImages, $removeImage, fileUrl } from '@brainoid/document';
 import { checkImage } from '@brainoid/drive-web/shrink.ts';
+import { $insertImages, $removeImage, fileUrl } from '@brainoid/notes-document';
 import type { YCollabBinding } from '@lexical/y';
 import { $onUpdate, type LexicalEditor } from 'lexical';
 import { refuseImage, sendImage } from '../images/images.ts';

@@ -2,39 +2,40 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createVerifier } from '@brainoid/account-api';
+import type { AiAccount, AiBalance, CreditKind } from '@brainoid/account-contract';
+import type { Limits } from '@brainoid/account-core';
 import {
   createClientFinder,
+  ensureAccount,
   grant,
   hold,
   type Login,
   openLogin,
+  policyOf,
   settle,
   startSession,
-} from '@brainoid/account';
+} from '@brainoid/account-core';
 import {
-  type AiAccount,
-  type AiBalance,
-  type CreditKind,
-  PERSON_HEADER,
-  type Product,
-} from '@brainoid/account/contract';
-import type { ProjectSummary } from '@brainoid/contract';
-import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/document';
-import { type Bytes, createDocument } from '@brainoid/document/server';
-import { type OpenedDrive, openDrive } from '@brainoid/drive';
+  type AdminEnv,
+  createAdminApp,
+  createOperatorVerifier,
+  parseAdminEnv,
+} from '@brainoid/admin-api';
+import { type OpenedDrive, openDrive } from '@brainoid/drive-core';
+import type { ProjectSummary } from '@brainoid/notes-contract';
+import type { AskingDependencies } from '@brainoid/notes-core';
+import { parseMarkdown, takeFacts, withoutTaken } from '@brainoid/notes-document';
+import { type Bytes, createDocument } from '@brainoid/notes-document/server';
+import { PERSON_HEADER, type Product } from '@brainoid/shared-contract';
+import { type DatabaseHandle, openDatabase } from '@brainoid/shared-server';
 import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose';
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
-import type { AskingDependencies } from '../src/ai/runs.ts';
-import { ensureAccount, policyOf } from '../src/ai/spending.ts';
-import { createOperatorVerifier, IAP_HEADER, IAP_ISSUER } from '../src/auth/iap.ts';
-import { createVerifier } from '../src/auth/verify.ts';
-import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
-import { runMigrations } from '../src/db/migrate.ts';
-import { type AdminEnv, parseAdminEnv, parseServerEnv, type ServerEnv } from '../src/env.ts';
-import { driveSettings } from '../src/files/space.ts';
-import { createAdminApp } from '../src/http/admin.ts';
-import { createApp } from '../src/http/app.ts';
-import type { Limits } from '../src/limits/limits.ts';
+import { IAP_HEADER, IAP_ISSUER } from '../../admin/api/src/iap.ts';
+import { parseServerEnv, type ServerEnv } from '../src/parts/env.ts';
+import { runMigrations } from '../src/parts/migrations.ts';
+import { createApp } from '../src/parts/site.ts';
+import { driveSettings } from '../src/parts/storage.ts';
 
 export const DATABASE_URL =
   process.env.TEST_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_test';
@@ -103,7 +104,7 @@ export const verify = createVerifier({
 
 // ---- ログイン ----
 
-/** 製品ごとのアドレス。設定を省いたときの値（src/env.ts）。 */
+/** 製品ごとのアドレス。設定を省いたときの値（app/src/parts/env.ts）。 */
 export const URLS: Record<Product, string> = {
   notes: 'http://localhost:5173',
   account: 'http://account.localhost:5173',

@@ -1,4 +1,4 @@
-import { $caret, $readFactLine } from '@brainoid/document';
+import { $caret, $readFactLine } from '@brainoid/notes-document';
 import {
   $getRoot,
   $getSelection,

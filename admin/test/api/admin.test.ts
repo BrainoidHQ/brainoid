@@ -1,12 +1,11 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { CreatedCoupon } from '@brainoid/account/contract';
-import type { Me, NoteSummary } from '@brainoid/contract';
+import type { CreatedCoupon } from '@brainoid/account-contract';
+import { createAdminApp, createOperatorVerifier, parseAdminEnv } from '@brainoid/admin-api';
+import type { NoteSummary } from '@brainoid/notes-contract';
+import type { Me } from '@brainoid/shared-contract';
 import { describe, expect, it } from 'vitest';
-import { createOperatorVerifier, IAP_HEADER } from '../src/auth/iap.ts';
-import { parseAdminEnv } from '../src/env.ts';
-import { createAdminApp } from '../src/http/admin.ts';
 import {
   ADMIN_URL,
   alice,
@@ -22,7 +21,8 @@ import {
   startAdmin,
   URLS,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { IAP_HEADER } from '../../api/src/iap.ts';
 
 /** 管理画面を、だれが使えるか。できることは、people、coupons、publishingの試験で確かめる。 */
 

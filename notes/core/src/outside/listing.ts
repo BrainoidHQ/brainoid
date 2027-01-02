@@ -1,8 +1,7 @@
-import { type NoteKind, noteKey, type ProjectSummary, TYPE_NAME } from '@brainoid/contract';
+import { type NoteKind, noteKey, type ProjectSummary, TYPE_NAME } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, timed } from '@brainoid/shared-server';
 import { type SQL, sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { AppError } from '../http/errors.ts';
-import { timed } from '../limits/work.ts';
 import { list, TYPES } from '../notes/notes.ts';
 import { ofType } from '../notes/related.ts';
 import { type Condition, compareValues, isComparison, matches, readAmount } from './conditions.ts';

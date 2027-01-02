@@ -73,3 +73,5 @@ export function openDrive({
   const drive = new Drive({ recordings: local, images: local }, limitOf);
   return { drive, origin: null, routes: local.routes() };
 }
+export { type FilesEnv, filesShape, withoutLocalFiles } from './env.ts';
+export { fileNotFound, imageDrive, needDrive, reportUnerased, storageFull } from './refusing.ts';

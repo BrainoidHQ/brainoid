@@ -1,5 +1,4 @@
 import { type Browser, expect, type Page, test } from '@playwright/test';
-import { ACCOUNT_URL, AUTH_ACCOUNTS_URL } from './playwright.config.ts';
 import {
   body,
   entrance,
@@ -15,7 +14,8 @@ import {
   start,
   startSync,
   type Visitor,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { ACCOUNT_URL, AUTH_ACCOUNTS_URL } from '../../../app/test/playwright.config.ts';
 
 type Service = 'google' | 'github';
 

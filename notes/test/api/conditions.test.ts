@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { compareValues, matches, type Operator, readAmount } from '../src/outside/conditions.ts';
+import {
+  compareValues,
+  matches,
+  type Operator,
+  readAmount,
+} from '../../core/src/outside/conditions.ts';
 
 const day = (text: string) => Date.parse(`${text}T00:00:00Z`);
 

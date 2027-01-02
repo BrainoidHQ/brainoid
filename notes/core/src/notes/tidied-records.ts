@@ -1,8 +1,8 @@
-import { type NoteFacts, noteKey, TYPE_NAME } from '@brainoid/contract';
-import { renameLinks } from '@brainoid/document';
+import { type NoteFacts, noteKey, TYPE_NAME } from '@brainoid/notes-contract';
+import { renameLinks } from '@brainoid/notes-document';
+import type { Queryable } from '@brainoid/shared-server';
 import { and, eq, inArray, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { noteTidying, tidiedFields } from '../db/schema.ts';
+import { noteTidying, tidiedFields } from '../schema.ts';
 
 /**
  * ノートを自動で整えるための記録。AIが入れた値と、人が決めた欄と、次に整える時刻を持つ。

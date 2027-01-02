@@ -5,7 +5,7 @@ import {
   type NoteSummary,
   noteKey,
   type SharedTarget,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { Choice, Choices } from '@brainoid/shared-web/parts/choice.tsx';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';

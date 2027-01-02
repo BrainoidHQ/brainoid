@@ -1,7 +1,7 @@
-import { AUTO_LIMIT_MAX } from '@brainoid/account/contract';
+import { AUTO_LIMIT_MAX } from '@brainoid/account-contract';
 import { accountApi, balanceKey } from '@brainoid/account-web/api.ts';
 import { useAutoLimit } from '@brainoid/account-web/balance.tsx';
-import { type Schedule, timesPerMonth } from '@brainoid/contract';
+import { type Schedule, timesPerMonth } from '@brainoid/notes-contract';
 import { usesBalance } from '@brainoid/shared-web/ai.ts';
 import { formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

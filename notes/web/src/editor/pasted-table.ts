@@ -1,4 +1,4 @@
-import { formatMarkdown, rowLine } from '@brainoid/document';
+import { formatMarkdown, rowLine } from '@brainoid/notes-document';
 
 /**
  * 表計算の画面などから写した、表だけのHTMLを、Markdownの表にする。

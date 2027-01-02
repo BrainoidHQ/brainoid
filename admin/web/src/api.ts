@@ -2,21 +2,17 @@ import type {
   Coupon,
   CreateCoupon,
   CreatedCoupon,
-  UnusedBalance,
-} from '@brainoid/account/contract';
-import type {
-  AdminConfig,
   Pausable,
   Pause,
   PeopleView,
   PersonUsage,
-  Publication,
-  PublicationStop,
-  SignedOut,
-} from '@brainoid/contract';
+  UnusedBalance,
+} from '@brainoid/account-contract';
+import type { AdminConfig, SignedOut } from '@brainoid/admin-contract';
+import type { Publication, PublicationStop } from '@brainoid/notes-contract';
 import { request } from '@brainoid/shared-web/api.ts';
 
-/** 管理画面のサーバー（notes/apps/api/src/http/admin.ts）への問い合わせ。 */
+/** 管理画面のサーバー（admin/api/src/app.ts）への問い合わせ。 */
 export const adminApi = {
   config: () => request<AdminConfig>('GET', '/config'),
 

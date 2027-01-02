@@ -3,9 +3,8 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import pg from 'pg';
 import type { DatabaseEnv } from '../env.ts';
 import { log } from '../log.ts';
-import * as schema from './schema.ts';
 
-export type Database = NodePgDatabase<typeof schema>;
+export type Database = NodePgDatabase;
 /** トランザクションの中でも外でも使える、問い合わせの窓口。 */
 export type Queryable = Database | Parameters<Parameters<Database['transaction']>[0]>[0];
 
@@ -51,7 +50,7 @@ export async function openDatabase(
   pool.on('error', (err) => log.warn({ err }, 'データベースの待機中の接続が切れました'));
 
   return {
-    db: drizzle(pool, { schema, casing: 'snake_case' }),
+    db: drizzle(pool, { casing: 'snake_case' }),
     pool,
     async openClient() {
       const client = new pg.Client({ ...connection, keepAlive: true });

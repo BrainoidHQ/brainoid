@@ -1,10 +1,10 @@
-import { findLogin, LOGIN_DAYS, type Login } from '@brainoid/account';
-import { PERSON_HEADER, PRODUCTS, type Product } from '@brainoid/account/contract';
+import { PERSON_HEADER, PRODUCTS, type Product } from '@brainoid/shared-contract';
+import type { Queryable } from '@brainoid/shared-server';
+import { AppError, Suspicious } from '@brainoid/shared-server';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
-import type { Queryable } from '../db/client.ts';
-import { type ServerEnv, urlsOf } from '../env.ts';
-import { AppError, Suspicious } from './errors.ts';
+import { type AddressEnv, type ProviderEnv, urlsOf } from '../env.ts';
+import { findLogin, LOGIN_DAYS, type Login } from '../index.ts';
 
 /**
  * 製品ごとのアドレスと、そこで使うcookie。1つのサーバーが、アドレスを見て、どの製品として答えるかを決める。
@@ -15,7 +15,7 @@ import { AppError, Suspicious } from './errors.ts';
  */
 
 const LOGIN_COOKIE = 'brainoid-login';
-/** ログインを頼んだブラウザだけが持つ、推測できない文字（http/login.ts）。 */
+/** ログインを頼んだブラウザだけが持つ、推測できない文字（account/api/src/login.ts）。 */
 const DOOR_COOKIE = 'brainoid-door';
 const DAY_SECONDS = 24 * 60 * 60;
 
@@ -28,9 +28,7 @@ export function isOwnPage(c: Context, home: URL): boolean {
   return (!origin || origin === home.origin) && (!site || site === 'same-origin');
 }
 
-export function createPlaces(
-  env: Pick<ServerEnv, 'APP_URL' | 'ACCOUNT_URL' | 'DRIVE_URL' | 'SIGN_IN_PROVIDERS'>,
-) {
+export function createPlaces(env: AddressEnv & ProviderEnv) {
   const addresses = urlsOf(env);
   const urls = Object.fromEntries(
     PRODUCTS.map((product) => [product, new URL(addresses[product])]),

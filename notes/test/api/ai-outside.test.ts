@@ -1,13 +1,18 @@
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import {
+  createQueue,
+  ModelError,
+  type ModelEvent,
+  priceOf,
+  TOOLS,
+  type Turn,
+} from '@brainoid/notes-core';
+import { createClaude, parseWorkerEnv } from '@brainoid/notes-worker';
 import { OAuth2Client } from 'google-auth-library';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createClaude } from '../src/ai/claude.ts';
-import { ModelError, type ModelEvent, type Turn } from '../src/ai/model.ts';
-import { costOf, priceOf } from '../src/ai/pricing.ts';
-import { TOOLS } from '../src/ai/prompt.ts';
-import { createQueue } from '../src/ai/queue.ts';
-import { parseServerEnv, parseWorkerEnv } from '../src/env.ts';
+import { parseServerEnv } from '../../../app/src/parts/env.ts';
+import { costOf } from '../../core/src/ai/pricing.ts';
 
 /** 外側との約束。本物にはつながず、送る中身と、届く形の読み方を確かめる。 */
 

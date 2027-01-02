@@ -9,7 +9,7 @@ import {
   noteTitleSchema,
   PROPERTIES_MAX,
   PROPERTY_VALUES_MAX,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { isShortEnough, toName } from './facts.ts';
 import { type FindFile, fileLink, linkFiles, linkStored, unlinkFiles } from './file-links.ts';
 import { textLine } from './lines.ts';

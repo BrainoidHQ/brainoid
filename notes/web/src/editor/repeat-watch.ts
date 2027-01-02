@@ -1,4 +1,4 @@
-import { $countLines, $removeRepeatedLine } from '@brainoid/document';
+import { $countLines, $removeRepeatedLine } from '@brainoid/notes-document';
 import { COLLABORATION_TAG, type LexicalEditor } from 'lexical';
 
 /** 動かしてから、これより後に増えた行は、同時に動かしたせいではない。 */

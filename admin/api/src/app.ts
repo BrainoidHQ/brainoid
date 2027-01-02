@@ -1,34 +1,66 @@
-import { hasBalance, PaymentError, unusedDeposits } from '@brainoid/account';
-import { createCouponSchema, giveSchema, type UnusedBalance } from '@brainoid/account/contract';
+import {
+  createCouponSchema,
+  giveSchema,
+  type Pausable,
+  type UnusedBalance,
+} from '@brainoid/account-contract';
+import {
+  connectCashier,
+  findOperator,
+  findPeople,
+  giveBalance,
+  hasBalance,
+  isAdmin,
+  isOwnPage,
+  listPauses,
+  makeCoupon,
+  PaymentError,
+  pause,
+  paymentFailed,
+  plusOffer,
+  policyOf,
+  restorePerson,
+  resume,
+  showCoupons,
+  signEveryoneOut,
+  stopPerson,
+  unusedDeposits,
+  urlsOf,
+  withdrawCoupon,
+} from '@brainoid/account-core';
 import {
   type AdminConfig,
   findPeopleSchema,
-  type Pausable,
   pausableSchema,
   type SignedOut,
   stopPersonSchema,
   stopPublicationSchema,
-} from '@brainoid/contract';
+} from '@brainoid/admin-contract';
+import {
+  aiUsage,
+  findPublication,
+  liftStop,
+  listStops,
+  stopPublication,
+  stopWork,
+} from '@brainoid/notes-core';
+import type { Database } from '@brainoid/shared-server';
+import {
+  AppError,
+  limitBody,
+  MAX_BODY_BYTES,
+  protectPage,
+  readId,
+  readJson,
+  respondWithError,
+  Suspicious,
+  serveWeb,
+} from '@brainoid/shared-server';
 import { sql } from 'drizzle-orm';
 import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { policyOf } from '../ai/spending.ts';
-import { makeCoupon, showCoupons, withdrawCoupon } from '../auth/coupons.ts';
-import { IAP_HEADER, type VerifyOperator } from '../auth/iap.ts';
-import { findPeople, giveBalance, restorePerson, stopPerson } from '../auth/people.ts';
-import { findOperator, isAdmin } from '../auth/users.ts';
-import type { Database } from '../db/client.ts';
-import { type AdminEnv, urlsOf } from '../env.ts';
-import { plusOffer } from '../files/space.ts';
-import { pause, resume, signEveryoneOut } from '../guard/emergency.ts';
-import { listPauses } from '../guard/pauses.ts';
-import { findPublication, liftStop, listStops, stopPublication } from '../notes/stopping.ts';
-import { AppError, respondWithError, Suspicious } from './errors.ts';
-import { protectPage } from './headers.ts';
-import { connectCashier, paymentFailed } from './payments.ts';
-import { isOwnPage } from './places.ts';
-import { limitBody, MAX_BODY_BYTES, readId, readJson } from './reading.ts';
-import { serveWeb } from './web.ts';
+import type { AdminEnv } from './env.ts';
+import { IAP_HEADER, type VerifyOperator } from './iap.ts';
 
 /**
  * 運営する人だけが使う、管理画面のサーバー。どの製品の管理も、ここに集める。
@@ -56,7 +88,7 @@ type Env = {
 
 export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env> {
   const home = new URL(env.ADMIN_URL);
-  const cashier = connectCashier(env);
+  const stopping = { db, env, cashier: connectCashier(env), stopWork };
   const app = new Hono<Env>();
   app.use(protectPage(env));
   app.onError((error, c) =>
@@ -113,12 +145,12 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
     // 探す言葉はメールアドレスなので、アクセスログに残るURLには載せず、本文で受け取る。
     .post('/people/find', async (c) => {
       const { view, query } = await readJson(c, findPeopleSchema);
-      return c.json(await findPeople(db, env, view, query));
+      return c.json(await findPeople(db, env, { aiUsage }, view, query));
     })
     .put('/people/:userId/stop', async (c) => {
       const { reason } = await readJson(c, stopPersonSchema);
       const target = readId(c.req.param('userId'));
-      await stopPerson(db, env, cashier, c.get('operatorId'), target, reason);
+      await stopPerson(stopping, c.get('operatorId'), target, reason);
       return c.body(null, 204);
     })
     .delete('/people/:userId/stop', async (c) => {
@@ -180,7 +212,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
 
   if (env.WEB_DIST) {
     // 決めていないアドレスで開くと、操作を断ることになる。決めたアドレスへ送る。
-    serveWeb(app, env.WEB_DIST, (c) =>
+    serveWeb(app, env.WEB_DIST, ['admin.html'], (c) =>
       new URL(c.req.url).host === home.host ? 'admin.html' : new URL(home.origin + c.req.path),
     );
   }

@@ -1,8 +1,8 @@
-import { PAUSABLE, type Pausable, type Pause } from '@brainoid/contract';
+import { PAUSABLE, type Pausable, type Pause } from '@brainoid/account-contract';
+import type { Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { inArray } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
-import { pauses } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
+import { pauses } from '../people/schema.ts';
 
 /**
  * 運営する人が止めているもの。止めるのは、管理画面の「緊急」から（emergency.ts）。

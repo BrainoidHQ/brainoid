@@ -1,4 +1,4 @@
-import { NOTE_KIND_NAMES, NOTE_KINDS, type NoteKind } from '@brainoid/contract';
+import { NOTE_KIND_NAMES, NOTE_KINDS, type NoteKind } from '@brainoid/notes-contract';
 
 interface KindPickerProps {
   kind: NoteKind;

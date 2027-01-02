@@ -1,4 +1,4 @@
-import type { AccountNotice as Kind } from '@brainoid/account/contract';
+import type { AccountNotice as Kind } from '@brainoid/account-contract';
 import { BALANCE_PATH, PLUS_PATH } from '@brainoid/shared-web/links.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';

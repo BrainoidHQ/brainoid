@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { TERMS } from './playwright.config.ts';
 import {
   changeConfig,
   entrance,
@@ -13,7 +12,8 @@ import {
   signIn,
   start,
   startSync,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { TERMS } from '../../../app/test/playwright.config.ts';
 
 let stopSync: () => Promise<void>;
 test.beforeAll(async () => {

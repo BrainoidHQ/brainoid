@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { runMigrations } from '../src/db/migrate.ts';
-import { database, MIGRATIONS, useApi } from './setup.ts';
+import { runMigrations } from '../../src/parts/migrations.ts';
+import { database, MIGRATIONS, useApi } from '../setup.ts';
 
 /** 手元と試験では、何でもできる人としてつなぐ。本番のAPIに渡す権限が足りなくても、気づけない。 */
 const ROLE = `app_${process.pid}`;

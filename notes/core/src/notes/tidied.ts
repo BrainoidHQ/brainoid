@@ -5,15 +5,15 @@ import {
   type ProjectSummary,
   type TidiedField,
   TYPE_NAME,
-} from '@brainoid/contract';
-import type { FactsStore } from '@brainoid/document';
-import { editDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import type { FactsStore } from '@brainoid/notes-document';
+import { editDocument } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
 import { and, eq, sql } from 'drizzle-orm';
 import { TOPIC_NAME } from '../ai/tidying.ts';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, noteTidying, tidiedFields } from '../db/schema.ts';
 import { holdRun, withAccess } from '../projects/access.ts';
+import { agentRuns, noteTidying, tidiedFields } from '../schema.ts';
 import { recordArrival } from './arrivals.ts';
 import { appendUpdate, lockNote } from './content.ts';
 import { editHeld } from './edit.ts';

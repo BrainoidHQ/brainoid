@@ -1,0 +1,23 @@
+{
+  "name": "@brainoid/admin-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@brainoid/account-contract": "workspace:*",
+    "@brainoid/account-core": "workspace:*",
+    "@brainoid/admin-api": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
+    "@brainoid/notes-core": "workspace:*",
+    "@brainoid/notes-document": "workspace:*",
+    "@brainoid/shared-contract": "workspace:*",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

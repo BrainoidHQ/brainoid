@@ -1,5 +1,5 @@
-import { dayOf, dayTitle, type Recording } from '@brainoid/contract';
 import { holdWindow, put } from '@brainoid/drive-web/sending.ts';
+import { dayOf, dayTitle, type Recording } from '@brainoid/notes-contract';
 import { useSyncExternalStore } from 'react';
 import { api } from '../api.ts';
 

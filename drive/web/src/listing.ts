@@ -1,4 +1,4 @@
-import type { ListFiles, StoredFile } from '@brainoid/drive/contract';
+import type { ListFiles, StoredFile } from '@brainoid/drive-contract';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { driveApi, filesKey } from './api.ts';
 

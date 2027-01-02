@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import AxeBuilder from '@axe-core/playwright';
 import { type Browser, type BrowserContext, expect, type Page } from '@playwright/test';
 import pg from 'pg';
-import { APP_URL, DATABASE_URL, SYNC_ENV, SYNC_PORT } from './playwright.config.ts';
+import { DATABASE_URL, NOTES_URL, SYNC_ENV, SYNC_PORT } from '../playwright.config.ts';
 
 export async function query<T>(sql: string, values: unknown[] = []): Promise<T[]> {
   const client = new pg.Client({ connectionString: DATABASE_URL });
@@ -29,8 +29,8 @@ export interface Sync {
 
 /** 本番と同じ、組み立て済みの同期サーバーを動かす。 */
 export async function startSync(): Promise<Sync> {
-  const child: ChildProcess = spawn(process.execPath, ['apps/api/dist/sync-server.js'], {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
+  const child: ChildProcess = spawn(process.execPath, ['dist/sync-server.js'], {
+    cwd: fileURLToPath(new URL('../..', import.meta.url)),
     env: { ...process.env, ...SYNC_ENV },
     stdio: 'inherit',
   });
@@ -87,7 +87,7 @@ export async function openAs(browser: Browser): Promise<Visitor> {
 export async function changeConfig(
   page: Page,
   change: Record<string, unknown>,
-  server = APP_URL,
+  server = NOTES_URL,
 ): Promise<void> {
   await page.route('**/api/config', async (route) => {
     // Nodeは、localhostの下の名前につなげない。設定は、NotesとAccountのどちらで聞いても同じ。

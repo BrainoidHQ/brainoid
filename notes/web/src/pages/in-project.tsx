@@ -1,4 +1,4 @@
-import type { ProjectSummary } from '@brainoid/contract';
+import type { ProjectSummary } from '@brainoid/notes-contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useQuery } from '@tanstack/react-query';

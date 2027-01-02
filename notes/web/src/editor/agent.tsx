@@ -12,8 +12,8 @@ import {
   parseTrigger,
   type ReplyProblem,
   SCHEDULE_EXAMPLES,
-} from '@brainoid/contract';
-import { $readLines, type AgentNote, type FactsStore, readAgent } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { $readLines, type AgentNote, type FactsStore, readAgent } from '@brainoid/notes-document';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { formatTime } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

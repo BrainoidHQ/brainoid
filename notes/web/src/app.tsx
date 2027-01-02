@@ -1,5 +1,5 @@
 import { AccountNotice } from '@brainoid/account-web/account-notice.tsx';
-import type { Me } from '@brainoid/contract';
+import type { Me } from '@brainoid/shared-contract';
 import { Agreement } from '@brainoid/shared-web/agreement.tsx';
 import { usesBalance } from '@brainoid/shared-web/ai.ts';
 import { usePerson } from '@brainoid/shared-web/login.tsx';

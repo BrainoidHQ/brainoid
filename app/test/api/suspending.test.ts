@@ -1,10 +1,12 @@
-import type { Me, PersonUsage } from '@brainoid/contract';
+import type { PersonUsage } from '@brainoid/account-contract';
+import { Refusals } from '@brainoid/account-core';
+import { stopWork } from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
+import { log } from '@brainoid/shared-server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { suspend } from '../src/guard/suspending.ts';
-import { HttpLimits } from '../src/http/limiting.ts';
-import { Refusals } from '../src/limits/refusals.ts';
-import { log } from '../src/log.ts';
-import { purgeExpired } from '../src/purge.ts';
+import { suspend } from '../../../account/core/src/guard/suspending.ts';
+import { HttpLimits } from '../../../account/core/src/http/limiting.ts';
+import { purgeExpired } from '../../src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -17,8 +19,8 @@ import {
   type Person,
   startApi,
   useApi,
-} from './setup.ts';
-import { until } from './sync-tools.ts';
+} from '../setup.ts';
+import { until } from '../sync-tools.ts';
 
 /** 断られ続けた人を、自動で止める。止めると何が起きるかは、people.test.tsで確かめる。 */
 
@@ -56,7 +58,7 @@ const minutesOf = async (userId: string) =>
 /** 1分の間に、断ったことにする。 */
 async function refuse(who: Person, userId: string) {
   const before = (await minutesOf(userId)) ?? 0;
-  new Refusals(database.db, policy).add({ uid: who.uid });
+  new Refusals(database.db, policy, stopWork).add({ uid: who.uid });
   await until(async () => (await minutesOf(userId)) > before, '数える');
 }
 const passTime = () =>
@@ -87,10 +89,8 @@ describe('断られ続けた人', () => {
   it('外部のAIが働きすぎても、本人の時間には数えない', async () => {
     const warnings = vi.spyOn(log, 'warn');
     const limits = { ...NO_LIMITS, request: { burst: 1, perSecond: 0.001 } };
-    const limited = new HttpLimits(database.db, limits, {
-      ...policy,
-      CLIENT_IP_HEADER: undefined,
-    });
+    const env = { ...policy, CLIENT_IP_HEADER: undefined };
+    const limited = new HttpLimits(database.db, limits, env, stopWork);
     await refusedFor(bobId, 58);
     await limited.inOutsideTurn(bob.uid, async () => {});
     await expect(limited.inOutsideTurn(bob.uid, async () => {})).rejects.toThrow('待ってから');
@@ -100,7 +100,7 @@ describe('断られ続けた人', () => {
   });
 
   it('時間が過ぎると、本人が来たときに戻る。残高も使える', async () => {
-    await suspend(database.db, policy, bobId);
+    await suspend(database.db, policy, stopWork, bobId);
     await passTime();
     await ok(call(bob, 'POST', '/session'));
     expect((await find(bobId))?.stopped).toBeNull();
@@ -112,7 +112,7 @@ describe('断られ続けた人', () => {
 
   it('本人が来なくても、1日1回の掃除で戻る。運営する人が止めた人は、戻らない', async () => {
     const carolId = await enter(carol);
-    await suspend(database.db, policy, bobId);
+    await suspend(database.db, policy, stopWork, bobId);
     await ok(manage('PUT', `/people/${carolId}/stop`, { reason: '迷惑な使い方' }));
     await passTime();
     await database.pool.query('update users set disabled_until = null where id = $1', [carolId]);
@@ -132,14 +132,14 @@ describe('断られ続けた人', () => {
   });
 
   it('自動で止めた人を、運営する人が止め直すと、自動では戻らなくなる', async () => {
-    await suspend(database.db, policy, bobId);
+    await suspend(database.db, policy, stopWork, bobId);
     await ok(manage('PUT', `/people/${bobId}/stop`, { reason: '攻撃' }));
     expect((await find(bobId))?.stopped).toMatchObject({ reason: '攻撃', until: null });
   });
 
   it('運営する人は止めない', async () => {
     const aliceId = await enter(alice);
-    await suspend(database.db, policy, aliceId);
+    await suspend(database.db, policy, stopWork, aliceId);
     expect((await find(aliceId))?.stopped).toBeNull();
     expect(alarms).not.toHaveBeenCalled();
   });
@@ -148,7 +148,7 @@ describe('断られ続けた人', () => {
     const ids = await Promise.all(
       ['dan', 'eve', 'frank', 'grace'].map((name) => enter(person(name))),
     );
-    await Promise.all([bobId, ...ids].map((id) => suspend(database.db, policy, id)));
+    await Promise.all([bobId, ...ids].map((id) => suspend(database.db, policy, stopWork, id)));
     const { rows } = await database.pool.query(
       'select count(*)::int as stopped from users where disabled_at is not null',
     );

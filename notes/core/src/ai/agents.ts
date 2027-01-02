@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util';
-import { cancel, hasBalance, toYen } from '@brainoid/account';
+import { cancel, hasBalance, policyOf, toYen, users } from '@brainoid/account-core';
 import {
   type Agent,
   type AgentRun,
@@ -11,20 +11,20 @@ import {
   parseSchedule,
   parseTrigger,
   SCHEDULE_EXAMPLES,
-} from '@brainoid/contract';
-import { type AgentNote, readAgent } from '@brainoid/document';
-import { readDocument } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { type AgentNote, readAgent } from '@brainoid/notes-document';
+import { readDocument } from '@brainoid/notes-document/server';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import type { Database, Queryable } from '../db/client.ts';
-import { agentRuns, agents, linkSuggestions, notes, projectMembers, users } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
-import { AppError } from '../http/errors.ts';
 import { forgetArrivals, triggerOf } from '../notes/arrivals.ts';
 import { loadDocument } from '../notes/content.ts';
 import { indexNote } from '../notes/indexing.ts';
 import { findNoteByTitle, getNote, inProject } from '../notes/notes.ts';
 import { withAccess } from '../projects/access.ts';
 import { requireOwner } from '../projects/projects.ts';
+import { agentRuns, agents, linkSuggestions, notes, projectMembers } from '../schema.ts';
 import { countWaiting } from './arrivals.ts';
 import {
   type AskingDependencies,
@@ -40,7 +40,7 @@ import {
   type Run,
   requireBudget,
 } from './runs.ts';
-import { jobOf, policyOf } from './spending.ts';
+import { jobOf } from './spending.ts';
 
 /**
  * ノートで定義するエージェント。指示は欄と本文に書き、許すかどうかは所有者がここで決める。

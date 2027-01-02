@@ -1,4 +1,4 @@
-import type { ConnectingApp, ConnectionRequest } from '@brainoid/account/contract';
+import type { ConnectingApp, ConnectionRequest } from '@brainoid/account-contract';
 import { describePerson, SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { accountUrl, notesUrl } from '@brainoid/shared-web/urls.ts';

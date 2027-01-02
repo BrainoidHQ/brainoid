@@ -1,4 +1,4 @@
-import type { Member, ProjectSummary } from '@brainoid/contract';
+import type { Member, ProjectSummary } from '@brainoid/notes-contract';
 import { serverHasAi, usesBalance } from '@brainoid/shared-web/ai.ts';
 import { BALANCE_PATH } from '@brainoid/shared-web/links.ts';
 import { useMe } from '@brainoid/shared-web/members.tsx';

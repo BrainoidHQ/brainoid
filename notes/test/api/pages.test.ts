@@ -1,15 +1,13 @@
 import {
   type CreatedInvite,
   MEMO_MAX,
-  type Me,
   type NoteKind,
   type NoteSummary,
   type SavedPage,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { appendUpdate, indexNote } from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { runDueAgents } from '../src/ai/turns.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
 import {
   alice,
   asking,
@@ -23,7 +21,8 @@ import {
   type Person,
   queue,
   useApi,
-} from './setup.ts';
+} from '../../../app/test/setup.ts';
+import { runDueAgents } from '../../worker/src/turns.ts';
 
 /** Webのページを、「Web記事」のノートとして保存する。 */
 

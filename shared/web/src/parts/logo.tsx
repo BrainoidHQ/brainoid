@@ -1,4 +1,4 @@
-import type { Product } from '@brainoid/account/contract';
+import type { Product } from '@brainoid/shared-contract';
 
 /** 「Brainoid」の次に置く、製品の名前。書体（Figtree）を図形にしたもの。 */
 const WORDS: Record<Product | 'admin', { name: string; width: number; word: string }> = {

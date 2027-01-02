@@ -2,20 +2,16 @@ import { once } from 'node:events';
 import {
   CLOSE,
   DOCUMENT_FORMAT,
-  type Me,
   type NoteSummary,
   type NoteVersion,
   type NoteVersionContent,
   type ProjectSummary,
   type SearchPage,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import { appendUpdate, exportNote, indexNote, loadDocument } from '@brainoid/notes-core';
+import type { Me } from '@brainoid/shared-contract';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { type WebSocket as Socket, WebSocketServer } from 'ws';
-import { $type } from '../../../packages/document/test/client.ts';
-import { OLD_BODY } from '../../../packages/document/test/old-body.ts';
-import { appendUpdate, loadDocument, NewerFormatError } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { exportNote } from '../src/notes/transfer.ts';
 import {
   alice,
   call,
@@ -25,8 +21,11 @@ import {
   ok,
   signToken,
   useApi,
-} from './setup.ts';
-import { Line, MemoryStore, until, Writer } from './sync-tools.ts';
+} from '../../../app/test/setup.ts';
+import { Line, MemoryStore, until, Writer } from '../../../app/test/sync-tools.ts';
+import { NewerFormatError } from '../../core/src/notes/content.ts';
+import { $type } from '../../document/test/client.ts';
+import { OLD_BODY } from '../../document/test/old-body.ts';
 
 useApi();
 

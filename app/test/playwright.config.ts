@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
-import { PORTAL, WEBHOOK_SECRET } from '../apps/api/test/stripe-stand-in.ts';
+import { PORTAL, WEBHOOK_SECRET } from './stripe-stand-in.ts';
 
 export const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_e2e';
@@ -13,10 +13,10 @@ export const WORKER_URL = 'http://127.0.0.1:8182';
 const ADMIN_PORT = 8183;
 export const STRIPE_PORT = 8184;
 /** 製品ごとのアドレス。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
-export const APP_URL = `http://localhost:${PORT}`;
+export const NOTES_URL = `http://localhost:${PORT}`;
 export const ACCOUNT_URL = `http://account.localhost:${PORT}`;
 export const DRIVE_URL = `http://drive.localhost:${PORT}`;
-const URLS = { APP_URL, ACCOUNT_URL, DRIVE_URL };
+const URLS = { NOTES_URL, ACCOUNT_URL, DRIVE_URL };
 /** 管理画面だけは、別のサーバーが答える。入口（IAP）はないので、いつもaliceが使っていることになる。 */
 export const ADMIN_URL = `http://admin.localhost:${ADMIN_PORT}`;
 /** Nodeからは、localhostの下の名前につなげない。 */
@@ -53,7 +53,9 @@ const ADMINS = { ADMIN_EMAILS: 'alice@example.com', CONTACT_EMAIL: 'support@exam
 export const SYNC_ENV = { ...shared, PORT: String(SYNC_PORT) };
 
 export default defineConfig({
-  testMatch: '*.e2e.ts',
+  // 製品ごとの試験は、それぞれの製品の test/browser にある。
+  testDir: '../..',
+  testMatch: '*/test/browser/**/*.e2e.ts',
   // 1つのデータベースと認証を共有するので、順に走らせる。
   workers: 1,
   forbidOnly: Boolean(process.env.CI),
@@ -61,7 +63,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['github'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['Desktop Chrome'],
-    baseURL: APP_URL,
+    baseURL: NOTES_URL,
     locale: 'ja-JP',
     timezoneId: 'Asia/Tokyo',
     trace: 'retain-on-failure',
@@ -70,13 +72,13 @@ export default defineConfig({
   // 本番と同じ、組み立て済みのファイルを動かす。先に pnpm build が必要。
   webServer: [
     {
-      command: `pnpm exec firebase emulators:start --only auth --project demo-brainoid --config notes/e2e/firebase.json`,
+      command: `pnpm exec firebase emulators:start --only auth --project demo-brainoid --config app/test/firebase.json`,
       cwd: '../..',
       url: `http://127.0.0.1:${AUTH_PORT}`,
       timeout: 60_000,
     },
     {
-      command: 'node apps/api/dist/jobs/migrate.js && node apps/api/dist/server.js',
+      command: 'node dist/migrate.js && node dist/server.js',
       cwd: '..',
       url: `http://127.0.0.1:${PORT}/api/ready`,
       timeout: 30_000,
@@ -102,12 +104,12 @@ export default defineConfig({
         FILES_DIR,
         // 同じ人が、続けていくつものプロジェクトを作る。
         LIMITS_SCALE: '10',
-        WEB_DIST: 'apps/web/dist',
+        WEB_DIST: 'pages/dist',
       },
     },
     {
       // AIは代役。外にはつながない。
-      command: 'node apps/api/dist/worker.js',
+      command: 'node dist/worker.js',
       cwd: '..',
       url: `${WORKER_URL}/health`,
       timeout: 30_000,
@@ -123,7 +125,7 @@ export default defineConfig({
       },
     },
     {
-      command: 'node apps/api/dist/admin-server.js',
+      command: 'node dist/admin-server.js',
       cwd: '..',
       url: `${ADMIN_SERVER}/api/health`,
       timeout: 30_000,
@@ -136,7 +138,7 @@ export default defineConfig({
         ...ADMINS,
         ...PRICING,
         ...STRIPE,
-        WEB_DIST: 'apps/web/dist',
+        WEB_DIST: 'pages/dist',
       },
     },
   ],

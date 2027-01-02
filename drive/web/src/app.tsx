@@ -1,5 +1,5 @@
-import { LOGIN_FAILED } from '@brainoid/account/contract';
 import type { Me } from '@brainoid/shared-contract';
+import { LOGIN_FAILED } from '@brainoid/shared-contract';
 import { Agreement } from '@brainoid/shared-web/agreement.tsx';
 import { Members } from '@brainoid/shared-web/members.tsx';
 import { Avatar } from '@brainoid/shared-web/parts/avatar.tsx';

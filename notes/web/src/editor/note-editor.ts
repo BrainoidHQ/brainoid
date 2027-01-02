@@ -1,4 +1,4 @@
-import { DOCUMENT_FORMAT } from '@brainoid/contract';
+import { DOCUMENT_FORMAT } from '@brainoid/notes-contract';
 import {
   $commandBeingTyped,
   $linkBeingTyped,
@@ -10,7 +10,7 @@ import {
   type LinkBeingTyped,
   registerReferences,
   registerTables,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import { registerRichText } from '@lexical/rich-text';
 import { createYBinding, type createYDoc, type YCollabBinding, type YStatus } from '@lexical/y';
 import {

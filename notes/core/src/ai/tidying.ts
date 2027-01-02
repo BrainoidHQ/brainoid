@@ -5,8 +5,8 @@ import {
   type PropertyDefinition,
   type ReplyProblem,
   TYPE_NAME,
-} from '@brainoid/contract';
-import { linkedTitles } from '@brainoid/document';
+} from '@brainoid/notes-contract';
+import { linkedTitles } from '@brainoid/notes-document';
 import { z } from 'zod';
 import { groundedValue, isQuoted, kindOf, plain } from './evidence.ts';
 import type { Effort, Model } from './model.ts';

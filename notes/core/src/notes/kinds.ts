@@ -1,11 +1,11 @@
-import type { NoteKind, NoteSummary, ProjectSummary } from '@brainoid/contract';
+import type { NoteKind, NoteSummary, ProjectSummary } from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
 import { and, eq } from 'drizzle-orm';
 import { haltAgent } from '../ai/agents.ts';
 import { publish } from '../bus.ts';
-import type { Database } from '../db/client.ts';
-import { notes } from '../db/schema.ts';
-import { noteNotFound } from '../http/errors.ts';
 import { withAccess } from '../projects/access.ts';
+import { noteNotFound } from '../projects/missing.ts';
+import { notes } from '../schema.ts';
 import { announceNote, indexNote } from './indexing.ts';
 import { getNote, inProject } from './notes.ts';
 

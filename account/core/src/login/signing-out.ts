@@ -1,5 +1,5 @@
+import type { Queryable } from '@brainoid/shared-server';
 import { publish } from '../bus.ts';
-import type { Queryable } from '../db/client.ts';
 
 /** ログインを切る。切ったログインで同期サーバーにつないでいる画面も、その場で切れる。 */
 export const cutLogins = (

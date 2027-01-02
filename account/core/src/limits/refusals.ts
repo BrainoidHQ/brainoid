@@ -1,11 +1,10 @@
+import type { Database } from '@brainoid/shared-server';
+import { alarm, log, Meter } from '@brainoid/shared-server';
 import { eq, type SQL, sql } from 'drizzle-orm';
-import type { Administration } from '../auth/users.ts';
-import type { Database } from '../db/client.ts';
-import { dailyRefusals, users } from '../db/schema.ts';
-import { alarm } from '../guard/alarms.ts';
+import type { Administration } from '../env.ts';
 import { SUSPEND_AFTER_MINUTES, suspend } from '../guard/suspending.ts';
-import { log } from '../log.ts';
-import { Meter } from './meter.ts';
+import type { StopWork } from '../people/people.ts';
+import { dailyRefusals, users } from '../people/schema.ts';
 import { today } from './writing.ts';
 
 /**
@@ -21,13 +20,15 @@ type Who = { uid: string; outside?: true } | { userId: string };
 export class Refusals {
   private readonly db: Database;
   private readonly policy: Administration;
+  private readonly stopWork: StopWork;
   private readonly recorded = new Meter({ burst: 1, perSecond: 1 / 60 });
   private readonly all = new Meter({ burst: 1_000, perSecond: 1 });
   private readonly alarms = new Meter({ burst: 1, perSecond: 1 / 3600 });
 
-  constructor(db: Database, policy: Administration) {
+  constructor(db: Database, policy: Administration, stopWork: StopWork) {
     this.db = db;
     this.policy = policy;
+    this.stopWork = stopWork;
   }
 
   /** ログインしていない相手なら、whoはnull。どこから来たかは残さない。 */
@@ -57,7 +58,7 @@ export class Refusals {
     const counted = await recordRefusal(this.db, who);
     // ちょうどその分に届いたときだけ止める。運営する人が元に戻した人を、その日のうちに、また止めない。
     if (counted?.minutes === SUSPEND_AFTER_MINUTES) {
-      await suspend(this.db, this.policy, counted.userId);
+      await suspend(this.db, this.policy, this.stopWork, counted.userId);
     }
   }
 }

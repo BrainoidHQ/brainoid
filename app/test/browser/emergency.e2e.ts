@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_URL } from './playwright.config.ts';
+import { ADMIN_URL } from '../playwright.config.ts';
 import {
   body,
   entrance,

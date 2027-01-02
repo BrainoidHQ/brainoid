@@ -1,0 +1,28 @@
+{
+  "name": "@brainoid/notes-sync",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/ws": "8.18.2",
+    "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "@brainoid/account-core": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
+    "@brainoid/notes-core": "workspace:*",
+    "@brainoid/notes-document": "workspace:*",
+    "@brainoid/shared-server": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "ws": "8.23.4"
+  }
+}

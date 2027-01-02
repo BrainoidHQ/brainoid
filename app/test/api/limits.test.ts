@@ -1,14 +1,15 @@
-import { type ImportResult, MAX_NOTE_BYTES, type NoteSummary } from '@brainoid/contract';
+import {
+  LIMITS,
+  type Limits,
+  recordWriting,
+  scaleLimits,
+  writtenToday,
+} from '@brainoid/account-core';
+import { type ImportResult, MAX_NOTE_BYTES, type NoteSummary } from '@brainoid/notes-contract';
+import { appendUpdate, CatchingUp, indexNote } from '@brainoid/notes-core';
+import { addWork, Meter, Turns, timed, visitorFrom, workingFor } from '@brainoid/shared-server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LIMITS, type Limits, scaleLimits } from '../src/limits/limits.ts';
-import { Meter, Turns } from '../src/limits/meter.ts';
-import { visitorFrom } from '../src/limits/visitor.ts';
-import { addWork, timed, workingFor } from '../src/limits/work.ts';
-import { recordWriting, writtenToday } from '../src/limits/writing.ts';
-import { CatchingUp } from '../src/notes/catching-up.ts';
-import { appendUpdate } from '../src/notes/content.ts';
-import { indexNote } from '../src/notes/indexing.ts';
-import { Shelf } from '../src/sync/shelf.ts';
+import { Shelf } from '../../../notes/sync/src/shelf.ts';
 import {
   alice,
   bob,
@@ -22,8 +23,8 @@ import {
   signToken,
   startApi,
   useApi,
-} from './setup.ts';
-import { until } from './sync-tools.ts';
+} from '../setup.ts';
+import { until } from '../sync-tools.ts';
 
 useApi();
 afterEach(() => vi.useRealTimers());

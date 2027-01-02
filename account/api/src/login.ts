@@ -1,7 +1,14 @@
 import { createHmac } from 'node:crypto';
 import {
+  type LoginDevice,
+  type SignInServices,
+  signInTokenSchema,
+} from '@brainoid/account-contract';
+import type { AppEnv, Entrance, SignInEnv } from '@brainoid/account-core';
+import {
   challengeOf,
   createToken,
+  cutLogins,
   describeDevice,
   endLogin,
   endOtherLogins,
@@ -11,27 +18,12 @@ import {
   renewLogin,
   startSession,
   usePass,
-} from '@brainoid/account';
-import {
-  LOGIN_FAILED,
-  type LoginDevice,
-  type LoginState,
-  PRODUCTS,
-  type Service,
-  type SignInServices,
-  signInTokenSchema,
-} from '@brainoid/account/contract';
-import { type Context, Hono, type MiddlewareHandler } from 'hono';
-import { cutLogins } from '../auth/signing-out.ts';
-import type { VerifyToken } from '../auth/verify.ts';
-import type { Database } from '../db/client.ts';
-import type { ServerEnv } from '../env.ts';
-import { sawSign } from '../guard/signs.ts';
-import type { AppEnv } from './app.ts';
-import { AppError } from './errors.ts';
-import type { HttpLimits } from './limiting.ts';
-import type { Places } from './places.ts';
-import { readId, readJson } from './reading.ts';
+} from '@brainoid/account-core';
+import { LOGIN_FAILED, type LoginState, PRODUCTS, type Service } from '@brainoid/shared-contract';
+import type { Database } from '@brainoid/shared-server';
+import { AppError, readId, readJson, sawSign } from '@brainoid/shared-server';
+import { type Context, Hono } from 'hono';
+import type { VerifyToken } from './verify.ts';
 
 /**
  * 製品をまたぐログイン。ログインの画面はAccountにだけあり、製品へは、1回だけ使える引換券で渡す。
@@ -42,13 +34,10 @@ import { readId, readJson } from './reading.ts';
  * 引換券は、行き先の製品と、頼んだブラウザでしか使えない。URLから盗まれても使えず、
  * ほかの人の引換券を踏まされて、その人としてログインさせられることもない。
  */
-export interface LoginDependencies {
+export interface LoginDependencies extends Pick<Entrance, 'places' | 'limited' | 'authenticated'> {
   db: Database;
   verify: VerifyToken;
-  env: ServerEnv;
-  places: Places;
-  limited: HttpLimits;
-  authenticated: MiddlewareHandler<AppEnv>;
+  env: SignInEnv;
 }
 
 /** ログインの画面で、いま操作したばかりの通行証だけを受け取る。拾った古いものから、長いログインを作らせない。 */

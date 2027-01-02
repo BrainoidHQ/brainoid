@@ -1,4 +1,4 @@
-import type { Plus, PlusPayment } from '@brainoid/account/contract';
+import type { Plus, PlusPayment } from '@brainoid/account-contract';
 import type { PublicConfig } from '@brainoid/shared-contract';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { formatDate, formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';

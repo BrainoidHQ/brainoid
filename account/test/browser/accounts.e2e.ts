@@ -9,7 +9,7 @@ import {
   signIn,
   start,
   startSync,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
 
 let sync: Sync;
 test.beforeAll(async () => {

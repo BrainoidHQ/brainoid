@@ -6,7 +6,7 @@ import {
   type ProjectSummary,
   type SearchResult,
   TASKS_TITLE,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';

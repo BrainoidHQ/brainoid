@@ -1,10 +1,8 @@
-import { openDrive } from '@brainoid/drive';
-import { openDatabase } from '../db/client.ts';
-import { parseDatabaseEnv, parsePurgeEnv } from '../env.ts';
-import { reportUnerased } from '../files/files.ts';
-import { driveSettings } from '../files/space.ts';
-import { log, run } from '../log.ts';
-import { databaseGb, purgeExpired } from '../purge.ts';
+import { openDrive, reportUnerased } from '@brainoid/drive-core';
+import { log, openDatabase, parseDatabaseEnv, run } from '@brainoid/shared-server';
+import { parsePurgeEnv } from './parts/env.ts';
+import { databaseGb, purgeExpired } from './parts/purging.ts';
+import { driveSettings } from './parts/storage.ts';
 
 /** 削除や書き込みから30日過ぎたものを完全に消す。1日1回動く。 */
 run(async () => {

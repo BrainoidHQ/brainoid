@@ -1,3 +1,4 @@
+import { imagesIn } from '@brainoid/drive-web/shrink.ts';
 import {
   $caret,
   $copyAsMarkdown,
@@ -18,8 +19,7 @@ import {
   type Format,
   iconLink,
   imageSource,
-} from '@brainoid/document';
-import { imagesIn } from '@brainoid/drive-web/shrink.ts';
+} from '@brainoid/notes-document';
 import { DRAG_DROP_PASTE } from '@lexical/rich-text';
 import type { YCollabBinding } from '@lexical/y';
 import {

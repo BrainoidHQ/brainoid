@@ -1,8 +1,8 @@
 import type { IncomingMessage } from 'node:http';
-import { PROPERTY_URL_MAX } from '@brainoid/contract';
-import { imageText } from '@brainoid/document';
-import { getPublic, isOpenable, readBytes } from '@brainoid/shared-server';
-import { sawUnreadable } from '../guard/signs.ts';
+import { PROPERTY_URL_MAX } from '@brainoid/notes-contract';
+import type { FindPicture, Picture } from '@brainoid/notes-core';
+import { imageText } from '@brainoid/notes-document';
+import { getPublic, isOpenable, readBytes, sawUnreadable } from '@brainoid/shared-server';
 
 /**
  * 本の表紙や人物の写真のURLを、Webのページから読み取る。
@@ -11,14 +11,6 @@ import { sawUnreadable } from '../guard/signs.ts';
  * AIの側で、こちらのサーバーが外部のサイトにつなぐのは、ここだけ。どのURLにつなぐかは、AIや、読んだノートの書き手が
  * 決められるので、社内や手元のサーバーには、つながらないようにする。
  */
-
-export interface Picture {
-  url: string;
-  /** ページの題。違う本の画像でないかを、AIが確かめる。 */
-  title: string;
-}
-/** 画像がないか、読めなければnull。 */
-export type FindPicture = (pageUrl: string, signal: AbortSignal) => Promise<Picture | null>;
 
 const TIME_LIMIT_MS = 10_000;
 const REDIRECTS_MAX = 4;

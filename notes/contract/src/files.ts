@@ -6,7 +6,7 @@ export {
   type StartImage,
   type StorageUse,
   startImageSchema,
-} from '@brainoid/drive/contract';
+} from '@brainoid/drive-contract';
 
 /** 本文に出す画像。urlは縮小版のもので、10分の間だけ開ける。 */
 export type ImageView =

@@ -1,9 +1,10 @@
 {
-  "name": "@brainoid/document",
+  "name": "@brainoid/notes-document",
   "version": "0.0.0",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
     "./server": "./src/server.ts",
@@ -14,7 +15,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@brainoid/contract": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
+    "@brainoid/shared-contract": "workspace:*",
     "@lexical/extension": "0.54.0",
     "@lexical/rich-text": "0.54.0",
     "@lexical/y": "0.54.0",

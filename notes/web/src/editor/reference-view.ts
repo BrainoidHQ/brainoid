@@ -1,12 +1,10 @@
 import {
-  AI_NAME,
   isActiveReply,
-  isAiName,
   type Member,
   noteKey,
   type Reply,
   readDayTitle,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   $isReferenceNode,
   addresseeOf,
@@ -15,7 +13,8 @@ import {
   mention,
   type ReferenceTarget,
   replyIdOf,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
+import { AI_NAME, isAiName } from '@brainoid/shared-contract';
 import {
   $getNodeByKey,
   $getSelection,

@@ -83,9 +83,6 @@ export interface PublicConfig {
   version: string;
 }
 
-/** 管理画面が、起動したときに受け取るもの。 */
-export type AdminConfig = Pick<PublicConfig, 'urls' | 'contactEmail' | 'usesBalance' | 'plus'>;
-
 export interface Me {
   id: string;
   /** 本人のものと確かめられたメールアドレス。なければnull。 */
@@ -97,28 +94,8 @@ export interface Me {
   mustAgree: boolean;
 }
 
-/** 本人が決める、ほかの人から見える名前と写真。 */
-export interface ProfileUpdate {
-  displayName: string;
-  /** falseにすると、名前の1文字目を出す。 */
-  usesPhoto: boolean;
-}
-
-/** 退会すると、どうなるか。 */
-export interface Withdrawal {
-  /** 自分だけのプロジェクト。一緒に、完全に消える。 */
-  vanishing: { slug: string; name: string }[];
-  /** ほかの人がいて、所有者は自分だけのプロジェクト。1つでもあれば、退会できない。 */
-  blocking: { slug: string; name: string }[];
-  /** 残っているAIの残高（円）。退会すると、一緒に消える。 */
-  balanceYen: number;
-  /** そのうち、買った分の残り。払ったカードに返す。 */
-  returnedYen: number;
-  /** Brainoid Plusが終わる日時。残りの期間も、一緒に消える。使っていないか、会費を払い続けていればnull。 */
-  plusUntil: string | null;
-  /** カードで会費を払っているか。退会すると、すぐに終わる。 */
-  isPaying: boolean;
-}
-
 /** 退会した人の、履歴での名前。 */
 export const WITHDRAWN_NAME = '退会した人';
+
+export * from './login.ts';
+export * from './names.ts';

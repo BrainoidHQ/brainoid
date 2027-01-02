@@ -8,10 +8,10 @@ import {
   type ProjectSummary,
   type RelatedNotes,
   type SharedTarget,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
+import type { Database } from '@brainoid/shared-server';
 import { and, inArray, type SQL, sql } from 'drizzle-orm';
-import type { Database } from '../db/client.ts';
-import { noteProperties } from '../db/schema.ts';
+import { noteProperties } from '../schema.ts';
 import { readDefinitions } from './classes.ts';
 import { findCovers } from './covers.ts';
 import { findNoteByTitle, list, TYPES } from './notes.ts';

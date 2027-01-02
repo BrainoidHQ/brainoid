@@ -1,14 +1,14 @@
-import { endEveryConnection, endEveryLogin } from '@brainoid/account';
-import type { Pausable } from '@brainoid/contract';
+import type { Pausable } from '@brainoid/account-contract';
+import type { Database } from '@brainoid/shared-server';
+import { alarm } from '@brainoid/shared-server';
 import { eq } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Database } from '../db/client.ts';
-import { pauses } from '../db/schema.ts';
-import { alarm } from './alarms.ts';
+import { endEveryConnection, endEveryLogin } from '../index.ts';
+import { pauses } from '../people/schema.ts';
 
 /**
  * 管理画面の「緊急」でできること。問題が起きたときに、機能を1つずつ止めて戻し、全員をログアウトさせる。
- * 配備もTerraformも要らず、数秒で効く。どれも、何も消さない。
+ * 配備もOpenTofuも要らず、数秒で効く。どれも、何も消さない。
  *
  * したことは、必ずSlackにも届く。1人で運営していると、ほかに気づく人がいないので。
  */
@@ -25,7 +25,7 @@ const NAMES: Record<Pausable, string> = {
 const NOT_YOU =
   '心当たりがない場合は、管理画面を使えるGoogleアカウントが乗っ取られている可能性があります。手順書の「An administrator account is taken over」を開いてください';
 
-/** 止める。動いているAIの仕事は、続けてよいかを確かめるたびに（projects/access.ts）、これを見て止まる。 */
+/** 止める。動いているAIの仕事は、続けてよいかを確かめるたびに（notes/core/src/projects/access.ts）、これを見て止まる。 */
 export async function pause(db: Database, operatorId: string, what: Pausable): Promise<void> {
   const isNew = await db.transaction(async (tx) => {
     const added = await tx

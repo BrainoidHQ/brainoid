@@ -1,4 +1,4 @@
-import type { FactsStore } from '@brainoid/document';
+import type { FactsStore } from '@brainoid/notes-document';
 import type { LexicalEditor } from 'lexical';
 import { useEffect, useState } from 'react';
 

@@ -1,17 +1,17 @@
 import {
   isTypeRelation,
-  type Me,
   type Member,
   type NoteKind,
   type NoteSummary,
   noteKey,
-} from '@brainoid/contract';
+} from '@brainoid/notes-contract';
 import {
   type ConnectionStatus,
   type NoteConnection,
   noteLink,
   type Peer,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
+import type { Me } from '@brainoid/shared-contract';
 import { createYDoc, type YStatus } from '@lexical/y';
 import { useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';

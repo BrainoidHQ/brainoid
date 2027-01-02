@@ -1,4 +1,4 @@
-import { finishedLength } from '@brainoid/document';
+import { finishedLength } from '@brainoid/notes-document';
 
 /** エージェントが、返事の始まりと終わりに付ける印。頼み方（prompt.ts）と、ここの読み方をそろえる。 */
 export const REPLY_START = '<reply>';

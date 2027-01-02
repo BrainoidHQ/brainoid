@@ -1,7 +1,5 @@
 import { request } from 'node:http';
 import { expect, test } from '@playwright/test';
-import { StripeStandIn } from '../apps/api/test/stripe-stand-in.ts';
-import { ACCOUNT_URL, ADMIN_URL, DRIVE_URL, STRIPE_PORT } from './playwright.config.ts';
 import {
   entrance,
   expectAccessible,
@@ -11,7 +9,14 @@ import {
   resetDatabase,
   startSync,
   type Visitor,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import {
+  ACCOUNT_URL,
+  ADMIN_URL,
+  DRIVE_URL,
+  STRIPE_PORT,
+} from '../../../app/test/playwright.config.ts';
+import { StripeStandIn } from '../../../app/test/stripe-stand-in.ts';
 
 /** Stripeからの知らせは、Accountのアドレスに届く。Nodeからは、その名前ではつなげないので、名乗るだけにする。 */
 const stripe = new StripeStandIn(

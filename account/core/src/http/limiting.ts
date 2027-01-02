@@ -1,16 +1,13 @@
+import type { Database, PublicEnv } from '@brainoid/shared-server';
+import { AppError, Meter, Turns, visitorFrom, workingFor } from '@brainoid/shared-server';
 import type { Context, MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import type { Administration } from '../auth/users.ts';
-import type { Database } from '../db/client.ts';
-import type { ServerEnv } from '../env.ts';
+import type { Administration } from '../env.ts';
 import { type Limits, SMALLEST_KB } from '../limits/limits.ts';
-import { Meter, Turns } from '../limits/meter.ts';
 import { Refusals } from '../limits/refusals.ts';
-import { visitorFrom } from '../limits/visitor.ts';
-import { workingFor } from '../limits/work.ts';
 import { writtenToday } from '../limits/writing.ts';
-import type { AppEnv } from './app.ts';
-import { AppError } from './errors.ts';
+import type { StopWork } from '../people/people.ts';
+import type { AppEnv } from './entrance.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** 取り込みは、本文を丸ごとメモリに載せる。1台で同時に進めるのは1つだけにする。 */
@@ -47,11 +44,12 @@ export class HttpLimits {
   constructor(
     db: Database,
     limits: Limits,
-    env: Administration & Pick<ServerEnv, 'CLIENT_IP_HEADER'>,
+    env: Administration & Pick<PublicEnv, 'CLIENT_IP_HEADER'>,
+    stopWork: StopWork,
   ) {
     this.limits = limits;
     this.ipHeader = env.CLIENT_IP_HEADER;
-    this.refusals = new Refusals(db, env);
+    this.refusals = new Refusals(db, env, stopWork);
     this.visitors = new Meter(limits.visitor);
     this.signups = new Meter(limits.signup);
     this.guesses = new Meter(limits.guess);

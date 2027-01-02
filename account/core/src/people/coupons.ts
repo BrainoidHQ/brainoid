@@ -1,4 +1,15 @@
 import {
+  type Coupon,
+  type CouponPreview,
+  type CreateCoupon,
+  type CreatedCoupon,
+  PLUS_MONTHS_MAX,
+  type UsedCoupon,
+} from '@brainoid/account-contract';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError, Suspicious } from '@brainoid/shared-server';
+import type { BalanceEnv, PlusEnv } from '../env.ts';
+import {
   type Cashier,
   createCoupon,
   hasBalance,
@@ -7,23 +18,10 @@ import {
   previewCoupon,
   redeemCoupon,
   revokeCoupon,
-} from '@brainoid/account';
-import {
-  type Coupon,
-  type CouponPreview,
-  type CreateCoupon,
-  type CreatedCoupon,
-  PLUS_MONTHS_MAX,
-  type UsedCoupon,
-} from '@brainoid/account/contract';
-import { inArray } from 'drizzle-orm';
-import { ensureAccount, policyOf } from '../ai/spending.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { users } from '../db/schema.ts';
-import type { AskingEnv } from '../env.ts';
-import { AppError, Suspicious } from '../http/errors.ts';
+} from '../index.ts';
+import { ensureAccount, policyOf } from './balance.ts';
 import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts';
-import { findUser, registerUser } from './users.ts';
+import { displayNamesOf, findUser, registerUser } from './users.ts';
 
 /**
  * 残高や、Plusの無料期間をもらえるクーポン。どれもAccount（account/core）が持ち、ここでは、登録と、人の名前だけを受け持つ。
@@ -45,7 +43,7 @@ export async function showCoupon(db: Queryable, token: string): Promise<CouponPr
 
 export async function applyCoupon(
   db: Database,
-  env: TermsPolicy & AskingEnv,
+  env: TermsPolicy & BalanceEnv,
   cashier: Cashier | null,
   identity: Identity,
   token: string,
@@ -84,7 +82,7 @@ export async function applyCoupon(
 
 export async function makeCoupon(
   db: Queryable,
-  env: AskingEnv,
+  env: BalanceEnv & Pick<PlusEnv, 'STORAGE_GB_WITH_PLUS'>,
   userId: string,
   input: CreateCoupon,
 ): Promise<CreatedCoupon> {
@@ -101,13 +99,7 @@ export async function makeCoupon(
 export async function showCoupons(db: Queryable): Promise<Coupon[]> {
   const coupons = await listCoupons(db);
   const ids = [...new Set(coupons.flatMap(({ usedBy }) => usedBy))];
-  const people = ids.length
-    ? await db
-        .select({ id: users.id, displayName: users.displayName })
-        .from(users)
-        .where(inArray(users.id, ids))
-    : [];
-  const names = new Map(people.map(({ id, displayName }) => [id, displayName]));
+  const names = await displayNamesOf(db, ids);
   return coupons.map((coupon) => ({
     ...coupon,
     usedBy: coupon.usedBy.flatMap((personId) => {

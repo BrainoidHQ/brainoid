@@ -16,3 +16,7 @@ test-results/
 *.tfvars
 !*.tfvars.example
 crash.log
+# 構成の部品を試すときにできるもの。版は infra/environments と infra/sign-in/environments で決める。
+/*/infra/.terraform.lock.hcl
+/infra/modules/**/.terraform.lock.hcl
+/infra/sign-in/.terraform.lock.hcl

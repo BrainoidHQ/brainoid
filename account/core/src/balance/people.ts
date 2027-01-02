@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
+import { type CreditKind, GIVEN_MONTHS } from '@brainoid/account-contract';
 import { and, arrayOverlaps, asc, count, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
-import { type CreditKind, GIVEN_MONTHS } from './contract.ts';
 import { hasBalance, isUsable, MICRO, type Policy } from './db.ts';
 import { accounts, credits, entries } from './schema.ts';
 

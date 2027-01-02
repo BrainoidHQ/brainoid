@@ -4,7 +4,7 @@ import {
   $convertTypedSpace,
   $mentionJustTyped,
   noteMention,
-} from '@brainoid/document';
+} from '@brainoid/notes-document';
 import type { YCollabBinding } from '@lexical/y';
 import {
   $addUpdateTag,

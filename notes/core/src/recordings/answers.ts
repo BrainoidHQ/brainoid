@@ -1,15 +1,20 @@
-import { isDay, MEETING_PEOPLE, noteTitleSchema, type ProjectSummary } from '@brainoid/contract';
-import { $nameSpeaker, $setTaskDay, noteLink, type SpeakerName } from '@brainoid/document';
+import {
+  isDay,
+  MEETING_PEOPLE,
+  noteTitleSchema,
+  type ProjectSummary,
+} from '@brainoid/notes-contract';
+import { $nameSpeaker, $setTaskDay, noteLink, type SpeakerName } from '@brainoid/notes-document';
+import type { Database, Queryable } from '@brainoid/shared-server';
+import { AppError } from '@brainoid/shared-server';
 import { eq } from 'drizzle-orm';
 import { publish } from '../bus.ts';
-import type { Database, Queryable } from '../db/client.ts';
-import { recordings } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
 import { lockNote } from '../notes/content.ts';
 import { editHeld } from '../notes/edit.ts';
 import { indexNote } from '../notes/indexing.ts';
 import { getNote, renameNote } from '../notes/notes.ts';
 import { withAccess } from '../projects/access.ts';
+import { recordings } from '../schema.ts';
 import { listPeople, readPerson } from './minutes.ts';
 import { findRecording } from './recordings.ts';
 

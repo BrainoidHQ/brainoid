@@ -1,0 +1,37 @@
+{
+  "name": "@brainoid/app-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@brainoid/account-api": "workspace:*",
+    "@brainoid/account-contract": "workspace:*",
+    "@brainoid/account-core": "workspace:*",
+    "@brainoid/admin-api": "workspace:*",
+    "@brainoid/admin-contract": "workspace:*",
+    "@brainoid/drive-core": "workspace:*",
+    "@brainoid/notes-contract": "workspace:*",
+    "@brainoid/notes-core": "workspace:*",
+    "@brainoid/notes-document": "workspace:*",
+    "@brainoid/notes-sync": "workspace:*",
+    "@brainoid/shared-contract": "workspace:*",
+    "@brainoid/shared-server": "workspace:*",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "drizzle-orm": "0.45.4",
+    "jose": "6.3.1",
+    "pg": "8.23.1",
+    "stripe": "23.4.0",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

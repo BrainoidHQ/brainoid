@@ -9,17 +9,22 @@ import {
   PROJECT_RETENTION_DAYS,
   type ProjectSummary,
   TYPE_RELATIONS,
-} from '@brainoid/contract';
-import { $renameReferences } from '@brainoid/document/server';
+} from '@brainoid/notes-contract';
+import { $renameReferences } from '@brainoid/notes-document/server';
+import {
+  AppError,
+  addWork,
+  type Database,
+  isUniqueViolation,
+  log,
+  type Queryable,
+} from '@brainoid/shared-server';
 import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { publish } from '../bus.ts';
-import { type Database, isUniqueViolation, type Queryable } from '../db/client.ts';
-import { droppedClasses, noteAliases, noteSearch, notes } from '../db/schema.ts';
-import { AppError, noteNotFound } from '../http/errors.ts';
-import { addWork } from '../limits/work.ts';
-import { log } from '../log.ts';
 import { withAccess } from '../projects/access.ts';
+import { noteNotFound } from '../projects/missing.ts';
+import { droppedClasses, noteAliases, noteSearch, notes } from '../schema.ts';
 import { findCovers } from './covers.ts';
 import { editHeld } from './edit.ts';
 import { announceNote, indexNote, saveSearch } from './indexing.ts';

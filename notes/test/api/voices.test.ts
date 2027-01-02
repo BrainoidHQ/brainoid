@@ -1,5 +1,6 @@
+import type { Word } from '@brainoid/notes-core';
 import { describe, expect, it } from 'vitest';
-import { joinParts, type Part, toUtterances, type Word } from '../src/recordings/voices.ts';
+import { joinParts, type Part, toUtterances } from '../../core/src/recordings/voices.ts';
 
 const say = (speaker: string, from: number, to: number, text = `${speaker}${from}`): Word => ({
   speaker,

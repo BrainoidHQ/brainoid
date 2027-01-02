@@ -1,5 +1,5 @@
-import { isDay, noteKey } from '@brainoid/contract';
-import { linkedTitles } from '@brainoid/document';
+import { isDay, noteKey } from '@brainoid/notes-contract';
+import { linkedTitles } from '@brainoid/notes-document';
 
 /**
  * 欄に書かれた値を、条件と比べる。「評価が4以上」「2026年に読んだ」のように、外部のAIが頼んでくる。

@@ -1,4 +1,4 @@
-import type { LinkSuggestion } from '@brainoid/contract';
+import type { LinkSuggestion } from '@brainoid/notes-contract';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api.ts';

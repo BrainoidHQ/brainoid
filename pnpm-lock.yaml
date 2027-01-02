@@ -199,17 +199,70 @@ importers:
         specifier: 7.1.2
         version: 7.1.2
 
-  account/core:
+  account/api:
     dependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../../notes/core
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
       '@brainoid/shared-server':
         specifier: workspace:*
         version: link:../../shared/server
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  account/contract:
+    dependencies:
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  account/core:
+    dependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
       stripe:
         specifier: 23.4.0
         version: 23.4.0(@types/node@24.19.5)
@@ -223,18 +276,54 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2
 
-  account/web:
-    dependencies:
-      '@brainoid/account':
+  account/test:
+    devDependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/account-core':
         specifier: workspace:*
         version: link:../core
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../../drive/contract
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../../notes/contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../../notes/core
+      '@brainoid/notes-worker':
+        specifier: workspace:*
+        version: link:../../notes/worker
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  account/web:
+    dependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../contract
       '@brainoid/shared-contract':
         specifier: workspace:*
         version: link:../../shared/contract
@@ -267,57 +356,32 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  admin/web:
+  admin/api:
     dependencies:
-      '@brainoid/account':
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/account-core':
         specifier: workspace:*
         version: link:../../account/core
-      '@brainoid/contract':
+      '@brainoid/admin-contract':
         specifier: workspace:*
-        version: link:../../notes/packages/contract
-      '@brainoid/shared-web':
+        version: link:../contract
+      '@brainoid/notes-core':
         specifier: workspace:*
-        version: link:../../shared/web
-      '@tanstack/react-query':
-        specifier: 5.108.10
-        version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-router:
-        specifier: 8.5.5
-        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-    devDependencies:
-      '@types/node':
-        specifier: 24.19.5
-        version: 24.19.5
-      '@types/react':
-        specifier: 19.3.4
-        version: 19.3.4
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
-      vite:
-        specifier: 8.4.6
-        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
-
-  drive/core:
-    dependencies:
+        version: link:../../notes/core
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
-      google-auth-library:
-        specifier: 10.9.1
-        version: 10.9.1(supports-color@7.2.0)
       hono:
         specifier: 5.0.6
         version: 5.0.6
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-      uuid:
-        specifier: 14.0.3
-        version: 14.0.3
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -325,9 +389,55 @@ importers:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  admin/contract:
+    dependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  admin/test:
+    devDependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/admin-api':
+        specifier: workspace:*
+        version: link:../api
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../../notes/contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../../notes/core
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../../notes/document
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -335,17 +445,17 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
-  drive/web:
+  admin/web:
     dependencies:
-      '@brainoid/account':
+      '@brainoid/account-contract':
         specifier: workspace:*
-        version: link:../../account/core
-      '@brainoid/drive':
+        version: link:../../account/contract
+      '@brainoid/admin-contract':
         specifier: workspace:*
-        version: link:../core
-      '@brainoid/shared-contract':
+        version: link:../contract
+      '@brainoid/notes-contract':
         specifier: workspace:*
-        version: link:../../shared/contract
+        version: link:../../notes/contract
       '@brainoid/shared-web':
         specifier: workspace:*
         version: link:../../shared/web
@@ -372,7 +482,7 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  notes/apps/api:
+  app:
     dependencies:
       '@anthropic-ai/sdk':
         specifier: 1.25.0
@@ -380,21 +490,39 @@ importers:
       '@anthropic-ai/vertex-sdk':
         specifier: 1.2.3
         version: 1.2.3(supports-color@7.2.0)(zod@4.6.7)
-      '@brainoid/account':
+      '@brainoid/account-api':
         specifier: workspace:*
-        version: link:../../../account/core
-      '@brainoid/contract':
+        version: link:../account/api
+      '@brainoid/account-core':
         specifier: workspace:*
-        version: link:../../packages/contract
-      '@brainoid/document':
+        version: link:../account/core
+      '@brainoid/admin-api':
         specifier: workspace:*
-        version: link:../../packages/document
-      '@brainoid/drive':
+        version: link:../admin/api
+      '@brainoid/drive-api':
         specifier: workspace:*
-        version: link:../../../drive/core
+        version: link:../drive/api
+      '@brainoid/drive-core':
+        specifier: workspace:*
+        version: link:../drive/core
+      '@brainoid/notes-api':
+        specifier: workspace:*
+        version: link:../notes/api
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../notes/core
+      '@brainoid/notes-sync':
+        specifier: workspace:*
+        version: link:../notes/sync
+      '@brainoid/notes-worker':
+        specifier: workspace:*
+        version: link:../notes/worker
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../shared/contract
       '@brainoid/shared-server':
         specifier: workspace:*
-        version: link:../../../shared/server
+        version: link:../shared/server
       '@google-cloud/cloud-sql-connector':
         specifier: 1.13.2
         version: 1.13.2(supports-color@7.2.0)
@@ -435,9 +563,481 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      drizzle-kit:
+        specifier: 0.31.11
+        version: 0.31.11
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  app/pages:
+    dependencies:
+      '@brainoid/account-web':
+        specifier: workspace:*
+        version: link:../../account/web
+      '@brainoid/admin-web':
+        specifier: workspace:*
+        version: link:../../admin/web
+      '@brainoid/drive-web':
+        specifier: workspace:*
+        version: link:../../drive/web
+      '@brainoid/notes-web':
+        specifier: workspace:*
+        version: link:../../notes/web
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@vitejs/plugin-react':
+        specifier: 6.4.0
+        version: 6.4.0(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+
+  app/test:
+    devDependencies:
+      '@axe-core/playwright':
+        specifier: 4.14.1
+        version: 4.14.1(playwright-core@1.66.1)
+      '@brainoid/account-api':
+        specifier: workspace:*
+        version: link:../../account/api
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/admin-api':
+        specifier: workspace:*
+        version: link:../../admin/api
+      '@brainoid/admin-contract':
+        specifier: workspace:*
+        version: link:../../admin/contract
+      '@brainoid/drive-core':
+        specifier: workspace:*
+        version: link:../../drive/core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../../notes/contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../../notes/core
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../../notes/document
+      '@brainoid/notes-sync':
+        specifier: workspace:*
+        version: link:../../notes/sync
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
       '@modelcontextprotocol/client':
         specifier: 2.6.0
         version: 2.6.0
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      stripe:
+        specifier: 23.4.0
+        version: 23.4.0(@types/node@24.19.5)
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  drive/api:
+    dependencies:
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/drive-core':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../../notes/contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../../notes/core
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  drive/contract:
+    dependencies:
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  drive/core:
+    dependencies:
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      google-auth-library:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@7.2.0)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  drive/test:
+    devDependencies:
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../../notes/contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../../notes/core
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  drive/web:
+    dependencies:
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-web':
+        specifier: workspace:*
+        version: link:../../shared/web
+      '@tanstack/react-query':
+        specifier: 5.108.10
+        version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-router:
+        specifier: 8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+
+  notes/api:
+    dependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../../drive/contract
+      '@brainoid/drive-core':
+        specifier: workspace:*
+        version: link:../../drive/core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      '@modelcontextprotocol/server':
+        specifier: 2.6.0
+        version: 2.6.0
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  notes/contract:
+    dependencies:
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../../drive/contract
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  notes/core:
+    dependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/drive-contract':
+        specifier: workspace:*
+        version: link:../../drive/contract
+      '@brainoid/drive-core':
+        specifier: workspace:*
+        version: link:../../drive/core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../document
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
+      google-auth-library:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@7.2.0)
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  notes/document:
+    dependencies:
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@lexical/extension':
+        specifier: 0.54.0
+        version: 0.54.0(typescript@7.1.2)
+      '@lexical/rich-text':
+        specifier: 0.54.0
+        version: 0.54.0(typescript@7.1.2)
+      '@lexical/y':
+        specifier: 0.54.0
+        version: 0.54.0(@y/y@14.0.0-rc.29)(typescript@7.1.2)
+      '@y/y':
+        specifier: 14.0.0-rc.29
+        version: 14.0.0-rc.29
+      lexical:
+        specifier: 0.54.0
+        version: 0.54.0(typescript@7.1.2)
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+
+  notes/sync:
+    dependencies:
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../document
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      ws:
+        specifier: 8.23.4
+        version: 8.23.4
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/ws':
+        specifier: 8.18.2
+        version: 8.18.2
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  notes/test:
+    devDependencies:
+      '@brainoid/account-contract':
+        specifier: workspace:*
+        version: link:../../account/contract
+      '@brainoid/account-core':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../document
+      '@brainoid/notes-worker':
+        specifier: workspace:*
+        version: link:../worker
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      '@modelcontextprotocol/client':
+        specifier: 2.6.0
+        version: 2.6.0
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
@@ -447,51 +1047,51 @@ importers:
       '@types/ws':
         specifier: 8.18.2
         version: 8.18.2
-      drizzle-kit:
-        specifier: 0.31.11
-        version: 0.31.11
-      esbuild:
-        specifier: 0.28.2
-        version: 0.28.2
-      stripe:
-        specifier: 23.4.0
-        version: 23.4.0(@types/node@24.19.5)
-      tsx:
-        specifier: 4.23.16
-        version: 4.23.16
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
+      google-auth-library:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@7.2.0)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2
       vitest:
         specifier: 5.1.2
         version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
+      ws:
+        specifier: 8.23.4
+        version: 8.23.4
 
-  notes/apps/web:
+  notes/web:
     dependencies:
-      '@brainoid/account':
+      '@brainoid/account-contract':
         specifier: workspace:*
-        version: link:../../../account/core
+        version: link:../../account/contract
       '@brainoid/account-web':
         specifier: workspace:*
-        version: link:../../../account/web
-      '@brainoid/admin-web':
+        version: link:../../account/web
+      '@brainoid/drive-contract':
         specifier: workspace:*
-        version: link:../../../admin/web
-      '@brainoid/contract':
-        specifier: workspace:*
-        version: link:../../packages/contract
-      '@brainoid/document':
-        specifier: workspace:*
-        version: link:../../packages/document
-      '@brainoid/drive':
-        specifier: workspace:*
-        version: link:../../../drive/core
+        version: link:../../drive/contract
       '@brainoid/drive-web':
         specifier: workspace:*
-        version: link:../../../drive/web
+        version: link:../../drive/web
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../document
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../../shared/contract
       '@brainoid/shared-web':
         specifier: workspace:*
-        version: link:../../../shared/web
+        version: link:../../shared/web
       '@lexical/rich-text':
         specifier: 0.54.0
         version: 0.54.0(typescript@7.1.2)
@@ -526,9 +1126,6 @@ importers:
       '@types/react-dom':
         specifier: 19.3.0
         version: 19.3.0(@types/react@19.3.4)
-      '@vitejs/plugin-react':
-        specifier: 6.4.0
-        version: 6.4.0(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
       typescript:
         specifier: 7.1.2
         version: 7.1.2
@@ -536,79 +1133,57 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
-  notes/e2e:
-    devDependencies:
-      '@axe-core/playwright':
-        specifier: 4.14.1
-        version: 4.14.1(playwright-core@1.66.1)
-      '@modelcontextprotocol/client':
-        specifier: 2.6.0
-        version: 2.6.0
-      '@playwright/test':
-        specifier: 1.66.1
-        version: 1.66.1
-      '@types/node':
-        specifier: 24.19.5
-        version: 24.19.5
-      '@types/pg':
-        specifier: 8.23.1
-        version: 8.23.1
-      pg:
-        specifier: 8.23.1
-        version: 8.23.1
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
-
-  notes/packages/contract:
+  notes/worker:
     dependencies:
-      '@brainoid/drive':
+      '@anthropic-ai/sdk':
+        specifier: 1.25.0
+        version: 1.25.0(zod@4.6.7)
+      '@anthropic-ai/vertex-sdk':
+        specifier: 1.2.3
+        version: 1.2.3(supports-color@7.2.0)(zod@4.6.7)
+      '@brainoid/account-core':
         specifier: workspace:*
-        version: link:../../../drive/core
+        version: link:../../account/core
+      '@brainoid/drive-core':
+        specifier: workspace:*
+        version: link:../../drive/core
+      '@brainoid/notes-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@brainoid/notes-core':
+        specifier: workspace:*
+        version: link:../core
+      '@brainoid/notes-document':
+        specifier: workspace:*
+        version: link:../document
       '@brainoid/shared-contract':
         specifier: workspace:*
-        version: link:../../../shared/contract
+        version: link:../../shared/contract
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../shared/server
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      google-auth-library:
+        specifier: 10.9.1
+        version: 10.9.1(supports-color@7.2.0)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
       zod:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      typescript:
-        specifier: 7.1.2
-        version: 7.1.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
-
-  notes/packages/document:
-    dependencies:
-      '@brainoid/contract':
-        specifier: workspace:*
-        version: link:../contract
-      '@lexical/extension':
-        specifier: 0.54.0
-        version: 0.54.0(typescript@7.1.2)
-      '@lexical/rich-text':
-        specifier: 0.54.0
-        version: 0.54.0(typescript@7.1.2)
-      '@lexical/y':
-        specifier: 0.54.0
-        version: 0.54.0(@y/y@14.0.0-rc.29)(typescript@7.1.2)
-      '@y/y':
-        specifier: 14.0.0-rc.29
-        version: 14.0.0-rc.29
-      lexical:
-        specifier: 0.54.0
-        version: 0.54.0(typescript@7.1.2)
-    devDependencies:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: 7.1.2
         version: 7.1.2
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@opentelemetry/api@1.9.1)(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
   shared/contract:
     devDependencies:
@@ -617,19 +1192,50 @@ importers:
         version: 7.1.2
 
   shared/server:
+    dependencies:
+      '@brainoid/shared-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@google-cloud/cloud-sql-connector':
+        specifier: 1.13.2
+        version: 1.13.2(supports-color@7.2.0)
+      '@hono/node-server':
+        specifier: 2.2.0
+        version: 2.2.0(hono@5.0.6)
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@electric-sql/pglite@0.3.16)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(pg@8.23.1)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
+      jose:
+        specifier: 6.3.1
+        version: 6.3.1
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+      pino:
+        specifier: 10.4.0
+        version: 10.4.0
+      uuid:
+        specifier: 14.0.3
+        version: 14.0.3
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@types/node':
         specifier: 24.19.5
         version: 24.19.5
+      '@types/pg':
+        specifier: 8.23.1
+        version: 8.23.1
       typescript:
         specifier: 7.1.2
         version: 7.1.2
 
   shared/web:
     dependencies:
-      '@brainoid/account':
-        specifier: workspace:*
-        version: link:../../account/core
       '@brainoid/shared-contract':
         specifier: workspace:*
         version: link:../contract

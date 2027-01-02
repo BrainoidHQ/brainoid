@@ -1,7 +1,7 @@
-import { TYPE_RELATIONS } from '@brainoid/contract';
-import { readImage } from '@brainoid/document';
+import { TYPE_RELATIONS } from '@brainoid/notes-contract';
+import { readImage } from '@brainoid/notes-document';
+import type { Queryable } from '@brainoid/shared-server';
 import { inArray, sql } from 'drizzle-orm';
-import type { Queryable } from '../db/client.ts';
 
 /**
  * ノートのカバー画像。欄に入れた画像のうち、クラスでいちばん上に決めたものを使い、なければ本文の最初の画像を使う。

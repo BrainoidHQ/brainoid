@@ -3,6 +3,7 @@
 *
 !account
 !admin
+!app
 !drive
 !notes
 !shared
@@ -22,6 +23,5 @@
 **/test
 **/playwright-report
 **/test-results
-notes/docs
-notes/e2e
-notes/infra
+*/docs
+*/infra

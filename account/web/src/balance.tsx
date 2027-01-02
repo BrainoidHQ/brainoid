@@ -7,7 +7,7 @@ import {
   DEPOSIT_MAX,
   DEPOSIT_YEN,
   type UseLine,
-} from '@brainoid/account/contract';
+} from '@brainoid/account-contract';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { formatDate, formatDay, formatTime, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

@@ -6,7 +6,7 @@ import {
   type Coupon,
   GIVEN_MONTHS,
   PLUS_MONTHS,
-} from '@brainoid/account/contract';
+} from '@brainoid/account-contract';
 import { formatDate, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { FreshLink } from '@brainoid/shared-web/parts/fresh-link.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';

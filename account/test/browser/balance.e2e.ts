@@ -1,5 +1,4 @@
 import { expect, test } from '@playwright/test';
-import { ADMIN_URL } from './playwright.config.ts';
 import {
   body,
   expectAccessible,
@@ -9,7 +8,8 @@ import {
   resetDatabase,
   start,
   startSync,
-} from './tools.ts';
+} from '../../../app/test/browser/tools.ts';
+import { ADMIN_URL } from '../../../app/test/playwright.config.ts';
 
 let stopSync: () => Promise<void>;
 test.beforeAll(async () => {

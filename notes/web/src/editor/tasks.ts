@@ -1,4 +1,4 @@
-import { $isTaskLineNode, $toggleDone } from '@brainoid/document';
+import { $isTaskLineNode, $toggleDone } from '@brainoid/notes-document';
 import type { YCollabBinding } from '@lexical/y';
 import { $getNearestNodeFromDOMNode, type LexicalEditor } from 'lexical';
 

@@ -1,5 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { expectAccessible, openNote, resetDatabase, start } from './tools.ts';
+import {
+  expectAccessible,
+  openNote,
+  resetDatabase,
+  start,
+} from '../../../app/test/browser/tools.ts';
 
 /** 開いたままの画面が、まだ読み込んでいない部分を開くときのこと。 */
 
