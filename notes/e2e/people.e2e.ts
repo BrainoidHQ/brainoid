@@ -7,6 +7,7 @@ import {
   invite,
   openAs,
   openNote,
+  query,
   resetDatabase,
   start,
   startSync,
@@ -88,6 +89,26 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
   await bob.keyboard.type('の続き');
   await expect.poll(() => stored('感想')).toBe('残しておきたい文章の続き');
   expect([...aliceProblems, ...bobProblems]).toEqual([]);
+});
+
+test('自動で止めた人は、戻る時刻がわかり、止め続けることもできる', async ({ browser }) => {
+  const { page: alice, problems } = await start(browser);
+  await invite(browser, alice);
+  await query(
+    `update users set disabled_at = now(), disabled_until = now() + interval '1 day',
+     disabled_reason = '多すぎる操作' where email = 'bob@example.com'`,
+  );
+  await alice.goto(`${ADMIN_URL}/people`);
+  const bob = alice.getByRole('listitem').filter({ hasText: 'bob@example.com' });
+  await expect(bob).toContainText(/自動で止めました。.+に、元に戻ります。理由：多すぎる操作/);
+  await expectAccessible(alice);
+  await alice.getByRole('button', { name: 'bobさんの利用を止め続ける' }).click();
+  await alice.getByLabel('止める理由').fill('攻撃のため');
+  await alice.getByRole('button', { name: '利用を止める' }).click();
+  await expect(bob).toContainText('理由：攻撃のため');
+  await expect(bob).not.toContainText('自動で止めました');
+  await expect(alice.getByRole('button', { name: 'bobさんの利用を元に戻す' })).toBeVisible();
+  expect(problems).toEqual([]);
 });
 
 test('問い合わせの窓口を決めていなければ、止める前に知らせる', async ({ browser }) => {
