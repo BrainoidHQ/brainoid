@@ -65,7 +65,7 @@ export async function addImage(
   return startImage(db, drive, await getProject(db, userId, project), userId, input);
 }
 
-/** 画像を入れられるプロジェクト。 */
+/** 絞ったり、画像を入れたりするときに選ぶプロジェクト。 */
 export async function listHomes(db: Database, userId: string): Promise<FileHome[]> {
   const places = await listPlaces(db, userId);
   return places.map(({ slug, name, memberCount }) => ({ slug, name, memberCount }));
@@ -136,13 +136,14 @@ export async function listOwnFiles(
   db: Database,
   drive: Drive,
   userId: string,
-  { in: where, kind, month, timeZone, after }: z.output<typeof listFilesSchema>,
+  { in: where, project, kind, month, timeZone, after }: z.output<typeof listFilesSchema>,
 ): Promise<StoredFileList> {
   const places = await listPlaces(db, userId);
   const isTrashed = where === 'trash';
   const reach = reachOf(userId, places, isTrashed);
   const wanted: Wanted = {
     isTrashed,
+    projectId: project && (await getProject(db, userId, project)).id,
     shelf: kind && SHELF_OF[kind],
     month: month ? { name: month, timeZone: checkTimeZone(timeZone) } : undefined,
   };
@@ -181,11 +182,15 @@ export async function listOwnFiles(
 export async function listFileMonths(
   db: Database,
   userId: string,
-  { in: where, kind, timeZone }: z.output<typeof listFilesSchema>,
+  { in: where, project, kind, timeZone }: z.output<typeof listFilesSchema>,
 ): Promise<FileMonths> {
   const isTrashed = where === 'trash';
   const reach = reachOf(userId, await listPlaces(db, userId), isTrashed);
-  const wanted = { isTrashed, shelf: kind && SHELF_OF[kind] };
+  const wanted = {
+    isTrashed,
+    projectId: project && (await getProject(db, userId, project)).id,
+    shelf: kind && SHELF_OF[kind],
+  };
   return listMonths(db, reach, wanted, checkTimeZone(timeZone));
 }
 

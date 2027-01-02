@@ -291,12 +291,14 @@ export interface Reach {
 
 export interface Wanted {
   isTrashed: boolean;
+  /** 1つのプロジェクトのものだけにする。 */
+  projectId?: string | undefined;
   shelf?: Shelf | undefined;
   /** 「2027-01」の形の月。timeZoneは、月の変わり目を決める場所。 */
   month?: { name: string; timeZone: string } | undefined;
 }
 
-const isWanted = ({ userId, projectIds }: Reach, { isTrashed, shelf, month }: Wanted) =>
+const isWanted = ({ userId, projectIds }: Reach, { isTrashed, projectId, shelf, month }: Wanted) =>
   and(
     or(
       eq(files.userId, userId),
@@ -305,6 +307,7 @@ const isWanted = ({ userId, projectIds }: Reach, { isTrashed, shelf, month }: Wa
     isNotNull(files.uploadedAt),
     isTrashed ? isNotNull(files.trashedAt) : isNull(files.trashedAt),
     isKept,
+    projectId ? eq(files.projectId, projectId) : undefined,
     shelf && eq(files.shelf, shelf),
     month && sql`${files.createdAt} >= ${startOf(month)}`,
     month && sql`${files.createdAt} < ${startOf(month, 1)}`,

@@ -4,6 +4,81 @@
   padding-top: calc(var(--line) / 4);
 }
 
+/* ---- どのプロジェクトを見ているか ---- */
+
+.place {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 0.5rem;
+  margin-bottom: 0.25rem;
+}
+
+.place h1 {
+  margin: 0;
+  padding-block: 0.25rem;
+  overflow: hidden;
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 名前の上に、透明な選ぶところを重ねる。 */
+.place .switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: -0.5rem;
+  padding-inline: 0.5rem;
+  border-radius: 0.375rem;
+}
+
+.switch:hover {
+  background: var(--hover);
+}
+
+.switch:has(:focus-visible) {
+  outline: 2px solid var(--ai);
+}
+
+.switch span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.switch svg {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  fill: none;
+  stroke: var(--quiet);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.switch select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 1rem;
+  cursor: pointer;
+}
+
+.who {
+  grid-column: 1 / -1;
+  margin-bottom: 0.25rem;
+  color: var(--quiet);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
 /* ---- 絞る、選ぶ ---- */
 
 .filters {
@@ -129,6 +204,45 @@ a.tile:hover img {
   width: 100%;
   height: 2.25rem;
   color: var(--logo-3);
+}
+
+/* いくつものプロジェクトのものが並ぶときの、入っているプロジェクトの名前。 */
+.tag {
+  position: absolute;
+  bottom: 0.25rem;
+  left: 0.25rem;
+  max-width: calc(100% - 0.5rem);
+  padding-inline: 0.375rem;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  background: rgb(18 26 35 / 68%);
+  color: #fff;
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tile:has(.mark) .tag {
+  max-width: calc(100% - 2.5rem);
+}
+
+.recording > span {
+  min-width: 0;
+}
+
+.recording .tag {
+  position: static;
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0.25rem;
+  background: var(--hover);
+  color: var(--quiet);
+}
+
+.recording .name:has(~ .tag) {
+  -webkit-line-clamp: 1;
 }
 
 /* 片付けられないものは、選べない。 */
@@ -322,8 +436,14 @@ a.tile:hover img {
 }
 
 @media (max-width: 34rem) {
+  .place h1 {
+    font-size: 1.0625rem;
+  }
+  .place .switch {
+    gap: 0.25rem;
+  }
   .tiles {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.125rem;
     margin-inline: -1.25rem;
   }

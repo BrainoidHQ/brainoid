@@ -195,6 +195,93 @@ test('Driveに直接入れた画像を、あとからノートに貼れる', asy
   expect(problems).toEqual([]);
 });
 
+test('見出しでプロジェクトを切り替えると、そこに入っているものだけが並び、そのまま入れられる', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  const [sea, hill, sky] = [
+    await draw(page, '海.jpg', '#1f4e8c'),
+    await draw(page, '丘.jpg', '#2c6838'),
+    await draw(page, '空.jpg', '#4c8cc8'),
+  ];
+  const heading = (name: string) => page.getByRole('heading', { level: 1, name, exact: true });
+  const tags = tiles(page).locator('.tag');
+  await enter(page);
+  // プロジェクトが1つなら、選ぶものはない。どこに入っているかも、1つずつには出さない。
+  await expect(heading('Notes')).toBeVisible();
+  await expect(page.getByText('自分だけのプロジェクトです')).toBeVisible();
+  await expect(page.getByLabel('プロジェクト')).toHaveCount(0);
+  await add(page, [sea]);
+  await expectTiles(page, ['海.jpg']);
+  await expect(tags).toHaveCount(0);
+
+  await page.goto('/');
+  await page.getByLabel('新しいプロジェクトの名前').fill('Trip');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/projects\/trip$/);
+  const trip = '伊豆旅行の計画と持ち物とみんなで行きたいところの一覧';
+  await query(`update projects set name = '${trip}' where slug = 'trip'`);
+  await page.goto(DRIVE_URL);
+  await expect(heading('すべてのプロジェクト')).toBeVisible();
+  await expect(tags).toHaveText(['Notes']);
+  const project = page.getByLabel('プロジェクト', { exact: true });
+  await project.selectOption(trip);
+  await expect(page).toHaveURL(`${DRIVE_URL}/?project=trip`);
+  await expect(page).toHaveTitle(`${trip} | Brainoid Drive`);
+  await expect(page.getByText('まだ何もありません。')).toBeVisible();
+
+  // 見ているプロジェクトに、聞かずに入れる。落としても、貼り付けても同じ。
+  await add(page, [hill]);
+  await expectTiles(page, ['丘.jpg']);
+  await give(page, 'drop', [sky], { onto: 'main' });
+  await expectTiles(page, ['空.jpg', '丘.jpg']);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(tags).toHaveCount(0);
+  await expectAccessible(page);
+
+  // 種類を切り替えても、開いてから戻っても、読み込み直しても、見ているプロジェクトは変わらない。
+  await show(page, '画像');
+  await expect(page).toHaveURL(`${DRIVE_URL}/?kind=image&project=trip`);
+  await tiles(page).last().click();
+  await expect(heading('丘.jpg')).toBeVisible();
+  await page.getByRole('link', { name: '一覧に戻る' }).click();
+  await expectTiles(page, ['空.jpg', '丘.jpg']);
+  await page.reload();
+  await expect(heading(trip)).toBeVisible();
+  await expectTiles(page, ['空.jpg', '丘.jpg']);
+
+  await page.setViewportSize({ width: 375, height: 700 });
+  await project.selectOption('すべてのプロジェクト');
+  await expect(tags).toHaveText([trip, trip, 'Notes']);
+  await expectAccessible(page);
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  expect(await wide()).toBeLessThanOrEqual(0);
+  await project.selectOption(trip);
+  await expect(heading(trip)).toBeVisible();
+  expect(await wide()).toBeLessThanOrEqual(0);
+
+  // ごみ箱も、プロジェクトごとに見られる。空にすると全部が消えるので、絞っている間は押せない。
+  await page.getByRole('button', { name: '選択', exact: true }).click();
+  await tiles(page).first().click();
+  await page.getByRole('button', { name: 'ごみ箱に入れる' }).click();
+  await expectTiles(page, ['丘.jpg']);
+  await show(page, 'ごみ箱');
+  await expectTiles(page, ['空.jpg']);
+  await expect(page.getByRole('button', { name: 'ごみ箱を空にする' })).toHaveCount(0);
+  await project.selectOption('Notes');
+  await expect(page.getByText('ごみ箱は空です。')).toBeVisible();
+  await project.selectOption('すべてのプロジェクト');
+  await expectTiles(page, ['空.jpg']);
+  await expect(page.getByRole('button', { name: 'ごみ箱を空にする' })).toBeVisible();
+  expect(problems).toEqual([]);
+
+  // 抜けたプロジェクトや、なくなったプロジェクトのURLで開いたときは、すべてを見せる。
+  await page.goto(`${DRIVE_URL}/?project=gone`);
+  await expect(heading('すべてのプロジェクト')).toBeVisible();
+  await expectTiles(page, ['丘.jpg', '海.jpg']);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('種類と時期で絞り、まとめて片付けて、すぐに戻せる。スマホでも、はみ出さない', async ({
   browser,
 }) => {

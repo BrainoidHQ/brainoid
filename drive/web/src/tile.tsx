@@ -7,6 +7,8 @@ import { Link, useLocation } from 'react-router';
 
 interface TileProps {
   file: StoredFile;
+  /** 入っているプロジェクトの名前。いくつものプロジェクトのものが並ぶときだけ出す。 */
+  home: string | undefined;
   /** 選んでいる途中でなければnull。 */
   isChosen: boolean | null;
   onChoose(): void;
@@ -14,11 +16,19 @@ interface TileProps {
   onBroken(): void;
 }
 
-export function Tile({ file, isChosen, onChoose, onBroken }: TileProps) {
+export function Tile({ file, home, isChosen, onChoose, onBroken }: TileProps) {
   const { search } = useLocation();
   const looks = ['tile', file.kind, isChosen ? 'chosen' : ''].join(' ').trim();
+  const tag = home !== undefined && <span className="tag">{home}</span>;
   const shown =
-    file.kind === 'image' ? <Photo file={file} onBroken={onBroken} /> : <Sound {...file} />;
+    file.kind === 'image' ? (
+      <>
+        <Photo file={file} onBroken={onBroken} />
+        {tag}
+      </>
+    ) : (
+      <Sound file={file} tag={tag} />
+    );
   if (isChosen === null) {
     return (
       <Link className={looks} to={`/files/${file.id}`} state={{ from: search }}>
@@ -58,12 +68,13 @@ function Photo({ file, onBroken }: { file: StoredFile; onBroken(): void }) {
   );
 }
 
-const Sound = ({ name, seconds }: StoredFile) => (
+const Sound = ({ file: { name, seconds }, tag }: { file: StoredFile; tag: ReactNode }) => (
   <>
     <Wave />
     <span>
       <span className="name">{name}</span>
       {seconds !== null && <small>{formatLength(seconds)}</small>}
+      {tag}
     </span>
   </>
 );

@@ -400,6 +400,35 @@ describe('Driveの一覧', () => {
     expect(await list(bob)).toEqual(['写真2.jpg', '写真1.jpg']);
   });
 
+  it('1つのプロジェクトに絞れる。参加していないプロジェクトでは、絞れない', async () => {
+    const trip = await createBlankProject(alice, 'Trip');
+    const other = await createBlankProject(carol, 'Other');
+    await add(alice, 1);
+    await add(bob, 2);
+    await add(alice, 3, `/projects/${trip.slug}`);
+    await setTime(3, '2026-11-15T00:00:00Z');
+    expect(await list(alice)).toEqual(['写真2.jpg', '写真1.jpg', '写真3.jpg']);
+    expect(await list(alice, { project: slug })).toEqual(['写真2.jpg', '写真1.jpg']);
+    expect(await list(alice, { project: trip.slug })).toEqual(['写真3.jpg']);
+    expect(await list(alice, { project: trip.slug, in: 'unlinked' })).toEqual(['写真3.jpg']);
+    expect(await list(alice, { project: trip.slug, kind: 'recording' })).toEqual([]);
+    expect(await months(alice, { project: trip.slug })).toEqual(['2026-11']);
+    expect(await months(alice, { project: slug })).not.toContain('2026-11');
+
+    // 絞っても、ごみ箱に出るのは、自分が元に戻せるものだけ。
+    await ok(trash(alice, 1, 2, 3));
+    expect(await list(alice, { project: slug, in: 'trash' })).toEqual(['写真2.jpg', '写真1.jpg']);
+    expect(await list(bob, { project: slug, in: 'trash' })).toEqual(['写真2.jpg']);
+    expect(await list(alice, { project: trip.slug, in: 'trash' })).toEqual(['写真3.jpg']);
+
+    for (const path of ['/files', '/files/months']) {
+      for (const project of [trip.slug, other.slug, 'none']) {
+        await expectError(call(bob, 'GET', `${path}?project=${project}`), 404, 'not_found');
+      }
+      await expectError(call(bob, 'GET', `${path}?project=`), 400, 'bad_request');
+    }
+  });
+
   it('種類と、見ている人の時間帯での月で絞れる', async () => {
     await add(alice, 1);
     await add(alice, 2);

@@ -77,9 +77,10 @@ export const filesSchema = z.strictObject({
   ids: z.array(z.uuid()).min(1).max(FILES_AT_ONCE),
 });
 
-/** 一覧に出すものを絞る。monthは「2027-01」の形で、timeZoneでの月。 */
+/** 一覧に出すものを絞る。projectは、URLの名前。monthは「2027-01」の形で、timeZoneでの月。 */
 export const listFilesSchema = z.object({
   in: z.enum(['kept', 'unlinked', 'trash']).default('kept'),
+  project: z.string().min(1).max(100).optional(),
   kind: z.enum(FILE_KINDS).optional(),
   month: z
     .string()
@@ -136,7 +137,7 @@ export interface StoredFileList {
 /** ファイルのある月。新しい順。 */
 export type FileMonths = string[];
 
-/** 画像を入れられるプロジェクト。参加している人は、だれでも見られる。 */
+/** 参加しているプロジェクト。入れたものは、参加している人がだれでも見られる。 */
 export interface FileHome {
   slug: string;
   name: string;

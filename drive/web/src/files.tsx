@@ -3,6 +3,7 @@ import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { AddButton, Arriving } from './adding.tsx';
+import { HomeHeading, useHome } from './home.tsx';
 import { formatMonth, nameMonth, timeZone, useFiles, useMonths } from './listing.ts';
 import { MoveButton } from './moving.tsx';
 import { EmptyTrash, isNearlyFull, StorageBar, useStorageUse } from './storage.tsx';
@@ -54,18 +55,37 @@ export function FilesPage({ mayAdd }: { mayAdd: boolean }) {
         (where.in ?? null) === params.get('in') && (where.kind ?? null) === params.get('kind'),
     ) ?? (VIEWS[0] as View);
   const month = isTrash(view) ? null : params.get('month');
-  // 絞り方を変えたら、選んでいたものも忘れる。
-  return <Files key={`${view.name} ${month}`} view={view} month={month} mayAdd={mayAdd} />;
+  const { homes, project, home } = useHome();
+  const names = [view.name === 'すべて' ? null : view.name, project && home?.name];
+  return (
+    <>
+      <title>{[...names, 'Brainoid Drive'].filter(Boolean).join(' | ')}</title>
+      <HomeHeading>{mayAdd && !isTrash(view) && <AddButton />}</HomeHeading>
+      {/* 絞り方を変えたら、選んでいたものも忘れる。 */}
+      <Files
+        key={`${view.name} ${project} ${month}`}
+        view={view}
+        project={project}
+        month={month}
+        mayAdd={mayAdd}
+        isMixed={!project && homes !== undefined && homes.length > 1}
+      />
+    </>
+  );
 }
 
 interface FilesProps {
   view: View;
+  project: string | null;
   month: string | null;
   mayAdd: boolean;
+  /** いくつものプロジェクトのものが並ぶ。どれに入っているかを、1つずつに出す。 */
+  isMixed: boolean;
 }
 
-function Files({ view, month, mayAdd }: FilesProps) {
-  const { list, files } = useFiles({ ...view.where, ...(month && { month }), timeZone });
+function Files({ view, project, month, mayAdd, isMixed }: FilesProps) {
+  const narrowed = { ...(project && { project }), timeZone };
+  const { list, files } = useFiles({ ...view.where, ...(month && { month }), ...narrowed });
   const use = useStorageUse();
   /** 選んでいるファイル。選んでいる途中でなければnull。 */
   const [chosen, setChosen] = useState<ReadonlyMap<string, StoredFile> | null>(null);
@@ -96,15 +116,13 @@ function Files({ view, month, mayAdd }: FilesProps) {
   const movable = files.filter(({ mayTrash }) => mayTrash);
   return (
     <>
-      <title>{`${view.name === 'すべて' ? '' : `${view.name} | `}Brainoid Drive`}</title>
-      <h1 className="unseen">画像と録音</h1>
       {isFull && <StorageBar />}
       <div className="filters">
         <nav className="choices" aria-label="表示するファイル">
           {VIEWS.map((one) => (
             <Link
               key={one.name}
-              to={pathTo(one, month)}
+              to={pathTo(one, project, month)}
               replace
               aria-current={one === view ? 'page' : undefined}
             >
@@ -112,13 +130,16 @@ function Files({ view, month, mayAdd }: FilesProps) {
             </Link>
           ))}
         </nav>
-        {isTrash(view) ? <EmptyTrash /> : <MonthField view={view} month={month} />}
+        {!isTrash(view) && (
+          <MonthField wanted={{ kind: view.where.kind, ...narrowed }} month={month} />
+        )}
+        {/* 空にすると、どのプロジェクトのものも消える。1つだけを見ているときは、押せないようにする。 */}
+        {isTrash(view) && !project && <EmptyTrash />}
         {(chosen || movable.length > 0) && (
           <button type="button" onClick={() => setChosen(chosen ? null : new Map())}>
             {chosen ? 'キャンセル' : '選択'}
           </button>
         )}
-        {mayAdd && !isTrash(view) && !chosen && <AddButton />}
       </div>
       {view.about && !isEmpty && <p className="about-view">{view.about}</p>}
       {!isTrash(view) && <Arriving />}
@@ -130,6 +151,7 @@ function Files({ view, month, mayAdd }: FilesProps) {
               <li key={file.id}>
                 <Tile
                   file={file}
+                  home={isMixed ? file.project?.name : undefined}
                   isChosen={chosen ? chosen.has(file.id) : null}
                   onChoose={() => toggle(file)}
                   onBroken={reread}
@@ -187,16 +209,17 @@ function Files({ view, month, mayAdd }: FilesProps) {
 /** これより前に読んだ一覧なら、読み直せば見えるかもしれない。 */
 const STALE_MS = 60_000;
 
-/** 時期は、画像や録音に切り替えても、そのままにする。 */
-function pathTo(view: View, month: string | null): string {
+/** プロジェクトと時期は、画像や録音に切り替えても、そのままにする。 */
+function pathTo(view: View, project: string | null, month: string | null): string {
   const params = new URLSearchParams(view.where as Record<string, string>);
+  if (project) params.set('project', project);
   if (month && !isTrash(view)) params.set('month', month);
   return params.size ? `/?${params}` : '/';
 }
 
-function MonthField({ view, month }: { view: View; month: string | null }) {
+function MonthField({ wanted, month }: { wanted: ListFiles; month: string | null }) {
   const [, setParams] = useSearchParams();
-  const months = useMonths({ kind: view.where.kind, timeZone });
+  const months = useMonths(wanted);
   // 絞った月に、もう何もなくても、いま何で絞っているかは見せる。
   const names = [...new Set([...(month ? [month] : []), ...(months.data ?? [])])].sort().reverse();
   if (!names.length) return null;

@@ -2,9 +2,9 @@ import type { FileHome } from '@brainoid/drive-contract';
 import { Explained } from '@brainoid/shared-web/api.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
-import { driveApi, filesKey } from './api.ts';
+import { filesKey } from './api.ts';
 import {
   type Arrival,
   addTo,
@@ -15,14 +15,16 @@ import {
   useArrivals,
   useChosen,
 } from './arrivals.ts';
+import { useHome } from './home.tsx';
 import { chooseImages, isFinal } from './sending.ts';
 import { imagesIn } from './shrink.ts';
 
 /**
  * 画像を、ノートを通さずに入れる。選ぶ、落とす、貼り付けるの、どれでも入れられる。
  *
- * 画像は、どれかのプロジェクトに入り、参加している人が見られる。プロジェクトが1つなら聞かずに入れ、
- * いくつもあれば、前に入れたところを選んだ形で、入れる前に1回だけ確かめる。
+ * 画像は、どれかのプロジェクトに入り、参加している人が見られる。1つのプロジェクトを見ているか、
+ * 1つしかなければ、聞かずにそこへ入れる。そうでなければ、前に入れたところを選んだ形で、
+ * 入れる前に1回だけ確かめる。
  */
 
 export const AddButton = () => (
@@ -35,28 +37,23 @@ export const AddButton = () => (
 export function Adding() {
   const queries = useQueryClient();
   const chosen = useChosen();
-  const homes = useQuery({
-    queryKey: ['homes'],
-    queryFn: driveApi.listHomes,
-    enabled: chosen.length > 0,
-  });
+  const { homes, error, home } = useHome();
   useEffect(() => refreshWith(() => queries.invalidateQueries({ queryKey: filesKey })), [queries]);
-  const only = chosen.length && homes.data?.length === 1 ? homes.data[0] : undefined;
   useEffect(() => {
-    if (only) addTo(only);
-  }, [only]);
+    if (chosen.length && home) addTo(home);
+  }, [chosen, home]);
   return (
     <>
-      <DropPlace />
-      {chosen.length > 0 && !only && (homes.data || homes.error) && (
-        <HomeDialog count={chosen.length} homes={homes.data ?? []} error={homes.error} />
+      <DropPlace name={home?.name} />
+      {chosen.length > 0 && !home && (homes || error) && (
+        <HomeDialog count={chosen.length} homes={homes ?? []} error={error} />
       )}
     </>
   );
 }
 
-/** ファイルを落とすか、貼り付けると、受け取る。 */
-function DropPlace() {
+/** ファイルを落とすか、貼り付けると、受け取る。nameは、聞かずに入れるプロジェクト。 */
+function DropPlace({ name }: { name: string | undefined }) {
   const [isOver, setOver] = useState(false);
   useEffect(() => {
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
@@ -87,7 +84,11 @@ function DropPlace() {
     window.addEventListener('paste', paste, { signal });
     return () => listeners.abort();
   }, []);
-  return isOver ? <p className="drop-place">ここにドロップすると、Driveに追加されます</p> : null;
+  return isOver ? (
+    <p className="drop-place">
+      ここにドロップすると、{name ? `「${name}」` : 'Drive'}に追加されます
+    </p>
+  ) : null;
 }
 
 const LAST_HOME = 'brainoid-drive-home';
