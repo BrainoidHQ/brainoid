@@ -1,3 +1,4 @@
+import { countMismatches } from '@brainoid/account';
 import type {
   AccountNotice,
   CreateCoupon,
@@ -62,7 +63,10 @@ beforeEach(async () => {
   stripe.clear();
   await ok(call(alice, 'POST', '/session'));
 });
-afterEach(() => expect(stripe.mistakes).toEqual([]));
+afterEach(async () => {
+  expect(stripe.mistakes).toEqual([]);
+  expect(await countMismatches(database.db)).toBe(0);
+});
 afterAll(() => stripe.close());
 
 const ask = <T>(who: Person | null, method: string, path: string, body?: unknown) =>
@@ -571,6 +575,12 @@ describe('AIの残高を買う', () => {
          amount = case amount when 500000000 then 4999000000000 else amount end,
          remaining = case amount when 500000000 then 4999000000000 else 0 end
        where kind = 'deposit'`,
+    );
+    await sql(
+      `insert into account.entries (id, person_id, credit_id, kind, yen)
+       select gen_random_uuid(), c.person_id, c.id, 'use', c.remaining - sum(e.yen)
+       from account.credits c join account.entries e on e.credit_id = c.id
+       where c.kind = 'deposit' group by c.id`,
     );
     await stripe.pay(last((await ok(deposit(500))).url));
     expect(error).not.toHaveBeenCalled();

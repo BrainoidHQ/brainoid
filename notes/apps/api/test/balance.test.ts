@@ -11,10 +11,12 @@ import {
 } from '@brainoid/account';
 import type { AccountNotice, AiAccount, UsePage } from '@brainoid/account/contract';
 import type { CreatedInvite, Me } from '@brainoid/contract';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { giveUpAbandoned } from '../src/ai/runs.ts';
 import { policyOf } from '../src/ai/spending.ts';
 import { work } from '../src/ai/work.ts';
+import { log } from '../src/log.ts';
+import { purgeExpired } from '../src/purge.ts';
 import { scripted } from './ai-tools.ts';
 import {
   alice,
@@ -330,6 +332,25 @@ describe('取り置きと精算', () => {
       [aliceId],
     );
     expect(rows[0].yen).toBeCloseTo((await balanceOf(alice)).yen, 6);
+  });
+
+  it('記録を残さずに残高が書き換えられたら、1日1回の確かめで、運営する人に知らせる', async () => {
+    const alarms = vi.spyOn(log, 'error').mockClear();
+    await give(aliceId, 2_000);
+    await finish((await start()).key, 123_456);
+    await purgeExpired(database.db);
+    expect(alarms).not.toHaveBeenCalled();
+
+    await database.pool.query(
+      'update account.credits set remaining = amount where person_id = $1',
+      [aliceId],
+    );
+    await purgeExpired(database.db);
+    expect(alarms).toHaveBeenCalledExactlyOnceWith(
+      { alarm: 'balance', mismatches: 1 },
+      expect.stringContaining('1件'),
+    );
+    alarms.mockRestore();
   });
 
   it('価格を変えても、始めたときの価格で引く', async () => {

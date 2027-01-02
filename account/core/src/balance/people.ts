@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, arrayOverlaps, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, count, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
 import { type CreditKind, GIVEN_MONTHS } from './contract.ts';
 import { hasBalance, isUsable, MICRO, type Policy } from './db.ts';
@@ -154,6 +154,24 @@ export async function setReturned(tx: Queryable, deposit: Deposit, yen: number):
     .set({ remaining: credit.remaining - less })
     .where(eq(credits.id, credit.id));
   await tx.insert(entries).values({ personId, creditId: credit.id, kind: 'refund', yen: -less });
+}
+
+/**
+ * 残りが、増減の記録の合計と合わないものを数える。ふだんは必ず0。
+ * 記録を残さずに残高を書き換えられたか、こちらの計算が間違っている。
+ */
+export async function countMismatches(db: Queryable): Promise<number> {
+  const recorded = db
+    .select({ creditId: entries.creditId, yen: sql<string>`sum(${entries.yen})`.as('yen') })
+    .from(entries)
+    .groupBy(entries.creditId)
+    .as('recorded');
+  const [found] = await db
+    .select({ mismatches: count() })
+    .from(credits)
+    .leftJoin(recorded, eq(recorded.creditId, credits.id))
+    .where(sql`${credits.remaining} <> coalesce(${recorded.yen}, 0)`);
+  return found?.mismatches ?? 0;
 }
 
 /** 退会した人の残高を片付ける。買った分は、先に返しておく（payments.tsのendPayment）。増減の記録は残す。 */

@@ -1,4 +1,4 @@
-import { expireCredits, purgeLogins } from '@brainoid/account';
+import { countMismatches, expireCredits, purgeLogins } from '@brainoid/account';
 import { PROJECT_RETENTION_DAYS, USAGE_DAYS } from '@brainoid/contract';
 import {
   removeFiles,
@@ -22,6 +22,7 @@ import {
   rewrites,
   users,
 } from './db/schema.ts';
+import { alarm } from './guard/alarms.ts';
 import { today } from './limits/writing.ts';
 import { purgeConnected } from './outside/connecting.ts';
 
@@ -126,6 +127,14 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
   await db.delete(dailyWriting).where(or(lt(dailyWriting.day, firstDay), isOver));
   // 期限が過ぎた残高は、もう使えない。使わないまま消えたことを、増減の記録に残す。
   await expireCredits(db);
+  const mismatches = await countMismatches(db);
+  if (mismatches > 0) {
+    alarm(
+      'balance',
+      `AIの残高が、増減の記録と合わないものが${mismatches}件あります。データベースを直接書き換えられたか、計算の不具合です。手順書の「The balances do not add up」のとおりに調べてください`,
+      { mismatches },
+    );
+  }
 
   // 古い版は消すが、ノートごとのいちばん新しい写しは、今の本文そのものなので残す。
   const newest = db.$with('newest').as(

@@ -21,6 +21,7 @@ export {
 export {
   balancesOf,
   closeAccount,
+  countMismatches,
   depositsOf,
   expireCredits,
   freezeAccount,
