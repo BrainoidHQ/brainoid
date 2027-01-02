@@ -85,8 +85,14 @@ variable "account_domain" {
   nullable    = false
 }
 
+variable "drive_domain" {
+  description = "入れた画像と録音を見る画面を開くドメイン。これも、別の名前にする"
+  type        = string
+  nullable    = false
+}
+
 variable "admin_domain" {
-  description = "ログインとアカウントの画面を開くドメイン。Notesとは別の名前にする"
+  description = "運営する人の管理画面を開くドメイン。これも、別の名前にする"
   type        = string
   nullable    = false
 }
@@ -124,6 +130,7 @@ module "environment" {
   ai_balance           = var.ai_balance
   domain               = var.domain
   account_domain       = var.account_domain
+  drive_domain         = var.drive_domain
   admin_domain         = var.admin_domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack
@@ -144,6 +151,10 @@ output "app_url" {
 
 output "account_url" {
   value = module.environment.account_url
+}
+
+output "drive_url" {
+  value = module.environment.drive_url
 }
 
 output "admin_url" {

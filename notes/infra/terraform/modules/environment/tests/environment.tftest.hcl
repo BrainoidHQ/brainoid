@@ -54,10 +54,14 @@ run "without_domain" {
     error_message = "Accountは、同じサービスに付けた札のURLで使えること"
   }
   assert {
+    condition     = output.drive_url == "https://drive---brainoid-notes-123456789.asia-northeast1.run.app"
+    error_message = "Driveも、同じサービスに付けた札のURLで使えること"
+  }
+  assert {
     condition = {
       for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
-      if contains(["APP_URL", "ACCOUNT_URL"], env.name)
-    } == { APP_URL = output.app_url, ACCOUNT_URL = output.account_url }
+      if contains(["APP_URL", "ACCOUNT_URL", "DRIVE_URL"], env.name)
+    } == { APP_URL = output.app_url, ACCOUNT_URL = output.account_url, DRIVE_URL = output.drive_url }
     error_message = "製品ごとの住所が、APIに渡ること"
   }
   assert {
@@ -122,7 +126,7 @@ run "without_domain" {
     error_message = "ごみ箱からも消した画像を、残さないこと"
   }
   assert {
-    condition     = google_storage_bucket.images.cors[0].origin == tolist([output.app_url])
+    condition     = google_storage_bucket.images.cors[0].origin == tolist([output.app_url, output.drive_url])
     error_message = "画像を送れるのは、Notesの画面からだけであること"
   }
   assert {
@@ -202,6 +206,7 @@ run "domain_is_not_a_url" {
   variables {
     domain         = "https://notes.example.com/"
     account_domain = "account.example.com"
+    drive_domain   = "drive.example.com"
     admin_domain   = "admin.example.com"
   }
 
@@ -214,10 +219,36 @@ run "account_needs_its_own_domain" {
   variables {
     domain         = "notes.example.com"
     account_domain = "notes.example.com"
+    drive_domain   = "drive.example.com"
     admin_domain   = "admin.example.com"
   }
 
   expect_failures = [var.account_domain]
+}
+
+run "drive_needs_its_own_domain" {
+  command = plan
+
+  variables {
+    domain         = "notes.example.com"
+    account_domain = "account.example.com"
+    drive_domain   = "account.example.com"
+    admin_domain   = "admin.example.com"
+  }
+
+  expect_failures = [var.drive_domain]
+}
+
+run "drive_goes_with_notes" {
+  command = plan
+
+  variables {
+    domain         = "notes.example.com"
+    account_domain = "account.example.com"
+    admin_domain   = "admin.example.com"
+  }
+
+  expect_failures = [var.drive_domain]
 }
 
 run "admin_needs_its_own_domain" {
@@ -226,6 +257,7 @@ run "admin_needs_its_own_domain" {
   variables {
     domain         = "notes.example.com"
     account_domain = "account.example.com"
+    drive_domain   = "drive.example.com"
     admin_domain   = "account.example.com"
   }
 
@@ -237,6 +269,7 @@ run "account_goes_with_notes" {
 
   variables {
     domain       = "notes.example.com"
+    drive_domain = "drive.example.com"
     admin_domain = "admin.example.com"
   }
 
@@ -249,6 +282,7 @@ run "admin_goes_with_notes" {
   variables {
     domain         = "notes.example.com"
     account_domain = "account.example.com"
+    drive_domain   = "drive.example.com"
   }
 
   expect_failures = [var.admin_domain]
@@ -283,10 +317,11 @@ run "admin" {
   assert {
     condition = {
       for env in google_cloud_run_v2_service.admin.template[0].containers[0].env : env.name => env.value
-      if contains(["APP_URL", "ACCOUNT_URL", "ADMIN_URL", "ADMIN_EMAILS", "IAP_AUDIENCE"], env.name)
+      if contains(["APP_URL", "ACCOUNT_URL", "DRIVE_URL", "ADMIN_URL", "ADMIN_EMAILS", "IAP_AUDIENCE"], env.name)
       } == {
       APP_URL      = output.app_url
       ACCOUNT_URL  = output.account_url
+      DRIVE_URL    = output.drive_url
       ADMIN_URL    = "https://brainoid-admin-123456789.asia-northeast1.run.app"
       ADMIN_EMAILS = "You@example.com,other@example.com"
       IAP_AUDIENCE = "/projects/123456789/locations/asia-northeast1/services/brainoid-admin"
@@ -727,19 +762,21 @@ run "with_domain" {
   variables {
     domain         = "notes.example.com"
     account_domain = "account.example.com"
+    drive_domain   = "drive.example.com"
     admin_domain   = "admin.example.com"
     alert_email    = "ops@example.com"
     min_instances  = 1
   }
 
   assert {
-    condition     = output.app_url == "https://notes.example.com" && output.account_url == "https://account.example.com" && output.admin_url == "https://admin.example.com"
+    condition     = output.app_url == "https://notes.example.com" && output.account_url == "https://account.example.com" && output.drive_url == "https://drive.example.com" && output.admin_url == "https://admin.example.com"
     error_message = "独自ドメインのURLになること"
   }
   assert {
     condition = (
       google_compute_managed_ssl_certificate.app[0].managed[0].domains == tolist(["notes.example.com"]) &&
       google_compute_managed_ssl_certificate.account[0].managed[0].domains == tolist(["account.example.com"]) &&
+      google_compute_managed_ssl_certificate.drive[0].managed[0].domains == tolist(["drive.example.com"]) &&
       google_compute_managed_ssl_certificate.admin[0].managed[0].domains == tolist(["admin.example.com"])
     )
     error_message = "証明書を、ドメインごとに分けること"
@@ -774,7 +811,7 @@ run "with_domain" {
     error_message = "同期の道が、同期サーバーに向かうこと"
   }
   assert {
-    condition     = google_monitoring_uptime_check_config.ready["api"].monitored_resource[0].labels.host == "notes.example.com" && google_monitoring_uptime_check_config.ready["account"].monitored_resource[0].labels.host == "account.example.com" && google_monitoring_uptime_check_config.ready["sync"].http_check[0].path == "/sync/health"
+    condition     = google_monitoring_uptime_check_config.ready["api"].monitored_resource[0].labels.host == "notes.example.com" && google_monitoring_uptime_check_config.ready["account"].monitored_resource[0].labels.host == "account.example.com" && google_monitoring_uptime_check_config.ready["drive"].monitored_resource[0].labels.host == "drive.example.com" && google_monitoring_uptime_check_config.ready["sync"].http_check[0].path == "/sync/health"
     error_message = "利用者と同じURLを見張ること"
   }
   assert {

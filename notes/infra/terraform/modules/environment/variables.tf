@@ -120,6 +120,20 @@ variable "account_domain" {
   }
 }
 
+variable "drive_domain" {
+  description = "入れた画像と録音を見る画面（Brainoid Drive）を開くドメイン。domainを書くなら、別の名前で必ず書く。これも、同じサーバーが答える"
+  type        = string
+  default     = null
+  validation {
+    condition     = var.drive_domain == null ? true : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.drive_domain))
+    error_message = "drive.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
+  }
+  validation {
+    condition     = (var.drive_domain == null) == (var.domain == null) && (var.domain == null || !contains(compact([var.domain, var.account_domain]), coalesce(var.drive_domain, "-")))
+    error_message = "drive_domainは、domainとaccount_domainと一緒に、別の名前で書いてください。"
+  }
+}
+
 variable "admin_domain" {
   description = "運営する人の管理画面（Brainoid Admin）を開くドメイン。domainを書くなら、別の名前で必ず書く"
   type        = string
@@ -129,8 +143,8 @@ variable "admin_domain" {
     error_message = "admin.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
   }
   validation {
-    condition     = (var.admin_domain == null) == (var.domain == null) && (var.domain == null || !contains(compact([var.domain, var.account_domain]), coalesce(var.admin_domain, "-")))
-    error_message = "admin_domainは、domainとaccount_domainと一緒に、別の名前で書いてください。"
+    condition     = (var.admin_domain == null) == (var.domain == null) && (var.domain == null || !contains(compact([var.domain, var.account_domain, var.drive_domain]), coalesce(var.admin_domain, "-")))
+    error_message = "admin_domainは、domain、account_domain、drive_domainと一緒に、別の名前で書いてください。"
   }
 }
 

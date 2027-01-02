@@ -7,13 +7,18 @@ output "account_url" {
   value       = local.account_url
 }
 
+output "drive_url" {
+  description = "入れた画像と録音を見る画面のURL"
+  value       = local.drive_url
+}
+
 output "admin_url" {
   description = "運営する人の管理画面のURL。admin_emailsの人だけが開ける"
   value       = local.admin_url
 }
 
 output "domain_ip_address" {
-  description = "domain、account_domain、admin_domainの、どのAレコードにも書く値"
+  description = "domain、account_domain、drive_domain、admin_domainの、どのAレコードにも書く値"
   value       = one(google_compute_global_address.web[*].address)
 }
 

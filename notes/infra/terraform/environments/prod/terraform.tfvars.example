@@ -6,6 +6,8 @@ github_repository_id = "123456789"
 domain         = "notes.example.com"
 # ログインとアカウントの画面を開くドメイン。Notesとは別の名前にする
 account_domain = "account.example.com"
+# 入れた画像と録音を見る画面を開くドメイン。これも、別の名前にする
+drive_domain   = "drive.example.com"
 # 運営する人の管理画面を開くドメイン。これも、別の名前にする
 admin_domain   = "admin.example.com"
 allowed_emails = ["you@example.com"]

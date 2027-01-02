@@ -12,8 +12,9 @@ locals {
   run_suffix = "${data.google_project.this.number}.${var.region}.run.app"
   run_url    = "https://${local.name}-${local.run_suffix}"
   app_url    = var.domain == null ? local.run_url : "https://${var.domain}"
-  # ドメインがなければ、同じサービスに付けた account という札のURLで開く。札は infra/deploy.sh が付ける。
+  # ドメインがなければ、同じサービスに付けた account と drive という札のURLで開く。札は infra/deploy.sh が付ける。
   account_url = var.domain == null ? "https://account---${local.name}-${local.run_suffix}" : "https://${var.account_domain}"
+  drive_url   = var.domain == null ? "https://drive---${local.name}-${local.run_suffix}" : "https://${var.drive_domain}"
   worker_url  = "https://${local.name}-worker-${local.run_suffix}"
   admin_url   = var.domain == null ? "https://${local.admin_name}-${local.run_suffix}" : "https://${var.admin_domain}"
   sync_url    = var.domain == null ? "https://${local.name}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"

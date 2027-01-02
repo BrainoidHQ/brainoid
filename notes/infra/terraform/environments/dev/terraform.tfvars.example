@@ -37,5 +37,6 @@ alert_email          = "you@example.com"
 # }
 # domain         = "dev.example.com"
 # account_domain = "account.dev.example.com"
+# drive_domain   = "drive.dev.example.com"
 # admin_domain   = "admin.dev.example.com"
 # next_deployer = "brainoid-notes-deployer@my-brainoid-staging.iam.gserviceaccount.com"

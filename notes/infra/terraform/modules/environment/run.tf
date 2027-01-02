@@ -115,6 +115,7 @@ resource "google_cloud_run_v2_service" "app" {
           DB_USER        = google_sql_user.api.name
           APP_URL        = local.app_url
           ACCOUNT_URL    = local.account_url
+          DRIVE_URL      = local.drive_url
           AUTH_API_KEY   = google_apikeys_key.web.key_string
           AUTH_DOMAIN    = local.auth_domain
           SYNC_URL       = replace(local.sync_url, "https://", "wss://")
@@ -275,6 +276,7 @@ resource "google_cloud_run_v2_service" "admin" {
           DB_USER     = google_sql_user.admin_server.name
           APP_URL     = local.app_url
           ACCOUNT_URL = local.account_url
+          DRIVE_URL   = local.drive_url
           ADMIN_URL   = local.admin_url
           # 入口が書く証明書の、あて先。サーバーは、これが自分あてかを、毎回確かめる。
           IAP_AUDIENCE  = "/projects/${data.google_project.this.number}/locations/${var.region}/services/${local.admin_name}"

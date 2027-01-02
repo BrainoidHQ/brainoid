@@ -93,7 +93,7 @@ resource "google_compute_url_map" "app" {
   project         = var.project_id
   name            = local.name
   default_service = google_compute_backend_service.app[0].id
-  # ほかのドメイン（Account）は、上の行のとおり、いつもAPIへ向かう。
+  # ほかのドメイン（AccountとDrive）は、上の行のとおり、いつもAPIへ向かう。
   host_rule {
     hosts        = [var.domain]
     path_matcher = "app"
@@ -137,6 +137,16 @@ resource "google_compute_managed_ssl_certificate" "account" {
   depends_on = [google_project_service.this]
 }
 
+resource "google_compute_managed_ssl_certificate" "drive" {
+  count   = local.with_domain
+  project = var.project_id
+  name    = "${local.name}-drive"
+  managed {
+    domains = [var.drive_domain]
+  }
+  depends_on = [google_project_service.this]
+}
+
 resource "google_compute_managed_ssl_certificate" "admin" {
   count   = local.with_domain
   project = var.project_id
@@ -155,6 +165,7 @@ resource "google_compute_target_https_proxy" "app" {
   ssl_certificates = [
     google_compute_managed_ssl_certificate.app[0].id,
     google_compute_managed_ssl_certificate.account[0].id,
+    google_compute_managed_ssl_certificate.drive[0].id,
     google_compute_managed_ssl_certificate.admin[0].id,
   ]
 }

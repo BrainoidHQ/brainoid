@@ -214,7 +214,7 @@ To add `staging` in between later, do both steps for `staging`, and then do them
 
 ### Prepare the domain for prod
 
-`prod` runs on its own domains from the start: one for Notes, one for Brainoid Account, where people sign in, and one for the [admin site](#open-the-admin-site). The domain of Notes remains in the links you share and in the URLs of public notes.
+`prod` runs on its own domains from the start: one for Notes, one for Brainoid Account, where people sign in, one for [Brainoid Drive](../../drive/README.md), and one for the [admin site](#open-the-admin-site). The domain of Notes remains in the links you share and in the URLs of public notes.
 
 > [!WARNING]
 > If you change the domain of Notes after people start using the service, none of those links will open.
@@ -224,14 +224,15 @@ To add `staging` in between later, do both steps for `staging`, and then do them
    ```hcl
    domain         = "notes.example.com"
    account_domain = "account.example.com"
+   drive_domain   = "drive.example.com"
    admin_domain   = "admin.example.com"
    ```
 
-2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the three domains.
+2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the four domains.
 3. Open `https://<domain>` in a browser for each of them. A domain is ready when the certificate error is gone and the Cloud Run sample page appears, or, for the admin site, the sign-in page of Google. The certificate can take several tens of minutes.
 4. Add the domain of Account to `authorized_domains`, as in item 1 of step 2. Add the values from `terraform output github_variables` to GitHub as in item 2 of step 4, without changing them.
 
-**Promote the first version only after the sample page appears at both Notes and Account.** Before that, the deployment cannot check that the server responds, and fails.
+**Promote the first version only after the sample page appears at Notes, Account, and Drive.** Before that, the deployment cannot check that the server responds, and fails.
 
 The load balancer in front of the domains costs roughly $18 per month even when nobody uses it.
 
@@ -490,9 +491,13 @@ This version moves the admin page from `/admin` in Notes to [a site of its own](
 2. Do items 1 to 3 of [Open the admin site](#open-the-admin-site).
 3. If the environment has its own domain, add `admin_domain`, as in [Prepare the domain for prod](#prepare-the-domain-for-prod).
 
+### Upgrade to the version with Brainoid Drive
+
+This version gives the images and recordings an address of their own. An environment without its own domain needs nothing but the steps above. If the environment has its own domain, add `drive_domain` and its A record, as in [Prepare the domain for prod](#prepare-the-domain-for-prod), and deploy only after the Cloud Run sample page or Notes appears at the new domain.
+
 ## Use your own domain for dev or staging
 
-The `run.app` URL is enough for `dev` and `staging`. Brainoid Account then gets the same URL with `account---` in front, which `infra/deploy.sh` sets up with a [traffic tag](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). The admin site has a `run.app` URL of its own. `APP_URL` and `SYNC_URL` change, so update them in GitHub, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
+The `run.app` URL is enough for `dev` and `staging`. Brainoid Account and Brainoid Drive then get the same URL with `account---` and `drive---` in front, which `infra/deploy.sh` sets up with [traffic tags](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). The admin site has a `run.app` URL of its own. `APP_URL` and `SYNC_URL` change, so update them in GitHub, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
 
 ## Troubleshooting
 
@@ -510,7 +515,7 @@ The previous environment is not responding, or `SOURCE_APP_URL` is wrong. Open `
 If the error is `not found`, the deployment in the previous environment did not finish. Run that deployment again. If it is a permission error, check `next_deployer` from item 1 of step 5.
 
 **You want to return to an earlier version by hand.**
-Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. Without your own domains, add `--update-tags account=<revision>`, so that Brainoid Account returns to the same version. For the sync server, leave out the tag and replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
+Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. Without your own domains, add `--update-tags account=<revision>,drive=<revision>`, so that Account and Drive return to the same version. For the sync server, leave out the tag and replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
 
 **The deployment stops with `入口を通らずに返事をしました` ("answered without going through the entrance").**
 Identity-Aware Proxy is turned off for `brainoid-admin`. The server itself still refuses everyone, so nothing is exposed. Apply the infrastructure again, which turns it back on.
@@ -558,7 +563,7 @@ If the logs of `brainoid-notes-worker` contain `Webの道具を断られたの�
 Check whether the agent's note shows a reason for the pause below the text. If it shows nothing, check that `brainoid-notes-agents` is running in Cloud Scheduler, and that the logs of `brainoid-notes-worker` contain `/tick`. When many agents are due at the same time, they run four at a time, so some start late.
 
 **An image or a recording cannot be sent (`送れませんでした`).**
-The buckets accept uploads only from the URL printed by `terraform output app_url`. If the console of the browser shows a CORS error, check that you opened the service at that URL. If the logs of `brainoid-notes` contain `signBlob` and 403, run `terraform apply` again, because the API is not allowed to sign URLs.
+The buckets accept uploads only from the URLs printed by `terraform output app_url` and, for images, `terraform output drive_url`. If the console of the browser shows a CORS error, check that you opened the service at one of those URLs. If the logs of `brainoid-notes` contain `signBlob` and 403, run `terraform apply` again, because the API is not allowed to sign URLs.
 
 **Minutes cannot be made (`議事録を作れませんでした`).**
 Look for `文字起こしの応答` ("response of the transcription") in the logs of `brainoid-notes-worker`. On 403 or 404, the transcription model cannot be used in this project.

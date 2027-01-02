@@ -83,6 +83,11 @@ variable "account_domain" {
   default = null
 }
 
+variable "drive_domain" {
+  type    = string
+  default = null
+}
+
 variable "admin_domain" {
   type    = string
   default = null
@@ -127,6 +132,7 @@ module "environment" {
   ai_balance           = var.ai_balance
   domain               = var.domain
   account_domain       = var.account_domain
+  drive_domain         = var.drive_domain
   admin_domain         = var.admin_domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack
@@ -149,6 +155,10 @@ output "app_url" {
 
 output "account_url" {
   value = module.environment.account_url
+}
+
+output "drive_url" {
+  value = module.environment.drive_url
 }
 
 output "admin_url" {

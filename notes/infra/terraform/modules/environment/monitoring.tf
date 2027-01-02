@@ -9,7 +9,10 @@ locals {
   watched = !local.with_alerts ? {} : merge(
     { api = { name = local.watched_name, url = "${local.app_url}/api/ready" } },
     # ドメインを分けたら、証明書とDNSも別になる。Accountだけが開けないと、だれもログインできない。
-    var.domain == null ? {} : { account = { name = "${local.watched_name}のログイン", url = "${local.account_url}/api/ready" } },
+    var.domain == null ? {} : {
+      account = { name = "${local.watched_name}のログイン", url = "${local.account_url}/api/ready" }
+      drive   = { name = "${local.watched_name}のDrive", url = "${local.drive_url}/api/ready" }
+    },
     # 同期サーバーは、起きている間ずっと費用がかかる。使われない間は止める環境で見張ると、確認のたびに起きて、止まらなくなる。
     # 見張らなくても、エラーの記録があれば下の errors が知らせる。
     var.min_instances == 0 ? {} : { sync = { name = "${local.watched_name}の同期", url = "${local.sync_url}/health" } },

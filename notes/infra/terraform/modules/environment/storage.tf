@@ -44,9 +44,9 @@ resource "google_storage_bucket" "images" {
     retention_duration_seconds = 0
   }
 
-  # 画面から画像を送れるようにする。見せるだけなら、要らない。
+  # NotesとDriveの画面から、画像を送れるようにする。見せるだけなら、要らない。
   cors {
-    origin          = [local.app_url]
+    origin          = [local.app_url, local.drive_url]
     method          = ["PUT"]
     response_header = ["Content-Type", "x-goog-content-length-range", "x-goog-if-generation-match"]
     max_age_seconds = 3600
