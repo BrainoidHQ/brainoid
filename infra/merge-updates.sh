@@ -80,7 +80,7 @@ while IFS=$'\t' read -r number sha branch is_told age; do
   fi
 done <<<"$updates"
 
-echo "入れた数：$merged、人が見るもの：${waiting[*]:-なし}"
+echo "取り込んだ数：$merged、人の確認が必要なもの：${waiting[*]:-なし}"
 {
   echo "merged=$merged"
   echo "waiting=${waiting[*]:-}"

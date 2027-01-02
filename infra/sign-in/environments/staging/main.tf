@@ -44,7 +44,7 @@ variable "project_id" {
 }
 
 variable "authorized_domains" {
-  description = "ログインの画面を置いてよいドメイン。書き方は terraform.tfvars.example"
+  description = "ログイン画面の設置を許可するドメイン。書き方は terraform.tfvars.example"
   type        = list(string)
 }
 

@@ -9,7 +9,7 @@ output "member" {
 }
 
 output "id" {
-  description = "権限を付けるときに使う、サービスアカウントの番地"
+  description = "権限を付与するときに使う、サービスアカウントの識別子"
   value       = google_service_account.this.name
 }
 

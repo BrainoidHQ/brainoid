@@ -3,17 +3,17 @@ output "notes_url" {
 }
 
 output "account_url" {
-  description = "ログインの画面のURL。ここのドメインを、infra/sign-in の authorized_domains に足す"
+  description = "ログインの画面のURL。ここのドメインを、infra/sign-in の authorized_domains に追加する"
   value       = local.account_url
 }
 
 output "drive_url" {
-  description = "入れた画像と録音を見る画面のURL"
+  description = "画像と録音を管理する画面のURL"
   value       = local.drive_url
 }
 
 output "admin_url" {
-  description = "運営する人の管理画面のURL。admin_emailsの人だけが開ける"
+  description = "運営者の管理画面のURL。admin_emailsの人だけが開ける"
   value       = module.admin.url
 }
 
@@ -27,7 +27,7 @@ output "deployer" {
 }
 
 output "github_variables" {
-  description = "GitHubのEnvironmentに登録する値。鍵ではないが、WORKLOAD_IDENTITY_PROVIDERだけは、公開のログに出ないようにSecretsに入れる"
+  description = "GitHubのEnvironmentに登録する値。鍵ではないが、WORKLOAD_IDENTITY_PROVIDERだけは、公開のログに出ないようにSecretsに登録する"
   value = {
     GCP_PROJECT_ID             = var.project_id
     GCP_REGION                 = var.region

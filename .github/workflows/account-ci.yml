@@ -2,7 +2,7 @@ name: "Account: CI"
 
 on:
   pull_request:
-  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  # mainに入ったときは、deploy.yml がデプロイの前に呼ぶ。
   workflow_call:
 
 permissions:

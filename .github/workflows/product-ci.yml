@@ -1,4 +1,4 @@
-name: "1つの製品を確かめる"
+name: "1つの製品を検査する"
 
 # 製品ごとのCI（notes-ci.yml など）が使い回す手順。ここだけを直せば、どの製品にも効く。
 # 確かめるのは、<製品>/ の下だけ：部品の型と試験、サーバーの試験（test/api）、画面の試験（test/browser）、構成（infra）。
@@ -95,7 +95,7 @@ jobs:
       - run: pnpm --filter "./$PRODUCT/**" --filter '!@brainoid/app-test' --if-present test
         env: &tests
           CONVERGENCE_RUNS: 1000
-      - name: サーバーの試験
+      - name: サーバーのテスト
         run: |
           if [[ -d "$PRODUCT/test/api" ]]; then
             pnpm --filter @brainoid/app-test test "$PWD/$PRODUCT/test/api/"

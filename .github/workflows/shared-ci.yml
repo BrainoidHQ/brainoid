@@ -3,7 +3,7 @@ name: "Shared: CI"
 # どの製品にも関わるもの：shared/ の部品と、リポジトリ全体の決まり。
 on:
   pull_request:
-  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  # mainに入ったときは、deploy.yml がデプロイの前に呼ぶ。
   workflow_call:
 
 permissions:
@@ -35,5 +35,5 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       # 製品を足したときに、その試験がどこからも動かないまま、通ったことにならないようにする。
-      - name: どのCIからも動かない試験がないか
+      - name: どのCIからも実行されないテストがないか確認
         run: .github/check-coverage.sh

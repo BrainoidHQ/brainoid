@@ -35,7 +35,7 @@ module "worker" {
   source            = "../../infra/modules/database-client"
   project_id        = var.platform.project_id
   name              = local.worker
-  description       = "AIの返事を書くサーバー"
+  description       = "AIの返事を作成するサーバー"
   database_instance = var.platform.database_instance
 }
 
@@ -227,7 +227,7 @@ resource "google_cloud_scheduler_job" "agents" {
   project          = var.platform.project_id
   region           = var.platform.region
   name             = "brainoid-notes-agents"
-  description      = "時刻の来たエージェントを働かせる"
+  description      = "実行時刻になったエージェントを起動する"
   schedule         = "* * * * *"
   time_zone        = "Asia/Tokyo"
   attempt_deadline = "60s"

@@ -3,7 +3,7 @@ name: "App: CI"
 # 全製品を1つにまとめて動かすところ（app/）：サーバーの起動、表の移行、配るイメージ。
 on:
   pull_request:
-  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  # mainに入ったときは、deploy.yml がデプロイの前に呼ぶ。
   workflow_call:
 
 permissions:
@@ -34,7 +34,7 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - name: 表の定義と移行ファイルがずれていないか
+      - name: テーブルの定義とマイグレーションファイルが一致しているか確認
         run: |
           pnpm db:generate
           test -z "$(git status --porcelain app/migrations)"

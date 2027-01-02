@@ -25,7 +25,7 @@ run "buckets" {
       for bucket in [google_storage_bucket.images, google_storage_bucket.recordings] :
       bucket.location == "asia-northeast1" && bucket.public_access_prevention == "enforced"
     ])
-    error_message = "東京に置き、だれにでも見える設定にできないこと"
+    error_message = "東京に置き、だれでも閲覧できる設定にできないこと"
   }
   assert {
     condition = alltrue([

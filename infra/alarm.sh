@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# GitHub Actionsから、運営する人のSlackに知らせる。Google Cloudに記録を残すと、OpenTofuの monitoring.tf が拾って送る。
+# GitHub Actionsから、運営者のSlackに知らせる。Google Cloudに記録を残すと、OpenTofuの monitoring.tf が拾って送る。
 # Slackの鍵を、GitHubに置かずに済む。
 #   PROJECT=... infra/alarm.sh <文章>
 set -euo pipefail

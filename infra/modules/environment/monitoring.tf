@@ -27,7 +27,7 @@ locals {
 resource "google_monitoring_notification_channel" "email" {
   count        = var.alert_email == null ? 0 : 1
   project      = var.project_id
-  display_name = "${local.watched_name}の運営"
+  display_name = "${local.watched_name}の運営者への通知"
   type         = "email"
   labels       = { email_address = var.alert_email }
   depends_on   = [google_project_service.this]
@@ -48,7 +48,7 @@ data "google_monitoring_notification_channel" "slack" {
 resource "google_monitoring_uptime_check_config" "ready" {
   for_each     = local.watched
   project      = var.project_id
-  display_name = "${each.value.name}（応答するか）"
+  display_name = "${each.value.name}（応答の監視）"
   period       = "300s"
   timeout      = "10s"
   http_check {
@@ -70,11 +70,11 @@ resource "google_monitoring_uptime_check_config" "ready" {
 resource "google_monitoring_alert_policy" "down" {
   for_each              = local.watched
   project               = var.project_id
-  display_name          = "${each.value.name}が応答しない"
+  display_name          = "${each.value.name}が応答していません"
   combiner              = "OR"
   notification_channels = local.alert_channels
   conditions {
-    display_name = "10分続けて確認に失敗"
+    display_name = "10分間連続で応答の確認に失敗"
     condition_threshold {
       filter          = "resource.type = \"uptime_url\" AND metric.type = \"monitoring.googleapis.com/uptime_check/check_passed\" AND metric.labels.check_id = \"${google_monitoring_uptime_check_config.ready[each.key].uptime_check_id}\""
       comparison      = "COMPARISON_GT"
@@ -93,11 +93,11 @@ resource "google_monitoring_alert_policy" "down" {
 resource "google_monitoring_alert_policy" "errors" {
   count                 = local.with_alerts ? 1 : 0
   project               = var.project_id
-  display_name          = "${local.watched_name}でエラーが起きた"
+  display_name          = "${local.watched_name}でエラーが発生しました"
   combiner              = "OR"
   notification_channels = local.alert_channels
   conditions {
-    display_name = "API、同期、AI、管理画面のサーバー、ジョブのどれかがERRORを記録"
+    display_name = "API、同期、AI、管理画面のサーバー、ジョブのいずれかがERRORを記録"
     condition_matched_log {
       # alarmの付いたものは、下の safety が、文章ごと知らせる。
       # IAPは、ログインしていない人を断るたびに、管理画面のサーバーの監査ログにERRORを残す。断るのは正しい動きなので、数えない。
@@ -116,11 +116,11 @@ resource "google_monitoring_alert_policy" "errors" {
 resource "google_monitoring_alert_policy" "safety" {
   count                 = local.with_alerts ? 1 : 0
   project               = var.project_id
-  display_name          = "${local.watched_name}の安全に関わる知らせ"
+  display_name          = "${local.watched_name}のセキュリティに関する通知"
   combiner              = "OR"
   notification_channels = local.alert_channels
   conditions {
-    display_name = "アプリかGitHub Actionsが、alarmの付いた記録を残した"
+    display_name = "アプリまたはGitHub Actionsが、alarmの付いたログを記録"
     condition_matched_log {
       filter           = "severity >= ERROR AND jsonPayload.alarm:* AND (${local.own_logs} OR logName = \"projects/${var.project_id}/logs/${local.name}-checks\")"
       label_extractors = { message = "EXTRACT(jsonPayload.message)" }
@@ -145,11 +145,11 @@ resource "google_monitoring_alert_policy" "safety" {
 resource "google_monitoring_alert_policy" "changes" {
   count                 = local.with_alerts && var.environment == "prod" ? 1 : 0
   project               = var.project_id
-  display_name          = "${local.watched_name}の構成や権限が、直接変えられた"
+  display_name          = "${local.watched_name}の構成または権限が直接変更されました"
   combiner              = "OR"
   notification_channels = local.alert_channels
   conditions {
-    display_name = "人がGoogle Cloudの何かを変えたか、GitHub Actionsのほかが権限や鍵を変えた"
+    display_name = "人がGoogle Cloudの設定を変更したか、GitHub Actions以外が権限や鍵を変更"
     condition_matched_log {
       filter = join(" AND ", [
         "logName = \"projects/${var.project_id}/logs/cloudaudit.googleapis.com%2Factivity\"",
@@ -165,7 +165,7 @@ resource "google_monitoring_alert_policy" "changes" {
     }
   }
   documentation {
-    content = "$${log.extracted_label.who} が、$${log.extracted_label.method} を行いました。自分の操作なら、何もしなくて大丈夫です。心当たりがなければ、そのアカウントが乗っ取られています。手順書の「Someone changed Google Cloud」のとおりに止めてください。"
+    content = "$${log.extracted_label.who} が、$${log.extracted_label.method} を実行しました。自分の操作であれば、対応は不要です。心当たりがない場合は、そのアカウントが乗っ取られている可能性があります。手順書の「Someone changed Google Cloud」に従って対処してください。"
     links {
       display_name = "手順書"
       url          = local.runbook_url

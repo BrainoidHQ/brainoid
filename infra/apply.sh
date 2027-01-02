@@ -26,8 +26,8 @@ keep() {
 # give_up <ファイル> <起きたこと>
 give_up() {
   local url
-  url=$(keep "$1") || url="記録に残せませんでした"
-  echo "::error::$2 くわしい内容：$url"
+  url=$(keep "$1") || url="ログに保存できませんでした"
+  echo "::error::$2 詳細：$url"
   exit 1
 }
 
@@ -36,7 +36,7 @@ make_plan() {
   local status=0
   tofu plan -input=false -no-color -detailed-exitcode -var-file "$work/terraform.tfvars" \
     -out "$work/plan.bin" "$@" >"$work/error.txt" 2>&1 || status=$?
-  if ((status != 0 && status != 2)); then give_up error.txt "変更を調べられませんでした。"; fi
+  if ((status != 0 && status != 2)); then give_up error.txt "変更を確認できませんでした。"; fi
   {
     list_changes
     echo
@@ -48,10 +48,10 @@ make_plan() {
 # 変わるものを1行ずつ「操作：名前」と書き出す。名前には値が入りうるので、ログには出さない。
 list_changes() {
   tofu show -json "$work/plan.bin" | jq --raw-output '
-    {create: "足す", update: "変える", delete: "消す", forget: "管理から外す"} as $words
+    {create: "追加", update: "変更", delete: "削除", forget: "管理から除外"} as $words
     | [.resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"]) | {
         address,
-        action: (if (.change.actions | length) > 1 then "作り直す" else $words[.change.actions[0]] end)
+        action: (if (.change.actions | length) > 1 then "再作成" else $words[.change.actions[0]] end)
       }]
     | sort_by(.action, .address) | .[] | "\(.action)：\(.address)"'
 }
@@ -76,38 +76,38 @@ case "${1:-}" in
       echo "| 操作 | 数 |"
       echo "| --- | --- |"
       list_changes | sed 's/：.*//' | uniq -c | while read -r count action; do
-        if [[ "$action" == 消す || "$action" == 作り直す ]]; then action="**$action**"; fi
+        if [[ "$action" == 削除 || "$action" == 再作成 ]]; then action="**$action**"; fi
         echo "| $action | $count |"
       done
       echo
-      echo "[くわしい内容]($url)を読んでから、承認してください。Google Cloudのプロジェクトを見られるアカウントで開けます。"
+      echo "[詳細]($url)を確認してから承認してください。Google Cloudのプロジェクトを閲覧できるアカウントで開けます。"
     } | tee -a "$GITHUB_STEP_SUMMARY"
     echo "changed=true" >>"$GITHUB_OUTPUT"
     echo "record=$record" >>"$GITHUB_OUTPUT"
     ;;
   apply)
     gcloud storage cp "gs://$records/${APPROVED:?}/plan.txt" "$work/approved.txt" --no-user-output-enabled
-    # 承認を待つ間に配備があると、イメージが新しくなっている。前に調べた結果を使うと、古いイメージに戻してしまう。
+    # 承認を待つ間にデプロイがあると、イメージが新しくなっている。前に調べた結果を使うと、古いイメージに戻してしまう。
     make_plan
     if ! cmp --silent "$work/approved.txt" "$work/plan.txt"; then
       mv "$work/plan.txt" "$work/new-plan.txt"
-      give_up new-plan.txt "承認を待つ間に変更の内容が変わったので、反映しませんでした。はじめからやり直してください。"
+      give_up new-plan.txt "承認を待つ間に変更の内容が変わったため、適用しませんでした。最初からやり直してください。"
     fi
     status=0
     tofu apply -input=false -json "$work/plan.bin" 2>&1 | tee "$work/apply.json" |
       jq --unbuffered --raw-input --raw-output 'fromjson? |
         if .type == "change_summary" then ."@message"
-        elif .type == "apply_complete" then "1つ反映しました"
-        elif .type == "apply_errored" then "1つ反映できませんでした"
+        elif .type == "apply_complete" then "1件を適用しました"
+        elif .type == "apply_errored" then "1件を適用できませんでした"
         else empty end' || status=$?
     {
       jq --raw-input --raw-output '. as $line | (fromjson? // {"@message": $line})
         | ."@message", (.diagnostic.detail // empty)' "$work/apply.json"
       tofu output -no-color
     } >"$work/result.txt" 2>&1 || true
-    if ((status != 0)); then give_up result.txt "反映が途中で止まりました。"; fi
+    if ((status != 0)); then give_up result.txt "適用が途中で失敗しました。"; fi
     url=$(keep result.txt)
-    echo "$ENVIRONMENT の構成に反映しました。[結果]($url)" | tee -a "$GITHUB_STEP_SUMMARY"
+    echo "$ENVIRONMENT の構成を適用しました。[結果]($url)" | tee -a "$GITHUB_STEP_SUMMARY"
     ;;
   *)
     echo "使い方: infra/apply.sh plan|apply" >&2

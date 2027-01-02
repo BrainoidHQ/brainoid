@@ -15,7 +15,7 @@ app=brainoid-app
 admin=brainoid-admin
 version=2026-12-16.endive
 for tool in gcloud curl jq; do
-  command -v "$tool" >/dev/null || { echo "$tool を入れてから、もう一度動かしてください" >&2; exit 1; }
+  command -v "$tool" >/dev/null || { echo "$tool をインストールしてから、もう一度実行してください" >&2; exit 1; }
 done
 # 本番だけが、本物のカードを使う。取り違えると、ただでBrainoid Plusや残高が手に入ったり、試しただけでお金が動いたりする。
 case "$environment" in
@@ -27,7 +27,7 @@ esac
 # 預けた値のほうが新しい。まだ預けていなければ、手元のものを見る。
 tfvars=$(gcloud secrets versions access latest --secret "$name-tfvars" --project "$project" 2>/dev/null) ||
   tfvars=$(cat "$(dirname "$0")/../../infra/environments/$environment/terraform.tfvars") ||
-  { echo "terraform.tfvars が見つかりません。先に、環境を作ってください（docs/setup-google-cloud.md の1）" >&2; exit 1; }
+  { echo "terraform.tfvars が見つかりません。先に、環境を作成してください（docs/setup-google-cloud.md の1）" >&2; exit 1; }
 value_of() { sed -nE "s/^$1[[:space:]]*=[[:space:]]*\"([^\"]+)\".*/\1/p" <<<"$tfvars"; }
 if [[ "$(value_of project_id)" != "$project" ]]; then
   echo "terraform.tfvars の project_id が、$project と違います" >&2
@@ -44,7 +44,7 @@ ask() {
   read -rsp "$1: " key </dev/tty
   echo >/dev/tty
   if [[ ! "$key" =~ ^$2_${mode}_[0-9A-Za-z_]+$ ]]; then
-    echo "$environment では、$2_${mode}_ で始まる鍵を使います。もう一度、最初から動かしてください" >&2
+    echo "$environment では、$2_${mode}_ で始まる鍵を使います。もう一度、最初から実行してください" >&2
     return 1
   fi
   printf %s "$key"
@@ -59,7 +59,7 @@ need() {
   local reply
   reply=$(stripe "$@")
   if [[ "${reply##*$'\n'}" != 2* ]]; then
-    echo "Stripeに断られました（$2 $3）：$(jq -r '.error.message // .' <<<"${reply%$'\n'*}")" >&2
+    echo "Stripeに拒否されました（$2 $3）：$(jq -r '.error.message // .' <<<"${reply%$'\n'*}")" >&2
     return 1
   fi
   printf %s "${reply%$'\n'*}"
@@ -79,13 +79,13 @@ keep() {
 }
 
 cat <<END
-$url での支払いを用意します。
-Stripeの画面（https://dashboard.stripe.com/apikeys）から、鍵を2つ写してください。貼った文字は、画面に出ません。
+$url での支払いを準備します。
+Stripeの画面（https://dashboard.stripe.com/apikeys）から、鍵を2つコピーしてください。貼り付けた文字は、画面に表示されません。
 END
-setup=$(ask "1つ目：最初の設定だけに使う鍵（このあと、どこにも残しません）" "[rs]k")
-runtime=$(ask "2つ目：サービスが使い続ける、できることを絞った鍵" "rk")
+setup=$(ask "1つ目：初期設定だけに使う鍵（このあと、どこにも保存しません）" "[rs]k")
+runtime=$(ask "2つ目：サービスが使い続ける、権限を絞った鍵" "rk")
 
-echo "1/4 鍵にできることを確かめます"
+echo "1/4 鍵の権限を確認します"
 # ないものを、変えたり見たりしようとしてみる。権限があれば「見つからない」、なければ403と返る。
 missing=()
 # can <権限の名前> <メソッド> <パス> [curlの指定…]
@@ -96,7 +96,7 @@ can() {
     400 | 404) ;;
     401) echo "2つ目の鍵が、正しくありません" >&2; exit 1 ;;
     403) missing+=("$1") ;;
-    *) echo "Stripeとやり取りできません：$(jq -r '.error.message // .' <<<"${reply%$'\n'*}")" >&2; exit 1 ;;
+    *) echo "Stripeと通信できません：$(jq -r '.error.message // .' <<<"${reply%$'\n'*}")" >&2; exit 1 ;;
   esac
 }
 can customer_write POST /v1/customers/cus_none
@@ -106,11 +106,11 @@ can customer_portal_write POST /v1/billing_portal/sessions -d customer=cus_none
 can charge_write POST /v1/refunds -d charge=ch_none
 can dispute_read GET /v1/disputes/dp_none
 if ((${#missing[@]})); then
-  printf '2つ目の鍵に、次の権限を足してください：%s\n' "$(IFS=,; echo "${missing[*]}")" >&2
+  printf '2つ目の鍵に、次の権限を追加してください：%s\n' "$(IFS=,; echo "${missing[*]}")" >&2
   exit 1
 fi
 
-echo "2/4 商品と、解約やカードの変更の画面を作ります"
+echo "2/4 商品と、解約やカードの変更の画面を作成します"
 # product <番号> <名前>：番号は account/core/src/payments/stripe.ts と同じ。名前は、支払いの画面と領収書に出る
 product() {
   if [[ "$(stripe "$setup" GET "/v1/products/$1")" == *$'\n200' ]]; then
@@ -135,7 +135,7 @@ portal=$(need "$setup" POST "/v1/billing_portal/configurations${portal:+/$portal
 # 2つの鍵が、別のアカウントのものなら、ここで気づける。
 need "$runtime" GET "/v1/billing_portal/configurations/$portal" >/dev/null
 
-echo "3/4 Stripeからの知らせの送り先を作ります"
+echo "3/4 Stripeからの通知の送信先を作成します"
 # 署名の鍵は、作ったときにしか見られない。預け終えてから、前の送り先を消す。
 old=$(need "$setup" GET "/v2/core/event_destinations?limit=100" |
   jq -r --arg url "$url" '.data[] | select(.metadata.app == $url) | .id')
@@ -152,21 +152,21 @@ signing=$(need "$setup" POST /v2/core/event_destinations \
 printf %s "$signing" | keep "$name-stripe-webhook" "$app"
 for id in $old; do need "$setup" DELETE "/v2/core/event_destinations/$id" >/dev/null; done
 
-echo "4/4 サービスが使う鍵を預けます"
+echo "4/4 サービスが使う鍵を保存します"
 # 管理画面は、利用を止めた人の、次の引き落としを止めるのに使う。
 printf %s "$runtime" | keep "$name-stripe-key" "$app" "$admin"
 
 cat <<END
 
-できました。はじめてなら、terraform.tfvars に次を書き、反映してください（docs/setup-google-cloud.md の「Accept card payments」）。
+完了しました。初めての場合は、terraform.tfvars に次を書き、適用してください（docs/setup-google-cloud.md の「Accept card payments」）。
 どれも、秘密ではありません。
 
 payments = {
   portal         = "$portal"
-  disclosure_url = "" # 特定商取引法に基づく表記のURL。prodでは必ず要る
+  disclosure_url = "" # 特定商取引法に基づく表記のURL。prodでは必須
 }
 
-もう反映してあって、鍵を入れ替えたのなら、次で読み直してください。そのあとで、前の鍵をStripeの画面で止めます。
+すでに適用済みで、鍵を入れ替えた場合は、次のコマンドで再読み込みしてください。そのあとで、前の鍵をStripeの画面で無効にします。
 for service in $app $admin; do
   gcloud run services update \$service --project $project --region $region --update-secrets STRIPE_SECRET_KEY=$name-stripe-key:latest
 done

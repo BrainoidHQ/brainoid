@@ -215,7 +215,7 @@ describe('設定と入口', () => {
       url: 'https://example.com/terms',
       privacyUrl: 'https://example.com/privacy',
     };
-    const next = { ...terms, version: '2027-06-01', changes: '料金を変えます' };
+    const next = { ...terms, version: '2027-06-01', changes: '料金を変更します' };
     expect(parseServerEnv(base).TERMS).toEqual([]);
     expect(read('')).toEqual([]);
     expect(read([{ ...terms, points: ['18歳以上の人だけが使えます'] }, next])).toEqual([

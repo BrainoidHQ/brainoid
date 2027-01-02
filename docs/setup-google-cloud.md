@@ -194,7 +194,7 @@ GitHub Actions proves its identity to Google Cloud with its own tokens, so you d
 
 Security updates then reach `dev` without you. `updates.yml` merges what Dependabot proposes once it has passed every check, and refreshes the packages of the image when Debian has fixed one. If `main` accepts only pull requests, let GitHub Actions bypass that rule, or the refresh fails and you get an alert each week. [A vulnerability could not be fixed automatically](incidents.md#a-vulnerability-could-not-be-fixed-automatically) explains the rest.
 
-For the first deployment, open **Actions** on GitHub, select the workflow `devへ配備` (`deploy.yml`), and run it on `main`. After that, every change to the code that reaches `main` is deployed to `dev` automatically.
+For the first deployment, open **Actions** on GitHub, select the workflow `devへデプロイ` (`deploy.yml`), and run it on `main`. After that, every change to the code that reaches `main` is deployed to `dev` automatically.
 
 Open the URL from `tofu output notes_url` and sign in with an account listed in `allowed_emails` or `admin_emails`.
 
@@ -272,7 +272,7 @@ Do this for each environment. Item 4 is needed only once.
    - `dev`: add `INFRA_IDENTITY_PROVIDER`, printed at the end of item 2, to its secrets. `GCP_PROJECT_ID` is the variable you already added in step 4.
    - `dev-infra`: create it, and add `INFRA_IDENTITY_PROVIDER` to its secrets too. Add the people who approve to **Required reviewers**. Set **Deployment branches and tags** to **Selected branches and tags**, and add only `main`. If you work alone, leave **Prevent self-review** off.
 4. Add the variable `INFRA_ENABLED` with the value `true` to the repository.
-5. Open **Actions** on GitHub, select the workflow `構成を反映する` (`infra-apply.yml`), and run it on `main` for the environment. The move is complete when it reports that there are no changes (`変更はありません`).
+5. Open **Actions** on GitHub, select the workflow `構成を適用する` (`infra-apply.yml`), and run it on `main` for the environment. The move is complete when it reports that there are no changes (`変更はありません`).
 6. Delete `terraform.tfvars` from your computer. If you keep it and it later differs from the stored one, you cannot tell which is right.
 
 From now on, do not run `tofu apply` on your computer.
@@ -291,8 +291,8 @@ Where this guide says to write something in `terraform.tfvars` and run `tofu app
    rm terraform.tfvars
    ```
 
-2. Run the workflow `構成を反映する` (`infra-apply.yml`) on GitHub.
-3. Open the details (`くわしい内容`) and read them. If they are right, approve under **Review deployments**. **Take extra care when something is deleted or recreated.**
+2. Run the workflow `構成を適用する` (`infra-apply.yml`) on GitHub.
+3. Open the details (`詳細`) and read them. If they are right, approve under **Review deployments**. **Take extra care when something is deleted or recreated.**
 
 When a change to `infra/` reaches `main`, the same process runs for `dev` automatically before the deployment. For `staging` and `prod`, run it by hand before you promote a version.
 
@@ -517,7 +517,7 @@ For `prod`, repeat the steps above outside the sandbox, with these differences:
 
 ## Promote a version
 
-Open **Actions** on GitHub, select the workflow `stagingかprodへ進める` (`promote.yml`), and run it on `main` with the environment to promote to.
+Open **Actions** on GitHub, select the workflow `stagingかprodへ昇格する` (`promote.yml`), and run it on `main` with the environment to promote to.
 
 This takes the version that is running in the previous environment. It is not built again: the image that you tried is the one that is deployed. A version whose deployment did not finish in the previous environment cannot be promoted. Promoting the same version twice does no harm.
 
@@ -537,7 +537,7 @@ A version is the last commit that changed anything but GitHub settings and docum
    min_instances = 1
    ```
 
-2. At a quiet time, merge the change to `main` and run `構成を反映する` (`infra-apply.yml`) for `prod`. If you have not done step 6, run `tofu apply`. The database is not recreated and keeps its data, but it is unreachable for about a minute.
+2. At a quiet time, merge the change to `main` and run `構成を適用する` (`infra-apply.yml`) for `prod`. If you have not done step 6, run `tofu apply`. The database is not recreated and keeps its data, but it is unreachable for about a minute.
 
 After this, `prod` costs roughly more than $100 per month even when nobody uses it. Setting `min_instances` to 1 also starts monitoring whether the sync server responds. The small setup does not do this, because the checks would keep waking the sync server and add to the cost. If you change only the number of servers or connections, stay within the limit explained at `database_pool` in `variables.tf`.
 
@@ -563,7 +563,7 @@ To close sign-up again, remove the line and apply. People who have already signe
 
 If the notes for a version say that it adds infrastructure, run `tofu apply` in each environment before that version arrives: before merging to `main` for `dev`, and before promoting for `staging` and `prod`. If the version is deployed first, the deployment fails because it targets a server that does not exist yet.
 
-If you have done step 6, `dev` needs nothing. Merging to `main` applies the infrastructure first and then deploys. For `staging` and `prod`, run `構成を反映する` (`infra-apply.yml`) before you promote.
+If you have done step 6, `dev` needs nothing. Merging to `main` applies the infrastructure first and then deploys. For `staging` and `prod`, run `構成を適用する` (`infra-apply.yml`) before you promote.
 
 If the notes say that GitHub Actions needs more permissions, run `infra/bootstrap-actions.sh` again for each environment first. It needs `terraform.tfvars`, and prints how to get it if it is missing.
 
@@ -589,16 +589,16 @@ Messages from the app, the scripts, and the workflows are in Japanese. They are 
 **A deployment failed.**
 The API, sync, AI, and admin servers return to the previous version automatically. Database tables do not.
 
-**Promotion stops with `mainの中に見つかりません` ("not found in main").**
+**Promotion stops with `mainに見つかりません` ("not found in main").**
 The previous environment is not responding, or `SOURCE_URL` is wrong. Open `<SOURCE_URL>/api/ready` and check that it shows a `version`.
 
-**Promotion stops at the step `イメージを写す` ("copy the image").**
+**Promotion stops at the step `イメージをコピー` ("copy the image").**
 If the error is `not found`, the deployment in the previous environment did not finish. Run that deployment again. If it is a permission error, check `next_deployer` from item 1 of step 5.
 
 **You want to return to an earlier version by hand.**
 Run `gcloud run services update-traffic brainoid-app --region asia-northeast1 --to-revisions <revision>=100`. Without your own domains, add `--update-tags account=<revision>,drive=<revision>`, so that Account and Drive return to the same version. For the sync server, leave out the tag and replace `brainoid-app` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
 
-**The deployment stops with `入口を通らずに返事をしました` ("answered without going through the entrance").**
+**The deployment stops with `IAPを経由せずに応答しました` ("answered without going through IAP").**
 Identity-Aware Proxy is turned off for `brainoid-admin`. The server itself still refuses everyone, so nothing is exposed. Apply the infrastructure again, which turns it back on.
 
 ### Admin site
@@ -673,10 +673,10 @@ Use point-in-time recovery in Cloud SQL, choose a time within the last 7 days, a
 
 ### Infrastructure changes
 
-**The workflow stops with `承認する人（Required reviewers）を登録してください` ("add required reviewers").**
+**The workflow stops with `承認者（Required reviewers）を登録してください` ("add required reviewers").**
 **Required reviewers** is not set on `<environment>-infra`, from item 3 of [Set it up](#set-it-up). Also check the name of the environment.
 
-**The details (`くわしい内容`) do not open.**
+**The details (`詳細`) do not open.**
 Check that you are using an account with access to the Google Cloud project. If you are signed in to several accounts, add `?authuser=1` to the end of the URL to use the second one.
 
 **The workflow says `承認を待つ間に変更の内容が変わった` ("the changes became different while waiting for approval").**

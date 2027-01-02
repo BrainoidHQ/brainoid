@@ -18,11 +18,11 @@ variable "region" {
 }
 
 variable "github_repository_id" {
-  description = "配備を許すリポジトリの番号。名前は、手放すと他人が取れるので使わない"
+  description = "デプロイを許可するリポジトリの番号。名前は、手放すと他人が取得できるので使わない"
   type        = string
   validation {
     condition     = can(regex("^[1-9][0-9]*$", var.github_repository_id))
-    error_message = "名前ではなく、gh api repos/<持ち主>/<リポジトリ> --jq .id で出る番号を書いてください。"
+    error_message = "名前ではなく、gh api repos/<持ち主>/<リポジトリ> --jq .id で表示される番号を書いてください。"
   }
 }
 
@@ -42,7 +42,7 @@ variable "admin_emails" {
 }
 
 variable "contact_email" {
-  description = "公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、案内を出さない"
+  description = "公開ノートなどの問題を、外部の人が報告する窓口。だれにでも表示される。空なら、案内を表示しない"
   type        = string
   default     = ""
   validation {
@@ -52,7 +52,7 @@ variable "contact_email" {
 }
 
 variable "sign_in_providers" {
-  description = "ログインに使えるサービス。先に、Identity Platformの画面でつないでおく（docs/setup-google-cloud.md の「Add GitHub sign-in」）"
+  description = "ログインに使えるサービス。先に、Identity Platformの画面で設定しておく（docs/setup-google-cloud.md の「Add GitHub sign-in」）"
   type        = list(string)
   default     = ["google"]
   validation {
@@ -64,7 +64,7 @@ variable "sign_in_providers" {
 }
 
 variable "terms" {
-  description = "使う人に同意してもらう、利用規約とプライバシーポリシーの版の一覧。古い順に書く。versionは、効力が生じる日。pointsは、同意の画面に出す要点。changesは、前の版から変わったこと。空なら、同意を求めない"
+  description = "利用者に同意してもらう、利用規約とプライバシーポリシーの版の一覧。古い順に書く。versionは施行日。pointsは、同意の画面に表示する要点。changesは、前の版からの変更点。空なら、同意を求めない"
   type = list(object({
     version     = string
     url         = string
@@ -86,7 +86,7 @@ variable "terms" {
   }
   validation {
     condition     = alltrue([for n, terms in var.terms : n == 0 || try(length(trimspace(terms.changes)) > 0, false)])
-    error_message = "termsの2つ目からは、前の版から変わったことを、changesに書いてください。"
+    error_message = "termsの2つ目からは、前の版からの変更点を、changesに書いてください。"
   }
 }
 
@@ -97,7 +97,7 @@ variable "signup_mode" {
 }
 
 variable "notes_domain" {
-  description = "Notesのドメイン。入れると、ロードバランサーとCDNを前に置く。nullならrun.appのURLで使う"
+  description = "Notesのドメイン。指定すると、ロードバランサーとCDNを前段に置く。nullならrun.appのURLで使う"
   type        = string
   default     = null
   validation {
@@ -107,7 +107,7 @@ variable "notes_domain" {
 }
 
 variable "account_domain" {
-  description = "ログインとアカウントの画面（Brainoid Account）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く。同じサーバーが、ドメインを見て答え分ける"
+  description = "ログインとアカウントの画面（Brainoid Account）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く。同じサーバーが、ドメインによって応答を切り替える"
   type        = string
   default     = null
   validation {
@@ -121,7 +121,7 @@ variable "account_domain" {
 }
 
 variable "drive_domain" {
-  description = "入れた画像と録音を見る画面（Brainoid Drive）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く。これも、同じサーバーが答える"
+  description = "画像と録音を管理する画面（Brainoid Drive）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く。これも、同じサーバーが応答する"
   type        = string
   default     = null
   validation {
@@ -135,7 +135,7 @@ variable "drive_domain" {
 }
 
 variable "admin_domain" {
-  description = "運営する人の管理画面（Brainoid Admin）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く"
+  description = "運営者の管理画面（Brainoid Admin）を開くドメイン。notes_domainを書くなら、別の名前で必ず書く"
   type        = string
   default     = null
   validation {
@@ -153,13 +153,13 @@ variable "database_tier" {
 }
 
 variable "database_high_availability" {
-  description = "trueにすると、別の場所に予備を置く。費用はおよそ2倍"
+  description = "trueにすると、別のゾーンに予備を置く。費用はおよそ2倍"
   type        = bool
   default     = false
 }
 
 variable "min_instances" {
-  description = "0なら、使われていない間は費用がかからない。その代わり、最初の1回が遅く、同期サーバーが応答するかは見張らない"
+  description = "0なら、使われていない間は費用がかからない。その代わり、最初のアクセスが遅く、同期サーバーの応答は監視しない"
   type        = number
   default     = 0
 }
@@ -171,7 +171,7 @@ variable "max_instances" {
 }
 
 variable "max_sync_instances" {
-  description = "同期サーバーの上限。1台で1000人までつながる"
+  description = "同期サーバーの上限。1台で1000人まで接続できる"
   type        = number
   default     = 2
 }
@@ -179,7 +179,7 @@ variable "max_sync_instances" {
 variable "database_pool" {
   description = <<-EOT
     1台のサーバーが使うデータベース接続の数。
-    配備中は新旧の版が並ぶので、(max_instances + max_sync_instances + max_worker_instances + 管理画面の1) × この数 × 2 が、
+    デプロイ中は新旧の版が並ぶので、(max_instances + max_sync_instances + max_worker_instances + 管理画面の1) × この数 × 2 が、
     データベースの上限（db-f1-microは25、3.75GBのメモリなら100）に収まるようにする
   EOT
   type        = number
@@ -197,15 +197,15 @@ variable "max_worker_instances" {
 }
 
 variable "ai_enabled" {
-  description = "falseにすると、AIに関わるものを画面に何も出さない"
+  description = "falseにすると、AIに関するものを画面に表示しない"
   type        = bool
   default     = true
 }
 
 variable "ai_tidying" {
   description = <<-EOT
-    trueにすると、ノートを自動で整えるスイッチが、プロジェクトの設定に出る
-    オンにしたプロジェクトでは、書いた文章を、聞かれなくてもAIに送る。正しく整えられるかを測ってからにする（docs/development.md）
+    trueにすると、「ノートの自動整理」のスイッチが、プロジェクトの設定に表示される
+    オンにしたプロジェクトでは、書いた文章を、依頼がなくてもAIに送信する。正しく整理できるかを評価してから有効にする（docs/development.md）
   EOT
   type        = bool
   default     = false
@@ -223,16 +223,16 @@ variable "ai_location" {
   default     = "global"
   validation {
     condition     = contains(["global", "us", "eu"], var.ai_location)
-    error_message = "いまのClaudeが動くのは、global、us、euのどれかです。"
+    error_message = "現在、Claudeを動かせる場所は、global、us、euのいずれかです。"
   }
 }
 
 variable "ai_anthropic" {
   description = <<-EOT
-    Anthropicと直接契約したClaudeにつなぐための、4つのID。Claude Consoleで作る（docs/setup-google-cloud.md）
-    入れると、AIのつなぎ先がそちらに替わり、Webの記事を丸ごと読めるようになる
+    Anthropicと直接契約したClaudeに接続するための、4つのID。Claude Consoleで作る（docs/setup-google-cloud.md）
+    指定すると、AIの接続先がそちらに切り替わり、Webの記事を全文読めるようになる
     nullなら、GoogleのModel GardenにあるClaudeを使う
-    どれも鍵ではなく、これだけではつながらない。それでも、リポジトリには入れず、terraform.tfvars に書く
+    どれも鍵ではなく、これだけでは接続できない。それでも、リポジトリには入れず、terraform.tfvars に書く
   EOT
   type = object({
     organization_id    = string
@@ -252,15 +252,15 @@ variable "ai_anthropic" {
   }
   validation {
     condition     = var.ai_anthropic == null || var.ai_location != "eu"
-    error_message = "Anthropicに直接つなぐときは、ヨーロッパの中だけでは動かせません。ai_location は global か us にしてください。"
+    error_message = "Anthropicに直接接続するときは、処理する場所をヨーロッパに限定できません。ai_location は global か us にしてください。"
   }
 }
 
 variable "ai_balance" {
   description = <<-EOT
-    AIの費用を、1人ごとの残高から、使った分だけ引く。nullなら残高を使わず、1人ごとの月の上限（ai_limits_usd の person_month）だけを決める
-    yen_per_usd：AIの定価1ドル分を、残高から何円引くか。変えても、もう引いた分は変わらない
-    trial_yen：登録した人に、1回だけ渡す残高（円）
+    AIの費用を、1人ごとの残高から、使った分だけ差し引く。nullなら残高を使わず、1人ごとの月の上限（ai_limits_usd の person_month）だけを決める
+    yen_per_usd：AIの定価1ドル分を、残高から何円差し引くか。変更しても、すでに差し引いた分は変わらない
+    trial_yen：登録した人に、1回だけ付与する残高（円）
   EOT
   type = object({
     yen_per_usd = number
@@ -278,13 +278,13 @@ variable "ai_balance" {
 
 variable "ai_limits_usd" {
   description = <<-EOT
-    AIの費用の上限（ドル）。書かなかったものは、下の値になる
+    AIの費用の上限（ドル）。省略したものは、下の値になる
     reply：返事1つ、agent_run：エージェントの1回
     person_month：残高を使わないときに、1人が1か月に使える分
-    tidy_run：ノートを自動で整える1回
-    agent_day：1人の分で、自動で動くエージェントと、自動で整える分を合わせた1日
-    total_month：すべての人を合わせた月。達しても、買った残高は使える
-    trial_total_month：そのうち、登録したときにもらうお試しの分を、全員で合わせた額。書かなければ、total_month の4割
+    tidy_run：ノートの自動整理1回
+    agent_day：エージェントの自動実行とノートの自動整理を合わせた、1人の1日分
+    total_month：全員を合わせた1か月分。達しても、購入した残高は使える
+    trial_total_month：そのうち、登録時に付与するお試し分の、全員の合計。省略すると、total_month の4割
   EOT
   type = object({
     reply             = optional(number, 0.3)
@@ -299,19 +299,19 @@ variable "ai_limits_usd" {
 }
 
 variable "alert_email" {
-  description = "止まったときやエラーが出たときに、メールで知らせる先。alert_slack と両方nullなら、見張らない"
+  description = "停止やエラーの発生を、メールで通知する先。alert_slack と両方nullなら、監視しない"
   type        = string
   default     = null
 }
 
 variable "alert_slack" {
-  description = "同じことをSlackで知らせる先。Google Cloudの画面でSlackをつないだときに付けた表示名（docs/setup-google-cloud.md）"
+  description = "同じ内容をSlackで通知する先。Google Cloudの画面でSlackと連携したときに付けた表示名（docs/setup-google-cloud.md）"
   type        = string
   default     = null
 }
 
 variable "budget" {
-  description = "1か月の、このプロジェクトのGoogle Cloudの費用。monthly（請求先アカウントの通貨）を超えたら、emailに知らせる。Slackのチャンネルに付けたメールアドレスを書くと、Slackに届く。emailがなければ、請求先アカウントを管理する人に届く。nullなら、知らせない"
+  description = "このプロジェクトの、1か月のGoogle Cloudの費用。monthly（請求先アカウントの通貨）を超えたら、emailに通知する。Slackのチャンネルのメールアドレスを書くと、Slackに届く。emailを省略すると、請求先アカウントの管理者に届く。nullなら、通知しない"
   type = object({
     monthly = number
     email   = optional(string)
@@ -324,7 +324,7 @@ variable "budget" {
 }
 
 variable "storage_gb_per_person" {
-  description = "1人が入れておける、画像と録音を合わせた大きさ（GB）。減らしても、入れてあるものは消えず、新しく入れられなくなる"
+  description = "1人が保存できる、画像と録音の合計容量（GB）。減らしても保存済みのものは削除されず、新しく追加できなくなる"
   type        = number
   default     = 1
 
@@ -336,9 +336,9 @@ variable "storage_gb_per_person" {
 
 variable "plus" {
   description = <<-EOT
-    会費のBrainoid Plus。入れておける大きさが増える。nullなら、画面にも管理画面にも、何も出さない
-    storage_gb：会費の人が入れておける、画像と録音を合わせた大きさ（GB）
-    yen：1か月の会費（円、税込み）。変えても、すでに払っている人の会費は変わらない
+    有料プランのBrainoid Plus。保存できる容量が増える。nullなら、利用者の画面にも管理画面にも表示しない
+    storage_gb：Brainoid Plusの人が保存できる、画像と録音の合計容量（GB）
+    yen：月額料金（円、税込）。変更しても、すでに契約している人の料金は変わらない
   EOT
   type = object({
     storage_gb = optional(number, 30)
@@ -355,9 +355,9 @@ variable "plus" {
 
 variable "payments" {
   description = <<-EOT
-    カードで、会費とAIの残高を払えるようにする。先に account/infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、払うボタンを出さない
+    Brainoid PlusとAIの残高を、カードで支払えるようにする。先に account/infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、支払いのボタンを表示しない
     portal：解約やカードの変更に使う、Stripeの画面の設定。account/infra/stripe.sh が出す
-    disclosure_url：特定商取引法に基づく表記のURL。prodでは必ず要る
+    disclosure_url：特定商取引法に基づく表記のURL。prodでは必須
   EOT
   type = object({
     portal         = string
@@ -377,13 +377,13 @@ variable "payments" {
 }
 
 variable "database_alert_gb" {
-  description = "データベースがこの大きさ（GB）を超えたら、毎日知らせる。ディスクは自動で増え、減らすことはできない"
+  description = "データベースがこの容量（GB）を超えたら、毎日通知する。ディスクは自動で増え、減らすことはできない"
   type        = number
   default     = 20
 }
 
 variable "image_readers" {
-  description = "この環境のイメージを読んでよいサービスアカウント。次の環境の配備用に渡す"
+  description = "この環境のイメージの読み取りを許可するサービスアカウント。次の環境のデプロイ用に渡す"
   type        = list(string)
   default     = []
 }

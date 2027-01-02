@@ -16,12 +16,12 @@ output "worker_member" {
 }
 
 output "queue_env" {
-  description = "AIの仕事の渡し先。画面とAPIのサーバーにも渡す"
+  description = "AIのジョブの送信先。画面とAPIのサーバーにも渡す"
   value       = local.queue_env
 }
 
 output "service_account_ids" {
-  description = "配備のときに、これらのサーバーの名乗りを使えるようにするためのもの"
+  description = "デプロイのときに、これらのサーバーのサービスアカウントを使えるようにするためのもの"
   value = {
     sync   = module.sync.id
     worker = module.worker.id

@@ -20,7 +20,7 @@ while read -r file; do
       [[ "$part" != . ]] && jq --exit-status .scripts.test "$part/package.json" >/dev/null && continue
       ;;
   esac
-  fail "$file" "この試験は、どのCIからも動きません。サーバーの試験は <製品>/test/api/、画面の試験は <製品>/test/browser/ に置いてください"
+  fail "$file" "このテストは、どのCIからも実行されません。サーバーのテストは <製品>/test/api/、画面のテストは <製品>/test/browser/ に置いてください"
 done < <(git ls-files '*.e2e.ts' '*.test.ts' '*.test.tsx' ':!.agents')
 
 # 部品のあるフォルダには、CIを作る。
@@ -30,13 +30,13 @@ for product in $(git ls-files '*/package.json' | cut -d / -f 1 | sort -u); do
   fi
 done
 
-# mainに入ったときも、全部のCIが動き、どれかが落ちたら配備しない。
+# mainに入ったときも、全部のCIが動き、どれかが落ちたらデプロイしない。
 for file in .github/workflows/*-ci.yml; do
   name=$(basename "$file" -ci.yml)
   [[ "$name" == product ]] && continue
   if ! grep --quiet "uses: ./$file" .github/workflows/deploy.yml ||
     ! grep --quiet --extended-regexp "^    needs: \[.*\b$name\b.*\]" .github/workflows/deploy.yml; then
-    fail "$file" "deploy.yml が、このCIを待っていません"
+    fail "$file" "deploy.yml が、このCIの完了を待っていません"
   fi
 done
 exit "$wrong"

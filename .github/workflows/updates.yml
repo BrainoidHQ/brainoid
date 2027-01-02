@@ -1,4 +1,4 @@
-name: "脆弱性を直す"
+name: "脆弱性を修正する"
 
 # 人が見ていなくても、脆弱性の修正がdevまで進むようにする。prodへは、人が promote.yml で進める。
 # 人が見る必要のあるものだけを、Slackに知らせる。
@@ -9,7 +9,7 @@ on:
     - cron: "10 21 * * *" # 毎日、日本時間の6時10分
     - cron: "40 21 * * 0" # 毎週、日本時間の月曜の6時40分。イメージに入れた部品を調べる
   workflow_run:
-    workflows: ["devへ配備"]
+    workflows: ["devへデプロイ"]
     types: [completed]
   # やり直したいときのため。両方を調べる。
   workflow_dispatch:
@@ -67,7 +67,7 @@ jobs:
     steps:
       - *checkout
       - &mask
-        name: 環境を指す値をログに出さない
+        name: 環境を特定できる値をログに出さない
         run: infra/mask-logs.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
@@ -160,20 +160,20 @@ jobs:
           page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           tell() { infra/alarm.sh "$1"; }
           if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
-            tell "自動で取り込んだ更新を、devに出せませんでした。いま動いているのは前の版です。 $page/actions/workflows/deploy.yml"
+            tell "自動で取り込んだ更新を、devにデプロイできませんでした。現在は前のバージョンが動いています。 $page/actions/workflows/deploy.yml"
             exit
           fi
           if [[ "$FAILED" == true ]]; then
-            tell "脆弱性の自動の更新が、途中で失敗しました。 $page/actions/runs/$GITHUB_RUN_ID"
+            tell "脆弱性の自動更新が途中で失敗しました。 $page/actions/runs/$GITHUB_RUN_ID"
           fi
           if [[ -n "$WAITING" ]]; then
-            tell "自動では取り込めない脆弱性の更新があります（$WAITING）。大きな版の変更か、確かめに落ちたものです。Claudeに見てもらってください。 $page/pulls?q=is:open+label:needs-maintainer"
+            tell "自動では取り込めない脆弱性の更新があります（$WAITING）。メジャーバージョンの変更か、CIで失敗したものです。Claudeに確認を依頼してください。 $page/pulls?q=is:open+label:needs-maintainer"
           fi
           if [[ "$UNFIXED" == true ]]; then
-            tell "動いているものに、自動で直せない重い脆弱性が残っています。Claudeに調べてもらってください。くわしくは $page/security/dependabot"
+            tell "稼働中のバージョンに、自動では修正できない重大な脆弱性が残っています。Claudeに調査を依頼してください。詳しくは $page/security/dependabot"
           fi
           if [[ "$IS_FIXED" == true ]]; then
-            tell "脆弱性を直した版を、devに出しています。devで動くのを確かめたら、prodへ進めてください。 $page/actions/workflows/promote.yml"
+            tell "脆弱性を修正したバージョンを、devにデプロイしました。devで動作を確認したら、prodへ昇格してください。 $page/actions/workflows/promote.yml"
           fi
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}

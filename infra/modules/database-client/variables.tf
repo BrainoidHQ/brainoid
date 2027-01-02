@@ -8,17 +8,17 @@ variable "name" {
 }
 
 variable "description" {
-  description = "何が使うのか"
+  description = "使う側の説明"
   type        = string
 }
 
 variable "database_instance" {
-  description = "つなぐデータベースの名前"
+  description = "接続するデータベースの名前"
   type        = string
 }
 
 variable "database_roles" {
-  description = "データベースの中で持たせる役割。表を作り変える移行のジョブだけが使う"
+  description = "データベースの中で付与する役割。テーブルを変更するマイグレーションのジョブだけが使う"
   type        = list(string)
   default     = null
 }

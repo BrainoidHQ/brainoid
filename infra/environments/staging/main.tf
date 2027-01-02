@@ -61,7 +61,7 @@ variable "admin_emails" {
 }
 
 variable "contact_email" {
-  description = "公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える"
+  description = "公開ノートなどの問題を、外部の人が報告する窓口。だれにでも表示される"
   type        = string
   default     = ""
 }
@@ -73,7 +73,7 @@ variable "sign_in_providers" {
 }
 
 variable "terms" {
-  description = "使う人に同意してもらう、利用規約とプライバシーポリシーの版の一覧。書き方は terraform.tfvars.example"
+  description = "利用者に同意してもらう、利用規約とプライバシーポリシーの版の一覧。書き方は terraform.tfvars.example"
   type = list(object({
     version     = string
     url         = string
@@ -85,7 +85,7 @@ variable "terms" {
 }
 
 variable "ai_balance" {
-  description = "AIの費用を、1人ごとの残高から引く。書き方は terraform.tfvars.example"
+  description = "AIの費用を、1人ごとの残高から差し引く。書き方は terraform.tfvars.example"
   type = object({
     yen_per_usd = number
     trial_yen   = optional(number, 300)
@@ -94,7 +94,7 @@ variable "ai_balance" {
 }
 
 variable "plus" {
-  description = "会費のBrainoid Plus。書き方は terraform.tfvars.example"
+  description = "有料プランのBrainoid Plus。書き方は terraform.tfvars.example"
   type = object({
     storage_gb = optional(number, 30)
     yen        = optional(number, 680)
@@ -160,7 +160,7 @@ variable "ai_anthropic" {
 }
 
 variable "next_deployer" {
-  description = "次の環境（prod）の配備用サービスアカウント。ここで確かめたイメージを写すために、読むことだけを許す"
+  description = "次の環境（prod）のデプロイ用サービスアカウント。ここで検証したイメージをコピーするために、読み取りだけを許可する"
   type        = string
   default     = null
 }

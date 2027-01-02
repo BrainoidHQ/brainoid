@@ -1,9 +1,9 @@
-# 配備の権限。鍵ファイルを作らず、GitHubの身分証明をそのまま使う。
+# デプロイの権限。鍵ファイルを作らず、GitHubの身分証明をそのまま使う。
 
 resource "google_service_account" "deployer" {
   project      = var.project_id
   account_id   = "${local.name}-deployer"
-  display_name = "GitHub Actionsからの配備"
+  display_name = "GitHub Actionsからのデプロイ"
   depends_on   = [google_project_service.this]
 }
 

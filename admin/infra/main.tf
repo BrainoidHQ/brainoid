@@ -1,4 +1,4 @@
-# 運営する人だけが使う、管理画面（Brainoid Admin）のサーバーと入口。全体を組み立てる infra/modules/environment から呼ぶ。
+# 運営者だけが使う、管理画面（Brainoid Admin）のサーバーと入口。全体を組み立てる infra/modules/environment から呼ぶ。
 
 locals {
   name = "brainoid-admin"
@@ -105,7 +105,7 @@ resource "google_cloud_run_v2_service" "this" {
   }
 }
 
-# ---- サーバーを呼べるのは入口だけ、入口を通れるのは運営する人だけにする ----
+# ---- サーバーを呼べるのは入口だけ、入口を通れるのは運営者だけにする ----
 
 # 入口が名乗るサービスアカウントは、Googleが用意する。infra/bootstrap-actions.sh が、先に作っておく。
 resource "google_cloud_run_v2_service_iam_member" "entrance" {

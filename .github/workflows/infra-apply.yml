@@ -1,5 +1,5 @@
-name: "構成を反映する"
-run-name: "${{ inputs.environment }} の構成を反映する"
+name: "構成を適用する"
+run-name: "${{ inputs.environment }} の構成を適用する"
 
 # Google Cloudの構成を変える。変更を調べ、人が承認したら反映する。変更がなければ、承認を待たずに終わる。
 # 使うのは、mainの infra/ と、Secret Managerに預けた terraform.tfvars。準備は docs/setup-google-cloud.md の6。
@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "反映する環境"
+        description: "適用する環境"
         type: choice
         options: [dev, staging, prod]
         required: true
-  # devには、deploy.yml が配備の前に呼ぶ。
+  # devには、deploy.yml がデプロイの前に呼ぶ。
   workflow_call:
     inputs:
       environment:
@@ -24,7 +24,7 @@ on:
       INFRA_IDENTITY_PROVIDER:
         required: true
 
-# 配備と同じ列に並び、同時には動かさない。
+# デプロイと同じ列に並び、同時には動かさない。
 # deploy.yml から呼ばれたときは、呼んだ側がもう並んでいる。同じ名前にすると、互いに待って止まる。
 concurrency:
   group: ${{ contains(github.workflow_ref, '/infra-apply.yml@') && format('deploy-{0}', inputs.environment) || format('infra-apply-{0}', github.run_id) }}
@@ -52,21 +52,21 @@ jobs:
       ENVIRONMENT: ${{ inputs.environment }}
     steps:
       # 環境は、まだなければ、承認の要らないものが自動でできる。そのまま反映まで進まないように、先に確かめる。
-      - name: 承認する人が決まっているか
+      - name: 承認者が設定されているか確認
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT-infra" \
             --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
           if ((reviewers == 0)); then
-            echo "::error::GitHubの環境 $ENVIRONMENT-infra に、承認する人（Required reviewers）を登録してください"
+            echo "::error::GitHubの環境 $ENVIRONMENT-infra に、承認者（Required reviewers）を登録してください"
             exit 1
           fi
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 環境を指す値をログに出さない
+      - name: 環境を特定できる値をログに出さない
         run: infra/mask-logs.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
@@ -100,7 +100,7 @@ jobs:
       id-token: write
     steps:
       - *checkout
-      - name: 環境を指す値をログに出さない
+      - name: 環境を特定できる値をログに出さない
         run: infra/mask-logs.sh
         env:
           PROJECT: ${{ needs.plan.outputs.project }}

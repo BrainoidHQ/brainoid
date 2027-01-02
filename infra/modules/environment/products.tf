@@ -30,7 +30,7 @@ module "notes" {
   max_worker_instances = var.max_worker_instances
   ai_enabled           = var.ai_enabled
   security_policy      = one(google_compute_security_policy.flood[*].id)
-  # 使いすぎた人を自動で止めるときに、運営する人だけは止めない。
+  # 使いすぎた人を自動で止めるときに、運営者だけは止めない。
   sync_env = merge(local.database_env, local.auth_env, local.visitor_env, { ADMIN_EMAILS = join(",", var.admin_emails) })
   worker_env = merge(local.database_env, local.ai_env, local.anthropic_env, {
     RECORDINGS_BUCKET = module.drive.recordings_bucket

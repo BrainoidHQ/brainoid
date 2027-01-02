@@ -1,6 +1,6 @@
 # cp terraform.tfvars.example terraform.tfvars で使う。terraform.tfvarsはGitに入れない。
 project_id = "my-brainoid-staging"
-# ログインの画面を置いてよいドメイン。ここにないものは消えるので、すべての製品の分を書く。
+# ログイン画面の設置を許可するドメイン。ここにないものは削除されるので、すべての製品の分を書く。
 authorized_domains = [
   # ログインの小窓が戻ってくるところ。必ず要る
   "my-brainoid-staging.firebaseapp.com",

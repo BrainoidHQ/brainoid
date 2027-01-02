@@ -3,7 +3,7 @@
 resource "google_service_account" "tasks" {
   project      = var.platform.project_id
   account_id   = "brainoid-notes-tasks"
-  display_name = "AIの仕事を渡す列"
+  display_name = "AIのジョブのキュー"
 }
 
 resource "google_project_iam_member" "worker_calls_model" {

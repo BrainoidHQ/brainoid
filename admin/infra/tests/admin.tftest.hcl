@@ -44,7 +44,7 @@ run "behind_the_entrance" {
       google_iap_web_cloud_run_service_iam_binding.operators[0].cloud_run_service_name == "brainoid-admin" &&
       google_iap_web_cloud_run_service_iam_binding.operators[0].members == toset(["user:you@example.com", "user:other@example.com"])
     )
-    error_message = "入口を通れるのは、運営する人だけであること"
+    error_message = "入口を通れるのは、運営者だけであること"
   }
   assert {
     condition = { for env in google_cloud_run_v2_service.this.template[0].containers[0].env : env.name => env.value } == {
@@ -55,7 +55,7 @@ run "behind_the_entrance" {
       ADMIN_EMAILS = "You@example.com,other@example.com"
       IAP_AUDIENCE = "/projects/123456789/locations/asia-northeast1/services/brainoid-admin"
     }
-    error_message = "入口の証明書のあて先と、運営する人が、渡した設定と一緒に、サーバーに渡ること"
+    error_message = "入口の証明書のあて先と、運営者が、渡した設定と一緒に、サーバーに渡ること"
   }
 }
 
@@ -68,7 +68,7 @@ run "nobody_enters_by_default" {
 
   assert {
     condition     = length(google_iap_web_cloud_run_service_iam_binding.operators) == 0 && google_cloud_run_v2_service.this.iap_enabled
-    error_message = "運営する人を書かなければ、だれも入れないこと"
+    error_message = "運営者を書かなければ、だれも入れないこと"
   }
 }
 

@@ -8,7 +8,7 @@ output "service" {
 }
 
 output "service_account_id" {
-  description = "配備のときに、このサーバーの名乗りを使えるようにするためのもの"
+  description = "デプロイのときに、このサーバーのサービスアカウントを使えるようにするためのもの"
   value       = module.client.id
 }
 
@@ -31,6 +31,6 @@ output "env" {
 }
 
 output "secrets" {
-  description = "サーバーに渡した鍵の、預けた場所"
+  description = "サーバーに渡した鍵の保存場所"
   value       = var.secrets
 }

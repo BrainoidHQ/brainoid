@@ -64,7 +64,7 @@ module "migrator_client" {
   source            = "../database-client"
   project_id        = var.project_id
   name              = "${local.name}-migrator"
-  description       = "データベースの移行"
+  description       = "データベースのマイグレーション"
   database_instance = google_sql_database_instance.main.name
   database_roles    = ["cloudsqlsuperuser"]
 }

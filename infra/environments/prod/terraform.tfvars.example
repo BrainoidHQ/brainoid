@@ -6,9 +6,9 @@ github_repository_id = "123456789"
 notes_domain   = "notes.example.com"
 # ログインとアカウントの画面を開くドメイン。Notesとは別の名前にする
 account_domain = "account.example.com"
-# 入れた画像と録音を見る画面を開くドメイン。これも、別の名前にする
+# 画像と録音を管理する画面を開くドメイン。これも、別の名前にする
 drive_domain   = "drive.example.com"
-# 運営する人の管理画面を開くドメイン。これも、別の名前にする
+# 運営者の管理画面を開くドメイン。これも、別の名前にする
 admin_domain   = "admin.example.com"
 allowed_emails = ["you@example.com"]
 # 管理画面を使える人のGoogleアカウント。docs/setup-google-cloud.md の「Open the admin site」
@@ -21,7 +21,7 @@ alert_email          = "you@example.com"
 #   monthly = 10000
 #   email   = "budget-alerts@example.com"
 # }
-# 公開ノートの問題を、外の人が知らせる窓口。だれにでも見える
+# 公開ノートの問題を、外の人が知らせる窓口。だれでも閲覧できる
 # contact_email = "support@example.com"
 # ログインに使えるサービス。書かなければ、Googleだけ。先に、画面でつなぐ。docs/setup-google-cloud.md の「Add GitHub sign-in」
 # sign_in_providers = ["google", "github"]
@@ -35,13 +35,13 @@ alert_email          = "you@example.com"
 #     points      = ["18歳以上の人だけが使えます"]
 #   },
 # ]
-# AIの費用を、1人ごとの残高から、使った分だけ引く。書かなければ、1人ごとの月の上限だけを決める
+# AIの費用を、1人ごとの残高から、使った分だけ差し引く。書かなければ、1人ごとの月の上限だけを決める
 # yen_per_usdは、AIの定価1ドル分を何円として引くか。trial_yenは、登録した人に1回だけ渡す残高
 # ai_balance = {
 #   yen_per_usd = 250
 #   trial_yen   = 300
 # }
-# 会費のBrainoid Plus。storage_gbは、会費の人が入れておける大きさ（GB）。yenは、1か月の会費（税込み）
+# 有料プランのBrainoid Plus。storage_gbは、会費の人が入れておける大きさ（GB）。yenは、1か月の会費（税込み）
 # plus = {
 #   storage_gb = 30
 #   yen        = 680

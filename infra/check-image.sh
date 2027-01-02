@@ -13,10 +13,10 @@ servers=(brainoid-check brainoid-check-sync brainoid-check-worker brainoid-check
 cleanup() { docker rm --force "${servers[@]}" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-echo "表を新しくする"
+echo "テーブルを最新にする"
 docker run --rm --network host --env DATABASE_URL="$DATABASE_URL" "$image" node dist/migrate.js
 
-echo "起動して、データベースまで届く"
+echo "起動し、データベースに接続できる"
 docker run --detach --name brainoid-check --network host --env PORT=$port \
   --env DATABASE_URL="$DATABASE_URL" --env AUTH_PROJECT_ID=check --env AUTH_API_KEY=check \
   --env AUTH_DOMAIN=check.firebaseapp.com --env SYNC_URL=ws://127.0.0.1:$sync_port/sync \
@@ -43,7 +43,7 @@ curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev
 curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
   "http://127.0.0.1:$worker_port/health"
 curl --silent --fail --request POST "http://127.0.0.1:$worker_port/tick" | grep -q '"ok":true'
-# 同じサーバーが、住所を見て、製品ごとの画面を出す。
+# 同じサーバーが、URLを見て、製品ごとの画面を出す。
 for product in Notes Account Drive; do
   curl --silent --fail --header "Host: ${product,,}.example.com" "http://127.0.0.1:$port/" |
     grep -q "<title>Brainoid $product</title>"
@@ -56,19 +56,19 @@ for path in / /api/config; do
     "http://127.0.0.1:$admin_port$path")" = 403
 done
 
-echo "止めると、受け付けた分を終えてから正常に終わる"
+echo "停止すると、受け付けた処理を終えてから正常に終了する"
 for name in "${servers[@]}"; do
   docker stop "$name" >/dev/null
   test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
 done
 
-echo "録音の形をそろえられる"
+echo "録音の形式を変換できる"
 docker run --rm "$image" sh -c 'test -s /etc/ssl/certs/ca-certificates.crt &&
   ffmpeg -v error -f lavfi -i sine=d=1 -c:a libopus /tmp/check.ogg && ffprobe -v error /tmp/check.ogg'
 
 # 認証情報がないので必ず失敗する。Cloud SQLのライブラリを読み込めて、
 # 認証情報を探すところまで進めば、本番だけで起きる読み込みの失敗はない。
-echo "Cloud SQLにつなぐ経路を読み込める"
+echo "Cloud SQLへの接続に使うモジュールを読み込める"
 output=$(docker run --rm --env CLOUD_SQL_INSTANCE=p:r:i --env DB_USER=u --env DB_NAME=d \
   "$image" timeout 60 node dist/purge.js 2>&1 || true)
 if ! grep -q 'Could not load the default credentials' <<<"$output"; then

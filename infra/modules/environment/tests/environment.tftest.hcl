@@ -63,7 +63,7 @@ run "without_domain" {
       for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
       if contains(["NOTES_URL", "ACCOUNT_URL", "DRIVE_URL"], env.name)
     } == { NOTES_URL = output.notes_url, ACCOUNT_URL = output.account_url, DRIVE_URL = output.drive_url }
-    error_message = "製品ごとの住所が、APIに渡ること"
+    error_message = "製品ごとのURLが、APIに渡ること"
   }
   assert {
     condition     = contains(google_apikeys_key.web.restrictions[0].browser_key_restrictions[0].allowed_referrers, "${output.account_url}/*")
@@ -113,7 +113,7 @@ run "without_domain" {
       [for grant in google_cloud_run_v2_service_iam_member.deployer : grant.name],
       [for grant in google_cloud_run_v2_job_iam_member.deployer : grant.name],
     )) == toset(["brainoid-app", "brainoid-notes-sync", "brainoid-notes-worker", "brainoid-admin", "brainoid-migrate", "brainoid-purge"])
-    error_message = "配備で差し替えられるものを、ここにあるサーバーとジョブだけにすること"
+    error_message = "デプロイで差し替えられるものを、ここにあるサーバーとジョブだけにすること"
   }
   assert {
     condition     = !google_sql_database_instance.main.settings[0].ip_configuration[0].ipv4_enabled
@@ -132,7 +132,7 @@ run "without_domain" {
       for part in ["assertion.repository_id == '123456789'", "assertion.ref == 'refs/heads/main'", "assertion.environment == 'staging'"] :
       strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, part)
     ])
-    error_message = "配備できるのは、このリポジトリのmainの、この環境だけであること"
+    error_message = "デプロイできるのは、このリポジトリのmainの、この環境だけであること"
   }
   assert {
     condition     = length(google_monitoring_alert_policy.down) == 0
@@ -261,11 +261,11 @@ run "admin" {
       ADMIN_URL    = "https://brainoid-admin-123456789.asia-northeast1.run.app"
       ADMIN_EMAILS = "You@example.com,other@example.com"
     }
-    error_message = "運営する人と、製品ごとの住所が、管理画面のサーバーに渡ること"
+    error_message = "運営者と、製品ごとのURLが、管理画面のサーバーに渡ること"
   }
   assert {
     condition     = module.notes.env.sync["ADMIN_EMAILS"] == "You@example.com,other@example.com"
-    error_message = "使いすぎた人を自動で止めるときに、運営する人を止めないこと"
+    error_message = "使いすぎた人を自動で止めるときに、運営者を止めないこと"
   }
   assert {
     condition = { for name, value in module.admin.env : name => value if startswith(name, "AI_") } == {
@@ -371,7 +371,7 @@ run "terms_are_in_order" {
         version     = "2027-01-15"
         url         = "https://example.com/terms"
         privacy_url = "https://example.com/privacy"
-        changes     = "料金を変えます"
+        changes     = "料金を変更します"
       },
     ]
   }
@@ -394,7 +394,7 @@ run "terms_are_passed" {
         version     = "2027-06-01"
         url         = "https://example.com/terms-2"
         privacy_url = "https://example.com/privacy"
-        changes     = "料金を変えます"
+        changes     = "料金を変更します"
       },
     ]
   }
@@ -416,7 +416,7 @@ run "terms_are_passed" {
         url        = "https://example.com/terms-2"
         privacyUrl = "https://example.com/privacy"
         points     = []
-        changes    = "料金を変えます"
+        changes    = "料金を変更します"
       },
     ]
     error_message = "同意してもらう文書が、APIに渡ること"
@@ -917,7 +917,7 @@ run "with_domain" {
     error_message = "古い暗号の接続を断ること"
   }
   assert {
-    condition     = google_monitoring_alert_policy.errors[0].display_name == "Brainoid（staging）でエラーが起きた"
+    condition     = google_monitoring_alert_policy.errors[0].display_name == "Brainoid（staging）でエラーが発生しました"
     error_message = "知らせに、どの環境のことかが書いてあること"
   }
 }

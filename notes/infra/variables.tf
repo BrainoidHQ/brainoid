@@ -14,12 +14,12 @@ variable "platform" {
 }
 
 variable "app_member" {
-  description = "画面とAPIのサーバー。AIの仕事を、列に入れる"
+  description = "画面とAPIのサーバー。AIのジョブをキューに追加する"
   type        = string
 }
 
 variable "scheduler" {
-  description = "決まった時刻に動かすための、サービスアカウント"
+  description = "定期実行に使うサービスアカウント"
   type = object({
     email  = string
     member = string
@@ -33,7 +33,7 @@ variable "behind_load_balancer" {
 }
 
 variable "security_policy" {
-  description = "1つの回線から大量に来たら断る決まり（infra/modules/environment/domain.tf）"
+  description = "1つのIPアドレスからの大量のアクセスを拒否するルール（infra/modules/environment/domain.tf）"
   type        = string
   default     = null
   validation {
@@ -43,7 +43,7 @@ variable "security_policy" {
 }
 
 variable "visitor_headers" {
-  description = "ロードバランサーが書き足す、相手のIPアドレスのヘッダー"
+  description = "ロードバランサーが追加する、接続元のIPアドレスのヘッダー"
   type        = list(string)
   default     = []
 }

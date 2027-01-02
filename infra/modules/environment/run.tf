@@ -167,7 +167,7 @@ resource "google_cloud_run_v2_job" "jobs" {
 resource "google_service_account" "scheduler" {
   project      = var.project_id
   account_id   = "${local.name}-scheduler"
-  display_name = "決まった時刻に動かすもの"
+  display_name = "定期実行ジョブの起動"
   depends_on   = [google_project_service.this]
 }
 
@@ -183,7 +183,7 @@ resource "google_cloud_scheduler_job" "purge" {
   project     = var.project_id
   region      = var.region
   name        = "${local.name}-purge"
-  description = "30日の猶予が過ぎたプロジェクト、ノート、履歴と、消された録音を完全に消す"
+  description = "削除から30日が過ぎたプロジェクト、ノート、履歴と、削除された録音を完全に削除する"
   schedule    = "20 4 * * *"
   time_zone   = "Asia/Tokyo"
   http_target {

@@ -1,5 +1,5 @@
-name: "stagingかprodへ進める"
-run-name: "${{ inputs.to }} へ進める"
+name: "stagingかprodへ昇格する"
+run-name: "${{ inputs.to }} へ昇格する"
 
 # 1つ前の環境でいま動いている版を、そのまま次の環境へ出す。dev → staging → prod の順に進む。
 # どこを1つ前とするかは、GitHubの環境の SOURCE_URL と SOURCE_IMAGE_REPOSITORY で決まる。stagingを作らないなら、prodの1つ前はdev。
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       to:
-        description: "行き先。1つ前の環境（stagingならdev、prodならstaging。stagingがなければdev）で動いている版が進む"
+        description: "昇格先。1つ前の環境（stagingならdev、prodならstaging。stagingがなければdev）で動いているバージョンを昇格する"
         type: choice
         options: [staging, prod]
         required: true
@@ -35,22 +35,22 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: 環境を指す値をログに出さない
+      - name: 環境を特定できる値をログに出さない
         run: infra/mask-logs.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           PROVIDER: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
-      # 配備の手順も、その版のものを使う。
-      - name: 1つ前の環境で動いている版を調べる
+      # デプロイの手順も、その版のものを使う。
+      - name: 1つ前の環境で動いているバージョンを調べる
         run: |
           version=$(curl --silent --fail --max-time 60 --retry 5 --retry-all-errors \
             "$SOURCE_URL/api/ready" | jq --raw-output .version)
           if [[ ! "$version" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$version" HEAD; then
-            echo "::error::$SOURCE_URL で動いている版が、mainの中に見つかりません（返事：$version）"
+            echo "::error::$SOURCE_URL で動いているバージョンが、mainに見つかりません（応答：$version）"
             exit 1
           fi
           git checkout --quiet --detach "$version"
-          echo "::notice::進める版：$(git log -1 --format='%h %s')"
+          echo "::notice::昇格するバージョン：$(git log -1 --format='%h %s')"
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "IMAGE=$IMAGE_REPOSITORY:$version" >> "$GITHUB_ENV"
           echo "SOURCE=$SOURCE_IMAGE_REPOSITORY:verified-$version" >> "$GITHUB_ENV"
@@ -68,7 +68,7 @@ jobs:
           password: ${{ steps.auth.outputs.access_token }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       # 作り直さず、1つ前の環境で動いたものと同じイメージを写す。
-      - name: イメージを写す
+      - name: イメージをコピー
         run: |
           docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1 ||
             docker buildx imagetools create --tag "$IMAGE" "$SOURCE"
@@ -79,7 +79,7 @@ jobs:
           NOTES_URL: ${{ vars.NOTES_URL }}
           SYNC_URL: ${{ vars.SYNC_URL }}
       # 次の環境へ進められるのは、ここまで通ったイメージだけにする。
-      - name: 確かめ済みの印を付ける
+      - name: 検証済みのタグを付ける
         run: |
           verified="$IMAGE_REPOSITORY:verified-$VERSION"
           docker buildx imagetools inspect "$verified" >/dev/null 2>&1 ||

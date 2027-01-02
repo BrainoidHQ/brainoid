@@ -23,7 +23,7 @@ region=asia-northeast1
 
 ## What an alert means
 
-Alerts about safety arrive under a name that ends in `の安全に関わる知らせ`. The text says what happened and whether you have to do anything. Most attacks are refused, and you need to do nothing.
+Alerts about safety arrive under a name that ends in `のセキュリティに関する通知`. The text says what happened and whether you have to do anything. Most attacks are refused, and you need to do nothing.
 
 | The alert says                                                         | What to do                                                                                                                                        |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ The server refuses these requests by itself, but they mean that the entrance (Id
    gcloud iap web get-iam-policy --resource-type cloud-run --service brainoid-admin --project $project --region $region
    ```
 
-3. If either is wrong, run `構成を反映する` (`infra-apply.yml`) for the environment. It puts both back. Then find out who changed them ([Someone changed Google Cloud](#someone-changed-google-cloud)).
+3. If either is wrong, run `構成を適用する` (`infra-apply.yml`) for the environment. It puts both back. Then find out who changed them ([Someone changed Google Cloud](#someone-changed-google-cloud)).
 
 ## An administrator account is taken over
 
@@ -108,7 +108,7 @@ In `prod`, only the approved workflow changes anything. The alert arrives when a
    done
    ```
 
-4. Run `構成を反映する` (`infra-apply.yml`) and read the details. Everything that differs is something the attacker changed. Approve to put it back.
+4. Run `構成を適用する` (`infra-apply.yml`) and read the details. Everything that differs is something the attacker changed. Approve to put it back.
 5. If the database or a backup was touched, go to [Data is lost or damaged](#data-is-lost-or-damaged).
 
 ## One person attacks the service

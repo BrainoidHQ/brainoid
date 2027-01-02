@@ -17,24 +17,24 @@ flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
 # 管理画面は、あとから足したサーバー。構成がまだの環境では、表に手を付ける前に止まる。
 if ! gcloud run services describe "$admin" "${flags[@]}" --format 'value(metadata.name)' >/dev/null; then
-  echo "::error::$admin がありません。先に、構成（infra）を反映してください"
+  echo "::error::$admin がありません。先に、構成（infra）を適用してください"
   exit 1
 fi
 
-# gcloudは、プロジェクト番号の入らない形の住所も出す。リポジトリは公開なので、どの住所もログに出さない。
+# gcloudは、プロジェクト番号の入らない形のURLも出す。リポジトリは公開なので、どのURLもログに出さない。
 for service in "$app" "$sync" "$worker" "$admin"; do
   gcloud run services describe "$service" "${flags[@]}" --format json |
     jq --raw-output '[.. | strings | scan("[a-z0-9.-]+\\.run\\.app")] | unique[] | "::add-mask::\(.)"'
 done
 
-# AccountとDriveも、Notesと同じサービスが受ける。住所は、OpenTofuがサービスに渡した値をそのまま使う。
+# AccountとDriveも、Notesと同じサービスが受ける。URLは、OpenTofuがサービスに渡した値をそのまま使う。
 # address_of <設定の名前>
 address_of() {
   local url
   url=$(gcloud run services describe "$app" "${flags[@]}" --format json |
     jq --raw-output --arg name "$1" '.spec.template.spec.containers[0].env[] | select(.name == $name).value')
   if [[ -z "$url" ]]; then
-    echo "::error::$app に $1 がありません。先に、構成（infra）を反映してください" >&2
+    echo "::error::$app に $1 がありません。先に、構成（infra）を適用してください" >&2
     return 1
   fi
   echo "$url"
@@ -54,7 +54,7 @@ answers() {
 }
 
 # point <サービス> <版> <割合の指定>：使う人を、その版に向ける。
-# 独自ドメインがなければ、AccountとDriveの住所は、版に付けた account と drive という札で決まる。Notesと必ず同じ版に付ける。
+# 独自ドメインがなければ、AccountとDriveのURLは、版に付けた account と drive という札で決まる。Notesと必ず同じ版に付ける。
 point() {
   local tags=()
   if [[ "$1" == "$app" && "$account_url" == https://account---* ]]; then
@@ -68,7 +68,7 @@ declare -A previous
 
 roll_back() {
   for service in "${deployed[@]}"; do
-    echo "::error::$service を、前の版 ${previous[$service]} に戻します"
+    echo "::error::$service を、前のバージョン ${previous[$service]} に戻します"
     point "$service" "${previous[$service]}" "--to-revisions=${previous[$service]}=100"
   done
   exit 1
@@ -96,8 +96,8 @@ release "$admin" dist/admin-server.js
 # 入口（Identity-Aware Proxy）が外れていたら、だれにでも返事が届く。
 admin_url=$(gcloud run services describe "$admin" "${flags[@]}" --format 'value(status.url)')
 if curl --silent --max-time 30 "$admin_url/api/health" | grep -qF '"ok":true'; then
-  echo "::error::$admin が、入口を通らずに返事をしました"
+  echo "::error::$admin が、IAPを経由せずに応答しました"
   roll_back
 fi
 release "$app" dist/server.js "$NOTES_URL/api/ready" "$account_url/api/ready" "$drive_url/api/ready"
-echo "配備しました: $VERSION"
+echo "デプロイしました: $VERSION"

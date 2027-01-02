@@ -18,7 +18,7 @@ resource "google_compute_security_policy" "flood" {
   count       = local.with_domain
   project     = var.project_id
   name        = "${local.name}-flood"
-  description = "1つの回線からの、大量のアクセスを断る"
+  description = "1つのIPアドレスからの大量のアクセスを拒否する"
   rule {
     priority    = 1000
     description = "1分に6,000回まで"
@@ -43,7 +43,7 @@ resource "google_compute_security_policy" "flood" {
   # 最後の決まり。どの方針にも、必ず1つ要る。
   rule {
     priority    = 2147483647
-    description = "ほかは通す"
+    description = "そのほかは許可する"
     action      = "allow"
     match {
       versioned_expr = "SRC_IPS_V1"

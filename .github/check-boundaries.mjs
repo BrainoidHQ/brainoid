@@ -116,7 +116,7 @@ for (const file of list('*.ts', '*.tsx', '*.mjs')) {
       const resolved = normalize(join(dirname(file), target));
       if (homeOf(resolved) !== home) {
         problems.push(
-          `${file}: ${target} は、ほかのパッケージの中です。パッケージの名前で読み込んでください`,
+          `${file}: ${target} は、ほかのパッケージの中にあります。パッケージの名前で読み込んでください`,
         );
       }
     }

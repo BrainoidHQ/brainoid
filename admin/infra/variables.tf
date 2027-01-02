@@ -30,7 +30,7 @@ variable "env" {
 }
 
 variable "secrets" {
-  description = "預けた鍵。設定の名前と、Secret Managerの中の名前"
+  description = "保存した鍵。設定の名前と、Secret Managerの中の名前"
   type        = map(string)
   default     = {}
 }

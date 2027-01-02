@@ -4,11 +4,11 @@ variable "project_id" {
 }
 
 variable "authorized_domains" {
-  description = "ログインの画面を置いてよいドメイン。ここにないものは消えるので、すべての製品の分を書く"
+  description = "ログイン画面の設置を許可するドメイン。ここにないものは削除されるので、すべての製品の分を書く"
   type        = list(string)
   validation {
     condition     = contains(var.authorized_domains, "${var.project_id}.firebaseapp.com")
-    error_message = "<プロジェクトID>.firebaseapp.com も書いてください。ログインの小窓が、ここを通って戻ってきます。"
+    error_message = "<プロジェクトID>.firebaseapp.com も書いてください。ログインのポップアップが、ここを経由して戻ります。"
   }
   validation {
     condition     = alltrue([for domain in var.authorized_domains : can(regex("^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$", domain))])

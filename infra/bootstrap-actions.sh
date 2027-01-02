@@ -11,7 +11,7 @@ name=brainoid
 
 tfvars="$(dirname "$0")/environments/$environment/terraform.tfvars"
 if [[ ! -f "$tfvars" ]]; then
-  echo "$tfvars がありません。もう預けてあるなら、次で取り出せます：" >&2
+  echo "$tfvars がありません。すでに保存してある場合は、次のコマンドで取り出せます：" >&2
   echo "gcloud secrets versions access latest --secret=$name-tfvars --project=<プロジェクトID> --out-file=$tfvars" >&2
   exit 1
 fi
@@ -28,7 +28,7 @@ pool="$name-infra"
 # 調べる側は読むだけ。反映する側は構成を変えられるが、承認を通った処理だけが名乗れる。
 planner="$name-planner@$project.iam.gserviceaccount.com"
 applier="$name-applier@$project.iam.gserviceaccount.com"
-# アプリを配備する側。構成（modules/environment/deployment.tf）が、先に作っている。
+# アプリをデプロイする側。構成（modules/environment/deployment.tf）が、先に作っている。
 deployer="$name-deployer@$project.iam.gserviceaccount.com"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -46,7 +46,7 @@ patiently() {
 gcloud services enable iap.googleapis.com --project "$project"
 patiently gcloud beta services identity create --service iap.googleapis.com --project "$project"
 
-echo "1/4 GitHubの身分証明を受け付けます"
+echo "1/4 GitHubからの認証を受け付けます"
 # cloudbillingがないと、OpenTofuが、予算を作る請求先アカウントを知ることができない。
 gcloud services enable billingbudgets.googleapis.com cloudbilling.googleapis.com iam.googleapis.com \
   iamcredentials.googleapis.com secretmanager.googleapis.com sts.googleapis.com --project "$project"
@@ -66,7 +66,7 @@ patiently gcloud iam workload-identity-pools providers "$verb" actions --workloa
   --attribute-mapping "google.subject=assertion.sub,attribute.environment=assertion.environment" \
   --attribute-condition "$condition"
 
-echo "2/4 調べる側と、反映する側を作ります"
+echo "2/4 確認用と適用用のサービスアカウントを作成します"
 # account <名前> <説明> <GitHubの環境>
 account() {
   local email="$1@$project.iam.gserviceaccount.com"
@@ -76,10 +76,10 @@ account() {
     --role roles/iam.workloadIdentityUser \
     --member "principalSet://iam.googleapis.com/projects/$number/locations/global/workloadIdentityPools/$pool/attribute.environment/$3"
 }
-account "$name-planner" "構成の変更を調べる" "$environment"
-account "$name-applier" "構成の変更を反映する" "$environment-infra"
+account "$name-planner" "構成の変更を確認する" "$environment"
+account "$name-applier" "構成の変更を適用する" "$environment-infra"
 
-echo "3/4 権限を付けます（1〜2分かかります）"
+echo "3/4 権限を付与します（1〜2分かかります）"
 # grant <相手> <条件の指定> <役割…>
 grant() {
   for role in "${@:3}"; do
@@ -106,8 +106,8 @@ custom_role() {
   gcloud iam roles "$verb" "$1" --project "$project" --title "$2" --permissions "$3" --stage GA --quiet >/dev/null
 }
 budget_role="${name//-/_}_budget"
-custom_role "${budget_role}_reader" "予算を見る" billing.resourcebudgets.read
-custom_role "${budget_role}_writer" "予算を決める" billing.resourcebudgets.read,billing.resourcebudgets.write
+custom_role "${budget_role}_reader" "予算を読み取る" billing.resourcebudgets.read
+custom_role "${budget_role}_writer" "予算を変更する" billing.resourcebudgets.read,billing.resourcebudgets.write
 grant "$planner" --condition=None "projects/$project/roles/${budget_role}_reader"
 grant "$applier" --condition=None "projects/$project/roles/${budget_role}_writer"
 # プロジェクト全体の権限のうち、配れるのは、構成に書いてある3つだけ。増やすときは、ここにも足して、もう一度動かす。
@@ -129,7 +129,7 @@ grant "$applier" "--condition-from-file=$work/buckets.json" roles/storage.admin
 # 自動の更新に失敗したことを、Slackに知らせる（infra/alarm.sh）。できるのは、記録を書き足すことだけ。
 grant "$deployer" --condition=None roles/logging.logWriter
 
-echo "4/4 値と記録の置き場所を作ります"
+echo "4/4 変数とログの保存場所を作成します"
 # 変更の内容には、メールアドレスなども出る。プロジェクトの人だけが開けて、90日で消える場所に置く。
 echo '{"rule": [{"action": {"type": "Delete"}, "condition": {"age": 90}}]}' >"$work/lifecycle.json"
 gcloud storage buckets describe "$records" --project "$project" >/dev/null 2>&1 ||
@@ -170,8 +170,8 @@ fi
 
 cat <<END
 
-できました。GitHubの環境に、次の2つを登録してください。
-INFRA_IDENTITY_PROVIDER にはプロジェクト番号が入っているので、公開のログに出ないように、Variables ではなく Secrets に入れます。
+完了しました。GitHubの環境に、次の2つを登録してください。
+INFRA_IDENTITY_PROVIDER にはプロジェクト番号が入っているので、公開のログに出ないように、Variables ではなく Secrets に登録します。
   $environment の Variables：
   GCP_PROJECT_ID          = $project
   $environment と $environment-infra の両方の Secrets：
