@@ -347,6 +347,9 @@ importers:
       '@brainoid/drive':
         specifier: workspace:*
         version: link:../../../drive/core
+      '@brainoid/shared-server':
+        specifier: workspace:*
+        version: link:../../../shared/server
       '@google-cloud/cloud-sql-connector':
         specifier: 1.13.2
         version: 1.13.2(supports-color@7.2.0)
@@ -549,6 +552,15 @@ importers:
 
   shared/contract:
     devDependencies:
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+
+  shared/server:
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
       typescript:
         specifier: 7.1.2
         version: 7.1.2

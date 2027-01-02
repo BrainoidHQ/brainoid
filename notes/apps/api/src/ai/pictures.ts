@@ -1,9 +1,7 @@
-import { lookup } from 'node:dns';
 import type { IncomingMessage } from 'node:http';
-import { get } from 'node:https';
-import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { PROPERTY_URL_MAX } from '@brainoid/contract';
 import { imageText } from '@brainoid/document';
+import { getPublic, isOpenable, readBytes } from '@brainoid/shared-server';
 
 /**
  * 本の表紙や人物の写真のURLを、Webのページから読み取る。
@@ -46,63 +44,10 @@ export const findPicture: FindPicture = async (pageUrl, signal) => {
 
 // ---- 外につなぐ ----
 
-const reserved = new BlockList();
-for (const [address, prefix] of [
-  ['0.0.0.0', 8],
-  ['10.0.0.0', 8],
-  ['100.64.0.0', 10],
-  ['127.0.0.0', 8],
-  ['169.254.0.0', 16],
-  ['172.16.0.0', 12],
-  ['192.0.0.0', 24],
-  ['192.0.2.0', 24],
-  ['192.88.99.0', 24],
-  ['192.168.0.0', 16],
-  ['198.18.0.0', 15],
-  ['198.51.100.0', 24],
-  ['203.0.113.0', 24],
-  ['224.0.0.0', 3],
-] as const) {
-  reserved.addSubnet(address, prefix, 'ipv4');
-}
-// IPv6で公開されているのは 2000::/3 だけ。その中の、IPv4を包んだものと、例のための番号も除く。
-const open6 = new BlockList();
-open6.addSubnet('2000::', 3, 'ipv6');
-reserved.addSubnet('2001::', 23, 'ipv6');
-reserved.addSubnet('2001:db8::', 32, 'ipv6');
-reserved.addSubnet('2002::', 16, 'ipv6');
-reserved.addSubnet('3fff::', 20, 'ipv6');
-
-/** だれでもつなげる、公開された宛先か。 */
-export function isPublicAddress(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) return !reserved.check(address, 'ipv4');
-  return family === 6 && open6.check(address, 'ipv6') && !reserved.check(address, 'ipv6');
-}
-
-/** つなぐ直前に引いた番号を確かめ、その番号につなぐ。確かめたあとで、別の番号に替えられることもない。 */
-const publicLookup: LookupFunction = (hostname, options, callback) => {
-  lookup(hostname, { ...options, all: true }, (error, addresses) => {
-    const [first] = addresses ?? [];
-    if (error) callback(error, '', 4);
-    else if (!first || !addresses.every(({ address }) => isPublicAddress(address))) {
-      callback(new Error('公開された宛先ではありません'), '', 4);
-    } else if (options.all) callback(null, addresses);
-    else callback(null, first.address, first.family);
-  });
-};
-
-/** httpsの、ふつうのURLか。番号を直に書いたものは、名前を引かないので、確かめずに断る。 */
-export function isOpenable(url: URL): boolean {
-  const { protocol, port, username, password, hostname } = url;
-  const isAddress = isIP(hostname.replace(/^\[|\]$/g, '')) !== 0;
-  return protocol === 'https:' && !port && !username && !password && !isAddress;
-}
-
 async function open(source: string, accept: string, signal: AbortSignal) {
   let url = new URL(source);
   for (let hop = 0; hop <= REDIRECTS_MAX; hop++) {
-    const response = await request(url, accept, signal);
+    const response = await getPublic(url, { Accept: accept, 'User-Agent': USER_AGENT }, signal);
     const { statusCode = 0, headers } = response;
     if (statusCode === 200) return { response, url };
     response.destroy();
@@ -112,28 +57,13 @@ async function open(source: string, accept: string, signal: AbortSignal) {
   throw new Error('ページを開けません');
 }
 
-function request(url: URL, accept: string, signal: AbortSignal): Promise<IncomingMessage> {
-  if (!isOpenable(url)) throw new Error('開けないURLです');
-  const headers = { Accept: accept, 'Accept-Encoding': 'identity', 'User-Agent': USER_AGENT };
-  return new Promise((resolve, reject) => {
-    get(url, { headers, signal, agent: false, lookup: publicLookup }, resolve).on('error', reject);
-  });
-}
-
 async function readText(response: IncomingMessage): Promise<string> {
   const type = response.headers['content-type'] ?? '';
   if (!/^(?:text\/html|application\/xhtml\+xml)/i.test(type)) {
     response.destroy();
     throw new Error('ページではありません');
   }
-  const chunks: Buffer[] = [];
-  let size = 0;
-  for await (const chunk of response as AsyncIterable<Buffer>) {
-    chunks.push(chunk);
-    size += chunk.length;
-    if (size >= BYTES_MAX) break;
-  }
-  return decode(Buffer.concat(chunks).subarray(0, BYTES_MAX), type);
+  return decode(await readBytes(response, BYTES_MAX), type);
 }
 
 /** 日本のサイトには、UTF-8でないものも残っている。 */
