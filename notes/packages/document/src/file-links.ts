@@ -1,6 +1,7 @@
 import { noteKey } from '@brainoid/contract';
 import { closingFence, codeReader, FENCE, splitIndent } from './markdown.ts';
 import { fileIdOf, fileUrl, matchReference, noteLink } from './references.ts';
+import { trimEndOf } from './trim.ts';
 
 /**
  * 書き出したファイルの名前と、ファイルどうしのリンク。
@@ -15,7 +16,9 @@ const RESERVED = ['index', 'log'];
 /** どのOSでも使えるファイル名。違うタイトルが同じ名前になることはある。 */
 export function noteFileName(title: string): string {
   // biome-ignore lint/suspicious/noControlCharactersInRegex: ファイル名に使えない文字を除くため
-  const base = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.|[. ]+$/g, '_');
+  const safe = title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\./, '_');
+  const trimmed = trimEndOf(safe, '. ');
+  const base = trimmed === safe ? safe : `${trimmed}_`;
   const short = [...base].slice(0, 80).join('');
   return `${short}${RESERVED.includes(short.toLowerCase()) ? '_' : ''}.md`;
 }

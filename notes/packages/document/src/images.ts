@@ -5,7 +5,7 @@ import { fileIdOf, scanReferences } from './references.ts';
 const GYAZO = /^https:\/\/(?:i\.)?gyazo\.com\/([0-9a-f]{32})(?:\/raw)?$/;
 const EXTENSION = /^https:\/\/[^?#]+\.(?:png|jpe?g|gif|svg|webp|avif)(?:[?#].*)?$/i;
 /** 「/wiki/ファイル:宮沢賢治.jpg」は、名前が.jpgで終わっていても、画像を説明するページ。 */
-const WIKI_FILE = /\/wiki\/[^/?#]+:[^/?#]*$/;
+const WIKI_FILE = /\/wiki\/[^/?#][^/?#:]*:[^/?#]*$/;
 
 /** 画像として画面に出せるURLか。httpの画像は、ブラウザーが読み込まない。 */
 export const isShowable = (url: string): boolean =>

@@ -287,7 +287,7 @@ function readFront(lines: readonly string[]): Entry[] | null {
   const entries: Entry[] = [];
   for (const line of lines) {
     if (!line.trim()) continue;
-    const item = line.match(/^[ \t]*-[ \t]+(.*)$/)?.[1];
+    const item = line.match(/^[ \t]*-[ \t](.*)$/)?.[1];
     const last = entries.at(-1);
     if (item !== undefined) {
       const value = readScalar(item);
@@ -296,7 +296,7 @@ function readFront(lines: readonly string[]): Entry[] | null {
       continue;
     }
     const [, quoted, plain, rest = ''] =
-      line.match(/^(?:("(?:[^"\\]|\\.)*")[ \t]*|([^\s"'#[\]{}&*!|>%@`-][^:]*)):(?:[ \t]+(.*))?$/) ??
+      line.match(/^(?:("(?:[^"\\]|\\.)*")[ \t]*|([^\s"'#[\]{}&*!|>%@`-][^:]*)):(?:[ \t](.*))?$/) ??
       [];
     const name = quoted ? readScalar(quoted) : plain && trimEndOf(plain, ' \t');
     const values = readValues(rest);
