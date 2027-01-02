@@ -1,6 +1,6 @@
 # AI and agents
 
-This document describes what AI and agents do in Brainoid Notes, what they are prevented from doing, and how to change the model.
+This document describes what AI and agents do in Brainoid Notes, what they are prevented from doing, and how to change the model. To let an AI app such as Claude or ChatGPT read notes, see [Reading notes from other AI apps](outside-ai.md).
 
 The user interface is in Japanese. Where it helps, this document gives the label on the screen in parentheses.
 

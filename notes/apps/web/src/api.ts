@@ -22,6 +22,7 @@ import type {
   NoteSummary,
   NoteVersion,
   NoteVersionContent,
+  ProjectConnection,
   ProjectSummary,
   PublicationStop,
   PublicNote,
@@ -73,7 +74,13 @@ export const api = {
   getProject: (slug: string) => request<ProjectSummary>('GET', project(slug)),
   updateProject: (
     slug: string,
-    changes: { name?: string; slug?: string; ai?: boolean; tidies?: boolean },
+    changes: {
+      name?: string;
+      slug?: string;
+      ai?: boolean;
+      tidies?: boolean;
+      membersConnect?: boolean;
+    },
   ) => request<ProjectSummary>('PATCH', project(slug), changes),
   deleteProject: (slug: string) => request<void>('DELETE', project(slug)),
   restoreProject: (slug: string) => request<ProjectSummary>('POST', `${project(slug)}/restore`),
@@ -83,6 +90,9 @@ export const api = {
     request<void>('PATCH', `${project(slug)}/members/${userId}`, { role }),
   removeMember: (slug: string, userId: string) =>
     request<void>('DELETE', `${project(slug)}/members/${userId}`),
+
+  listConnections: (slug: string) =>
+    request<ProjectConnection[]>('GET', `${project(slug)}/connections`),
 
   listInvites: (slug: string) => request<Invite[]>('GET', `${project(slug)}/invites`),
   createInvite: (slug: string) => request<CreatedInvite>('POST', `${project(slug)}/invites`),

@@ -35,8 +35,10 @@ export const updateProjectSchema = z
   .strictObject({
     name: projectNameSchema.optional(),
     slug: slugSchema.optional(),
-    /** このプロジェクトで、AIに聞けるようにするか。 */
+    /** このプロジェクトで、AIに聞けるようにするか。オフなら、外のAIからも読めない。 */
     ai: z.boolean().optional(),
+    /** 所有者でない参加者も、外のAIにつないでよいか。 */
+    membersConnect: z.boolean().optional(),
     /** 書いたノートを、AIが自動で整えるか。オンにした人の分から、費用を引く。 */
     tidies: z.boolean().optional(),
   })
@@ -109,6 +111,8 @@ export interface ProjectSummary {
   memberCount: number;
   /** AIに聞けるようにしているか。所有者が切り替える。 */
   ai: boolean;
+  /** 所有者でない参加者も、外のAIにつないでよいか。 */
+  membersConnect: boolean;
   /** 書いたノートをAIが自動で整えるなら、費用を引かれる所有者。オフならnull。 */
   tidyBy: string | null;
   /** 削除済みなら、完全に消える日時。 */
@@ -125,6 +129,18 @@ export interface Member {
   usernames: string[];
   role: Role;
   joinedAt: string;
+}
+
+/** プロジェクトのノートを読める、外のアプリ。だれが何につないでいるかを、参加者みんなに見せる。 */
+export interface ProjectConnection {
+  id: string;
+  /** つないだ人。 */
+  userId: string;
+  displayName: string;
+  /** アプリの名前と、戻る場所。本人のパソコンの中なら、hostはnull。 */
+  appName: string;
+  host: string | null;
+  seenAt: string;
 }
 
 export interface Invite {

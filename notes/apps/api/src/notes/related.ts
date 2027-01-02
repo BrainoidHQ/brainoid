@@ -217,6 +217,9 @@ const byType = (project: ProjectSummary, { keys }: Subject) => sql`
   join notes p on p.id = l.source_id and p.deleted_at is null
   where l.project_id = ${project.id} and l.target_key in ${keys} and l.relation_key in ${TYPES}
 `;
+/** この型のノートの番号を選ぶ問い合わせ。型のノートを改名する前の名前で書かれたものも入る。 */
+export const ofType = async (db: Database, project: ProjectSummary, title: string): Promise<SQL> =>
+  byType(project, await findSubject(db, project, title));
 /** このノートの名前の欄に、リンクを書いたノート。 */
 const byRelation = (project: ProjectSummary, { keys }: Subject) => sql`
   select distinct l.source_id from links l

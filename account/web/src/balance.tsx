@@ -10,23 +10,18 @@ import { formatDate, formatDay, formatTime, formatYen } from '@brainoid/shared-w
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { useLocation } from 'react-router';
+import { type FormEvent, useState } from 'react';
 import { accountApi, balanceKey, noticeKey } from './api.ts';
+import { useArrival } from './arrival.ts';
 
 /** AIの残高と、今月の使いみち。自動で動くAIの上限も、ここで決める。 */
 export function BalanceSection() {
-  const { hash } = useLocation();
-  const section = useRef<HTMLElement>(null);
   const balance = useQuery({
     queryKey: balanceKey,
     queryFn: accountApi.getBalance,
     staleTime: 0,
   });
-  const isReady = balance.isSuccess;
-  useEffect(() => {
-    if (isReady && hash === '#balance') section.current?.scrollIntoView();
-  }, [isReady, hash]);
+  const section = useArrival('#balance', balance.isSuccess);
 
   return (
     <section ref={section} className="balance">

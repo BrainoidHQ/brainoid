@@ -61,7 +61,7 @@ History keeps earlier versions as Markdown with the values of types and properti
 
 ## Changing the database schema
 
-1. Edit `apps/api/src/db/schema.ts`. Tables of Brainoid Account, for logins and the AI balance, are in `account/core/src/*/schema.ts` and belong to the `account` schema. They never refer to tables of Notes, and Notes never reads or writes them directly.
+1. Edit `apps/api/src/db/schema.ts`. Tables of Brainoid Account, for logins, connected apps, and the AI balance, are in `account/core/src/*/schema.ts` and belong to the `account` schema. They never refer to tables of Notes, and Notes never reads or writes them directly.
 2. Run `pnpm db:generate` to create a migration. Read the migration before you commit it.
 
 Migrations run while the previous version of the API is still serving requests. To remove or rename a column, first release a version that no longer uses it, and change the column in the version after that.

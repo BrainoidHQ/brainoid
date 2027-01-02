@@ -3,9 +3,10 @@ import { serverHasAi, usesBalance } from '@brainoid/shared-web/ai.ts';
 import { BALANCE_PATH } from '@brainoid/shared-web/links.ts';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
-import { formatDate } from '@brainoid/shared-web/parts/format.ts';
+import { formatDate, formatTime } from '@brainoid/shared-web/parts/format.ts';
 import { FreshLink } from '@brainoid/shared-web/parts/fresh-link.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -35,6 +36,7 @@ function Settings({ project }: { project: ProjectSummary }) {
       <PublishedNotes project={project} />
       {serverHasAi() && <Ai project={project} />}
       {project.ai && serverCanTidy() && <Tidying project={project} />}
+      {project.ai && <OutsideAi project={project} />}
       <Transfer project={project} />
       <DeletedNotes project={project} />
       {/* 名前が変わったら、入力欄も新しい値から始める。 */}
@@ -261,6 +263,57 @@ function Tidying({ project }: { project: ProjectSummary }) {
       {project.role === 'owner' && (
         <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
           {isOn ? '自動で整えるのをやめる' : '自動で整えるようにする'}
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** ClaudeやChatGPTなど、外のAIのアプリに読ませること。つなぐのは、Accountの画面で、1人ずつする。 */
+function OutsideAi({ project }: { project: ProjectSummary }) {
+  const queries = useQueryClient();
+  const queryKey = ['projects', project.slug, 'connections'];
+  const connections = useQuery({ queryKey, queryFn: () => api.listConnections(project.slug) });
+  const change = useMutation({
+    mutationFn: () => api.updateProject(project.slug, { membersConnect: !project.membersConnect }),
+    onSuccess: (updated) => {
+      queries.setQueryData(['projects', project.slug], updated);
+      return queries.invalidateQueries({ queryKey });
+    },
+  });
+  return (
+    <section>
+      <h2>外のAI</h2>
+      <p>
+        ClaudeやChatGPTなどから、このプロジェクトのノートを探して読めます。読まれた文章は、ほかの人が書いたものも、そのAIの会社に送られます。
+        <a href={accountUrl('/#connections')}>つなぎ方を見る</a>
+      </p>
+      <p>
+        {project.membersConnect
+          ? 'いまは、参加している人なら、だれでもつなげます。'
+          : 'いまは、所有者だけがつなげます。'}
+      </p>
+      <Notice error={connections.error} onRetry={() => connections.refetch()} />
+      {connections.data && connections.data.length > 0 && (
+        <ul className="lines" aria-label="つないでいるアプリ">
+          {connections.data.map(({ id, appName, host, displayName, seenAt }) => (
+            <li key={id}>
+              <div className="line">
+                <span className="body">
+                  {displayName}の{appName}
+                  <small>
+                    {host ?? 'コンピューターのアプリ'}。最後に使ったのは{formatTime(seenAt)}ごろ
+                  </small>
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Notice error={change.error} />
+      {project.role === 'owner' && (
+        <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
+          {project.membersConnect ? '所有者だけがつなげるようにする' : '参加者もつなげるようにする'}
         </button>
       )}
     </section>

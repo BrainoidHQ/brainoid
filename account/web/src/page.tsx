@@ -12,6 +12,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { accountApi } from './api.ts';
 import { BalanceSection } from './balance.tsx';
+import { Connections } from './connections.tsx';
 import { Devices } from './devices.tsx';
 import { SignInMethods } from './sign-in-methods.tsx';
 import { Withdrawal } from './withdrawal.tsx';
@@ -39,6 +40,7 @@ export function AccountPage() {
       <Username />
       <SignInMethods />
       <Devices />
+      <Connections />
       {serverHasAi() && <BalanceSection />}
       <section className="leaving">
         <SignOutButton className="quiet" />

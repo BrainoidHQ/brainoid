@@ -96,8 +96,9 @@ async function findProject(db: Database, run: Run): Promise<ProjectSummary | nul
       and(eq(projects.id, run.projectId), isNull(projects.deletedAt), eq(projects.aiEnabled, true)),
     );
   if (!row) return null;
-  const { id, slug, name, aiEnabled: ai, tidyBy } = row.project;
-  return { id, slug, name, ai, tidyBy, role: row.role, memberCount: 1, purgeAt: null };
+  const { id, slug, name, aiEnabled: ai, membersConnect, tidyBy } = row.project;
+  const { role } = row;
+  return { id, slug, name, ai, membersConnect, tidyBy, role, memberCount: 1, purgeAt: null };
 }
 
 async function findNote(

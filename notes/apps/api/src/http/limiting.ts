@@ -58,13 +58,12 @@ export class HttpLimits {
     return visitorFrom(header, c.env?.incoming?.socket?.remoteAddress);
   }
 
-  private remember(c: Context<AppEnv>): void {
-    const uid = c.get('identity')?.uid;
-    this.refusals.add(uid ? { uid } : null);
+  private refuse(c: Context<AppEnv>, waitMs: number): AppError {
+    return this.refusePerson(c.get('identity')?.uid, waitMs);
   }
 
-  private refuse(c: Context<AppEnv>, waitMs: number): AppError {
-    this.remember(c);
+  private refusePerson(uid: string | undefined, waitMs: number): AppError {
+    this.refusals.add(uid ? { uid } : null);
     return tooMany(waitMs);
   }
 
@@ -94,14 +93,29 @@ export class HttpLimits {
   }
 
   /** 本人確認のあとに通す。1人の操作が、ほかの人の分のデータベースの接続まで使い切らないようにする。 */
-  async inTurn(c: Context<AppEnv>, work: () => Promise<void>): Promise<void> {
+  inTurn(c: Context<AppEnv>, work: () => Promise<void>): Promise<void> {
     const { uid } = c.get('identity');
-    const wait = this.requests.take(uid);
-    if (wait) throw this.refuse(c, wait);
-    const leave = await this.turns.enter(uid);
-    if (!leave) throw this.refuse(c, 1_000);
+    return this.takeTurn(uid, uid, work);
+  }
+
+  /**
+   * 外のAIが、この人の代わりに呼んだもの。本人の画面とは別に数えるので、
+   * AIが続けて読んでも、本人の画面が待たされることはない。働かせすぎていれば、読む前に断る。
+   */
+  async inOutsideTurn<T>(uid: string, work: () => Promise<T>): Promise<T> {
+    const key = `outside ${uid}`;
+    const wait = this.work.waitFor(key);
+    if (wait) throw this.refusePerson(uid, wait);
+    return this.takeTurn(key, uid, work);
+  }
+
+  private async takeTurn<T>(key: string, uid: string, work: () => Promise<T>): Promise<T> {
+    const wait = this.requests.take(key);
+    if (wait) throw this.refusePerson(uid, wait);
+    const leave = await this.turns.enter(key);
+    if (!leave) throw this.refusePerson(uid, 1_000);
     try {
-      await workingFor((ms) => this.work.spend(uid, ms), work);
+      return await workingFor((ms) => this.work.spend(key, ms), work);
     } finally {
       leave();
     }

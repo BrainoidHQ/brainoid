@@ -9,10 +9,10 @@ import {
   scanReferences,
   splitCells,
 } from '@brainoid/document';
+import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Avatar } from './avatar.tsx';
 import { type CodeToken, languageLabel, loadTokenizer, type Tokenize } from './code-tokens.ts';
-import { CopyButton } from './copy-button.tsx';
 import { NoteLink, UrlLink, urlLabel } from './note-link.tsx';
 import { Picture } from './picture.tsx';
 

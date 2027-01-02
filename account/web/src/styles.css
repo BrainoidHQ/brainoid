@@ -19,3 +19,37 @@
 .balance .meta {
   font-variant-numeric: tabular-nums;
 }
+
+/* 外のアプリに見せるプロジェクト。 */
+.choice {
+  display: grid;
+  gap: calc(var(--line) / 4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: calc(var(--line) / 4);
+  padding: 0;
+  font-weight: 600;
+}
+
+.choice .check > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.choice :disabled ~ span {
+  color: var(--quiet);
+}
+
+.lines .fields {
+  margin-bottom: calc(var(--line) / 2);
+}
+
+/* 2つの操作は、狭い画面でも離さない。押せる範囲の余白の分だけ、行の端からはみ出させて、文字をそろえる。 */
+.line > .pair {
+  margin-inline: -0.5rem;
+}

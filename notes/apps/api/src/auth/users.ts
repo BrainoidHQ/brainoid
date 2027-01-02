@@ -34,8 +34,11 @@ export async function toMe(db: Queryable, user: User, policy: TermsPolicy): Prom
   };
 }
 
-export async function findUser(db: Queryable, identity: Identity): Promise<User | undefined> {
-  const [user] = await db.select().from(users).where(eq(users.authUid, identity.uid));
+export async function findUser(
+  db: Queryable,
+  { uid }: Pick<Identity, 'uid'>,
+): Promise<User | undefined> {
+  const [user] = await db.select().from(users).where(eq(users.authUid, uid));
   if (user) refuseSuspended(user);
   return user;
 }

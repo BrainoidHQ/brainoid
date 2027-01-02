@@ -95,7 +95,7 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | `e2e`               | End-to-end tests in a browser                                                         |
 | `infra`             | Google Cloud infrastructure and deployment scripts                                    |
 
-The server and the web app also use directories next to `notes/`: [`account`](../account/) for sign-in, the AI balance, and the account page, [`drive`](../drive/) for images and recordings, [`admin`](../admin/) for the admin pages, and [`shared`](../shared/) for what the pages of every product have in common. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
+The server and the web app also use directories next to `notes/`: [`account`](../account/) for sign-in, connected apps, the AI balance, and the account page, [`drive`](../drive/) for images and recordings, [`admin`](../admin/) for the admin pages, and [`shared`](../shared/) for what the pages of every product have in common. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
 
 GitHub reads its settings only from the top of the repository, so the workflows and Dependabot settings are in `.github/workflows/notes-*.yml` and `.github/dependabot.yml`.
 
@@ -105,6 +105,7 @@ GitHub reads its settings only from the top of the repository, so the workflows 
 | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | [Notes](docs/notes.md)                                | Learn how writing, types, properties, links, import and export, and mentions behave                            |
 | [AI and agents](docs/ai.md)                           | Learn what AI and agents can do, what they are prevented from doing, and how to change the model               |
+| [Other AI apps](docs/outside-ai.md)                   | Let Claude, ChatGPT, and other apps read notes, and learn how that is kept safe                                |
 | [Administration](docs/administration.md)              | Run the service: the admin site, public pages, terms, sign-in, account deletion, AI balances, and usage limits |
 | [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched, and how people stay signed in                              |
 | [Development](docs/development.md)                    | Upgrade the editor, change the document format, or change the database schema                                  |

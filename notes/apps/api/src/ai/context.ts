@@ -17,6 +17,7 @@ import {
 } from '@brainoid/document';
 import { type AskedDocument, readDocument } from '@brainoid/document/server';
 import type { Database } from '../db/client.ts';
+import { timed } from '../limits/work.ts';
 import { loadDocument } from '../notes/content.ts';
 import { findLinks } from '../notes/indexing.ts';
 import { findNoteByTitle } from '../notes/notes.ts';
@@ -159,14 +160,16 @@ export async function readText(
   limit: number,
 ): Promise<{ text: string; urls: string[] }> {
   const { document, seq } = await loadDocument(db, noteId);
-  const facts = document.facts();
-  const lines = seq > 0 ? readDocument(document.encode()) : [];
-  document.destroy();
-  const text = formatFacts(facts, lines);
-  return {
-    text: text.length <= limit ? text : `${text.slice(0, limit)}\n（長いので、ここまで）`,
-    urls: urlsOf(facts, lines),
-  };
+  return timed(() => {
+    const facts = document.facts();
+    const lines = seq > 0 ? readDocument(document.encode()) : [];
+    document.destroy();
+    const text = formatFacts(facts, lines);
+    return {
+      text: text.length <= limit ? text : `${text.slice(0, limit)}\n（長いので、ここまで）`,
+      urls: urlsOf(facts, lines),
+    };
+  });
 }
 
 /** 欄と本文の、リンクになっているURL。途中で切った文章から読むと、コードの中かどうかを取り違えるので、行から読む。 */

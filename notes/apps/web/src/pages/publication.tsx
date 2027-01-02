@@ -1,6 +1,7 @@
 import type { NoteSummary, ProjectSummary } from '@brainoid/contract';
 import { getContactEmail } from '@brainoid/shared-web/contact.ts';
 import { ContactLink } from '@brainoid/shared-web/parts/contact-link.tsx';
+import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import { formatDate } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -8,7 +9,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { notePath, previewPath, projectPath } from '../links.ts';
-import { CopyButton } from '../parts/copy-button.tsx';
 
 const publishedKey = (slug: string) => ['projects', slug, 'published'];
 

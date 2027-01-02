@@ -48,7 +48,12 @@ export default defineConfig({
   // 住所はそのまま渡す。APIは、それを見て、どの製品として答えるかを決める。
   server: {
     proxy: {
-      '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false },
+      ...Object.fromEntries(
+        ['/api', '/mcp', '/.well-known'].map((path) => [
+          path,
+          { target: 'http://127.0.0.1:8080', changeOrigin: false },
+        ]),
+      ),
       [ADMIN_API]: {
         target: 'http://127.0.0.1:8083',
         changeOrigin: false,

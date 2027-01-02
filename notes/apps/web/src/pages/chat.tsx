@@ -8,6 +8,7 @@ import {
 } from '@brainoid/contract';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, type KeyboardEvent, useEffect, useRef, useState } from 'react';
@@ -15,7 +16,6 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { canAsk } from '../ai.ts';
 import { api } from '../api.ts';
 import { chatPath, notePath, projectPath } from '../links.ts';
-import { CopyButton } from '../parts/copy-button.tsx';
 import { MarkdownView } from '../parts/markdown-view.tsx';
 import { InProject } from './in-project.tsx';
 

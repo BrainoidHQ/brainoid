@@ -1,4 +1,10 @@
-import { balancesOf, closeAccount, endAllLogins, type Identity } from '@brainoid/account';
+import {
+  balancesOf,
+  closeAccount,
+  endAllConnections,
+  endAllLogins,
+  type Identity,
+} from '@brainoid/account';
 import type { Withdrawal } from '@brainoid/contract';
 import { removeProjectFiles } from '@brainoid/drive';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
@@ -17,7 +23,7 @@ import { holdUser, requireFreshSignIn } from './users.ts';
  * 退会。その人の情報と、その人だけのものを、すぐに消す。元には戻せない。
  *
  * 共同のノートに書いた文章は、ほかの人のものでもあるので残し、誰が書いたかだけをわからなくする。
- * どの端末のログインも切る。Identity Platformにある記録は残るが、それだけでは、登録したことにならない。
+ * どの端末のログインも、外のアプリとのつながりも切る。Identity Platformにある記録は残るが、それだけでは、登録したことにならない。
  */
 
 /** ノートの多いプロジェクトを消すと、ふだんの問い合わせより長くかかる。APIが打ち切られる30秒より短くする。 */
@@ -91,6 +97,7 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
     // 増減の記録は、だれのものかがすぐにはわからない形で残る。登録し直しても、お試しを2度は渡さない。
     await closeAccount(tx, userId);
     await cutLogins(tx, (inner) => endAllLogins(inner, identity.uid));
+    await endAllConnections(tx, identity.uid);
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
     return leaving;
   });

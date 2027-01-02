@@ -8,6 +8,7 @@ import { getTerms } from '@brainoid/shared-web/terms.ts';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { type ReactNode, useEffect } from 'react';
 import { Outlet, Route, Routes, useLocation, useSearchParams } from 'react-router';
+import { ConnectPage } from './connect.tsx';
 import { CouponPage } from './coupon.tsx';
 import { AccountPage } from './page.tsx';
 import { SignInButtons } from './sign-in-buttons.tsx';
@@ -21,6 +22,14 @@ export function AccountApp() {
     <Routes>
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/coupon" element={<CouponPage />} />
+      <Route
+        path="/connect"
+        element={
+          <Members guest={<Door>ログインすると、外のアプリにつなぐ画面に進みます。</Door>}>
+            {() => <ConnectPage />}
+          </Members>
+        }
+      />
       <Route
         element={
           <Members guest={<Door>このアカウントで、Brainoidの製品を使えます。</Door>}>

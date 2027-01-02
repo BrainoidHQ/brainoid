@@ -21,6 +21,7 @@ const summaryColumns = {
   slug: projects.slug,
   name: projects.name,
   ai: projects.aiEnabled,
+  membersConnect: projects.membersConnect,
   tidyBy: projects.tidyBy,
   deletedAt: projects.deletedAt,
   role: projectMembers.role,
@@ -128,6 +129,7 @@ export async function createProject(
           role: 'owner',
           memberCount: 1,
           ai: true,
+          membersConnect: false,
           tidyBy: null,
           purgeAt: null,
         };
@@ -161,17 +163,18 @@ export async function updateProject(
     const project = await lockProject(tx, userId, slug);
     requireOwner(project);
     const { name = project.name, slug: nextSlug = project.slug, ai = project.ai, tidies } = changes;
+    const { membersConnect = project.membersConnect } = changes;
     // オンのまま送り直しても、費用を引かれる人は変わらない。
     const tidyBy = tidies === false ? null : (project.tidyBy ?? (tidies ? userId : null));
     await tx
       .update(projects)
-      .set({ name, slug: nextSlug, aiEnabled: ai, tidyBy })
+      .set({ name, slug: nextSlug, aiEnabled: ai, membersConnect, tidyBy })
       .where(eq(projects.id, project.id));
     if (nextSlug !== project.slug) {
       await holdSlug(tx, project.id, nextSlug);
       await openSlug(tx, project);
     }
-    return { ...project, name, slug: nextSlug, ai, tidyBy };
+    return { ...project, name, slug: nextSlug, ai, membersConnect, tidyBy };
   });
 }
 

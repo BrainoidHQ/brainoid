@@ -22,6 +22,7 @@ import {
   users,
 } from './db/schema.ts';
 import { today } from './limits/writing.ts';
+import { purgeConnected } from './outside/connecting.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -36,6 +37,8 @@ export interface Purged {
   updates: number;
   rewrites: number;
   logins: number;
+  /** 長く使っていない、外のアプリとのつながり。 */
+  connections: number;
 }
 
 /** 期限の過ぎたものを完全に消す。削除したものは30日。1日1回のジョブから呼ぶ。 */
@@ -108,6 +111,7 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
     logins: await purgeLogins(db, now, (uid) =>
       exists(db.select({ id: users.id }).from(users).where(eq(users.authUid, uid))),
     ),
+    connections: await purgeConnected(db, now),
   };
 
   // だれが多く使ったかを見分けるためだけのもの。見分けるのに要る日数より長くは残さない。

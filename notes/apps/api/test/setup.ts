@@ -2,7 +2,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { grant, hold, type Login, openLogin, settle, startSession } from '@brainoid/account';
+import {
+  createClientFinder,
+  grant,
+  hold,
+  type Login,
+  openLogin,
+  settle,
+  startSession,
+} from '@brainoid/account';
 import {
   type AiAccount,
   type AiBalance,
@@ -227,6 +235,9 @@ let app: ReturnType<typeof createApp>;
 /** ファイルの置き場。試験のあいだだけの、このPCの中のフォルダ。 */
 export let files: OpenedDrive;
 export let folder: string;
+/** 外のアプリが、自分のサイトに置いている説明。試験では、外にはつながない。 */
+export const descriptions = new Map<string, unknown>();
+const findClient = createClientFinder(async ({ href }) => descriptions.get(href));
 /** APIと同じ設定。時刻の見回りや、AIのサーバーを、試験から直接動かすときに使う。 */
 export let asking: AskingDependencies;
 
@@ -255,14 +266,14 @@ export function useApi(): void {
     };
     folder = await mkdtemp(join(tmpdir(), 'brainoid-files-'));
     files = openDrive({ folder }) as OpenedDrive;
-    app = withLogins(createApp({ ...asking, env, files, verify, limits: NO_LIMITS }));
+    app = withLogins(createApp({ ...asking, env, files, verify, findClient, limits: NO_LIMITS }));
   });
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
     screens.clear();
     await database.pool.query(
       `truncate users, projects, daily_writing, retired_usernames, drive.files,
-       account.accounts, account.coupons, account.logins cascade`,
+       account.accounts, account.coupons, account.logins, account.connections cascade`,
     );
   });
   afterAll(async () => {
@@ -278,6 +289,7 @@ export const startApi = (limits: Partial<Limits>, env: Partial<ServerEnv> = {}) 
       ...asking,
       env: { ...(asking.env as ServerEnv), ...env },
       verify,
+      findClient,
       limits: { ...NO_LIMITS, ...limits },
     }),
   );

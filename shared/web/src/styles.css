@@ -497,6 +497,10 @@ label :is(input, select, textarea) {
   margin-top: calc(var(--line) / 2);
 }
 
+.door .pair .primary {
+  margin-top: 0;
+}
+
 .door .aside {
   font-size: 0.875rem;
 }

@@ -1,6 +1,10 @@
 import type {
   AiAccount,
   BalanceNotice,
+  ConnectionList,
+  ConnectionPreview,
+  ConnectionReply,
+  ConnectionRequest,
   CouponPreview,
   LoginDevice,
   SignInServices,
@@ -24,6 +28,18 @@ export const accountApi = {
   changeUsername: (username: string) => request<Me>('PATCH', '/account', { username }),
   previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
   withdraw: () => request<void>('DELETE', '/account'),
+
+  // 外のアプリにつなぐこと。requestは、アプリがURLに付けてきた頼みを、そのまま送り返すもの。
+  listConnections: () => request<ConnectionList>('GET', '/account/connections'),
+  previewConnection: (asked: ConnectionRequest) =>
+    request<ConnectionPreview>('POST', '/account/connections/preview', { request: asked }),
+  refuseConnection: (asked: ConnectionRequest) =>
+    request<ConnectionReply>('POST', '/account/connections/refusal', { request: asked }),
+  allowConnection: (asked: ConnectionRequest, projectIds: string[]) =>
+    request<ConnectionReply>('POST', '/account/connections', { request: asked, projectIds }),
+  changeConnection: (id: string, projectIds: string[]) =>
+    request<void>('PUT', `/account/connections/${id}/projects`, { projectIds }),
+  endConnection: (id: string) => request<void>('DELETE', `/account/connections/${id}`),
 
   getBalance: () => request<AiAccount>('GET', '/account/balance'),
   listUses: (after: string) =>

@@ -22,6 +22,7 @@ import {
   check,
   customType,
   date,
+  foreignKey,
   index,
   integer,
   json,
@@ -98,6 +99,8 @@ export const projects = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     aiEnabled: boolean().notNull().default(true),
+    /** 所有者でない参加者も、外のAIにつないでよいか。ほかの人が書いた文章も、外へ送られる。 */
+    membersConnect: boolean().notNull().default(false),
     /** 書いたノートを自動で整えるなら、オンにした所有者。費用は、この人から引く。 */
     tidyBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     /** 作った人。所有者は、あとから替われる。退会していれば空。 */
@@ -147,6 +150,30 @@ export const projectMembers = pgTable(
   (table) => [
     primaryKey({ columns: [table.projectId, table.userId] }),
     index('project_members_user_id_idx').on(table.userId),
+  ],
+);
+
+/**
+ * 外のアプリに見せるプロジェクト。つながりそのものは、Accountにある（@brainoid/accountのconnections）。
+ * プロジェクトから抜けるか、外されると、一緒に消える。また参加しても、もう一度許可するまでは見えない。
+ */
+export const connectedProjects = pgTable(
+  'connected_projects',
+  {
+    connectionId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    /** 許可した人。 */
+    userId: uuid().notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.connectionId, table.projectId] }),
+    index('connected_projects_member_idx').on(table.projectId, table.userId),
+    foreignKey({
+      name: 'connected_projects_member_fk',
+      columns: [table.projectId, table.userId],
+      foreignColumns: [projectMembers.projectId, projectMembers.userId],
+    }).onDelete('cascade'),
   ],
 );
 

@@ -1,9 +1,9 @@
 import { $caret, $codeBlockOf, $codeText, $isCodeLineNode } from '@brainoid/document';
+import { CopyButton } from '@brainoid/shared-web/parts/copy-button.tsx';
 import type { YCollabBinding } from '@lexical/y';
 import { $getNearestNodeFromDOMNode, type LexicalEditor, mergeRegister } from 'lexical';
 import { useEffect, useRef, useState } from 'react';
 import { LANGUAGES, languageLabel } from '../parts/code-tokens.ts';
-import { CopyButton } from '../parts/copy-button.tsx';
 
 interface Block {
   /** 最初の行。 */

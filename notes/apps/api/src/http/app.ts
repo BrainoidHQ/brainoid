@@ -1,5 +1,7 @@
 import {
+  createClientFinder,
   dismissNotice,
+  type FindClient,
   hasBalance,
   issuePass,
   type Login,
@@ -113,6 +115,7 @@ import { getStop } from '../notes/stopping.ts';
 import { listTasks, tickTask } from '../notes/tasks.ts';
 import { confirmTidied, listTidied, undoTidied } from '../notes/tidied.ts';
 import { exportNote, exportProject, importNotes } from '../notes/transfer.ts';
+import { listProjectConnections } from '../outside/connecting.ts';
 import { addGuide } from '../projects/guide.ts';
 import {
   acceptInvite,
@@ -142,10 +145,13 @@ import {
   startRecording,
   stopMinutes,
 } from '../recordings/recordings.ts';
+import { connectionRoutes } from './connections.ts';
 import { AppError, respondWithError } from './errors.ts';
 import { type Allowed, protectPage } from './headers.ts';
 import { HttpLimits } from './limiting.ts';
 import { loginRoutes } from './login.ts';
+import { mcpRoutes } from './mcp.ts';
+import { oauthMetadata, oauthRoutes } from './oauth.ts';
 import { createPlaces } from './places.ts';
 import { limitBody, MAX_BODY_BYTES, readId, readJson } from './reading.ts';
 import { serveWeb } from './web.ts';
@@ -160,6 +166,8 @@ export interface AppDependencies {
   files?: OpenedDrive | null;
   /** 相手ごとの上限。試験で差し替える。 */
   limits?: Limits;
+  /** つなごうとしている外のアプリを確かめる。試験で差し替える。 */
+  findClient?: FindClient;
 }
 
 export type AppEnv = {
@@ -180,6 +188,7 @@ export function createApp({
   enqueue = createQueue(env),
   files = openDrive(driveSettings(env)),
   limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
+  findClient = createClientFinder(),
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
   const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
@@ -241,6 +250,10 @@ export function createApp({
     api.use(`${path}/*`, places.only('notes'));
   }
   api.route('/login', loginRoutes({ db, verify, env, places, limited, authenticated }));
+  // 外のアプリとのつながり。許可を出す手続きと、本人があとから見直すところ。
+  api.route('/oauth', oauthRoutes({ db, places, limited }));
+  const members = [authenticated, registered] as const;
+  api.route('/account/connections', connectionRoutes({ db, places, limited, findClient, members }));
 
   // 同期サーバーは別の住所にあり、cookieが届かない。代わりに、1回だけ使える引換券を渡す。
   api.post('/sync/ticket', authenticated, registered, async (c) =>
@@ -427,6 +440,10 @@ export function createApp({
       await removeMember(db, c.get('user').id, c.req.param('slug'), target);
       return c.body(null, 204);
     })
+    .get('/:slug/connections', async (c) => {
+      const project = await getProject(db, c.get('user').id, c.req.param('slug'));
+      return c.json(await listProjectConnections(db, project));
+    })
     .get('/:slug/invites', async (c) =>
       c.json(await listInvites(db, c.get('user').id, c.req.param('slug'))),
     )
@@ -446,6 +463,8 @@ export function createApp({
   });
 
   app.route('/api', api);
+  app.route('/', oauthMetadata({ places, limited }));
+  app.route('/', mcpRoutes({ db, env, places, limited }));
   if (env.WEB_DIST) {
     app.use(visiting);
     serveWeb(app, env.WEB_DIST, (c) => {

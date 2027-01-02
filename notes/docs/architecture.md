@@ -23,7 +23,7 @@ An open page keeps receiving text, so the sync server also stops pages that may 
 
 ## Products and signing in
 
-Brainoid Notes and Brainoid Account look like separate products, each with its own address, but one server answers for both. It looks at the address of each request (`APP_URL` or `ACCOUNT_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account, and devices, the profile, and account deletion cannot be reached at the address of Notes. An address that belongs to no product answers only the health checks. Brainoid Admin is the exception: it has [a server of its own](#the-admin-server).
+Brainoid Notes and Brainoid Account look like separate products, each with its own address, but one server answers for both. It looks at the address of each request (`APP_URL` or `ACCOUNT_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account, and devices, connected apps, the profile, and account deletion cannot be reached at the address of Notes. An address that belongs to no product answers only the health checks. Brainoid Admin is the exception: it has [a server of its own](#the-admin-server).
 
 People sign in only at Account. It is the only page that loads Firebase Authentication, and it keeps nothing from it:
 
@@ -37,6 +37,7 @@ The cookies contain random characters, and the database keeps only hashes of the
 - **A login lasts while it is used**, for up to a year, and ends after 90 days without use. People who sign in but never register are forgotten after a day.
 - **A change must come from a page of the same product.** The server checks where a request comes from, and the page names the person it was opened for. If someone else signs in from another tab, requests from the old page are refused.
 - **The sync server has an address of its own**, where the cookie does not arrive. The page asks the API for a pass and shows it when it connects.
+- **Apps of other companies never get a login.** When a person connects an AI app, Account gives it a permission that only reads notes. [Reading notes from other AI apps](outside-ai.md#how-it-works) explains it.
 - **Some actions need a fresh sign-in.** Deleting the account and changing the ways to sign in ask the person to sign in again.
 
 To add a product, add its name to `PRODUCTS` in `account/core/src/login/contract.ts` and give it an address. The code for signing in is in `account/core/src/login` and `apps/api/src/http/login.ts`.
