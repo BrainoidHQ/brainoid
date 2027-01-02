@@ -66,7 +66,7 @@ locals {
       account = google_service_account.migrator.email
       env = merge(local.database_env, {
         DB_USER      = google_sql_user.migrator.name
-        APP_DB_ROLES = join(",", [google_sql_user.api.name, google_sql_user.worker.name, google_sql_user.admin.name])
+        APP_DB_ROLES = join(",", [google_sql_user.api.name, google_sql_user.worker.name, google_sql_user.admin_server.name])
       })
     }
     purge = {
@@ -242,7 +242,7 @@ resource "google_cloud_run_v2_service" "sync" {
 # 入口は、サーバーの全体にかかる。だれでも開けるNotesとは、サーバーを分けるしかない。
 resource "google_cloud_run_v2_service" "admin" {
   project             = var.project_id
-  name                = "${local.name}-admin"
+  name                = local.admin_name
   location            = var.region
   deletion_protection = var.environment == "prod"
   ingress             = local.ingress
@@ -272,12 +272,12 @@ resource "google_cloud_run_v2_service" "admin" {
 
       dynamic "env" {
         for_each = merge(local.database_env, local.spending_env, {
-          DB_USER     = google_sql_user.admin.name
+          DB_USER     = google_sql_user.admin_server.name
           APP_URL     = local.app_url
           ACCOUNT_URL = local.account_url
           ADMIN_URL   = local.admin_url
           # 入口が書く証明書の、あて先。サーバーは、これが自分あてかを、毎回確かめる。
-          IAP_AUDIENCE  = "/projects/${data.google_project.this.number}/locations/${var.region}/services/${local.name}-admin"
+          IAP_AUDIENCE  = "/projects/${data.google_project.this.number}/locations/${var.region}/services/${local.admin_name}"
           ADMIN_EMAILS  = join(",", var.admin_emails)
           CONTACT_EMAIL = var.contact_email
         })

@@ -187,7 +187,7 @@ it('画面のファイルも、入口を通った人にだけ渡す。動いて�
 it('本番では、入口が守っているサーバーの名前がなければ起動しない', () => {
   const production = { NODE_ENV: 'production' };
   expect(() => parseAdminEnv(production)).toThrow('IAP_AUDIENCE');
-  expect(() => parseAdminEnv({ ...production, IAP_AUDIENCE: 'brainoid-notes-admin' })).toThrow();
-  const IAP_AUDIENCE = '/projects/1/locations/asia-northeast1/services/brainoid-notes-admin';
+  expect(() => parseAdminEnv({ ...production, IAP_AUDIENCE: 'brainoid-admin' })).toThrow();
+  const IAP_AUDIENCE = '/projects/1/locations/asia-northeast1/services/brainoid-admin';
   expect(parseAdminEnv({ ...production, IAP_AUDIENCE })).toMatchObject({ IAP_AUDIENCE });
 });

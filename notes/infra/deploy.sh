@@ -8,18 +8,19 @@
 set -euo pipefail
 : "${PROJECT:?}" "${REGION:?}" "${IMAGE:?}" "${APP_URL:?}" "${SYNC_URL:?}" "${VERSION:?}"
 
-# Terraformの local.name と同じ。
+# Terraformの local.name と local.admin_name と同じ。
 name=brainoid-notes
+admin=brainoid-admin
 flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
 # 管理画面は、あとから足したサーバー。構成がまだの環境では、表に手を付ける前に止まる。
-if ! gcloud run services describe "$name-admin" "${flags[@]}" --format 'value(metadata.name)' >/dev/null; then
-  echo "::error::$name-admin がありません。先に、構成（infra/terraform）を反映してください"
+if ! gcloud run services describe "$admin" "${flags[@]}" --format 'value(metadata.name)' >/dev/null; then
+  echo "::error::$admin がありません。先に、構成（infra/terraform）を反映してください"
   exit 1
 fi
 
 # gcloudは、プロジェクト番号の入らない形の住所も出す。リポジトリは公開なので、どの住所もログに出さない。
-for service in "$name" "$name-sync" "$name-worker" "$name-admin"; do
+for service in "$name" "$name-sync" "$name-worker" "$admin"; do
   gcloud run services describe "$service" "${flags[@]}" --format json |
     jq --raw-output '[.. | strings | scan("[a-z0-9.-]+\\.run\\.app")] | unique[] | "::add-mask::\(.)"'
 done
@@ -82,11 +83,11 @@ gcloud run jobs execute "$name-migrate" --wait "${flags[@]}"
 
 release "$name-sync" dist/sync-server.js "$SYNC_URL/health"
 release "$name-worker" dist/worker.js
-release "$name-admin" dist/admin-server.js
+release "$admin" dist/admin-server.js
 # 入口（Identity-Aware Proxy）が外れていたら、だれにでも返事が届く。
-admin_url=$(gcloud run services describe "$name-admin" "${flags[@]}" --format 'value(status.url)')
+admin_url=$(gcloud run services describe "$admin" "${flags[@]}" --format 'value(status.url)')
 if curl --silent --max-time 30 "$admin_url/api/health" | grep -qF '"ok":true'; then
-  echo "::error::$name-admin が、入口を通らずに返事をしました"
+  echo "::error::$admin が、入口を通らずに返事をしました"
   roll_back
 fi
 release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready"

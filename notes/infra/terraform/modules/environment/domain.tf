@@ -70,7 +70,7 @@ resource "google_compute_backend_service" "sync" {
 resource "google_compute_region_network_endpoint_group" "admin" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "${local.name}-admin"
+  name                  = local.admin_name
   region                = var.region
   network_endpoint_type = "SERVERLESS"
   cloud_run {
@@ -81,7 +81,7 @@ resource "google_compute_region_network_endpoint_group" "admin" {
 resource "google_compute_backend_service" "admin" {
   count                 = local.with_domain
   project               = var.project_id
-  name                  = "${local.name}-admin"
+  name                  = local.admin_name
   load_balancing_scheme = "EXTERNAL_MANAGED"
   backend {
     group = google_compute_region_network_endpoint_group.admin[0].id
@@ -140,7 +140,7 @@ resource "google_compute_managed_ssl_certificate" "account" {
 resource "google_compute_managed_ssl_certificate" "admin" {
   count   = local.with_domain
   project = var.project_id
-  name    = "${local.name}-admin"
+  name    = local.admin_name
   managed {
     domains = [var.admin_domain]
   }

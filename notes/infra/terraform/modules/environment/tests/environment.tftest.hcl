@@ -151,7 +151,7 @@ run "without_domain" {
     condition = toset(concat(
       [for grant in google_cloud_run_v2_service_iam_member.deployer : grant.name],
       [for grant in google_cloud_run_v2_job_iam_member.deployer : grant.name],
-    )) == toset(["brainoid-notes", "brainoid-notes-sync", "brainoid-notes-worker", "brainoid-notes-admin", "brainoid-notes-migrate", "brainoid-notes-purge"])
+    )) == toset(["brainoid-notes", "brainoid-notes-sync", "brainoid-notes-worker", "brainoid-admin", "brainoid-notes-migrate", "brainoid-notes-purge"])
     error_message = "配備で差し替えられるものを、Notesのサービスとジョブだけにすること"
   }
   assert {
@@ -268,14 +268,14 @@ run "admin" {
   }
   assert {
     condition = (
-      google_cloud_run_v2_service_iam_member.entrance_calls_admin.name == "brainoid-notes-admin" &&
+      google_cloud_run_v2_service_iam_member.entrance_calls_admin.name == "brainoid-admin" &&
       google_cloud_run_v2_service_iam_member.entrance_calls_admin.member == "serviceAccount:service-123456789@gcp-sa-iap.iam.gserviceaccount.com"
     )
     error_message = "管理画面のサーバーを呼べるのは、入口だけであること"
   }
   assert {
     condition = (
-      google_iap_web_cloud_run_service_iam_binding.operators[0].cloud_run_service_name == "brainoid-notes-admin" &&
+      google_iap_web_cloud_run_service_iam_binding.operators[0].cloud_run_service_name == "brainoid-admin" &&
       google_iap_web_cloud_run_service_iam_binding.operators[0].members == toset(["user:you@example.com", "user:other@example.com"])
     )
     error_message = "入口を通れるのは、運営する人だけであること"
@@ -287,9 +287,9 @@ run "admin" {
       } == {
       APP_URL      = output.app_url
       ACCOUNT_URL  = output.account_url
-      ADMIN_URL    = "https://brainoid-notes-admin-123456789.asia-northeast1.run.app"
+      ADMIN_URL    = "https://brainoid-admin-123456789.asia-northeast1.run.app"
       ADMIN_EMAILS = "You@example.com,other@example.com"
-      IAP_AUDIENCE = "/projects/123456789/locations/asia-northeast1/services/brainoid-notes-admin"
+      IAP_AUDIENCE = "/projects/123456789/locations/asia-northeast1/services/brainoid-admin"
     }
     error_message = "入口の証明書のあて先と、運営する人と、製品ごとの住所が、管理画面のサーバーに渡ること"
   }
@@ -779,7 +779,7 @@ run "with_domain" {
   }
   assert {
     condition = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == join(" OR ", [
-      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-notes-admin\") AND NOT protoPayload.serviceName = \"iap.googleapis.com\")",
+      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-admin\") AND NOT protoPayload.serviceName = \"iap.googleapis.com\")",
       "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-notes-migrate\" OR \"brainoid-notes-purge\"))",
     ])
     error_message = "ほかの製品のエラーと、IAPが人を断った記録では知らせないこと"

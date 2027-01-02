@@ -33,7 +33,7 @@ Each environment has its own database, so every environment adds to the cost. We
 
 ### Sharing a project with other Brainoid products
 
-A Google Cloud project can be shared with other Brainoid products. The names of everything Notes creates start with `brainoid-notes`, and permissions for deployment and databases cover only Notes. Two things are shared:
+A Google Cloud project can be shared with other Brainoid products. The names of everything Notes creates start with `brainoid-notes`. The admin site is the exception: it serves every product, so its names are `brainoid-admin`. Permissions for deployment and databases cover only Notes and the admin site. Two things are shared:
 
 - **Sign-in:** the list of users, and the app name on the sign-in screen. Notes checks for itself whether a person may use it. People who delete their Notes account stay in the list, because they may use another product.
 - **The quota for AI models:** if another product makes many requests, replies in Notes can be delayed.
@@ -512,7 +512,7 @@ If the error is `not found`, the deployment in the previous environment did not 
 Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. Without your own domains, add `--update-tags account=<revision>`, so that Brainoid Account returns to the same version. For the sync server, leave out the tag and replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
 
 **The deployment stops with `入口を通らずに返事をしました` ("answered without going through the entrance").**
-Identity-Aware Proxy is turned off for `brainoid-notes-admin`. The server itself still refuses everyone, so nothing is exposed. Apply the infrastructure again, which turns it back on.
+Identity-Aware Proxy is turned off for `brainoid-admin`. The server itself still refuses everyone, so nothing is exposed. Apply the infrastructure again, which turns it back on.
 
 ### Admin site
 

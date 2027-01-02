@@ -148,7 +148,7 @@ function withLogins(api: ReturnType<typeof createApp>): ReturnType<typeof create
 // ---- 管理画面 ----
 
 export const ADMIN_URL = 'http://admin.localhost:5173';
-const IAP_AUDIENCE = '/projects/123456789/locations/asia-northeast1/services/brainoid-notes-admin';
+const IAP_AUDIENCE = '/projects/123456789/locations/asia-northeast1/services/brainoid-admin';
 const entrance = await generateKeyPair('ES256');
 export const otherEntranceKey = (await generateKeyPair('ES256')).privateKey;
 

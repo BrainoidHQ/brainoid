@@ -3,9 +3,11 @@ data "google_project" "this" {
 }
 
 locals {
-  # Google Cloudの中の名前は、すべてこれで始める。ほかのbrainoidの製品と、同じプロジェクトに置けるようにするため。
-  name     = "brainoid-notes"
-  database = "brainoid_notes"
+  # Google Cloudの中の名前は、管理画面のほかは、すべてこれで始める。ほかのbrainoidの製品と、同じプロジェクトに置けるようにするため。
+  name = "brainoid-notes"
+  # 管理画面は、Notesだけのものではない。どの製品の利用者も、ここで扱う。
+  admin_name = "brainoid-admin"
+  database   = "brainoid_notes"
   # Cloud RunのURLはプロジェクト番号から決まるので、作る前から分かる。
   run_suffix = "${data.google_project.this.number}.${var.region}.run.app"
   run_url    = "https://${local.name}-${local.run_suffix}"
@@ -13,7 +15,7 @@ locals {
   # ドメインがなければ、同じサービスに付けた account という札のURLで開く。札は infra/deploy.sh が付ける。
   account_url = var.domain == null ? "https://account---${local.name}-${local.run_suffix}" : "https://${var.account_domain}"
   worker_url  = "https://${local.name}-worker-${local.run_suffix}"
-  admin_url   = var.domain == null ? "https://${local.name}-admin-${local.run_suffix}" : "https://${var.admin_domain}"
+  admin_url   = var.domain == null ? "https://${local.admin_name}-${local.run_suffix}" : "https://${var.admin_domain}"
   sync_url    = var.domain == null ? "https://${local.name}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"
   auth_domain = "${var.project_id}.firebaseapp.com"
   # 最初の1回だけ使う仮のイメージ。以後はGitHub Actionsが差し替える。

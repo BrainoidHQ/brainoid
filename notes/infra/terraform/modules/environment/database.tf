@@ -81,7 +81,16 @@ resource "google_sql_user" "worker" {
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }
 
-resource "google_sql_user" "admin" {
+# 管理画面の名前を brainoid-notes-admin から替えたときに、データベースの前の利用者を、消さずに管理から外す。
+# 表の権限が付いたままの利用者は、消せない。サービスアカウントがなくなるので、もうだれもつなげない。
+removed {
+  from = google_sql_user.admin
+  lifecycle {
+    destroy = false
+  }
+}
+
+resource "google_sql_user" "admin_server" {
   project  = var.project_id
   instance = google_sql_database_instance.main.name
   name     = trimsuffix(google_service_account.admin.email, ".gserviceaccount.com")

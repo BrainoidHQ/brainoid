@@ -14,7 +14,7 @@ resource "google_service_account" "worker" {
 
 resource "google_service_account" "admin" {
   project      = var.project_id
-  account_id   = "${local.name}-admin"
+  account_id   = local.admin_name
   display_name = "管理画面のサーバー"
   depends_on   = [google_project_service.this]
 }
