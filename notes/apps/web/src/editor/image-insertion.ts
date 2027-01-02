@@ -1,8 +1,8 @@
 import { $insertImages, $removeImage, fileUrl } from '@brainoid/document';
+import { checkImage } from '@brainoid/drive-web/shrink.ts';
 import type { YCollabBinding } from '@lexical/y';
 import { $onUpdate, type LexicalEditor } from 'lexical';
 import { refuseImage, sendImage } from '../images/images.ts';
-import { checkImage } from '../images/shrink.ts';
 
 /**
  * 選んだ画像を、本文のカーソルの場所に入れ、送り始める。

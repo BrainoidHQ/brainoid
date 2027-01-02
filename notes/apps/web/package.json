@@ -16,6 +16,7 @@
     "@brainoid/contract": "workspace:*",
     "@brainoid/document": "workspace:*",
     "@brainoid/drive": "workspace:*",
+    "@brainoid/drive-web": "workspace:*",
     "@brainoid/shared-web": "workspace:*",
     "@lexical/rich-text": "0.54.0",
     "@lexical/y": "0.54.0",

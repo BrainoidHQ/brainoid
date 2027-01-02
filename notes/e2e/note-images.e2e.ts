@@ -1,7 +1,8 @@
 import { readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { FILES_DIR } from './playwright.config.ts';
+import { choose, draw, expectShown, figures, give, IMAGE, PLACE } from './pictures.ts';
+import { DRIVE_URL, FILES_DIR } from './playwright.config.ts';
 import {
   body,
   expectAccessible,
@@ -29,95 +30,6 @@ test.afterEach(async () => {
   sync = null;
 });
 
-const PLACE = 'GPS 35.6812N 139.7671E';
-
-interface Picture {
-  name: string;
-  mimeType: string;
-  buffer: Buffer;
-}
-
-/** ブラウザーで描いた画像。撮影した場所の情報も付ける。 */
-async function draw(page: Page, name: string, color: string, side = 2400): Promise<Picture> {
-  const encoded = await page.evaluate(
-    async ([color, side]) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = side;
-      canvas.height = side / 2;
-      const context = canvas.getContext('2d');
-      if (!context) throw new Error();
-      context.fillStyle = color;
-      context.fillRect(0, 0, side, side / 2);
-      context.fillStyle = '#fff';
-      context.font = `${side / 12}px sans-serif`;
-      context.fillText('Brainoid', side / 12, side / 4);
-      return canvas.toDataURL('image/jpeg', 0.9).split(',')[1] ?? '';
-    },
-    [color, side] as const,
-  );
-  const jpeg = Buffer.from(encoded, 'base64');
-  const exif = Buffer.from(`Exif\0\0${PLACE}`);
-  const head = Buffer.from([0xff, 0xe1, 0, exif.length + 2]);
-  const buffer = Buffer.concat([jpeg.subarray(0, 2), head, exif, jpeg.subarray(2)]);
-  return { name, mimeType: 'image/jpeg', buffer };
-}
-
-/** 画像を、貼り付けるか、落とす。withTextなら、同じものの文字も付ける。 */
-async function give(
-  page: Page,
-  how: 'paste' | 'drop',
-  pictures: Picture[],
-  { text = '', onto = '.text' } = {},
-): Promise<void> {
-  const files = pictures.map(({ name, mimeType, buffer }) => ({
-    name,
-    type: mimeType,
-    content: buffer.toString('base64'),
-  }));
-  await page.evaluate(
-    ([how, files, text, onto]) => {
-      const data = new DataTransfer();
-      for (const { name, type, content } of files) {
-        const bytes = Uint8Array.from(atob(content), (char) => char.charCodeAt(0));
-        data.items.add(new File([bytes], name, { type }));
-      }
-      if (text) data.setData('text/plain', text);
-      const target = document.querySelector(onto);
-      const box = target?.getBoundingClientRect() ?? new DOMRect();
-      const options = { bubbles: true, cancelable: true };
-      target?.dispatchEvent(
-        how === 'paste'
-          ? new ClipboardEvent('paste', { ...options, clipboardData: data })
-          : new DragEvent('drop', {
-              ...options,
-              dataTransfer: data,
-              clientX: box.left + 2,
-              clientY: box.top + 10,
-            }),
-      );
-    },
-    [how, files, text, onto] as const,
-  );
-}
-
-const figures = (page: Page) => body(page).locator('.ref-image img');
-const IMAGE = String.raw`!\[\]\(/files/[0-9a-f-]{36}\)`;
-/** 送り終えて、見えている。 */
-async function expectShown(page: Page, count: number): Promise<void> {
-  await expect(figures(page)).toHaveCount(count);
-  await expect(page.locator('.image-state')).toHaveCount(0);
-  for (const figure of await figures(page).all()) {
-    await figure.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() => figure.evaluate((image: HTMLImageElement) => image.naturalWidth))
-      .toBe(1600);
-  }
-}
-const choose = async (page: Page, open: () => Promise<void>, pictures: Picture[]) => {
-  const choosing = page.waitForEvent('filechooser');
-  await open();
-  await (await choosing).setFiles(pictures);
-};
 const problem = (page: Page) => page.locator('.reply-bar');
 const facts = (page: Page) => page.locator('.facts');
 
@@ -200,8 +112,8 @@ test('貼り付け、ドラッグ、「/」の一覧、メニューから入れ�
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name));
   const contents = await Promise.all(files.map((file) => readFile(file)));
-  const isSmall = (index: number) => files[index]?.endsWith('.small');
-  expect(contents.filter((_, index) => isSmall(index)).length).toBeGreaterThanOrEqual(5);
+  const isSmall = (index: number) => /\.(small|thumb)$/.test(files[index] ?? '');
+  expect(contents.filter((_, index) => isSmall(index)).length).toBeGreaterThanOrEqual(10);
   for (const [index, content] of contents.entries()) {
     expect(content.includes(PLACE)).toBe(!isSmall(index));
   }
@@ -260,69 +172,9 @@ test('入れられない画像は、理由を伝えて本文から外し、送�
   await expect.poll(() => stored('旅')).toMatch(new RegExp(`^一\n${IMAGE}\n*$`));
   await expectAccessible(page);
   await problem(page).getByRole('link', { name: '容量を空ける' }).click();
-  await expect(page).toHaveURL(/\/files$/);
+  await expect(page).toHaveURL(`${DRIVE_URL}/`);
   await expect(page.getByText(/^1GBのうち、1GBを使っています/)).toBeVisible();
   await expectAccessible(page);
-  expect(problems).toEqual([]);
-});
-
-test('入れた画像の一覧から、ノートをたどり、ごみ箱に入れて、容量を空けられる', async ({
-  browser,
-}) => {
-  const { page, problems } = await start(browser);
-  await openNote(page, '旅');
-  await body(page).click();
-  await give(page, 'paste', [await draw(page, '海.jpg', '#1f4e8c')]);
-  await expectShown(page, 1);
-  await expect.poll(() => query('select 1 from note_files')).toHaveLength(1);
-
-  // 画像を押すと、ファイルの画面が開く。
-  await figures(page).click();
-  await expect(page.getByRole('heading', { name: '海.jpg' })).toBeVisible();
-  await expect(page.getByRole('img', { name: '海.jpg' })).toBeVisible();
-  await expectAccessible(page);
-  // 保存する名前は、サーバーが決める。
-  const address = await page.getByRole('link', { name: '保存' }).getAttribute('href');
-  const saved = await page.request.get(address ?? '');
-  expect(saved.headers()['content-disposition']).toBe(
-    `attachment; filename*=UTF-8''${encodeURIComponent('海.jpg')}`,
-  );
-  await page.getByRole('button', { name: '「海.jpg」をごみ箱に入れる' }).click();
-  await expect(page.getByText(/ごみ箱に入っています。.+に完全に消えます。/)).toBeVisible();
-  await page.getByRole('link', { name: '旅' }).click();
-  await expect(body(page).getByText('ごみ箱に入っている画像です')).toBeVisible();
-  await expect(figures(page)).toHaveCount(0);
-
-  await page.goto('/');
-  await expect(page.getByText(/^1GBのうち、.+を使っています（ごみ箱の.+を含む）$/)).toBeVisible();
-  await page.getByRole('link', { name: '入れた画像と録音を見る' }).click();
-  const items = page.getByRole('main').getByRole('listitem');
-  await expect(page.getByText('まだ何もありません。')).toBeVisible();
-  await page.getByRole('link', { name: 'ごみ箱' }).click();
-  await expect(items).toHaveCount(1);
-  await expect(items).toContainText('「旅」');
-  await expectAccessible(page);
-  await page.getByRole('button', { name: '「海.jpg」を元に戻す' }).click();
-  await expect(page.getByText('ごみ箱は空です。')).toBeVisible();
-  await page.getByRole('link', { name: '入れたもの' }).click();
-  await expect(items).toHaveCount(1);
-  await expect(items.locator('img')).toBeVisible();
-  await expectAccessible(page);
-
-  await page.getByRole('button', { name: '「海.jpg」をごみ箱に入れる' }).click();
-  await page.getByRole('link', { name: 'ごみ箱' }).click();
-  await page.getByRole('button', { name: 'ごみ箱を空にする' }).click();
-  await expectAccessible(page);
-  await page.getByRole('button', { name: '完全に消す' }).click();
-  await expect(page.getByText('ごみ箱は空です。')).toBeVisible();
-  await expect(page.getByText('1GBのうち、0MBを使っています')).toBeVisible();
-  expect(
-    await readdir(FILES_DIR, { recursive: true, withFileTypes: true }).then((all) =>
-      all.filter((one) => one.isFile()),
-    ),
-  ).toEqual([]);
-  await openNote(page, '旅');
-  await expect(body(page).getByText('画像を表示できません')).toBeVisible();
   expect(problems).toEqual([]);
 });
 

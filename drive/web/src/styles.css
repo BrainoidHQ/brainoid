@@ -1,0 +1,346 @@
+/* Driveの画面だけが使うもの。先に読む共通のものは shared/web/src/styles.css にある。 */
+
+.page {
+  padding-top: calc(var(--line) / 4);
+}
+
+/* ---- 絞る、選ぶ ---- */
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-bottom: calc(var(--line) / 2);
+}
+
+.filters .choices {
+  margin-block: 0;
+  margin-inline-end: auto;
+}
+
+.filters select {
+  min-width: 0;
+  height: 2.25rem;
+  padding-inline: 0.5rem;
+  border: 1px solid var(--rule);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+}
+
+.about-view {
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+/* ---- 並べる ---- */
+
+.month,
+.arriving {
+  margin-top: var(--line);
+}
+
+.filters + .month,
+.about-view + .month {
+  margin-top: 0.25rem;
+}
+
+.month h2,
+.arriving > p {
+  margin-bottom: calc(var(--line) / 4);
+  color: var(--quiet);
+  font-size: 0.9375rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: 0.375rem;
+  list-style: none;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  aspect-ratio: 1;
+  padding: 0;
+  border: 0;
+  border-radius: 0.25rem;
+  overflow: hidden;
+  background: var(--hover);
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+  white-space: normal;
+}
+
+.tile:focus-visible {
+  outline-offset: -2px;
+}
+
+.tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+a.tile:hover img {
+  filter: brightness(1.06);
+}
+
+.tile .name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  overflow-wrap: anywhere;
+}
+
+/* 見本を読めなかった画像は、名前を出す。 */
+.tile.image > .name {
+  align-self: center;
+  padding: 0.5rem;
+  color: var(--quiet);
+}
+
+.tile.recording {
+  grid-template-rows: 1fr auto;
+  padding: 0.625rem;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+.tile.recording small {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+
+.wave {
+  align-self: center;
+  width: 100%;
+  height: 2.25rem;
+  color: var(--logo-3);
+}
+
+/* 片付けられないものは、選べない。 */
+.tile:disabled {
+  opacity: 0.35;
+}
+
+.mark {
+  position: absolute;
+  right: 0.375rem;
+  bottom: 0.375rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: rgb(18 26 35 / 35%);
+  box-shadow: 0 0 2px rgb(0 0 0 / 40%);
+}
+
+.mark path {
+  fill: none;
+  stroke: var(--on-ai);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.chosen .mark {
+  background: var(--ai);
+}
+
+.chosen > :first-child {
+  opacity: 0.7;
+}
+
+/* ---- 入れている途中 ---- */
+
+.arriver img {
+  opacity: 0.6;
+}
+
+.arriver progress {
+  position: absolute;
+  inset: auto 0.5rem 0.5rem;
+  width: calc(100% - 1rem);
+  height: 0.375rem;
+  accent-color: var(--ai);
+}
+
+.arriving .notice ul {
+  flex-basis: 100%;
+  list-style: none;
+}
+
+.drop-place {
+  position: fixed;
+  inset: 0.75rem;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--ai);
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--desk) 88%, transparent);
+  font-weight: 600;
+  pointer-events: none;
+}
+
+/* ---- 選んだものへの操作。長い一覧でも、画面の下に留める ---- */
+
+.tray {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin: var(--line) -1.25rem 0;
+  padding: 0.625rem 1.25rem calc(0.625rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--rule);
+  background: var(--paper);
+  font-size: 0.9375rem;
+}
+
+.tray > :first-child {
+  margin-inline-end: auto;
+}
+
+.tray .notice {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* ---- 容量 ---- */
+
+.storage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 0.75rem;
+  margin-top: calc(var(--line) * 1.5);
+  padding-top: calc(var(--line) / 2);
+  border-top: 1px solid var(--rule);
+  color: var(--quiet);
+  font-size: 0.875rem;
+}
+
+.storage:has(+ .filters) {
+  margin-block: 0 calc(var(--line) / 2);
+  padding: 0;
+  border: 0;
+  color: var(--ink);
+}
+
+.storage meter {
+  flex: none;
+  width: 9rem;
+  height: 0.75rem;
+}
+
+/* ---- 1つのファイル ---- */
+
+.viewer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 18rem;
+  align-items: start;
+  gap: 2rem;
+}
+
+.shown {
+  display: grid;
+  place-items: center;
+}
+
+.shown img {
+  display: block;
+  max-width: 100%;
+  max-height: 78vh;
+  border-radius: 0.25rem;
+}
+
+.shown audio {
+  width: 100%;
+}
+
+.viewer h1 {
+  margin-bottom: 0.5rem;
+  font-size: 1.25rem;
+  line-height: var(--line);
+}
+
+.viewer dl {
+  margin: 0;
+}
+
+.viewer dl > div {
+  display: flex;
+  gap: 0.75rem;
+  padding-block: 0.375rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.9375rem;
+}
+
+.viewer dt {
+  flex: 0 0 6rem;
+  color: var(--quiet);
+}
+
+.viewer dd {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.viewer .actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  margin-block: calc(var(--line) / 2) 0.25rem;
+}
+
+@media (max-width: 48rem) {
+  .viewer {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .shown:has(img) {
+    margin-inline: -1.25rem;
+  }
+  .shown img {
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 34rem) {
+  .tiles {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.125rem;
+    margin-inline: -1.25rem;
+  }
+  .tile {
+    border-radius: 0;
+  }
+  .tile.recording {
+    padding: 0.5rem;
+  }
+  .filters .choices {
+    flex: 1 0 100%;
+  }
+  .filters .choices a {
+    padding-inline: 0.4375rem;
+  }
+  .filters select {
+    flex: 0 1 auto;
+    margin-inline-end: auto;
+  }
+}

@@ -27,6 +27,8 @@ import {
   readImage,
   toName,
 } from '@brainoid/document';
+import { chooseImages } from '@brainoid/drive-web/sending.ts';
+import { checkImage, imagesIn } from '@brainoid/drive-web/shrink.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { LexicalEditor } from 'lexical';
@@ -41,8 +43,7 @@ import {
 import { Link } from 'react-router';
 import { api } from '../api.ts';
 import { canAddImages } from '../images/available.ts';
-import { chooseImages, refuseImage, sendImage } from '../images/images.ts';
-import { checkImage, imagesIn } from '../images/shrink.ts';
+import { refuseImage, sendImage } from '../images/images.ts';
 import { connectionsKey, notePath } from '../links.ts';
 import { ChoiceField, type FieldChoice } from '../parts/choice-field.tsx';
 import { ValueText } from '../parts/value-text.tsx';

@@ -82,6 +82,16 @@ pre {
   padding: 0;
 }
 
+/* 読み上げにだけ伝える文字。 */
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .top,
 .page {
   max-width: 62.5rem;
@@ -142,6 +152,9 @@ pre {
 }
 .logo.admin {
   width: 8.46rem;
+}
+.logo.drive {
+  width: 7.94rem;
 }
 
 .page {
@@ -273,13 +286,16 @@ button:disabled {
   cursor: default;
 }
 
-button.primary {
+button.primary,
+.button.primary {
   border-color: var(--ai);
   background: var(--ai);
   color: var(--on-ai);
 }
 
-button.primary:hover {
+button.primary:hover,
+.button.primary:hover {
+  background: var(--ai);
   filter: brightness(1.12);
 }
 
@@ -319,6 +335,7 @@ button.quiet.danger {
   color: var(--ink);
   font-size: 0.9375rem;
   line-height: 1.25rem;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -465,6 +482,11 @@ label :is(input, select, textarea) {
   color: var(--ink);
 }
 
+/* 一覧の続きを読むボタン。 */
+.more {
+  margin-top: var(--line);
+}
+
 /* 中に入る前の画面。ログイン、招待。 */
 .door {
   display: grid;
@@ -487,6 +509,9 @@ label :is(input, select, textarea) {
 }
 .door .logo.account {
   width: 13.4rem;
+}
+.door .logo.drive {
+  width: 11.34rem;
 }
 
 .door p:not(.notice) {
@@ -710,9 +735,6 @@ dialog .reason,
   }
   .line > .body:first-child + .quiet {
     margin-left: 0;
-  }
-  .line > .thumb + .body + .quiet {
-    margin-left: 3.75rem;
   }
   .fresh,
   .inline {

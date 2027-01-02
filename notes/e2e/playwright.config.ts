@@ -13,6 +13,8 @@ const ADMIN_PORT = 8183;
 /** 製品ごとの住所。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
 export const APP_URL = `http://localhost:${PORT}`;
 export const ACCOUNT_URL = `http://account.localhost:${PORT}`;
+export const DRIVE_URL = `http://drive.localhost:${PORT}`;
+const URLS = { APP_URL, ACCOUNT_URL, DRIVE_URL };
 /** 管理画面だけは、別のサーバーが答える。入口（IAP）はないので、いつもaliceが使っていることになる。 */
 export const ADMIN_URL = `http://admin.localhost:${ADMIN_PORT}`;
 /** Nodeからは、localhostの下の名前につなげない。 */
@@ -74,8 +76,7 @@ export default defineConfig({
       env: {
         ...shared,
         PORT: String(PORT),
-        APP_URL,
-        ACCOUNT_URL,
+        ...URLS,
         AUTH_PROJECT_ID: 'demo-brainoid',
         AUTH_EMULATOR_URL: `http://127.0.0.1:${AUTH_PORT}`,
         AUTH_API_KEY: 'demo-key',
@@ -120,8 +121,7 @@ export default defineConfig({
         LOG_LEVEL: 'warn',
         PORT: String(ADMIN_PORT),
         ADMIN_URL,
-        APP_URL,
-        ACCOUNT_URL,
+        ...URLS,
         ...ADMINS,
         ...PRICING,
         WEB_DIST: 'apps/web/dist',

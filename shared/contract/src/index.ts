@@ -47,7 +47,7 @@ export interface Terms {
 
 export interface PublicConfig {
   /** 製品ごとの住所。ログインの画面とアカウントの画面は、accountにだけある。 */
-  urls: { notes: string; account: string };
+  urls: { notes: string; account: string; drive: string };
   /** 同期サーバーのWebSocketのURL。 */
   syncUrl: string;
   /** このサーバーがAIを持っているか。なければ、AIに関わるものは何も出さない。 */

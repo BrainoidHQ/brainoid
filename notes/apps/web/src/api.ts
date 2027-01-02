@@ -42,8 +42,6 @@ import type {
   StartImage,
   StartRecording,
   StorageUse,
-  StoredFileDetail,
-  StoredFileList,
   TaskList,
   TickTask,
   TidiedField,
@@ -249,15 +247,6 @@ export const api = {
   viewImages: (slug: string, ids: string[]) =>
     request<ImageView[]>('POST', `${project(slug)}/images/view`, { ids }),
   /** 自分の枠を使っているファイル。 */
-  listFiles: (place: 'kept' | 'trash', after: string | null) =>
-    request<StoredFileList>(
-      'GET',
-      `/files?${new URLSearchParams({ in: place, after: after ?? '' })}`,
-    ),
-  getFile: (id: string) => request<StoredFileDetail>('GET', `/files/${id}`),
-  trashFile: (id: string) => request<void>('PUT', `/files/${id}/trash`),
-  restoreFile: (id: string) => request<void>('DELETE', `/files/${id}/trash`),
-  emptyTrash: () => request<void>('DELETE', '/files/trash'),
   getStorageUse: () => request<StorageUse>('GET', '/files/use'),
 
   listChats: (slug: string) => request<ChatSummary[]>('GET', `${project(slug)}/chats`),

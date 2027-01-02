@@ -35,7 +35,9 @@ export const files = drive.table(
     /** 画像の縮小版。ないものは、元のファイルをそのまま見せる。 */
     smallType: text(),
     smallSize: bigint({ mode: 'number' }),
-    /** 置き場の中での名前。縮小版は、この後ろに「.small」が付く。 */
+    /** 一覧に並べる、小さな見本（JPEG）。なければ、縮小版を見せる。 */
+    thumbSize: bigint({ mode: 'number' }),
+    /** 置き場の中での名前。縮小版は「.small」、見本は「.thumb」が、この後ろに付く。 */
     key: text().notNull().unique(),
     createdAt: time().notNull().defaultNow(),
     /** 中身が届いたことを確かめた日時。 */

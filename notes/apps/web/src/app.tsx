@@ -7,11 +7,10 @@ import { Members } from '@brainoid/shared-web/members.tsx';
 import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
 import { Rescue } from '@brainoid/shared-web/parts/rescue.tsx';
 import { TermsNotice } from '@brainoid/shared-web/parts/terms-notice.tsx';
-import { accountUrl } from '@brainoid/shared-web/urls.ts';
+import { accountUrl, driveUrl } from '@brainoid/shared-web/urls.ts';
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { Link, matchPath, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
-import { SAVE_PATH, WITHDRAWN_PATH } from './links.ts';
-import { FilePage, FilesPage } from './pages/files.tsx';
+import { FILES_PATH, SAVE_PATH, WITHDRAWN_PATH } from './links.ts';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
 import { Landing } from './pages/landing.tsx';
@@ -41,12 +40,11 @@ export function App() {
       <Route path="/invite" element={<InvitePage />} />
       <Route path="/account" element={<ToAccount />} />
       <Route path="/coupon" element={<ToAccount />} />
+      <Route path={`${FILES_PATH}/:fileId?`} element={<ToDrive />} />
       <Route path={WITHDRAWN_PATH} element={<Withdrawn />} />
       <Route element={<Inside />}>
         <Route index element={<ProjectsPage />} />
         <Route path={SAVE_PATH} element={<SavePage />} />
-        <Route path="/files" element={<FilesPage />} />
-        <Route path="/files/:fileId" element={<FilePage />} />
         <Route path="/projects/:slug">
           <Route index element={<NoteListRoute />} />
           <Route path="notes/:title" element={<NoteRoute />} />
@@ -68,6 +66,14 @@ export function App() {
 function ToAccount() {
   const { pathname, hash } = useLocation();
   useEffect(() => location.replace(accountUrl(pathname + hash)), [pathname, hash]);
+  return null;
+}
+
+/** 画像と録音は、Driveにある。ノートの本文と、前に送ったリンクは、Notesの住所のまま残っている。 */
+function ToDrive() {
+  const { pathname, search } = useLocation();
+  const path = pathname === FILES_PATH ? `/${search}` : pathname;
+  useEffect(() => location.replace(driveUrl(path)), [path]);
   return null;
 }
 

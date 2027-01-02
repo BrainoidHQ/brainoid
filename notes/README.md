@@ -11,7 +11,7 @@ You write short notes and connect them with links. Several people can write in o
 - **More than plain text.** Write tables, checklists, numbered lists, and code blocks with syntax highlighting, with Markdown symbols or from a menu.
 - **Writing together.** Edit the same note at the same time, online or offline. Every change is kept in the browser until the server has saved it, and you can restore a note from its history.
 - **Types and properties.** Give a note a type, such as "Book", and fill in properties, such as "Author". Each type gets its own list, shown as a grid of cover images or as rows. Books, people, web articles, and meetings come with ready-made properties.
-- **Images.** Paste an image, drop it on a note, or choose a photo on your phone. Each person has 1 GB for images and recordings.
+- **Images.** Paste an image, drop it on a note, or choose a photo on your phone. [Brainoid Drive](../drive/) shows all of them in one place. Each person has 1 GB for images and recordings.
 - **Saving web pages.** Turn the page you are reading into a note from the share button of a phone or from a bookmark.
 - **Minutes from recordings.** Add the recording of a meeting, and AI writes the decisions and the next steps into the note. The next steps become ordinary tasks.
 - **AI in your notes.** Write `@AI` on a line to ask a question, have selected text rewritten, or chat about the whole project.
@@ -48,7 +48,7 @@ In another terminal:
 ```sh
 pnpm db:migrate
 pnpm dev                           # Notes: http://localhost:5173, Account: http://account.localhost:5173,
-                                   # Admin: http://admin.localhost:5173
+                                   # Drive: http://drive.localhost:5173, Admin: http://admin.localhost:5173
 ```
 
 Choose "Sign in" (`ログイン`), which takes you to Brainoid Account, and sign in there with the email address you put in `notes/.env`. Leave the service (`サービス`) on Google. You then return to Notes. If your browser cannot open `account.localhost`, see [Development](docs/development.md#addresses-on-your-machine).
@@ -89,7 +89,7 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 | Path                | Contents                                                                              |
 | ------------------- | ------------------------------------------------------------------------------------- |
 | `apps/api`          | The API, sync, AI, and admin servers. Also serves the web app and runs scheduled jobs |
-| `apps/web`          | The web app. Its build also includes the pages of Brainoid Account and Brainoid Admin |
+| `apps/web`          | The web app. Its build also includes the pages of Account, Drive, and Admin           |
 | `packages/contract` | Types and validation shared by the API and the web app                                |
 | `packages/document` | The structure of a note's text, shared by the browser, sync, and AI                   |
 | `e2e`               | End-to-end tests in a browser                                                         |

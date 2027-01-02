@@ -1,4 +1,6 @@
 import { type DeletedNote, noteKey, type ProjectSummary } from '@brainoid/contract';
+import { holdWindow, inTurn } from '@brainoid/drive-web/sending.ts';
+import { prepareImage, UnusableImage } from '@brainoid/drive-web/shrink.ts';
 import { ApiError, patiently } from '@brainoid/shared-web/api.ts';
 import { formatDate, formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
@@ -7,11 +9,9 @@ import { type ChangeEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { api } from '../api.ts';
 import { canAddImages } from '../images/available.ts';
-import { inTurn, upload } from '../images/images.ts';
-import { prepareImage, UnusableImage } from '../images/shrink.ts';
+import { upload } from '../images/images.ts';
 import { notePath } from '../links.ts';
 import { saveFile } from '../parts/download.ts';
-import { holdWindow } from '../sending.ts';
 import {
   type ImportImage,
   type ImportNote,

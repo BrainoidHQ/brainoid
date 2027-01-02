@@ -25,6 +25,16 @@ export interface NewFile {
   type: string;
   size: number;
   small?: { type: string; size: number } | null;
+  /** 一覧に並べる見本（JPEG）の大きさ。 */
+  thumbSize?: number | null;
+}
+
+/** 中身の送り先。 */
+export interface Started {
+  id: string;
+  upload: Upload;
+  small: Upload | null;
+  thumb: Upload | null;
 }
 
 export type StoredFile = Omit<typeof files.$inferSelect, 'key' | 'removedAt'>;
@@ -72,21 +82,26 @@ export class Drive {
    */
   async start(
     tx: Queryable,
-    { small = null, id = v7(), ...file }: NewFile,
-  ): Promise<{ id: string; upload: Upload; small: Upload | null }> {
+    { small = null, thumbSize = null, id = v7(), ...file }: NewFile,
+  ): Promise<Started> {
     // 同時に入れ始めても、合わせて枠を超えないように、1人ずつ順に数える。
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtextextended(${`drive.files ${file.userId}`}, 0))`,
     );
     const key = keyOf({ ...file, id });
-    const row = { ...file, smallType: small?.type ?? null, smallSize: small?.size ?? null };
+    const row = {
+      ...file,
+      smallType: small?.type ?? null,
+      smallSize: small?.size ?? null,
+      thumbSize,
+    };
     const before = await find(tx, id);
     const isSame =
       before?.uploadedAt === null &&
       (Object.keys(row) as (keyof typeof row)[]).every((name) => before[name] === row[name]);
     if (!isSame) {
       const left = this.bytesPerPerson - (await usedBy(tx, file.userId)).used;
-      if (file.size + (small?.size ?? 0) > left) throw new StorageFull(Math.max(0, left));
+      if (sizeOf(row) > left) throw new StorageFull(Math.max(0, left));
       const added = await tx
         .insert(files)
         .values({ ...row, id, key })
@@ -99,6 +114,10 @@ export class Drive {
       id,
       upload: await storage.uploadTo(key, file),
       small: small && (await storage.uploadTo(smallOf(key), small)),
+      thumb:
+        thumbSize === null
+          ? null
+          : await storage.uploadTo(thumbOf(key), { type: THUMB_TYPE, size: thumbSize }),
     };
   }
 
@@ -111,8 +130,10 @@ export class Drive {
     const sizes = await Promise.all([
       storage.sizeOf(file.key),
       file.smallSize === null ? null : storage.sizeOf(smallOf(file.key)),
+      file.thumbSize === null ? null : storage.sizeOf(thumbOf(file.key)),
     ]);
-    if (sizes[0] !== file.size || sizes[1] !== file.smallSize) return false;
+    const wanted = [file.size, file.smallSize, file.thumbSize];
+    if (wanted.some((size, index) => sizes[index] !== size)) return false;
     await db.update(files).set({ uploadedAt: new Date() }).where(eq(files.id, id));
     return true;
   }
@@ -133,6 +154,12 @@ export class Drive {
   /** 縮小版を見るためのURL。縮小版がなければ、元のファイルのもの。 */
   linkToSmall(file: Pick<StoredFile, 'id' | 'projectId' | 'shelf' | 'type' | 'smallType'>) {
     return this.at(file).linkTo(shownKey(file), { type: file.smallType ?? file.type });
+  }
+
+  /** 一覧に並べる見本を見るためのURL。見本がなければ、縮小版のもの。 */
+  linkToThumb(file: StoredFile) {
+    if (file.thumbSize === null) return this.linkToSmall(file);
+    return this.at(file).linkTo(thumbOf(keyOf(file)), { type: THUMB_TYPE });
   }
 
   /** 縮小版の中身。縮小版がなければ、元のファイル。 */
@@ -170,6 +197,7 @@ export class Drive {
         createdAt: files.createdAt,
         shelf: files.shelf,
         smallSize: files.smallSize,
+        thumbSize: files.thumbSize,
       })
       .from(files)
       .where(isNotNull(files.removedAt))
@@ -181,6 +209,7 @@ export class Drive {
       try {
         const storage = this.at(file);
         if (file.smallSize !== null) await storage.remove(smallOf(file.key));
+        if (file.thumbSize !== null) await storage.remove(thumbOf(file.key));
         await storage.remove(file.key);
         if (!file.uploadedAt && now.getTime() - file.createdAt.getTime() < DAY) continue;
         await db.delete(files).where(eq(files.id, file.id));
@@ -195,6 +224,11 @@ export class Drive {
 
 const keyOf = ({ projectId, id }: Pick<StoredFile, 'projectId' | 'id'>) => `${projectId}/${id}`;
 const smallOf = (key: string) => `${key}.small`;
+const thumbOf = (key: string) => `${key}.thumb`;
+const THUMB_TYPE = 'image/jpeg';
+/** 縮小版と見本も合わせた大きさ。 */
+export const sizeOf = (file: Pick<StoredFile, 'size' | 'smallSize' | 'thumbSize'>) =>
+  file.size + (file.smallSize ?? 0) + (file.thumbSize ?? 0);
 const shownKey = (file: Pick<StoredFile, 'projectId' | 'id' | 'smallType'>) =>
   file.smallType === null ? keyOf(file) : smallOf(keyOf(file));
 
@@ -211,6 +245,7 @@ const shown = {
   size: files.size,
   smallType: files.smallType,
   smallSize: files.smallSize,
+  thumbSize: files.thumbSize,
   createdAt: files.createdAt,
   uploadedAt: files.uploadedAt,
   trashedAt: files.trashedAt,
@@ -245,42 +280,83 @@ export const listProjectFiles = (
     )
     .orderBy(asc(files.createdAt), asc(files.id));
 
-interface Wanted {
+/** 見せてよいファイル。この人の枠にあるものと、これらのプロジェクトにあるもの。 */
+export interface Reach {
   userId: string;
-  isTrashed: boolean;
-  /** この続きから。 */
-  after: { at: Date; id: string } | null;
-  limit: number;
+  projectIds: readonly string[];
 }
 
-/** この人の枠を使っている、届いたファイル。入れたのが（ごみ箱なら、捨てたのが）新しい順。 */
-export function listFilesOf(
+export interface Wanted {
+  isTrashed: boolean;
+  shelf?: Shelf | undefined;
+  /** 「2027-01」の形の月。timeZoneは、月の変わり目を決める場所。 */
+  month?: { name: string; timeZone: string } | undefined;
+}
+
+const isWanted = ({ userId, projectIds }: Reach, { isTrashed, shelf, month }: Wanted) =>
+  and(
+    or(
+      eq(files.userId, userId),
+      projectIds.length ? inArray(files.projectId, [...projectIds]) : undefined,
+    ),
+    isNotNull(files.uploadedAt),
+    isTrashed ? isNotNull(files.trashedAt) : isNull(files.trashedAt),
+    isKept,
+    shelf && eq(files.shelf, shelf),
+    month && sql`${files.createdAt} >= ${startOf(month)}`,
+    month && sql`${files.createdAt} < ${startOf(month, 1)}`,
+  );
+
+/** 月の初めの日時。laterは、何か月あとか。 */
+const startOf = ({ name, timeZone }: { name: string; timeZone: string }, later = 0) =>
+  sql`(${`${name}-01`}::timestamp + make_interval(months => ${later})) at time zone ${timeZone}`;
+
+/** 届いたファイル。入れたのが（ごみ箱なら、捨てたのが）新しい順。afterを渡すと、その続きから。 */
+export function listFiles(
   db: Queryable,
-  { userId, isTrashed, after, limit }: Wanted,
+  reach: Reach,
+  wanted: Wanted,
+  { after, limit }: { after: { at: Date; id: string } | null; limit: number },
 ): Promise<StoredFile[]> {
-  const at = isTrashed ? files.trashedAt : files.createdAt;
+  // 続きの印は、ミリ秒までしか持たない。並べるときも、そこまでで比べる。
+  const at = sql`date_trunc('milliseconds', ${wanted.isTrashed ? files.trashedAt : files.createdAt})`;
+  const since = after && sql`${after.at.toISOString()}::timestamptz`;
   return db
     .select(shown)
     .from(files)
     .where(
       and(
-        eq(files.userId, userId),
-        isNotNull(files.uploadedAt),
-        isTrashed ? isNotNull(files.trashedAt) : isNull(files.trashedAt),
-        isKept,
-        after ? or(lt(at, after.at), and(eq(at, after.at), lt(files.id, after.id))) : undefined,
+        isWanted(reach, wanted),
+        after ? sql`(${at}, ${files.id}) < (${since}, ${after.id}::uuid)` : undefined,
       ),
     )
     .orderBy(desc(at), desc(files.id))
     .limit(limit);
 }
 
-/** この人の枠で使っている大きさ。縮小版も、ごみ箱も含む。 */
+/** ファイルを入れた月（「2027-01」の形）。新しい順。 */
+export async function listMonths(
+  db: Queryable,
+  reach: Reach,
+  wanted: Omit<Wanted, 'month'>,
+  timeZone: string,
+): Promise<string[]> {
+  const month = sql<string>`to_char(${files.createdAt} at time zone ${timeZone}, 'YYYY-MM')`;
+  const rows = await db
+    .select({ month })
+    .from(files)
+    .where(isWanted(reach, wanted))
+    .groupBy(sql`1`)
+    .orderBy(sql`1 desc`);
+  return rows.map((row) => row.month);
+}
+
+/** この人の枠で使っている大きさ。縮小版も、見本も、ごみ箱も含む。 */
 export async function usedBy(
   db: Queryable,
   userId: string,
 ): Promise<{ used: number; trashed: number }> {
-  const bytes = sql`${files.size} + coalesce(${files.smallSize}, 0)`;
+  const bytes = sql`${files.size} + coalesce(${files.smallSize}, 0) + coalesce(${files.thumbSize}, 0)`;
   const [sum] = await db
     .select({
       used: sql`coalesce(sum(${bytes}), 0)`.mapWith(Number),

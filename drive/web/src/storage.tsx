@@ -1,0 +1,80 @@
+import type { StorageUse } from '@brainoid/drive/contract';
+import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
+import { formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
+import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { driveApi, filesKey } from './api.ts';
+
+/** 1人の容量の枠と、ごみ箱を空にするところ。 */
+
+export const useStorageUse = () =>
+  useQuery({ queryKey: [...filesKey, 'use'], queryFn: driveApi.getStorageUse, staleTime: 0 });
+
+export const isNearlyFull = ({ used, limit }: StorageUse) => used > limit * 0.9;
+
+/** どれだけ使っているか。 */
+export function StorageBar() {
+  const use = useStorageUse();
+  if (!use.data) return <Notice error={use.error} onRetry={() => use.refetch()} />;
+  const { used, trashed, limit } = use.data;
+  return (
+    <div className="storage">
+      <meter min={0} max={limit} value={used} high={limit * 0.9} aria-label="使っている容量" />
+      <p>
+        {formatBytes(limit)}のうち、{formatBytes(used)}を使っています
+        {trashed > 0 && `（ごみ箱の${formatBytes(trashed)}を含む）`}
+      </p>
+      {isNearlyFull(use.data) && (
+        <p>
+          いっぱいになると、新しい画像と録音を入れられません。入っているものは、そのまま見られます。
+        </p>
+      )}
+    </div>
+  );
+}
+
+const GB = 1024 ** 3;
+const gigabytes = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
+export const formatBytes = (bytes: number) =>
+  bytes >= GB ? `${gigabytes.format(bytes / GB)}GB` : formatMegabytes(bytes);
+
+/** 自分が入れたものだけを、完全に消す。 */
+export function EmptyTrash() {
+  const queries = useQueryClient();
+  const trashed = useStorageUse().data?.trashed ?? 0;
+  const [isAsking, setAsking] = useState(false);
+  const empty = useMutation({
+    mutationFn: driveApi.emptyTrash,
+    onSuccess: async () => {
+      setAsking(false);
+      await queries.invalidateQueries({ queryKey: filesKey });
+    },
+  });
+  if (!trashed) return null;
+  return (
+    <>
+      <button type="button" className="danger" onClick={() => setAsking(true)}>
+        ごみ箱を空にする
+      </button>
+      {isAsking && (
+        <Confirm
+          title="ごみ箱を空にしますか？"
+          action="完全に消す"
+          pending={empty.isPending}
+          error={empty.error}
+          onConfirm={() => empty.mutate()}
+          onClose={() => {
+            setAsking(false);
+            empty.reset();
+          }}
+        >
+          <p>
+            {formatBytes(trashed)}が空きます。消した画像は、元に戻せません。
+            ほかの人が入れたものは、残ります。
+          </p>
+        </Confirm>
+      )}
+    </>
+  );
+}

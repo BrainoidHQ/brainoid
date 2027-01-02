@@ -1,5 +1,6 @@
 import { noteKey } from '@brainoid/contract';
 import { fileIdOf } from '@brainoid/document';
+import { driveUrl } from '@brainoid/shared-web/urls.ts';
 import { createContext, type ReactNode, useContext } from 'react';
 import { Link } from 'react-router';
 import { linkPath } from '../links.ts';
@@ -24,10 +25,10 @@ export function NoteLink({ slug, title, children }: NoteLinkProps) {
   return path ? <Link to={path}>{children}</Link> : children;
 }
 
-/** URLへのリンク。入れたファイルなら、ファイルの画面を開く。一般公開したノートでは、あることだけを文字で見せる。 */
+/** URLへのリンク。入れたファイルなら、Driveのファイルの画面を開く。一般公開したノートでは、あることだけを文字で見せる。 */
 export function UrlLink({ url, children }: { url: string; children: ReactNode }) {
   const isPublic = useContext(PublicLinks) !== null;
-  if (fileIdOf(url)) return isPublic ? children : <Link to={url}>{children}</Link>;
+  if (fileIdOf(url)) return isPublic ? children : <a href={driveUrl(url)}>{children}</a>;
   return (
     <a href={url} target="_blank" rel="noreferrer">
       {children}

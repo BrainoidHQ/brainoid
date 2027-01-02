@@ -162,7 +162,7 @@ it('だれがしたかを、利用者の番号で残す', async () => {
 it('画面のファイルも、入口を通った人にだけ渡す。動いているかだけは、だれにでも答える', async () => {
   const dist = await mkdtemp(join(tmpdir(), 'brainoid-dist-'));
   try {
-    for (const name of ['index', 'account', 'admin']) {
+    for (const name of ['index', 'account', 'drive', 'admin']) {
       await writeFile(join(dist, `${name}.html`), name);
     }
     const app = startAdmin({ WEB_DIST: dist });

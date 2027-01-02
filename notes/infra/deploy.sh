@@ -25,13 +25,20 @@ for service in "$name" "$name-sync" "$name-worker" "$admin"; do
     jq --raw-output '[.. | strings | scan("[a-z0-9.-]+\\.run\\.app")] | unique[] | "::add-mask::\(.)"'
 done
 
-# Accountも、Notesと同じサービスが受ける。住所は、Terraformがサービスに渡した値をそのまま使う。
-account_url=$(gcloud run services describe "$name" "${flags[@]}" --format json |
-  jq --raw-output '.spec.template.spec.containers[0].env[] | select(.name == "ACCOUNT_URL").value')
-if [[ -z "$account_url" ]]; then
-  echo "::error::$name に ACCOUNT_URL がありません。先に、構成（infra/terraform）を反映してください"
-  exit 1
-fi
+# AccountとDriveも、Notesと同じサービスが受ける。住所は、Terraformがサービスに渡した値をそのまま使う。
+# address_of <設定の名前>
+address_of() {
+  local url
+  url=$(gcloud run services describe "$name" "${flags[@]}" --format json |
+    jq --raw-output --arg name "$1" '.spec.template.spec.containers[0].env[] | select(.name == $name).value')
+  if [[ -z "$url" ]]; then
+    echo "::error::$name に $1 がありません。先に、構成（infra/terraform）を反映してください" >&2
+    return 1
+  fi
+  echo "$url"
+}
+account_url=$(address_of ACCOUNT_URL)
+drive_url=$(address_of DRIVE_URL)
 
 # answers <URL>：いま出した版が応答するか
 answers() {
@@ -45,11 +52,11 @@ answers() {
 }
 
 # point <サービス> <版> <割合の指定>：使う人を、その版に向ける。
-# 独自ドメインがなければ、Accountの住所は、版に付けた account という札で決まる。Notesと必ず同じ版に付ける。
+# 独自ドメインがなければ、AccountとDriveの住所は、版に付けた account と drive という札で決まる。Notesと必ず同じ版に付ける。
 point() {
   local tags=()
   if [[ "$1" == "$name" && "$account_url" == https://account---* ]]; then
-    tags=(--update-tags "account=$2")
+    tags=(--update-tags "account=$2,drive=$2")
   fi
   gcloud run services update-traffic "$1" "$3" "${tags[@]}" "${flags[@]}"
 }
@@ -90,5 +97,5 @@ if curl --silent --max-time 30 "$admin_url/api/health" | grep -qF '"ok":true'; t
   echo "::error::$admin が、入口を通らずに返事をしました"
   roll_back
 fi
-release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready"
+release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready" "$drive_url/api/ready"
 echo "配備しました: $VERSION"

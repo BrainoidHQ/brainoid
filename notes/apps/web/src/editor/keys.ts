@@ -19,6 +19,7 @@ import {
   iconLink,
   imageSource,
 } from '@brainoid/document';
+import { imagesIn } from '@brainoid/drive-web/shrink.ts';
 import { DRAG_DROP_PASTE } from '@lexical/rich-text';
 import type { YCollabBinding } from '@lexical/y';
 import {
@@ -57,7 +58,6 @@ import {
   REMOVE_TEXT_COMMAND,
   UNDO_COMMAND,
 } from 'lexical';
-import { imagesIn } from '../images/shrink.ts';
 import type { AskedLine } from './ask-watch.ts';
 import { readPastedTable } from './pasted-table.ts';
 import { $deleteInCell, $moveInColumn } from './table-keys.ts';

@@ -1,6 +1,6 @@
 import { fileIdOf } from '@brainoid/document';
+import { driveUrl } from '@brainoid/shared-web/urls.ts';
 import { type ReactNode, useContext, useState } from 'react';
-import { Link } from 'react-router';
 import { reportBroken, type Shown, useImage } from '../images/images.ts';
 import { PublicLinks } from './note-link.tsx';
 
@@ -34,16 +34,16 @@ interface PictureProps {
   alt: string;
 }
 
-/** ノートに書かれた画像。入れた画像は、押すとファイルの画面を開く。 */
+/** ノートに書かれた画像。入れた画像は、押すと、Driveのファイルの画面を開く。 */
 export function Picture({ slug, url, alt }: PictureProps) {
   const isPublic = useContext(PublicLinks) !== null;
   const id = fileIdOf(url);
   if (!id) return <OutsidePicture url={url} alt={alt} />;
   if (isPublic) return <OutsidePicture url={publicImage(slug, id)} alt={alt} />;
   return (
-    <Link className="picture" to={url}>
+    <a className="picture" href={driveUrl(url)}>
       <StoredImage slug={slug} id={id} alt={alt || '画像'} />
-    </Link>
+    </a>
   );
 }
 

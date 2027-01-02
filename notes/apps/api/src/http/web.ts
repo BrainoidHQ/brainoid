@@ -6,7 +6,7 @@ import { AppError } from './errors.ts';
 
 /** 決まったURLで配るファイル。 */
 const FILES = ['/favicon.svg', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png'];
-type Page = 'index.html' | 'account.html' | 'admin.html';
+export type Page = 'index.html' | 'account.html' | 'admin.html' | 'drive.html';
 
 /**
  * 画面のファイルを配る。APIと同じイメージに入れるので、画面とAPIの版がずれず、
@@ -24,6 +24,7 @@ export function serveWeb<E extends Env>(
     'index.html': read('index.html'),
     'account.html': read('account.html'),
     'admin.html': read('admin.html'),
+    'drive.html': read('drive.html'),
   };
 
   app.use(

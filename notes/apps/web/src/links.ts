@@ -1,8 +1,7 @@
-import { FILES_PATH, notePath, projectPath } from '@brainoid/shared-web/links.ts';
+import { notePath, projectPath } from '@brainoid/shared-web/links.ts';
 
 /** ほかの製品の画面や、共通の部品からも開く場所。 */
 export {
-  FILES_PATH,
   notePath,
   previewPath,
   projectPath,
@@ -28,7 +27,8 @@ export const chatPath = (slug: string, chatId?: string) =>
 export const historyPath = (slug: string, noteId: string) =>
   `${projectPath(slug)}/history/${noteId}`;
 
-export const TRASH_PATH = `${FILES_PATH}?in=trash`;
+/** 入れた画像と録音。本文には、この下の番号で書いてある。見る画面はDriveにあり、開くとそこへ移る。 */
+export const FILES_PATH = '/files';
 
 /** 上の previewPath で開いたか。 */
 export const isPreview = (search: string) => new URLSearchParams(search).get('view') === 'public';

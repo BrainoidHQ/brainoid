@@ -1,7 +1,8 @@
 import { Link } from 'react-router';
 import { usesBalance } from '../ai.ts';
 import { ApiError, Explained } from '../api.ts';
-import { BALANCE_PATH, FILES_PATH } from '../links.ts';
+import { BALANCE_PATH } from '../links.ts';
+import { driveUrl } from '../urls.ts';
 
 interface NoticeProps {
   error: unknown;
@@ -19,7 +20,7 @@ export function Notice({ error, onRetry }: NoticeProps) {
         <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りを見る'}</Link>
       )}
       {error instanceof ApiError && error.code === 'storage_full' && (
-        <Link to={FILES_PATH}>容量を空ける</Link>
+        <a href={driveUrl()}>Driveで容量を空ける</a>
       )}
       {onRetry && (
         <button type="button" onClick={onRetry}>

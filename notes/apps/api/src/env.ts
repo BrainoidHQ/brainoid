@@ -1,4 +1,4 @@
-import { SIGN_IN_PROVIDERS } from '@brainoid/account/contract';
+import { type Product, SIGN_IN_PROVIDERS } from '@brainoid/account/contract';
 import { type Terms, termsVersionSchema } from '@brainoid/contract';
 import type { DriveSettings } from '@brainoid/drive';
 import { z } from 'zod';
@@ -165,6 +165,7 @@ const serverSchema = askingSchema.extend({
   /** 製品ごとの住所。1つのサーバーが、どの住所に来たかを見て、どの製品として答えるかを決める（http/places.ts）。 */
   APP_URL: address.default('http://localhost:5173'),
   ACCOUNT_URL: address.default('http://account.localhost:5173'),
+  DRIVE_URL: address.default('http://drive.localhost:5173'),
   PORT: z.coerce.number().int().default(8080),
   LOG_LEVEL: z.string().default('info'),
   APP_VERSION: z.string().default('dev'),
@@ -202,6 +203,7 @@ const adminSchema = askingSchema.extend({
     NODE_ENV: true,
     APP_URL: true,
     ACCOUNT_URL: true,
+    DRIVE_URL: true,
     PORT: true,
     APP_VERSION: true,
     ADMIN_EMAILS: true,
@@ -277,14 +279,25 @@ export function parseAdminEnv(source: NodeJS.ProcessEnv): AdminEnv {
   return env;
 }
 
+/** 製品ごとの住所。 */
+export const urlsOf = (
+  env: Pick<ServerEnv, 'APP_URL' | 'ACCOUNT_URL' | 'DRIVE_URL'>,
+): Record<Product, string> => ({
+  notes: env.APP_URL,
+  account: env.ACCOUNT_URL,
+  drive: env.DRIVE_URL,
+});
+
 /** cookieは住所ごとに分かれる。住所が同じだと分けられず、httpだと、途中で読まれてしまう。 */
 function withSafeAddresses(env: ServerEnv): ServerEnv {
-  const urls = [env.APP_URL, env.ACCOUNT_URL].map((value) => new URL(value));
+  const urls = Object.values(urlsOf(env)).map((value) => new URL(value));
   if (new Set(urls.map(({ host }) => host)).size < urls.length) {
-    throw new Error('APP_URL と ACCOUNT_URL には、別々の住所を入れてください');
+    throw new Error('APP_URL、ACCOUNT_URL、DRIVE_URL には、別々の住所を入れてください');
   }
   if (env.NODE_ENV === 'production' && urls.some(({ protocol }) => protocol !== 'https:')) {
-    throw new Error('本番環境では、APP_URL と ACCOUNT_URL に、httpsの住所を入れてください');
+    throw new Error(
+      '本番環境では、APP_URL、ACCOUNT_URL、DRIVE_URL に、httpsの住所を入れてください',
+    );
   }
   return env;
 }

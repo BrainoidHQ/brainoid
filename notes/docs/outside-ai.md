@@ -85,7 +85,7 @@ The code is in `account/core/src/connections`, `apps/api/src/http/oauth.ts`, `ap
 
 ## Trying it on your machine
 
-Apps on the web, such as claude.ai, cannot reach your machine. Use an app that runs on it. Programs other than browsers often cannot open `account.localhost`, so first add the line in [Two addresses on your machine](development.md#two-addresses-on-your-machine) to `/etc/hosts`. Then, with Claude Code for example:
+Apps on the web, such as claude.ai, cannot reach your machine. Use an app that runs on it. Programs other than browsers often cannot open `account.localhost`, so first add the line in [Addresses on your machine](development.md#addresses-on-your-machine) to `/etc/hosts`. Then, with Claude Code for example:
 
 ```sh
 claude mcp add --transport http brainoid http://localhost:5173/mcp

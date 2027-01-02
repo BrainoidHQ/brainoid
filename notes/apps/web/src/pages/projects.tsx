@@ -5,9 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.ts';
-import { serverHasFiles } from '../images/available.ts';
-import { FILES_PATH, projectPath, SAVE_PATH } from '../links.ts';
-import { StorageBar } from './files.tsx';
+import { projectPath, SAVE_PATH } from '../links.ts';
 
 /** 使っているプロジェクト。削除したものと、プロジェクトによらない使い方も、下に置く。 */
 export function ProjectsPage() {
@@ -42,15 +40,6 @@ export function ProjectsPage() {
           <Link to={SAVE_PATH}>使い始める方法</Link>
         </p>
       </section>
-      {serverHasFiles() && (
-        <section>
-          <h2>画像と録音の容量</h2>
-          <StorageBar />
-          <p>
-            <Link to={FILES_PATH}>入れた画像と録音を見る</Link>
-          </p>
-        </section>
-      )}
     </>
   );
 }

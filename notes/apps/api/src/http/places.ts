@@ -1,9 +1,9 @@
 import { findLogin, LOGIN_DAYS, type Login } from '@brainoid/account';
-import { PERSON_HEADER, type Product } from '@brainoid/account/contract';
+import { PERSON_HEADER, PRODUCTS, type Product } from '@brainoid/account/contract';
 import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import type { Queryable } from '../db/client.ts';
-import type { ServerEnv } from '../env.ts';
+import { type ServerEnv, urlsOf } from '../env.ts';
 import { AppError } from './errors.ts';
 
 /**
@@ -29,15 +29,13 @@ export function isOwnPage(c: Context, home: URL): boolean {
 }
 
 export function createPlaces(
-  env: Pick<ServerEnv, 'APP_URL' | 'ACCOUNT_URL' | 'SIGN_IN_PROVIDERS'>,
+  env: Pick<ServerEnv, 'APP_URL' | 'ACCOUNT_URL' | 'DRIVE_URL' | 'SIGN_IN_PROVIDERS'>,
 ) {
-  const urls: Record<Product, URL> = {
-    notes: new URL(env.APP_URL),
-    account: new URL(env.ACCOUNT_URL),
-  };
-  const products = new Map(
-    Object.entries(urls).map(([product, { host }]) => [host, product as Product]),
-  );
+  const addresses = urlsOf(env);
+  const urls = Object.fromEntries(
+    PRODUCTS.map((product) => [product, new URL(addresses[product])]),
+  ) as Record<Product, URL>;
+  const products = new Map(PRODUCTS.map((product) => [urls[product].host, product]));
   // 手元の開発ではhttpなので、httpsでしか使えない印は付けられない。本番では、必ずhttps（env.ts）。
   const isSecure = Object.values(urls).every(({ protocol }) => protocol === 'https:');
   const prefix = isSecure ? ({ prefix: 'host' } as const) : {};

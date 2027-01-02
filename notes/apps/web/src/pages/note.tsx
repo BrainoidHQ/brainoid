@@ -7,9 +7,11 @@ import {
   type ProjectSummary,
 } from '@brainoid/contract';
 import { fileUrl, linkStored, noteFileName, type Peer } from '@brainoid/document';
+import { chooseImages } from '@brainoid/drive-web/sending.ts';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { openDriveUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
@@ -17,7 +19,6 @@ import { canAsk, canRecord, keepsRecordings } from '../ai.ts';
 import { api } from '../api.ts';
 import { KindPicker } from '../editor/kind-picker.tsx';
 import { type InsertImages, NoteBody } from '../editor/note-body.tsx';
-import { chooseImages } from '../images/images.ts';
 import { connectionsKey, historyPath, notePath, projectPath, WANTS_NEW } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { saveFile } from '../parts/download.ts';
@@ -367,9 +368,8 @@ function NoteMenu({ project, note, onRecord, onImages, onChanged }: NoteMenuProp
   const save = useMutation({
     mutationFn: async () => {
       // ほかの道具で開いても、画像の場所をたどれるようにする。
-      const markdown = linkStored(
-        await api.getMarkdown(slug, note.id),
-        (id) => location.origin + fileUrl(id),
+      const markdown = linkStored(await api.getMarkdown(slug, note.id), (id) =>
+        openDriveUrl(fileUrl(id)),
       );
       saveFile(new Blob([markdown], { type: 'text/markdown' }), noteFileName(note.title));
     },

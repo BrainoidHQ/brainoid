@@ -175,14 +175,22 @@ describe('設定と入口', () => {
   });
 
   it('本番では、製品ごとに別々の、httpsの住所が要る', () => {
-    const read = (APP_URL?: string, ACCOUNT_URL?: string, NODE_ENV = 'production') =>
-      parseServerEnv({ ...base, NODE_ENV, APP_URL, ACCOUNT_URL });
-    expect(() => read()).toThrow('https');
-    expect(() => read('https://notes.example.com')).toThrow('https');
-    expect(() => read('https://a.example.com', 'https://a.example.com/account')).toThrow('別々');
-    expect(() => read('http://localhost:1', 'http://localhost:1', 'development')).toThrow('別々');
-    read('https://notes.example.com', 'https://account.example.com');
-    read('http://localhost:1', 'http://account.localhost:1', 'development');
+    const read = (urls: Record<string, string>, NODE_ENV = 'production') =>
+      parseServerEnv({ ...base, NODE_ENV, ...urls });
+    const real = {
+      APP_URL: 'https://notes.example.com',
+      ACCOUNT_URL: 'https://account.example.com',
+      DRIVE_URL: 'https://drive.example.com',
+    };
+    read(real);
+    read({ APP_URL: 'http://localhost:1' }, 'development');
+    expect(() => read({})).toThrow('https');
+    for (const name of Object.keys(real)) {
+      expect(() => read({ ...real, [name]: 'http://x.example.com' }), name).toThrow('https');
+    }
+    expect(() => read({ ...real, DRIVE_URL: `${real.APP_URL}/drive` })).toThrow('別々');
+    const one = { APP_URL: 'http://localhost:1', ACCOUNT_URL: 'http://localhost:1' };
+    expect(() => read(one, 'development')).toThrow('別々');
   });
 
   it('ログインに使えるサービスは、何も書かなければGoogleだけ。知らない名前では起動しない', () => {

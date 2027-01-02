@@ -1,9 +1,10 @@
 import type { Me } from '@brainoid/contract';
 import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
-import { accountUrl } from '@brainoid/shared-web/urls.ts';
+import { accountUrl, driveUrl } from '@brainoid/shared-web/urls.ts';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, matchPath, useMatch, useNavigate, useSearchParams } from 'react-router';
 import { canAsk } from '../ai.ts';
+import { serverHasFiles } from '../images/available.ts';
 import { chatPath, newNotePath, searchPath } from '../links.ts';
 import { Avatar } from '../parts/avatar.tsx';
 import { useProject } from './in-project.tsx';
@@ -16,7 +17,15 @@ export function TopBar({ me }: { me: Me }) {
       <Link to="/" className="wordmark">
         <Logo />
       </Link>
-      {slug && <ProjectTools key={slug} slug={slug} />}
+      {slug ? (
+        <ProjectTools key={slug} slug={slug} />
+      ) : (
+        serverHasFiles() && (
+          <a className="button" href={driveUrl()}>
+            Driveを開く
+          </a>
+        )
+      )}
       <a href={accountUrl()} aria-label="アカウント" title={me.displayName}>
         <Avatar name={me.displayName} photoUrl={me.photoUrl} />
       </a>

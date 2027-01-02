@@ -1,11 +1,9 @@
-import type { Upload } from '@brainoid/drive/contract';
+import { FILE_BYTES_MAX, type Upload } from '@brainoid/drive/contract';
 import { z } from 'zod';
 import type { ReplyProblem } from './index.ts';
 
 /** 録音から議事録を作るための、画面とサーバーの約束。 */
 
-/** 1つのファイルの大きさ。Driveに入れるファイルと、同じ上限にする。 */
-export const FILE_BYTES_MAX = 200 * 1024 * 1024;
 /** 1つの録音の長さ。これより長いと、1回の仕事の時間に収まらない。 */
 export const RECORDING_SECONDS_MAX = 4 * 60 * 60;
 /** 議事録を書くノートの型。最初から用意してあるクラスの1つ。 */

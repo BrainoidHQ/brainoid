@@ -9,9 +9,8 @@ import type {
   PublicNoteList,
   StartedImage,
   StorageUse,
-  StoredFileDetail,
-  StoredFileList,
 } from '@brainoid/contract';
+import type { FileHome, StoredFileDetail, StoredFileList } from '@brainoid/drive/contract';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { appendUpdate } from '../src/notes/content.ts';
@@ -90,9 +89,16 @@ const own = (who: Person, where = '') =>
   ok(call<StoredFileList>(who, 'GET', `/files${where && `?in=${where}`}`));
 const use = (who: Person) => ok(call<StorageUse>(who, 'GET', '/files/use'));
 const detail = (who: Person, n: number) => call<StoredFileDetail>(who, 'GET', `/files/${idOf(n)}`);
-const trash = (who: Person, n: number) => call(who, 'PUT', `/files/${idOf(n)}/trash`);
-const restore = (who: Person, n: number) => call(who, 'DELETE', `/files/${idOf(n)}/trash`);
+const trash = (who: Person, ...ns: number[]) =>
+  call(who, 'POST', '/files/trash', { ids: ns.map(idOf) });
+const restore = (who: Person, ...ns: number[]) =>
+  call(who, 'POST', '/files/restore', { ids: ns.map(idOf) });
 const userIdOf = async (who: Person) => (await ok(call<Me>(who, 'POST', '/session'))).id;
+/** Driveから、ノートを開くときの住所。 */
+const linkTo = (title: string) => ({
+  title,
+  path: `/projects/${slug}/notes/${encodeURIComponent(title)}`,
+});
 const contents = async () =>
   (await database.pool.query('select id from drive.files order by id')).rows.map(({ id }) => id);
 
@@ -121,7 +127,7 @@ describe('画像を入れる', () => {
     expect((await rawRequest(shown.url)).headers.get('Content-Type')).toBe('image/webp');
 
     const file = await ok(detail(bob, 1));
-    expect(file).toMatchObject({ name: '写真1.jpg', kind: 'image', notes: [], mayTrash: false });
+    expect(file).toMatchObject({ name: '写真1.jpg', kind: 'image', links: [], mayTrash: false });
     expect(await readUrl(file.url)).toBe(PHOTO);
     const saved = await rawRequest(file.downloadUrl);
     expect(saved.headers.get('Content-Disposition')).toContain('attachment; filename*=UTF-8');
@@ -206,9 +212,9 @@ describe('ノートに入れた画像', () => {
     const url = await add(alice, 1);
     const note = await write('旅', `表紙:: ![](${url})`);
     await write('計画', `[写真](${url})`);
-    expect((await ok(detail(bob, 1))).notes).toEqual(['旅', '計画']);
+    expect((await ok(detail(bob, 1))).links).toEqual([linkTo('旅'), linkTo('計画')]);
     await ok(call(alice, 'DELETE', `${root}/notes/${note.id}`));
-    expect((await ok(detail(bob, 1))).notes).toEqual(['計画']);
+    expect((await ok(detail(bob, 1))).links).toEqual([linkTo('計画')]);
     expect(await stateOf(1)).toBe('ready');
   });
 
@@ -216,7 +222,7 @@ describe('ノートに入れた画像', () => {
     const other = await createBlankProject(carol, 'Other');
     await add(carol, 1, `/projects/${other.slug}`);
     await write('秘密', `![](/files/${idOf(1)})`);
-    expect((await ok(detail(carol, 1))).notes).toEqual([]);
+    expect((await ok(detail(carol, 1))).links).toEqual([]);
   });
 });
 
@@ -305,7 +311,7 @@ describe('容量の枠', () => {
     expect(await stateOf(1, bob)).toBe('trashed');
     expect((await own(alice)).files.map(({ name }) => name)).toEqual(['写真2.jpg']);
     const [trashed] = (await own(alice, 'trash')).files;
-    expect(trashed).toMatchObject({ name: '写真1.jpg', notes: ['旅'] });
+    expect(trashed).toMatchObject({ name: '写真1.jpg', links: [linkTo('旅')] });
     const days = (Date.parse(trashed?.purgeAt ?? '') - Date.now()) / DAY;
     expect(Math.round(days)).toBe(30);
     expect(await use(alice)).toMatchObject({ used: 2 * size, trashed: size });
@@ -324,6 +330,9 @@ describe('容量の枠', () => {
     await add(bob, 2);
     await expectError(trash(bob, 1), 403, 'forbidden');
     await expectError(trash(carol, 1), 404, 'not_found');
+    // 1つでもできなければ、どれも動かさない。
+    await expectError(trash(bob, 2, 1), 403, 'forbidden');
+    expect((await own(bob, 'trash')).files).toEqual([]);
     await ok(trash(alice, 2));
     expect((await own(bob, 'trash')).files).toHaveLength(1);
     // ほかの人のごみ箱までは、空にしない。
@@ -355,6 +364,140 @@ describe('容量の枠', () => {
   });
 });
 
+describe('Driveの一覧', () => {
+  const names = ({ files }: StoredFileList) => files.map(({ name }) => name);
+  const list = async (who: Person, query: Record<string, string> = {}) =>
+    names(await ok(call(who, 'GET', `/files?${new URLSearchParams(query)}`)));
+  const months = (who: Person, query: Record<string, string> = {}) =>
+    ok(call<string[]>(who, 'GET', `/files/months?${new URLSearchParams(query)}`));
+  const setTime = (n: number, time: string) =>
+    database.pool.query('update drive.files set created_at = $2 where id = $1', [idOf(n), time]);
+
+  it('参加しているプロジェクトのファイルが、だれが入れたものでも並ぶ', async () => {
+    await add(alice, 1);
+    await add(bob, 2);
+    await ok(start(alice, 3));
+    const other = await createBlankProject(carol, 'Other');
+    await add(carol, 4, `/projects/${other.slug}`);
+    expect(await list(alice)).toEqual(['写真2.jpg', '写真1.jpg']);
+    expect(await list(bob)).toEqual(['写真2.jpg', '写真1.jpg']);
+    expect(await list(carol)).toEqual(['写真4.jpg']);
+    const { files } = await own(bob);
+    expect(files.map(({ mayTrash }) => mayTrash)).toEqual([true, false]);
+    expect(files[0]?.project).toEqual({ slug, name: 'Notes' });
+  });
+
+  it('ごみ箱には、自分が元に戻せるものだけが並ぶ', async () => {
+    await add(alice, 1);
+    await add(bob, 2);
+    await ok(trash(alice, 1, 2));
+    expect(await list(alice, { in: 'trash' })).toEqual(['写真2.jpg', '写真1.jpg']);
+    expect(await list(bob, { in: 'trash' })).toEqual(['写真2.jpg']);
+    expect(await list(bob)).toEqual([]);
+    await ok(restore(alice, 1, 2));
+    expect(await list(bob)).toEqual(['写真2.jpg', '写真1.jpg']);
+  });
+
+  it('種類と、見ている人の時間帯での月で絞れる', async () => {
+    await add(alice, 1);
+    await add(alice, 2);
+    await setTime(1, '2026-11-30T14:59:00Z');
+    await setTime(2, '2026-11-30T15:00:00Z');
+    const timeZone = 'Asia/Tokyo';
+    expect(await months(alice, { timeZone })).toEqual(['2026-12', '2026-11']);
+    expect(await months(alice)).toEqual(['2026-11']);
+    expect(await months(alice, { timeZone, kind: 'recording' })).toEqual([]);
+    expect(await months(alice, { timeZone, in: 'trash' })).toEqual([]);
+    expect(await list(alice, { timeZone, month: '2026-12' })).toEqual(['写真2.jpg']);
+    expect(await list(alice, { timeZone, month: '2026-11', kind: 'image' })).toEqual(['写真1.jpg']);
+    expect(await list(alice, { kind: 'recording' })).toEqual([]);
+    for (const wrong of [
+      { month: '2026-13' },
+      { kind: 'pdf' },
+      { in: 'everywhere' },
+      { timeZone: '+09:00', month: '2026-12' },
+      { timeZone: "x'; drop", month: '2026-12' },
+    ]) {
+      const query = new URLSearchParams(wrong as unknown as Record<string, string>);
+      await expectError(call(alice, 'GET', `/files?${query}`), 400, 'bad_request');
+    }
+  });
+
+  it('どのノートにもつながっていないものだけを、続きまで探せる', async () => {
+    const shown = await add(alice, 1);
+    await add(alice, 2);
+    const note = await write('旅', `![](${shown})`);
+    expect(await list(alice, { in: 'unlinked' })).toEqual(['写真2.jpg']);
+    await ok(call(alice, 'DELETE', `${root}/notes/${note.id}`));
+    expect(await list(alice, { in: 'unlinked' })).toEqual(['写真2.jpg', '写真1.jpg']);
+
+    // つながっているものが、どれだけ間に挟まっていても、その先まで読める。
+    const userId = await userIdOf(alice);
+    const many = await write('たくさん', '');
+    await database.pool.query(
+      `with added as (
+         insert into drive.files (id, project_id, user_id, shelf, name, type, size, key, created_at, uploaded_at)
+         select ('0198c0de-0000-7000-9000-' || lpad(n::text, 12, '0'))::uuid,
+           (select id from projects where slug = $2), $1, 'images', n::text, 'image/png', 1, n::text,
+           now() + make_interval(secs => n), now()
+         from generate_series(1, 1300) n returning id, name
+       )
+       insert into note_files (note_id, file_id, is_shown) select $3, id, true from added where name::int % 650 <> 0`,
+      [userId, slug, many.id],
+    );
+    const found: string[] = [];
+    let after: string | null = '';
+    while (after !== null) {
+      const page: StoredFileList = await ok(
+        call(alice, 'GET', `/files?${new URLSearchParams({ in: 'unlinked', after })}`),
+      );
+      found.push(...names(page));
+      after = page.next;
+    }
+    expect(found).toEqual(['1300', '650', '写真2.jpg', '写真1.jpg']);
+  });
+
+  it('一覧用の見本を送ってあれば、それを見せる。なければ、縮小版を見せる', async () => {
+    const SAMPLE = '見本';
+    const { upload, small, thumb } = await ok(
+      start(alice, 1, { thumbSize: Buffer.byteLength(SAMPLE) }),
+    );
+    if (!small || !thumb) throw new Error('送り先がありません');
+    await put(upload, PHOTO);
+    await put(small, SMALL);
+    await expectError(finish(alice, 1), 400, 'bad_request');
+    await put(thumb, SAMPLE);
+    await ok(finish(alice, 1));
+    await add(alice, 2);
+    const [second, first] = (await own(alice)).files;
+    expect(await readUrl(first?.thumbUrl ?? '')).toBe(SAMPLE);
+    expect(await readUrl(second?.thumbUrl ?? '')).toBe(SMALL);
+    expect(first?.size).toBe(Buffer.byteLength(PHOTO + SMALL + SAMPLE));
+    expect((await use(alice)).used).toBe((first?.size ?? 0) + (second?.size ?? 0));
+    await ok(trash(alice, 1));
+    await ok(call(alice, 'DELETE', '/files/trash'));
+    expect((await rawRequest(first?.thumbUrl ?? '')).status).toBe(404);
+  });
+
+  it('選んだプロジェクトに、直接入れられる', async () => {
+    const other = await createBlankProject(carol, 'Other');
+    expect(await ok(call<FileHome[]>(bob, 'GET', '/files/homes'))).toEqual([
+      { slug, name: 'Notes', memberCount: 2 },
+    ]);
+    const put1 = (who: Person, project: string) =>
+      call<StartedImage>(who, 'POST', '/files', { ...inputOf(1), project });
+    await expectError(put1(bob, other.slug), 404, 'not_found');
+    const { upload, small } = await ok(put1(bob, slug));
+    await put(upload, PHOTO);
+    await put(small as StartedImage['upload'], SMALL);
+    await expectError(call(alice, 'POST', `/files/${idOf(1)}/finish`), 404, 'not_found');
+    await ok(call(bob, 'POST', `/files/${idOf(1)}/finish`));
+    expect(await list(alice, { in: 'unlinked' })).toEqual(['写真1.jpg']);
+    expect(await ok(detail(alice, 1))).toMatchObject({ links: [], owner: { isMe: false } });
+    expect(await ok(detail(bob, 1))).toMatchObject({ owner: { isMe: true } });
+  });
+});
+
 describe('人やプロジェクトがいなくなる', () => {
   it('抜けた人の画像は残り、所有者の枠に移る', async () => {
     await add(bob, 1);
@@ -380,8 +523,13 @@ describe('人やプロジェクトがいなくなる', () => {
     await add(alice, 1);
     await add(alice, 2);
     await add(bob, 3);
+    await write('旅', `![](/files/${idOf(1)})`);
     await ok(call(alice, 'DELETE', root));
-    expect((await own(alice)).files.map(({ project }) => project)).toEqual([null, null]);
+    const left = (await own(alice)).files;
+    expect(left.map(({ project, links }) => ({ project, links }))).toEqual([
+      { project: null, links: [] },
+      { project: null, links: [] },
+    ]);
     await expectError(detail(bob, 1), 404, 'not_found');
     await ok(trash(alice, 1));
     await ok(call(alice, 'DELETE', '/files/trash'));

@@ -28,12 +28,12 @@ export function Agreement({ leaving, onAgreed }: AgreementProps) {
   const title = isMember ? '新しい利用規約への同意' : '利用規約への同意';
   return (
     <main className="door">
-      <title>{`${title} | Brainoid Notes`}</title>
+      <title>{`${title} | Brainoid`}</title>
       <h1>{title}</h1>
       {terms ? (
         <>
           <p>
-            Brainoid Notesを{isMember ? '使い続ける' : '使う'}には、
+            Brainoidを{isMember ? '使い続ける' : '使う'}には、
             <TermsLinks terms={terms} />
             への同意が必要です。{formatDay(terms.version)}の版です。
           </p>

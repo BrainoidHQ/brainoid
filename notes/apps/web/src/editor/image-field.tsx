@@ -1,8 +1,8 @@
 import { $insertImage, imageText } from '@brainoid/document';
+import { chooseImages } from '@brainoid/drive-web/sending.ts';
+import { imagesIn } from '@brainoid/drive-web/shrink.ts';
 import type { LexicalEditor } from 'lexical';
 import { type FormEvent, useRef, useState } from 'react';
-import { chooseImages } from '../images/images.ts';
-import { imagesIn } from '../images/shrink.ts';
 
 interface ImageFieldProps {
   editor: LexicalEditor;

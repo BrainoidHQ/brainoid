@@ -164,6 +164,7 @@ describe('1つのログインで、どの製品にも入る', () => {
       {
         APP_URL: 'https://notes.example.com',
         ACCOUNT_URL: 'https://account.example.com',
+        DRIVE_URL: 'https://drive.example.com',
       },
     );
     const { headers: real } = await secure.request('https://account.example.com/api/login', {
@@ -317,6 +318,24 @@ describe('ログインの途中を、横から使わせない', () => {
     const moved = browser.cookies.get(String(notes))?.get('brainoid-login') ?? '';
     browser.cookies.get(String(account))?.set('brainoid-login', moved);
     expect(await browser.who('account')).toBeNull();
+  });
+
+  it('ファイルを見て片付けるのは、Driveの画面だけ。Driveのログインでは、ノートを読めない', async () => {
+    const browser = new Browser();
+    await browser.enter(alice);
+    await browser.post('notes', '/session');
+    await browser.visit(`${URLS.drive}/api/login/start?to=/`);
+    expect(await browser.who('drive')).toBe(alice.uid);
+    expect(await browser.get('drive', '/files')).toEqual({ files: [], next: null });
+    expect(await codeOf(await browser.send(`${URLS.notes}/api/files`))).toEqual([404, 'not_found']);
+    // 容量だけは、取り込む前に確かめるので、Notesからも読める。
+    expect((await browser.send(`${URLS.notes}/api/files/use`)).status).toBe(200);
+    for (const path of ['/projects', '/login/devices', '/account/withdrawal']) {
+      expect(await codeOf(await browser.send(`${URLS.drive}/api${path}`))).toEqual([
+        404,
+        'not_found',
+      ]);
+    }
   });
 
   it('決めていない住所では、動いているかだけを答える', async () => {

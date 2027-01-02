@@ -46,9 +46,9 @@ import {
   updateNoteSchema,
   updateProfileSchema,
   updateProjectSchema,
-  viewImagesSchema,
 } from '@brainoid/contract';
 import { type Drive, LOCAL_FILES, type OpenedDrive, openDrive, StorageFull } from '@brainoid/drive';
+import { addImageSchema, filesSchema, listFilesSchema } from '@brainoid/drive/contract';
 import { sql } from 'drizzle-orm';
 import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
@@ -75,14 +75,17 @@ import { findUser, isAdmin, openSession, toMe, type User, updateProfile } from '
 import type { VerifyToken } from '../auth/verify.ts';
 import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
-import { driveSettings, type ServerEnv } from '../env.ts';
+import { driveSettings, type ServerEnv, urlsOf } from '../env.ts';
 import {
+  addImage,
   emptyTrash,
   finishImage,
   getFile,
   getStorageUse,
+  listFileMonths,
+  listHomes,
   listOwnFiles,
-  moveFile,
+  moveFiles,
   startImage,
   viewImages,
 } from '../files/files.ts';
@@ -153,8 +156,8 @@ import { loginRoutes } from './login.ts';
 import { mcpRoutes } from './mcp.ts';
 import { oauthMetadata, oauthRoutes } from './oauth.ts';
 import { createPlaces } from './places.ts';
-import { limitBody, MAX_BODY_BYTES, readId, readJson } from './reading.ts';
-import { serveWeb } from './web.ts';
+import { limitBody, MAX_BODY_BYTES, readId, readJson, readQuery } from './reading.ts';
+import { type Page, serveWeb } from './web.ts';
 
 export interface AppDependencies {
   db: Database;
@@ -178,6 +181,8 @@ type Env = AppEnv;
 
 /** 残高は、AIを使うどの製品の画面でも見せ、自動で動くAIの上限もその場で変えられる。 */
 const BALANCE = /^\/api\/account\/balance(\/|$)/;
+/** 容量は、Notesでも、まとめて取り込む前に確かめる。 */
+const STORAGE_USE = '/api/files/use';
 // 画面は、130万文字までに分けて送ってくる。Cloud Runが受け取れるのは32MBまで。
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 
@@ -195,12 +200,14 @@ export function createApp({
   const headersOf: Record<Product, MiddlewareHandler> = {
     account: protectPage(env, allowedAtAccount(env)),
     notes: protectPage(env, allowedAtNotes(env, files?.origin ?? null)),
+    drive: protectPage(env, allowedAtDrive(files?.origin ?? null)),
   };
   const { visiting } = limited;
   const canTidy = enqueue !== null && env.AI_TIDYING === 'on';
 
   const places = createPlaces(env);
   const atAccount = places.only('account');
+  const atDrive = places.only('drive');
 
   app.use((c, next) => headersOf[places.productAt(c) ?? 'notes'](c, next));
   app.onError((error, c) =>
@@ -246,7 +253,8 @@ export function createApp({
   // ここから下は、製品の住所でだけ答える。Notesの画面に弱いところがあっても、アカウントのことはできない。
   api.use(places.only(...PRODUCTS));
   api.use('/account/*', (c, next) => (BALANCE.test(c.req.path) ? next() : atAccount(c, next)));
-  for (const path of ['/projects', '/public', '/files', '/invites', '/sync']) {
+  api.use('/files/*', (c, next) => (c.req.path === STORAGE_USE ? next() : atDrive(c, next)));
+  for (const path of ['/projects', '/public', '/invites', '/sync']) {
     api.use(`${path}/*`, places.only('notes'));
   }
   api.route('/login', loginRoutes({ db, verify, env, places, limited, authenticated }));
@@ -265,7 +273,7 @@ export function createApp({
   api.get('/config', visiting, (c) => {
     const { current, next } = termsOf(env);
     return c.json({
-      urls: { notes: env.APP_URL, account: env.ACCOUNT_URL },
+      urls: urlsOf(env),
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
       recordings: enqueue !== null && files?.drive.holds('recordings') === true,
@@ -323,15 +331,32 @@ export function createApp({
     return c.json(await toMe(db, user, env));
   });
 
-  // ファイルの容量は、プロジェクトではなく、人ごとに数える。
+  // Driveの画面。プロジェクトをまたいで、見てよいファイルをまとめて扱う。容量は、人ごとに数える。
   const own = new Hono<Env>()
     .use(authenticated, registered)
     .get('/', async (c) => {
-      const isTrashed = c.req.query('in') === 'trash';
-      const [drive, userId, after] = [needDrive(files), c.get('user').id, c.req.query('after')];
-      return c.json(await listOwnFiles(db, drive, userId, isTrashed, after));
+      const input = readQuery(c, listFilesSchema);
+      return c.json(await listOwnFiles(db, needDrive(files), c.get('user').id, input));
     })
+    .get('/months', async (c) =>
+      c.json(await listFileMonths(db, c.get('user').id, readQuery(c, listFilesSchema))),
+    )
+    .get('/homes', async (c) => c.json(await listHomes(db, c.get('user').id)))
     .get('/use', async (c) => c.json(await getStorageUse(db, needDrive(files), c.get('user').id)))
+    .post('/', limited.changing(1), async (c) => {
+      const input = await readJson(c, addImageSchema);
+      return c.json(await addImage(db, imageDrive(files), c.get('user').id, input), 201);
+    })
+    .post('/trash', limited.changing(5), async (c) => {
+      const { ids } = await readJson(c, filesSchema);
+      await moveFiles(db, c.get('user').id, ids, 'trash');
+      return c.body(null, 204);
+    })
+    .post('/restore', limited.changing(5), async (c) => {
+      const { ids } = await readJson(c, filesSchema);
+      await moveFiles(db, c.get('user').id, ids, 'project');
+      return c.body(null, 204);
+    })
     .delete('/trash', limited.changing(5), async (c) => {
       await emptyTrash(db, needDrive(files), c.get('user').id);
       return c.body(null, 204);
@@ -340,12 +365,9 @@ export function createApp({
       const fileId = readId(c.req.param('fileId'));
       return c.json(await getFile(db, needDrive(files), c.get('user').id, fileId));
     })
-    .put('/:fileId/trash', limited.changing(1), async (c) => {
-      await moveFile(db, c.get('user').id, readId(c.req.param('fileId')), 'trash');
-      return c.body(null, 204);
-    })
-    .delete('/:fileId/trash', limited.changing(1), async (c) => {
-      await moveFile(db, c.get('user').id, readId(c.req.param('fileId')), 'project');
+    .post('/:fileId/finish', async (c) => {
+      const fileId = readId(c.req.param('fileId'));
+      await finishImage(db, imageDrive(files), null, c.get('user').id, fileId);
       return c.body(null, 204);
     });
   api.route('/files', own);
@@ -471,11 +493,17 @@ export function createApp({
       const product = places.productAt(c);
       // Cloud Runの番号の住所など、決めていない住所では、ログインできない。決めた住所へ送る。
       if (!product) return places.urlOf('notes', c.req.path);
-      return product === 'account' ? 'account.html' : 'index.html';
+      return PAGES[product];
     });
   }
   return app;
 }
+
+const PAGES = {
+  account: 'account.html',
+  notes: 'index.html',
+  drive: 'drive.html',
+} as const satisfies Record<Product, Page>;
 
 type NoteEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
 
@@ -709,7 +737,7 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
       return c.json(await startImage(db, drive, c.get('project'), c.get('user').id, input), 201);
     })
     .post('/images/view', async (c) => {
-      const { ids } = await readJson(c, viewImagesSchema);
+      const { ids } = await readJson(c, filesSchema);
       return c.json(await viewImages(db, imageDrive(asking), c.get('project'), ids));
     })
     .post('/images/:fileId/finish', async (c) => {
@@ -910,6 +938,11 @@ function allowedAtAccount(env: ServerEnv): Allowed {
 }
 
 /** filesは、画面がファイルの中身を直接やりとりする相手。 */
+function allowedAtDrive(files: string | null): Allowed {
+  const storage = files ? [files] : [];
+  return { connections: storage, media: ["'self'", ...storage] };
+}
+
 function allowedAtNotes(env: ServerEnv, files: string | null): Allowed {
   const storage = files ? [files] : [];
   return {

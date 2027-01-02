@@ -29,7 +29,7 @@ export function Stopped({ message }: { message: string }) {
         {contact && (
           <>
             心当たりがないときや、書いたものを取り出したいときは、
-            <ContactLink email={contact} about="Brainoid Notesの利用が止められたことについて" />
+            <ContactLink email={contact} about="Brainoidの利用が止められたことについて" />
             へ連絡してください。
           </>
         )}

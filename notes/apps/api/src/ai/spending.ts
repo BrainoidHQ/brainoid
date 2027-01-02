@@ -13,6 +13,7 @@ import type { Queryable } from '../db/client.ts';
 import { agentRuns, notes, projectMembers, projects, users } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
 import { AppError } from '../http/errors.ts';
+import { notePath } from '../projects/paths.ts';
 
 /**
  * AIの費用を、だれの残高から、どう引くか。残高そのものはAccount（account/core）が持ち、
@@ -133,10 +134,7 @@ export async function listOwnUses(
         .where(inArray(agentRuns.id, ids))
     : [];
   const placeOf = new Map(
-    places.map(({ id, slug, title }) => [
-      id,
-      { title, path: `/projects/${slug}/notes/${encodeURIComponent(title)}` },
-    ]),
+    places.map(({ id, slug, title }) => [id, { title, path: notePath(slug, title) }]),
   );
   return {
     lines: lines.map((line) => ({ ...line, place: placeOf.get(line.id) ?? null })),

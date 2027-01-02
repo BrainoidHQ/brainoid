@@ -106,6 +106,7 @@ export const verify = createVerifier({
 export const URLS: Record<Product, string> = {
   notes: 'http://localhost:5173',
   account: 'http://account.localhost:5173',
+  drive: 'http://drive.localhost:5173',
 };
 
 /** Accountの画面でログインしたことにする。画面を通した本物の流れは、login.test.tsで確かめる。 */
@@ -126,20 +127,27 @@ function headersFor(token: string): Promise<Record<string, string>> {
       [PERSON_HEADER]: uid,
       notes: await product('notes'),
       account: await product('account'),
+      drive: await product('drive'),
     };
   };
   // 通行証がおかしければ、ログインしていない人と同じになる。
-  const screen = screens.get(token) ?? open().catch(() => ({ notes: 'broken', account: 'broken' }));
+  const screen =
+    screens.get(token) ??
+    open().catch(() => ({ notes: 'broken', account: 'broken', drive: 'broken' }));
   screens.set(token, screen);
   return screen;
 }
+
+/** その問い合わせに答える製品。 */
+const productFor = (path: string): Product =>
+  path.startsWith('/api/account') ? 'account' : path.startsWith('/api/files') ? 'drive' : 'notes';
 
 /** 試験では、署名した通行証を Authorization に入れて渡す。ここで、本物の画面と同じ形に替える。 */
 function withLogins(api: ReturnType<typeof createApp>): ReturnType<typeof createApp> {
   const request = api.request.bind(api);
   api.request = async (path, init, ...rest) => {
     if (typeof path !== 'string' || !path.startsWith('/')) return request(path, init, ...rest);
-    const product = path.startsWith('/api/account') ? 'account' : 'notes';
+    const product = productFor(path);
     const headers = new Headers(init?.headers);
     const token = headers.get('Authorization')?.slice('Bearer '.length);
     headers.delete('Authorization');

@@ -1,7 +1,7 @@
+import { UnusableImage } from '@brainoid/drive-web/shrink.ts';
 import { ApiError } from '@brainoid/shared-web/api.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { type Problem, useProblems } from './images.ts';
-import { UnusableImage } from './shrink.ts';
 
 /** 入れられなかった画像の知らせ。長いノートでも見えるように、画面の下に留める。 */
 export function ImageProblems() {

@@ -138,17 +138,17 @@ Open `/save` without an address to see how to reach it from the share button of 
 An image appears in the note at once, and for the other members as soon as it has been sent. Keep the page open until then. If the connection breaks, the note shows where the image belongs, and you can send it again from the message above the text.
 
 - **JPEG, PNG, GIF, WebP, AVIF, and HEIC files of up to 200 MB can be added.** The browser has to be able to open the file. Most browsers on a PC cannot open HEIC, the format of iPhone photos. On an iPhone, photos become JPEG when you choose them.
-- **The note shows a smaller copy**, 1,600 pixels on the long side. Click it to open the original, which is kept unchanged. The browser makes the copy before it sends anything, and the copy does not contain the location or other details that a camera stores in a photo.
+- **The note shows a smaller copy**, 1,600 pixels on the long side. Click it to open it in [Brainoid Drive](../../drive/README.md), where you can also get the original, which is kept unchanged. The browser makes the copy before it sends anything, and the copy does not contain the location or other details that a camera stores in a photo.
 - **Every member can see the image and download the original**, including its location. Readers of a [public page](administration.md#public-pages) see only the smaller copy.
 - **A property that holds an image accepts files too**, such as the cover of a book.
-- **An image belongs to the project.** To use it again in another note of the project, copy it there. In another project, the copied text does not show the image.
-- **Removing an image from a note does not delete the file**, because the history and other notes may still show it. Open the image and choose "Move to trash" (`ごみ箱に入れる`). The person who added it and the owners of the project can do so.
+- **An image belongs to the project.** To use it again in another note of the project, copy it there, or copy it from Drive. In another project, the copied text does not show the image.
+- **Removing an image from a note does not delete the file**, because the history and other notes may still show it. Open the image in Drive and choose "Move to trash" (`ごみ箱に入れる`). The person who added it and the owners of the project can do so.
 
 Images on other sites can be added by their `https` URL. Nothing is copied: the browser of each reader loads them from that site. If the URL is recognizable as an image, for example because it ends in `.jpg`, pasting it is enough. The first undo turns the image back into a link. For any other URL, enter it under Image (`画像`) in the `/` menu.
 
 ### Storage
 
-Each person can keep 1 GB of images and recordings, in all projects together. The list of projects shows how much of it is used. "See images and recordings" (`入れた画像と録音を見る`) opens the list of them from the newest, with the notes that use each one.
+Each person can keep 1 GB of images and recordings, in all projects together. [Brainoid Drive](../../drive/README.md) shows how much of it is used, and lists the files with the notes that show them. Open it with "Open Drive" (`Driveを開く`) above the list of projects.
 
 - **When the space is full, nothing new can be added.** What is already there stays, and everything else keeps working.
 - **Images in the trash still take up space.** They can be restored for 30 days and are then deleted. To make room at once, empty the trash, which cannot be undone.

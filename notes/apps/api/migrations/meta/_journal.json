@@ -85,6 +85,13 @@
       "when": 1798851311665,
       "tag": "0011_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798854808390,
+      "tag": "0012_thumbs",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { dayOf, dayTitle, type Recording } from '@brainoid/contract';
+import { holdWindow, put } from '@brainoid/drive-web/sending.ts';
 import { useSyncExternalStore } from 'react';
 import { api } from '../api.ts';
-import { holdWindow, put } from '../sending.ts';
 
 /** 録音のファイルを読み、送るところ。 */
 

@@ -1,3 +1,4 @@
+import type { Service } from '@brainoid/account/contract';
 import type { Me } from '@brainoid/shared-contract';
 import { usePerson } from '@brainoid/shared-web/login.tsx';
 import { Members } from '@brainoid/shared-web/members.tsx';
@@ -82,12 +83,15 @@ function Door({ children }: { children: ReactNode }) {
   );
 }
 
+const SERVICES: Record<Service, string> = { notes: 'Brainoid Notes', drive: 'Brainoid Drive' };
+
 /** 製品からログインを頼まれたとき。済んだら、その製品へ戻る。 */
 function SignInPage() {
   const person = usePerson();
   const { search } = useLocation();
   const [params] = useSearchParams();
   const isAsked = params.has('state');
+  const service = SERVICES[params.get('product') as Service] ?? '元の画面';
   useEffect(() => {
     if (person) location.replace(isAsked ? `/api/login/authorize${search}` : '/');
   }, [person, isAsked, search]);
@@ -95,7 +99,7 @@ function SignInPage() {
   return (
     <Door>
       {isAsked
-        ? 'ログインすると、Brainoid Notesに戻ります。'
+        ? `ログインすると、${service}に戻ります。`
         : 'このアカウントで、Brainoidの製品を使えます。'}
     </Door>
   );

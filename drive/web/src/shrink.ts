@@ -4,10 +4,15 @@ import {
   SMALL_BYTES_MAX,
   SMALL_SIDE,
   type StartImage,
-} from '@brainoid/contract';
+  THUMB_BYTES_MAX,
+  THUMB_SIDE,
+} from '@brainoid/drive/contract';
+import { Explained } from '@brainoid/shared-web/api.ts';
+
+/** 画像を、送る前に縮めるところ。Notesの画面も使う。 */
 
 /** 入れられない画像。やり直しても変わらない。messageは、画面にそのまま出せる。 */
-export class UnusableImage extends Error {}
+export class UnusableImage extends Explained {}
 
 type ImageType = StartImage['type'];
 type SmallType = NonNullable<StartImage['small']>['type'];
@@ -46,6 +51,8 @@ export interface Prepared {
   file: File;
   type: ImageType;
   small: { blob: Blob; type: SmallType } | null;
+  /** 一覧に並べる見本（JPEG）。 */
+  thumb: Blob | null;
 }
 
 /** 縮小版を作る。撮影した場所などの情報は、ここで消える。 */
@@ -53,13 +60,31 @@ export async function prepareImage(file: File): Promise<Prepared> {
   const problem = checkImage(file);
   const type = typeOf(file);
   if (problem || !type) throw new UnusableImage(problem ?? '');
-  // 動くものを縮めると、止まってしまう。
-  if (type === 'image/gif' && file.size <= SMALL_BYTES_MAX) return { file, type, small: null };
   const canvas = await draw(file);
-  const blob = await encode(canvas, type);
+  // 動くものを縮めると、止まってしまう。
+  const isMoving = type === 'image/gif' && file.size <= SMALL_BYTES_MAX;
+  const small = isMoving ? null : await encode(canvas, type);
+  const thumb = await sample(canvas);
   // Safariに残さないと、続けて何枚も入れたときに、メモリが足りなくなる。
   canvas.width = 0;
-  return { file, type, small: blob };
+  return { file, type, small, thumb };
+}
+
+/** 一覧に並べるために、真ん中を四角く切り取る。 */
+async function sample(from: HTMLCanvasElement): Promise<Blob | null> {
+  const side = Math.min(from.width, from.height);
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = Math.min(side, THUMB_SIDE);
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  context.imageSmoothingQuality = 'high';
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  const [left, top] = [(from.width - side) / 2, (from.height - side) / 2];
+  context.drawImage(from, left, top, side, side, 0, 0, canvas.width, canvas.height);
+  const blob = await toBlob(canvas, 'image/jpeg', 0.8);
+  canvas.width = 0;
+  return blob && blob.size <= THUMB_BYTES_MAX ? blob : null;
 }
 
 async function draw(file: File): Promise<HTMLCanvasElement> {

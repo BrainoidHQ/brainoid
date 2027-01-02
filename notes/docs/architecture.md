@@ -23,9 +23,9 @@ An open page keeps receiving text, so the sync server also stops pages that may 
 
 ## Products and signing in
 
-Brainoid Notes and Brainoid Account look like separate products, each with its own address, but one server answers for both. It looks at the address of each request (`APP_URL` or `ACCOUNT_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account, and devices, connected apps, the profile, and account deletion cannot be reached at the address of Notes. An address that belongs to no product answers only the health checks. Brainoid Admin is the exception: it has [a server of its own](#the-admin-server).
+Brainoid Notes, Brainoid Account, and Brainoid Drive look like separate products, each with its own address, but one server answers for all of them. It looks at the address of each request (`APP_URL`, `ACCOUNT_URL`, or `DRIVE_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account or Drive, files can be listed and moved to the trash only at the address of Drive, and devices, connected apps, the profile, and account deletion can be reached only at the address of Account. An address that belongs to no product answers only the health checks. Brainoid Admin is the exception: it has [a server of its own](#the-admin-server).
 
-People sign in only at Account. It is the only page that loads Firebase Authentication, and it keeps nothing from it:
+People sign in only at Account. It is the only page that loads Firebase Authentication, and it keeps nothing from it. This is how someone signs in to Notes, and Drive works in the same way:
 
 1. Notes keeps a secret in a cookie and sends the browser to Account with a challenge made from it.
 2. If the browser is not signed in to Account yet, the person signs in with Google or GitHub. The server checks that result once and then adds a row to `account.logins`, one for each browser.
@@ -72,7 +72,7 @@ If you change which lines are collected or what is stored about them, add a migr
 
 ## Files
 
-Images and recordings are kept in Cloud Storage by `drive/core`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a product of their own later.
+Images and recordings are kept in Cloud Storage by `drive/core`, and listed in the table `drive.files`. The package knows nothing about notes. Notes stores only the number of a file and calls the functions of the package. There are no foreign keys between the two, so the files can move to a server of their own later. The API joins the two: for the pages of Drive, it decides which files a person may see, and finds the notes that show them (`apps/api/src/files/files.ts`).
 
 - **The browser exchanges files directly with Cloud Storage** through signed URLs that expire. An upload accepts only the announced size, and a file that has arrived cannot be replaced.
 - **Deleting works in two steps.** The row is marked in the same transaction as the change that makes the file unnecessary. The file is then deleted from Cloud Storage, and the row goes last. If this stops partway, the daily cleanup (`jobs/purge.ts`) finishes it, so no file is left behind without a row.
@@ -80,7 +80,7 @@ Images and recordings are kept in Cloud Storage by `drive/core`, and listed in t
 - **Recordings and images have separate buckets**, so that only the servers that need them can read them.
 - **Everything a person keeps counts toward one limit.** `Drive.start` adds up the sizes while it holds a lock for that person, so two uploads at the same time cannot pass the limit together. Uploads that have not finished and the trash count too.
 - **The text of a note holds only the number of an image**, as `![description](/files/<number>)`. The browser asks the API for the images it shows, and the API checks that the person is a member of the project that holds them before it signs a URL (`apps/api/src/files/files.ts`). Without sign-in, the API itself sends the smaller copy, and only while a public note shows it (`apps/api/src/notes/public.ts`).
-- **The browser makes the smaller copy** (`apps/web/src/images/shrink.ts`). No server opens an image that someone sent.
+- **The browser makes the smaller copies** (`drive/web/src/shrink.ts`): one for notes, and a square one of 400 pixels for the list in Drive. No server opens an image that someone sent. Images that were added before Drive had its own pages have no square copy, and the list shows the one for notes.
 - **Uploads that never finished** are removed by the daily cleanup.
 
 On your machine, `FILES_DIR` replaces Cloud Storage with a folder.

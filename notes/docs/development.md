@@ -10,15 +10,15 @@ This document covers changes that need extra care. To run the app and its tests,
 
 ## Addresses on your machine
 
-Notes runs at `http://localhost:5173`, Account at `http://account.localhost:5173`, and Admin at `http://admin.localhost:5173`. All three come from the same development server, which passes API requests from Admin to the [admin server](architecture.md#the-admin-server) and the others to the API. Chrome, Edge, and Firefox send every name under `localhost` to your own machine. If your browser cannot open `account.localhost`, add this line to `/etc/hosts`:
+Notes runs at `http://localhost:5173`, Account at `http://account.localhost:5173`, Drive at `http://drive.localhost:5173`, and Admin at `http://admin.localhost:5173`. All of them come from the same development server, which passes API requests from Admin to the [admin server](architecture.md#the-admin-server) and the others to the API. Chrome, Edge, and Firefox send every name under `localhost` to your own machine. If your browser cannot open `account.localhost`, add this line to `/etc/hosts`:
 
 ```
-127.0.0.1 account.localhost admin.localhost
+127.0.0.1 account.localhost drive.localhost admin.localhost
 ```
 
-Open Notes at `localhost`, not at `127.0.0.1`. The server answers only at the addresses in `APP_URL` and `ACCOUNT_URL`, and at any other address it sends you to Notes.
+Open Notes at `localhost`, not at `127.0.0.1`. The server answers only at the addresses in `APP_URL`, `ACCOUNT_URL`, and `DRIVE_URL`, and at any other address it sends you to Notes.
 
-Pages of Account are in `account/web`, pages of Admin in `admin/web`, and what all of them use is in `shared/web`. None of these imports anything about notes or projects, and only pages of Account load Firebase. `apps/web` builds the pages of every product, because they are sent from one image.
+Pages of Account are in `account/web`, pages of Drive in `drive/web`, pages of Admin in `admin/web`, and what all of them use is in `shared/web`. None of these imports anything about notes or projects, and only pages of Account load Firebase. `apps/web` builds the pages of every product, because they are sent from one image.
 
 ## Upgrading Lexical and Yjs
 

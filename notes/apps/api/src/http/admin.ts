@@ -15,7 +15,7 @@ import { IAP_HEADER, type VerifyOperator } from '../auth/iap.ts';
 import { findPeople, giveBalance, restorePerson, stopPerson } from '../auth/people.ts';
 import { findOperator, isAdmin } from '../auth/users.ts';
 import type { Database } from '../db/client.ts';
-import type { AdminEnv } from '../env.ts';
+import { type AdminEnv, urlsOf } from '../env.ts';
 import { findPublication, liftStop, listStops, stopPublication } from '../notes/stopping.ts';
 import { AppError, respondWithError } from './errors.ts';
 import { protectPage } from './headers.ts';
@@ -88,7 +88,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
     .use(limitBody(MAX_BODY_BYTES), operating)
     .get('/config', (c) =>
       c.json({
-        urls: { notes: env.APP_URL, account: env.ACCOUNT_URL },
+        urls: urlsOf(env),
         contactEmail: env.CONTACT_EMAIL ?? null,
         usesBalance: hasBalance(policyOf(env)),
       } satisfies AdminConfig),

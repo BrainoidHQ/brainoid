@@ -1,0 +1,1 @@
+ALTER TABLE "drive"."files" ADD COLUMN "thumb_size" bigint;

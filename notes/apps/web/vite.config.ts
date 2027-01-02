@@ -31,7 +31,7 @@ function pageByAddress(): Plugin {
     name: 'page-by-address',
     configureServer({ middlewares }) {
       middlewares.use((request, _response, next) => {
-        const place = request.headers.host?.match(/^(account|admin)\./)?.[1];
+        const place = request.headers.host?.match(/^(account|admin|drive)\./)?.[1];
         const isPage = request.headers.accept?.includes('text/html');
         if (place && isPage) request.url = `/${place}.html`;
         else if (place === 'admin' && request.url?.startsWith('/api/')) {
@@ -63,6 +63,6 @@ export default defineConfig({
   },
   build: {
     sourcemap: false,
-    rolldownOptions: { input: ['index.html', 'account.html', 'admin.html'] },
+    rolldownOptions: { input: ['index.html', 'account.html', 'admin.html', 'drive.html'] },
   },
 });

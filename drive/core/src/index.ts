@@ -10,9 +10,11 @@ export {
   FileExists,
   findFiles,
   handOverFiles,
-  listFilesOf,
+  listFiles,
+  listMonths,
   listProjectFiles,
   type NewFile,
+  type Reach,
   removeFiles,
   removeOldTrash,
   removeProjectFiles,
@@ -21,9 +23,11 @@ export {
   restoreFile,
   StorageFull,
   type StoredFile,
+  sizeOf,
   TRASH_DAYS,
   trashFile,
   usedBy,
+  type Wanted,
 } from './drive.ts';
 export type { Shelf } from './schema.ts';
 export type { FileSource, FileStorage } from './storage.ts';
