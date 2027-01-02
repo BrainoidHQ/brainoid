@@ -1,0 +1,183 @@
+name: "Notes: 脆弱性を直す"
+
+# 人が見ていなくても、脆弱性の修正がdevまで進むようにする。prodへは、人が notes-promote.yml で進める。
+# 人が見る必要のあるものだけを、Slackに知らせる。
+#
+# mainに書ける鍵を使うので、pull requestをきっかけには動かさない。pull requestの中身も、ここでは動かさない。
+on:
+  schedule:
+    - cron: "10 21 * * *" # 毎日、日本時間の6時10分
+    - cron: "40 21 * * 0" # 毎週、日本時間の月曜の6時40分。イメージに入れた部品を調べる
+  workflow_run:
+    workflows: ["Notes: devへ配備"]
+    types: [completed]
+  # やり直したいときのため。両方を調べる。
+  workflow_dispatch:
+
+concurrency:
+  group: notes-updates-${{ github.event_name }}-${{ github.event.schedule }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  # Dependabotの更新を、確かめに通ったものからmainに入れる。
+  merge:
+    if: >-
+      vars.NOTES_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.schedule == '10 21 * * *')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      merged: ${{ steps.updates.outputs.merged }}
+      waiting: ${{ steps.updates.outputs.waiting }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: updates
+        run: notes/infra/merge-updates.sh
+      # この鍵で入れた変更では、pushのワークフローが動かない。
+      - if: steps.updates.outputs.merged != '0'
+        run: gh workflow run notes-deploy.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+  # Dependabotは、ffmpegなど、イメージに入れたDebianの部品を見ない。devで動いているイメージに、直った版が出ている部品がないかを調べる。
+  packages:
+    if: >-
+      vars.NOTES_DEPLOY_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' || github.event.schedule == '40 21 * * 0')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: notes-dev
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      outdated: ${{ steps.packages.outputs.outdated }}
+      unfixed: ${{ steps.audit.outputs.unfixed }}
+    steps:
+      - *checkout
+      - &mask
+        name: 環境を指す値をログに出さない
+        run: notes/infra/mask-logs.sh
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          PROVIDER: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        id: auth
+        with:
+          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+          token_format: access_token
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ vars.GCP_REGION }}-docker.pkg.dev
+          username: oauth2accesstoken
+          password: ${{ steps.auth.outputs.access_token }}
+      # 公開のログには、あるかないかだけを出す。何が古いかを出すと、攻撃の手がかりになる。
+      - id: packages
+        run: |
+          version=$(curl --silent --fail --max-time 60 --retry 5 --retry-all-errors "$APP_URL/api/ready" | jq --raw-output .version)
+          docker pull --quiet "$IMAGE_REPOSITORY:$version" >/dev/null
+          upgrades=$(docker run --rm --user root "$IMAGE_REPOSITORY:$version" sh -c \
+            'apt-get update --option APT::Update::Error-Mode=any >/dev/null && apt-get --simulate upgrade')
+          outdated=$(grep --quiet '^Inst .*Debian-Security' <<<"$upgrades" && echo true || echo false)
+          echo "outdated=$outdated" | tee -a "$GITHUB_OUTPUT"
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      # Dependabotが直せないもの（直った版がまだない、ほかの部品が古い版を求めているなど）が、動くもののほうに残っていないか。
+      - id: audit
+        run: |
+          count=$({ pnpm audit --prod --json || true; } |
+            jq --exit-status '.metadata.vulnerabilities | .high + .critical')
+          unfixed=$([[ "$count" == 0 ]] && echo false || echo true)
+          echo "unfixed=$unfixed" | tee -a "$GITHUB_OUTPUT"
+
+  # Dockerfileの日付を変えて、部品を取り直したイメージをdevに出す。
+  refresh:
+    needs: packages
+    if: needs.packages.outputs.outdated == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - *checkout
+      - run: |
+          sed --in-place "s/^ARG PACKAGES_DATE=.*/ARG PACKAGES_DATE=$(date +%F)/" notes/Dockerfile
+          if git diff --quiet; then exit 0; fi
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/notes/Dockerfile" --silent \
+            -f branch=main -f message="build(notes): refresh the system packages" \
+            -f sha="$(git rev-parse HEAD:notes/Dockerfile)" -f content="$(base64 --wrap 0 notes/Dockerfile)"
+          gh workflow run notes-deploy.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+  # 人が見る必要のあるものだけを、Slackに知らせる。
+  tell:
+    needs: [merge, packages, refresh]
+    if: >-
+      !cancelled() && vars.NOTES_DEPLOY_ENABLED == 'true' && (
+        contains(needs.*.result, 'failure') ||
+        needs.merge.outputs.waiting != '' ||
+        needs.packages.outputs.unfixed == 'true' ||
+        (vars.NOTES_PROD_ENABLED == 'true' && (needs.merge.outputs.merged > 0 || needs.packages.outputs.outdated == 'true')) ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'failure' &&
+          github.event.workflow_run.actor.login == 'github-actions[bot]')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: notes-dev
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - *checkout
+      - *mask
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.DEPLOY_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
+      - run: |
+          page="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          tell() { notes/infra/alarm.sh "$1"; }
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            tell "自動で取り込んだ更新を、devに出せませんでした。いま動いているのは前の版です。 $page/actions/workflows/notes-deploy.yml"
+            exit
+          fi
+          if [[ "$FAILED" == true ]]; then
+            tell "脆弱性の自動の更新が、途中で失敗しました。 $page/actions/runs/$GITHUB_RUN_ID"
+          fi
+          if [[ -n "$WAITING" ]]; then
+            tell "自動では取り込めない脆弱性の更新があります（$WAITING）。大きな版の変更か、確かめに落ちたものです。Claudeに見てもらってください。 $page/pulls?q=is:open+label:needs-maintainer"
+          fi
+          if [[ "$UNFIXED" == true ]]; then
+            tell "動いているものに、自動で直せない重い脆弱性が残っています。Claudeに調べてもらってください。くわしくは $page/security/dependabot"
+          fi
+          if [[ "$IS_FIXED" == true ]]; then
+            tell "脆弱性を直した版を、devに出しています。devで動くのを確かめたら、prodへ進めてください。 $page/actions/workflows/notes-promote.yml"
+          fi
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          FAILED: ${{ contains(needs.*.result, 'failure') }}
+          WAITING: ${{ needs.merge.outputs.waiting }}
+          UNFIXED: ${{ needs.packages.outputs.unfixed }}
+          IS_FIXED: ${{ vars.NOTES_PROD_ENABLED == 'true' && (needs.merge.outputs.merged > 0 || needs.packages.outputs.outdated == 'true') }}

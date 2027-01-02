@@ -4,6 +4,9 @@
 # npmの依存は、脆弱性が見つかったときだけ直す。
 # GitHub Actions（コミットで固定したもの）とDockerのイメージは、脆弱性の通知の対象にならない。
 # 代わりに、週に1回、新しい版が出ていれば上げる。
+#
+# 確かめに通った、npmの npm-security と、Dockerのイメージの更新は、notes-updates.yml が自動で取り込む。
+# まとまりの名前を変えるときは、notes/infra/merge-updates.sh も変える。
 version: 2
 updates:
   - package-ecosystem: github-actions
