@@ -149,6 +149,9 @@ A backup is made every day and kept for 30 days. You can also go back to any mom
 
 Going back also removes what people wrote after that moment. If only one note is damaged, use its history in the app first. Deleted notes and projects can be restored in the app for 30 days.
 
+> [!NOTE]
+> Going back takes a while. When we practiced with a small database, item 3 alone took 28 minutes. `gcloud` stops waiting after 10 minutes and shows `ERROR`, but the work continues. Do not start it again. Wait with the command in item 3 until it ends.
+
 1. Stop the whole service on the emergency page, so that nothing more is written.
 2. Back up the current state, in case you need it later:
 
@@ -156,10 +159,18 @@ Going back also removes what people wrote after that moment. If only one note is
    gcloud sql backups create --instance brainoid --description "before restoring" --project $project
    ```
 
-3. Make a copy of the database as it was just before the damage. The time is in UTC. This takes several minutes and does not touch the running database:
+3. Make a copy of the database as it was just before the damage. This does not touch the running database. The time is in UTC, and cannot be later than what the first command shows, which is usually a few minutes ago:
 
    ```sh
+   gcloud sql instances get-latest-recovery-time brainoid --project $project
    gcloud sql instances clone brainoid brainoid-restored --point-in-time '2027-01-31T18:00:00Z' --project $project
+   ```
+
+   Wait until the copy is finished. It restarts near the end, so it refuses connections for some minutes even when its status is already `RUNNABLE`:
+
+   ```sh
+   gcloud sql operations list --instance brainoid-restored --filter operationType=CLONE --project $project
+   gcloud sql operations wait <operation-id> --timeout unlimited --project $project
    ```
 
 4. Check the copy in Cloud SQL Studio, for example that the lost rows are there.
@@ -172,7 +183,12 @@ Going back also removes what people wrote after that moment. If only one note is
    ```
 
 6. If people pay by card, open [Webhooks](https://dashboard.stripe.com/webhooks) in the Stripe Dashboard, and resend the messages from after that moment. Balances that people bought since then come back, and nothing is added twice.
-7. Open the app and check a few notes. Then delete the copy, which costs money while it exists: `gcloud sql instances patch brainoid-restored --no-deletion-protection --project $project` and `gcloud sql instances delete brainoid-restored --project $project`.
+7. Open the app and check a few notes. Then delete the copy, which costs money while it exists. The first command also makes its backups go away with it. Otherwise they stay, and they contain people's notes. Check that the name is `brainoid-restored` in both commands:
+
+   ```sh
+   gcloud sql instances patch brainoid-restored --no-deletion-protection --no-retain-backups-on-delete --no-final-backup --project $project
+   gcloud sql instances delete brainoid-restored --project $project
+   ```
 
 To go back to a daily backup instead, skip items 3 and 4, and restore an ID from `gcloud sql backups list --instance brainoid`. If the instance itself was deleted, apply the configuration to create it again under the same name, and restore one of its backups into it ([Cloud SQL documentation](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/restoring)).
 
