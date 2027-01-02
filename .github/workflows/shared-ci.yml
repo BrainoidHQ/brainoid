@@ -1,0 +1,39 @@
+name: "Shared: CI"
+
+# どの製品にも関わるもの：shared/ の部品と、リポジトリ全体の決まり。
+on:
+  pull_request:
+  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  shared:
+    uses: ./.github/workflows/product-ci.yml
+    with:
+      product: shared
+
+  # 1分ほどで終わるので、文書だけのpull requestでも飛ばさない。
+  repository:
+    name: shared / repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      # 製品を足したときに、その試験がどこからも動かないまま、通ったことにならないようにする。
+      - name: どのCIからも動かない試験がないか
+        run: .github/check-coverage.sh

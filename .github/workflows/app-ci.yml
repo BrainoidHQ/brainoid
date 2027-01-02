@@ -1,0 +1,62 @@
+name: "App: CI"
+
+# 全製品を1つにまとめて動かすところ（app/）：サーバーの起動、表の移行、配るイメージ。
+on:
+  pull_request:
+  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    uses: ./.github/workflows/product-ci.yml
+    with:
+      product: app
+
+  # 1分ほどで終わるので、文書だけのpull requestでも飛ばさない。
+  migrations:
+    name: app / migrations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - name: 表の定義と移行ファイルがずれていないか
+        run: |
+          pnpm db:generate
+          test -z "$(git status --porcelain app/migrations)"
+
+  # 1つのイメージに、全製品のコードが入る。
+  image:
+    name: app / image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: brainoid
+          POSTGRES_PASSWORD: brainoid
+          POSTGRES_DB: brainoid
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U brainoid" --health-interval 2s --health-retries 30
+    steps:
+      - *checkout
+      - run: docker build --tag brainoid:check --file app/Dockerfile .
+      - run: infra/check-image.sh brainoid:check
+        env:
+          DATABASE_URL: postgres://brainoid:brainoid@127.0.0.1:5432/brainoid

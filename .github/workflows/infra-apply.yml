@@ -1,9 +1,9 @@
-name: "Notes: 構成を反映する"
-run-name: "Notes: ${{ inputs.environment }} の構成を反映する"
+name: "構成を反映する"
+run-name: "${{ inputs.environment }} の構成を反映する"
 
 # Google Cloudの構成を変える。変更を調べ、人が承認したら反映する。変更がなければ、承認を待たずに終わる。
-# 使うのは、mainのTerraformと、Secret Managerに預けた terraform.tfvars。準備は notes/docs/setup-google-cloud.md の6。
-# リポジトリは公開なので、ログに出すのは、変わるものの数だけにする（notes/infra/terraform.sh）。
+# 使うのは、mainの infra/ と、Secret Managerに預けた terraform.tfvars。準備は docs/setup-google-cloud.md の6。
+# リポジトリは公開なので、ログに出すのは、変わるものの数だけにする（infra/apply.sh）。
 # 伏せた値は、仕事の outputs で次の仕事に渡せない。だから、調べる環境と反映する環境の両方に、同じ値を登録する。
 
 on:
@@ -14,20 +14,20 @@ on:
         type: choice
         options: [dev, staging, prod]
         required: true
-  # devには、notes-deploy.yml が配備の前に呼ぶ。
+  # devには、deploy.yml が配備の前に呼ぶ。
   workflow_call:
     inputs:
       environment:
         type: string
         required: true
     secrets:
-      TERRAFORM_IDENTITY_PROVIDER:
+      INFRA_IDENTITY_PROVIDER:
         required: true
 
 # 配備と同じ列に並び、同時には動かさない。
-# notes-deploy.yml から呼ばれたときは、呼んだ側がもう並んでいる。同じ名前にすると、互いに待って止まる。
+# deploy.yml から呼ばれたときは、呼んだ側がもう並んでいる。同じ名前にすると、互いに待って止まる。
 concurrency:
-  group: ${{ contains(github.workflow_ref, '/notes-terraform.yml@') && format('notes-deploy-{0}', inputs.environment) || format('notes-terraform-{0}', github.run_id) }}
+  group: ${{ contains(github.workflow_ref, '/infra-apply.yml@') && format('deploy-{0}', inputs.environment) || format('infra-apply-{0}', github.run_id) }}
   cancel-in-progress: false
 
 permissions: {}
@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
-      name: notes-${{ inputs.environment }}
+      name: ${{ inputs.environment }}
       deployment: false
     permissions:
       actions: read
@@ -56,10 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/notes-$ENVIRONMENT-terraform" \
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/$ENVIRONMENT-infra" \
             --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
           if ((reviewers == 0)); then
-            echo "::error::GitHubの環境 notes-$ENVIRONMENT-terraform に、承認する人（Required reviewers）を登録してください"
+            echo "::error::GitHubの環境 $ENVIRONMENT-infra に、承認する人（Required reviewers）を登録してください"
             exit 1
           fi
       - &checkout
@@ -67,25 +67,25 @@ jobs:
         with:
           persist-credentials: false
       - name: 環境を指す値をログに出さない
-        run: notes/infra/mask-logs.sh
+        run: infra/mask-logs.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
-          PROVIDER: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
+          PROVIDER: ${{ secrets.INFRA_IDENTITY_PROVIDER }}
       # 読むことだけができる。
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          workload_identity_provider: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
-          service_account: brainoid-notes-planner@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          workload_identity_provider: ${{ secrets.INFRA_IDENTITY_PROVIDER }}
+          service_account: brainoid-planner@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
       - &gcloud
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
-      - &terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+      - &tofu
+        uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
         with:
-          terraform_version: 1.17.3
+          tofu_version: 1.13.14
           # 包むと、隠した出力がログに出る。
-          terraform_wrapper: false
+          tofu_wrapper: false
       - id: plan
-        run: notes/infra/terraform.sh plan
+        run: infra/apply.sh plan
 
   apply:
     needs: plan
@@ -94,24 +94,24 @@ jobs:
     # データベースを作るときは、20分ほどかかる。
     timeout-minutes: 60
     # ここで承認を待つ。構成を変えられるのは、この環境の処理だけ。
-    environment: notes-${{ inputs.environment }}-terraform
+    environment: ${{ inputs.environment }}-infra
     permissions:
       contents: read
       id-token: write
     steps:
       - *checkout
       - name: 環境を指す値をログに出さない
-        run: notes/infra/mask-logs.sh
+        run: infra/mask-logs.sh
         env:
           PROJECT: ${{ needs.plan.outputs.project }}
-          PROVIDER: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
+          PROVIDER: ${{ secrets.INFRA_IDENTITY_PROVIDER }}
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          workload_identity_provider: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
-          service_account: brainoid-notes-applier@${{ needs.plan.outputs.project }}.iam.gserviceaccount.com
+          workload_identity_provider: ${{ secrets.INFRA_IDENTITY_PROVIDER }}
+          service_account: brainoid-applier@${{ needs.plan.outputs.project }}.iam.gserviceaccount.com
       - *gcloud
-      - *terraform
-      - run: notes/infra/terraform.sh apply
+      - *tofu
+      - run: infra/apply.sh apply
         env:
           PROJECT: ${{ needs.plan.outputs.project }}
           ENVIRONMENT: ${{ inputs.environment }}

@@ -1,0 +1,15 @@
+name: "Admin: CI"
+
+on:
+  pull_request:
+  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  admin:
+    uses: ./.github/workflows/product-ci.yml
+    with:
+      product: admin

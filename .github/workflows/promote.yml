@@ -1,8 +1,8 @@
-name: "Notes: stagingかprodへ進める"
-run-name: "Notes: ${{ inputs.to }} へ進める"
+name: "stagingかprodへ進める"
+run-name: "${{ inputs.to }} へ進める"
 
 # 1つ前の環境でいま動いている版を、そのまま次の環境へ出す。dev → staging → prod の順に進む。
-# どこを1つ前とするかは、GitHubの環境の SOURCE_APP_URL と SOURCE_IMAGE_REPOSITORY で決まる。stagingを作らないなら、prodの1つ前はdev。
+# どこを1つ前とするかは、GitHubの環境の SOURCE_URL と SOURCE_IMAGE_REPOSITORY で決まる。stagingを作らないなら、prodの1つ前はdev。
 # mainの最新ではないので、stagingで確かめている間にmainが進んでも、確かめた版を本番へ出せる。
 on:
   workflow_dispatch:
@@ -14,7 +14,7 @@ on:
         required: true
 
 concurrency:
-  group: notes-deploy-${{ inputs.to }}
+  group: deploy-${{ inputs.to }}
   cancel-in-progress: false
 
 permissions:
@@ -25,18 +25,18 @@ jobs:
   promote:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: notes-${{ inputs.to }}
+    environment: ${{ inputs.to }}
     env:
       IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
       SOURCE_IMAGE_REPOSITORY: ${{ vars.SOURCE_IMAGE_REPOSITORY }}
-      SOURCE_APP_URL: ${{ secrets.SOURCE_APP_URL }}
+      SOURCE_URL: ${{ secrets.SOURCE_URL }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
       - name: 環境を指す値をログに出さない
-        run: notes/infra/mask-logs.sh
+        run: infra/mask-logs.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           PROVIDER: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
@@ -44,9 +44,9 @@ jobs:
       - name: 1つ前の環境で動いている版を調べる
         run: |
           version=$(curl --silent --fail --max-time 60 --retry 5 --retry-all-errors \
-            "$SOURCE_APP_URL/api/ready" | jq --raw-output .version)
+            "$SOURCE_URL/api/ready" | jq --raw-output .version)
           if [[ ! "$version" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$version" HEAD; then
-            echo "::error::$SOURCE_APP_URL で動いている版が、mainの中に見つかりません（返事：$version）"
+            echo "::error::$SOURCE_URL で動いている版が、mainの中に見つかりません（返事：$version）"
             exit 1
           fi
           git checkout --quiet --detach "$version"
@@ -72,11 +72,11 @@ jobs:
         run: |
           docker buildx imagetools inspect "$IMAGE" >/dev/null 2>&1 ||
             docker buildx imagetools create --tag "$IMAGE" "$SOURCE"
-      - run: notes/infra/deploy.sh
+      - run: infra/deploy.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           REGION: ${{ vars.GCP_REGION }}
-          APP_URL: ${{ vars.APP_URL }}
+          NOTES_URL: ${{ vars.NOTES_URL }}
           SYNC_URL: ${{ vars.SYNC_URL }}
       # 次の環境へ進められるのは、ここまで通ったイメージだけにする。
       - name: 確かめ済みの印を付ける

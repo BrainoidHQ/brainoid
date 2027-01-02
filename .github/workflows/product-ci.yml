@@ -1,0 +1,163 @@
+name: "1つの製品を確かめる"
+
+# 製品ごとのCI（notes-ci.yml など）が使い回す手順。ここだけを直せば、どの製品にも効く。
+# 確かめるのは、<製品>/ の下だけ：部品の型と試験、サーバーの試験（test/api）、画面の試験（test/browser）、構成（infra）。
+#
+# Notes、Account、Driveは、1つのサーバーで動き、管理画面も同じイメージに入る。1つを変えると、ほかが壊れうるので、
+# 文書のほかのものを変えたら、どの製品の確かめも動かす。製品ごとに並んで走るので、そのぶん早く終わる。
+on:
+  workflow_call:
+    inputs:
+      product:
+        description: "リポジトリの一番上にある、製品のフォルダの名前"
+        type: string
+        required: true
+      browser_parts:
+        description: "画面の試験をいくつに分けて、別の機械で同時に動かすか。番号を並べる"
+        type: string
+        default: "[1]"
+
+permissions:
+  contents: read
+
+env:
+  PRODUCT: ${{ inputs.product }}
+
+jobs:
+  # 文書だけのpull requestでは、下の確かめを飛ばす。
+  # on の paths で絞ると、確かめが「待ち」のまま残り、必須にしているとマージできなくなる。
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      infra: ${{ steps.diff.outputs.infra }}
+      e2e: ${{ steps.diff.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      # pull requestでは、マージした結果がチェックアウトされる。1つ前が、マージ先のmain。
+      - id: diff
+        run: |
+          code=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            git diff --quiet HEAD^1 HEAD -- . ':!.agents' ':(exclude,glob)**/*.md'; then
+            code=false
+          fi
+          # has <探すもの>：この製品に、確かめるものがあるか
+          has() { [[ "$code" == true && -n "$(git ls-files "$1")" ]] && echo true || echo false; }
+          {
+            echo "code=$code"
+            echo "infra=$(has "$PRODUCT/infra/*.tf")"
+            echo "e2e=$(has "$PRODUCT/test/browser/*.e2e.ts")"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres: &postgres
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: brainoid
+          POSTGRES_PASSWORD: brainoid
+          POSTGRES_DB: brainoid
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U brainoid" --health-interval 2s --health-retries 30
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: package.json
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+      - &install
+        run: pnpm install --frozen-lockfile
+      - &databases
+        run: psql postgres://brainoid:brainoid@127.0.0.1:5432/brainoid -f app/local-databases.sql
+      # 録音を文字にする前に、形をそろえるのに使う。
+      - run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends ffmpeg
+      - run: pnpm --filter "./$PRODUCT/**" --if-present typecheck
+      # 1文字でも消えたら止める。lexicalやYjsの版を上げるときの関所。同期サーバーも本物を動かす。
+      - run: pnpm --filter "./$PRODUCT/**" --filter '!@brainoid/app-test' --if-present test
+        env: &tests
+          CONVERGENCE_RUNS: 1000
+      - name: サーバーの試験
+        run: |
+          if [[ -d "$PRODUCT/test/api" ]]; then
+            pnpm --filter @brainoid/app-test test "$PWD/$PRODUCT/test/api/"
+          fi
+        env: *tests
+
+  # 画面の試験は、1つのデータベースを使うので、順にしか走らない。多い製品は分けて、別の機械で同時に動かす。
+  e2e-parts:
+    needs: changes
+    if: needs.changes.outputs.e2e == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(inputs.browser_parts) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres: *postgres
+    steps:
+      - *checkout
+      - *pnpm
+      - *node
+      - *install
+      - *databases
+      - run: pnpm build
+      - run: pnpm --filter @brainoid/app-test exec playwright install --with-deps chromium
+      - run: pnpm test:e2e "$PWD/$PRODUCT/test/browser/" --shard="$PART/$PARTS"
+        env:
+          PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ inputs.product }}-playwright-report-${{ matrix.part }}
+          path: |
+            app/test/playwright-report
+            app/test/test-results
+
+  # 必須の確かめには、この名前を選ぶ。分ける数を変えても、選び直さなくてよい。
+  e2e:
+    needs: [changes, e2e-parts]
+    # 飛ばすと、通ったことになる。途中で止まったときも、ここで必ず確かめる。
+    if: always() && needs.changes.outputs.e2e == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.e2e-parts.result }}
+
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - *checkout
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_version: 1.13.14
+      - run: tofu fmt -check -recursive "$PRODUCT/infra"
+      - run: |
+          tofu init -backend=false
+          tofu test
+        working-directory: ${{ inputs.product }}/infra

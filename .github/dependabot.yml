@@ -5,8 +5,8 @@
 # GitHub Actions（コミットで固定したもの）とDockerのイメージは、脆弱性の通知の対象にならない。
 # 代わりに、週に1回、新しい版が出ていれば上げる。
 #
-# 確かめに通った、npmの npm-security と、Dockerのイメージの更新は、notes-updates.yml が自動で取り込む。
-# まとまりの名前を変えるときは、notes/infra/merge-updates.sh も変える。
+# 確かめに通った、npmの npm-security と、Dockerのイメージの更新は、updates.yml が自動で取り込む。
+# まとまりの名前や、イメージの場所を変えるときは、infra/merge-updates.sh も変える。
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -24,7 +24,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
-    # 0にすると、脆弱性の修正だけになる。lexicalとYjsの版は、人が組で上げる（notes/docs/development.md）。
+    # 0にすると、脆弱性の修正だけになる。lexicalとYjsの版は、人が組で上げる（docs/development.md）。
     open-pull-requests-limit: 0
     groups:
       # 大きな版の変更は壊れやすいので、まとめずに1つずつ出させる。
@@ -35,9 +35,8 @@ updates:
       prefix: fix(deps)
       prefix-development: chore(deps)
 
-  # ここから下は、製品ごとに書く。
   - package-ecosystem: docker
-    directory: /notes
+    directory: /app
     schedule:
       interval: weekly
     # Node.jsの大きな版は、.node-version と一緒に、人が上げる。
@@ -45,4 +44,4 @@ updates:
       - dependency-name: node
         update-types: ["version-update:semver-major"]
     commit-message:
-      prefix: build(notes)
+      prefix: build(app)

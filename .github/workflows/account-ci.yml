@@ -1,0 +1,15 @@
+name: "Account: CI"
+
+on:
+  pull_request:
+  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  account:
+    uses: ./.github/workflows/product-ci.yml
+    with:
+      product: account

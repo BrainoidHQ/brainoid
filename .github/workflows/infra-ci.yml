@@ -1,21 +1,18 @@
 name: "Infra: CI"
 
-# すべての製品で共用する構成（infra/）を確かめる。Google Cloudにはつながない。
-# 1分もかからないので、infra/ を変えていないpull requestでも飛ばさない。on の paths で絞ると、必須にしたときにマージできなくなる。
+# 全体の構成（infra/）を確かめる。1つの製品だけが使うもの（admin/infra/ など）は、その製品のCIで確かめる。
+# Google Cloudにはつながない。1〜2分で終わるので、infra/ を変えていないpull requestでも飛ばさない。
 on:
   pull_request:
-  push:
-    branches: [main]
-    paths:
-      - infra/**
-      - .github/workflows/infra-ci.yml
+  # mainに入ったときは、deploy.yml が配備の前に呼ぶ。
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    name: infra-check
+  infra:
+    name: infra / check
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -27,11 +24,12 @@ jobs:
           tofu_version: 1.13.14
       - run: tofu fmt -check -recursive infra
       - run: |
-          tofu init -backend=false
-          tofu test
-        working-directory: infra/modules/sign-in
+          for module in infra/modules/database-client infra/modules/environment infra/sign-in; do
+            tofu -chdir="$module" init -backend=false
+            tofu -chdir="$module" test
+          done
       - run: |
-          for environment in dev staging prod; do
-            tofu -chdir="infra/environments/$environment" init -backend=false -lockfile=readonly
-            tofu -chdir="infra/environments/$environment" validate
+          for root in infra/environments/* infra/sign-in/environments/*; do
+            tofu -chdir="$root" init -backend=false -lockfile=readonly -var project_id=check
+            tofu -chdir="$root" validate
           done

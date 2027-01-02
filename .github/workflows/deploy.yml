@@ -1,26 +1,23 @@
-name: "Notes: devへ配備"
+name: "devへ配備"
 
-# mainに入ったものを、すぐにdevで動かす。stagingとprodへは notes-promote.yml で進める。
+# mainに入ったものを、すぐにdevで動かす。stagingとprodへは promote.yml で進める。
+#
+# 配備は、製品ごとに分けず、これ1本にする。どの製品も、同じイメージと同じデータベースを使い、Notes、Account、Driveは同じサーバーで動くため。
+# 分けると、表の移行の順番が決まらず、同じ環境への配備が、互いに待ったり取り消したりする。
 
 on:
   push:
     branches: [main]
-    # 1つのイメージに、account/、admin/、drive/ のコードも入る。動くものに関わらないもののほかは、全部見る。
     paths:
       - "**"
-      - "!infra/**"
       - "!.agents/**"
-      - "!.github/**"
-      - "!*.md"
-      - .github/workflows/notes-ci.yml
-      - .github/workflows/notes-deploy.yml
-      - .github/workflows/notes-terraform.yml
+      - "!**/*.md"
   # 最初の1回と、やり直したいときのため。
   workflow_dispatch:
 
 # 途中で止めると、表だけ新しい状態で残りうる。前の配備が終わるまで待つ。
 concurrency:
-  group: notes-deploy-dev
+  group: deploy-dev
   cancel-in-progress: false
 
 permissions:
@@ -28,35 +25,56 @@ permissions:
   id-token: write
 
 jobs:
-  ci:
+  notes:
     uses: ./.github/workflows/notes-ci.yml
+  account:
+    uses: ./.github/workflows/account-ci.yml
+  drive:
+    uses: ./.github/workflows/drive-ci.yml
+  admin:
+    uses: ./.github/workflows/admin-ci.yml
+  app:
+    uses: ./.github/workflows/app-ci.yml
+  shared:
+    uses: ./.github/workflows/shared-ci.yml
+  infra:
+    uses: ./.github/workflows/infra-ci.yml
+
+  # 確かめが、どれも最後まで通ったときだけ、先へ進む。製品を足したら、そのCIを上に足し、ここに書く。
+  checked:
+    needs: [notes, account, drive, admin, app, shared, infra]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: echo "全製品の確かめに通りました"
 
   # 構成に変更があれば、承認を待って、配備の前に反映する。変更がなければ、そのまま配備へ進む。
-  # 準備ができたら、リポジトリの変数 NOTES_TERRAFORM_ENABLED を true にする。
-  terraform:
-    needs: ci
-    if: vars.NOTES_TERRAFORM_ENABLED == 'true'
+  # 準備ができたら、リポジトリの変数 INFRA_ENABLED を true にする。
+  infra-apply:
+    needs: checked
+    if: vars.INFRA_ENABLED == 'true'
     permissions:
       actions: read
       contents: read
       id-token: write
-    uses: ./.github/workflows/notes-terraform.yml
+    uses: ./.github/workflows/infra-apply.yml
     with:
       environment: dev
     # 値は、呼ばれた側の環境にある。ここに書かないと、空で届く。
     secrets:
-      TERRAFORM_IDENTITY_PROVIDER: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
+      INFRA_IDENTITY_PROVIDER: ${{ secrets.INFRA_IDENTITY_PROVIDER }}
 
   dev:
-    needs: [ci, terraform]
-    # Google Cloudの準備ができたら、リポジトリの変数 NOTES_DEPLOY_ENABLED を true にする。
+    needs: [checked, infra-apply]
+    # Google Cloudの準備ができたら、リポジトリの変数 DEPLOY_ENABLED を true にする。
     if: >-
-      !cancelled() && needs.ci.result == 'success' &&
-      (needs.terraform.result == 'success' || needs.terraform.result == 'skipped') &&
-      vars.NOTES_DEPLOY_ENABLED == 'true'
+      !cancelled() && needs.checked.result == 'success' &&
+      (needs.infra-apply.result == 'success' || needs.infra-apply.result == 'skipped') &&
+      vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: notes-dev
+    environment: dev
     env:
       IMAGE_REPOSITORY: ${{ vars.IMAGE_REPOSITORY }}
     steps:
@@ -65,15 +83,16 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: 環境を指す値をログに出さない
-        run: notes/infra/mask-logs.sh
+        run: infra/mask-logs.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           PROVIDER: ${{ secrets.WORKLOAD_IDENTITY_PROVIDER }}
       # 版は、動くものに関わるところを最後に変えたコミット。上の paths と同じところを見る。
       # 見るところが足りないと、版が変わらず、前に作ったイメージのまま、新しいコードが出ない。
+      # GitHub Actionsだけを変えたときは、版を変えず、同じイメージをもう一度出す。
       - name: 版を決める
         run: |
-          version=$(git log -1 --format=%H -- . ':!infra' ':!.agents' ':!.github' ':(exclude,glob)*.md')
+          version=$(git log -1 --format=%H -- . ':!.agents' ':!.github' ':(exclude,glob)**/*.md')
           echo "VERSION=$version" >> "$GITHUB_ENV"
           echo "IMAGE=$IMAGE_REPOSITORY:$version" >> "$GITHUB_ENV"
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
@@ -102,17 +121,17 @@ jobs:
           DOCKER_BUILD_RECORD_UPLOAD: false
         with:
           context: .
-          file: notes/Dockerfile
+          file: app/Dockerfile
           push: true
           tags: ${{ env.IMAGE }}
           build-args: APP_VERSION=${{ env.VERSION }}
-          cache-from: type=gha,scope=notes
-          cache-to: type=gha,scope=notes,mode=max
-      - run: notes/infra/deploy.sh
+          cache-from: type=gha,scope=brainoid
+          cache-to: type=gha,scope=brainoid,mode=max
+      - run: infra/deploy.sh
         env:
           PROJECT: ${{ vars.GCP_PROJECT_ID }}
           REGION: ${{ vars.GCP_REGION }}
-          APP_URL: ${{ vars.APP_URL }}
+          NOTES_URL: ${{ vars.NOTES_URL }}
           SYNC_URL: ${{ vars.SYNC_URL }}
       # 次の環境へ進められるのは、ここまで通ったイメージだけにする。
       - name: 確かめ済みの印を付ける
