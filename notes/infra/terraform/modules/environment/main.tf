@@ -13,6 +13,7 @@ locals {
   # ドメインがなければ、同じサービスに付けた account という札のURLで開く。札は infra/deploy.sh が付ける。
   account_url = var.domain == null ? "https://account---${local.name}-${local.run_suffix}" : "https://${var.account_domain}"
   worker_url  = "https://${local.name}-worker-${local.run_suffix}"
+  admin_url   = var.domain == null ? "https://${local.name}-admin-${local.run_suffix}" : "https://${var.admin_domain}"
   sync_url    = var.domain == null ? "https://${local.name}-sync-${local.run_suffix}/sync" : "https://${var.domain}/sync"
   auth_domain = "${var.project_id}.firebaseapp.com"
   # 最初の1回だけ使う仮のイメージ。以後はGitHub Actionsが差し替える。
@@ -29,6 +30,7 @@ resource "google_project_service" "this" {
     "compute.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "iap.googleapis.com", # 管理画面の入口
     "identitytoolkit.googleapis.com",
     "logging.googleapis.com",
     "monitoring.googleapis.com",

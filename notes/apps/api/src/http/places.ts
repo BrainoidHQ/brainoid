@@ -21,6 +21,13 @@ const DAY_SECONDS = 24 * 60 * 60;
 
 export type Places = ReturnType<typeof createPlaces>;
 
+/** この住所の画面から呼ばれたか。ほかのサイトの画面や、ほかの製品の画面なら、ブラウザがそう書いてくる。 */
+export function isOwnPage(c: Context, home: URL): boolean {
+  const origin = c.req.header('Origin');
+  const site = c.req.header('Sec-Fetch-Site');
+  return (!origin || origin === home.origin) && (!site || site === 'same-origin');
+}
+
 export function createPlaces(
   env: Pick<ServerEnv, 'APP_URL' | 'ACCOUNT_URL' | 'SIGN_IN_PROVIDERS'>,
 ) {
@@ -52,11 +59,8 @@ export function createPlaces(
   /** その住所の画面から呼ばれたかを確かめる。ほかのサイトも、ほかの製品の画面も断る。 */
   function requireOwnPage(c: Context): void {
     const product = productAt(c);
-    const origin = c.req.header('Origin');
-    const site = c.req.header('Sec-Fetch-Site');
-    const isOwn =
-      product && (!origin || origin === urls[product].origin) && (!site || site === 'same-origin');
-    if (!isOwn) throw new AppError('forbidden', 'この画面からは、この操作はできません');
+    if (product && isOwnPage(c, urls[product])) return;
+    throw new AppError('forbidden', 'この画面からは、この操作はできません');
   }
 
   async function findHere(db: Queryable, c: Context): Promise<Login | null> {

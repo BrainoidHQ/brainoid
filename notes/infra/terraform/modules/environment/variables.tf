@@ -32,9 +32,13 @@ variable "allowed_emails" {
 }
 
 variable "admin_emails" {
-  description = "このサービスを運営する人。招待なしで登録でき、クーポンを作れて、ノートの一般公開を止められる"
+  description = "このサービスを運営する人のGoogleアカウント。招待なしで登録でき、管理画面（Brainoid Admin）を使える"
   type        = list(string)
   default     = []
+  validation {
+    condition     = alltrue([for email in var.admin_emails : can(regex("^[^@[:space:],:]+@[^@[:space:],:]+[.][^@[:space:],:]+$", email))])
+    error_message = "admin_emailsには、メールアドレスだけを、1つずつ分けて書いてください。"
+  }
 }
 
 variable "contact_email" {
@@ -116,6 +120,20 @@ variable "account_domain" {
   }
 }
 
+variable "admin_domain" {
+  description = "運営する人の管理画面（Brainoid Admin）を開くドメイン。domainを書くなら、別の名前で必ず書く"
+  type        = string
+  default     = null
+  validation {
+    condition     = var.admin_domain == null ? true : can(regex("^([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$", var.admin_domain))
+    error_message = "admin.example.com のように、ドメインだけを小文字で書いてください。https:// や / は付けません。"
+  }
+  validation {
+    condition     = (var.admin_domain == null) == (var.domain == null) && (var.domain == null || !contains(compact([var.domain, var.account_domain]), coalesce(var.admin_domain, "-")))
+    error_message = "admin_domainは、domainとaccount_domainと一緒に、別の名前で書いてください。"
+  }
+}
+
 variable "database_tier" {
   type = string
 }
@@ -147,7 +165,7 @@ variable "max_sync_instances" {
 variable "database_pool" {
   description = <<-EOT
     1台のサーバーが使うデータベース接続の数。
-    配備中は新旧の版が並ぶので、(max_instances + max_sync_instances + max_worker_instances) × この数 × 2 が、
+    配備中は新旧の版が並ぶので、(max_instances + max_sync_instances + max_worker_instances + 管理画面の1) × この数 × 2 が、
     データベースの上限（db-f1-microは25、3.75GBのメモリなら100）に収まるようにする
   EOT
   type        = number

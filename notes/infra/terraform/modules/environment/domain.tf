@@ -66,6 +66,28 @@ resource "google_compute_backend_service" "sync" {
   }
 }
 
+# 管理画面の入口は、Cloud Runの側に付けてある。ロードバランサーにも付けると、両方とも使えなくなる。CDNも、入口と一緒には使えない。
+resource "google_compute_region_network_endpoint_group" "admin" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "${local.name}-admin"
+  region                = var.region
+  network_endpoint_type = "SERVERLESS"
+  cloud_run {
+    service = google_cloud_run_v2_service.admin.name
+  }
+}
+
+resource "google_compute_backend_service" "admin" {
+  count                 = local.with_domain
+  project               = var.project_id
+  name                  = "${local.name}-admin"
+  load_balancing_scheme = "EXTERNAL_MANAGED"
+  backend {
+    group = google_compute_region_network_endpoint_group.admin[0].id
+  }
+}
+
 resource "google_compute_url_map" "app" {
   count           = local.with_domain
   project         = var.project_id
@@ -83,6 +105,14 @@ resource "google_compute_url_map" "app" {
       paths   = ["/sync", "/sync/*"]
       service = google_compute_backend_service.sync[0].id
     }
+  }
+  host_rule {
+    hosts        = [var.admin_domain]
+    path_matcher = "admin"
+  }
+  path_matcher {
+    name            = "admin"
+    default_service = google_compute_backend_service.admin[0].id
   }
 }
 
@@ -107,6 +137,16 @@ resource "google_compute_managed_ssl_certificate" "account" {
   depends_on = [google_project_service.this]
 }
 
+resource "google_compute_managed_ssl_certificate" "admin" {
+  count   = local.with_domain
+  project = var.project_id
+  name    = "${local.name}-admin"
+  managed {
+    domains = [var.admin_domain]
+  }
+  depends_on = [google_project_service.this]
+}
+
 resource "google_compute_target_https_proxy" "app" {
   count   = local.with_domain
   project = var.project_id
@@ -115,6 +155,7 @@ resource "google_compute_target_https_proxy" "app" {
   ssl_certificates = [
     google_compute_managed_ssl_certificate.app[0].id,
     google_compute_managed_ssl_certificate.account[0].id,
+    google_compute_managed_ssl_certificate.admin[0].id,
   ]
 }
 

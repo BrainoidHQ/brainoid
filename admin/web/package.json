@@ -1,0 +1,27 @@
+{
+  "name": "@brainoid/admin-web",
+  "version": "0.0.0",
+  "private": true,
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "exports": {
+    "./main.tsx": "./src/main.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@brainoid/account": "workspace:*",
+    "@brainoid/contract": "workspace:*",
+    "@brainoid/shared-web": "workspace:*",
+    "@tanstack/react-query": "5.108.10",
+    "react": "19.3.1",
+    "react-router": "8.5.5"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "typescript": "7.1.2",
+    "vite": "8.4.6"
+  }
+}

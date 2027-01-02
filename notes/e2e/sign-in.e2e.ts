@@ -67,9 +67,7 @@ test('確かめられていないメールアドレスでは、招待なしで�
   await expectAccessible(other);
   expect(await query('select 1 from users')).toEqual([]);
 
-  const { page: alice, problems: aliceProblems } = await start(browser);
-  await alice.goto('/admin');
-  await expect(alice.getByRole('heading', { level: 1 })).toHaveText('管理画面');
+  const { problems: aliceProblems } = await start(browser);
   expect([...problems, ...aliceProblems]).toEqual([]);
 });
 

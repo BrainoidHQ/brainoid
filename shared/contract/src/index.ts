@@ -71,6 +71,9 @@ export interface PublicConfig {
   version: string;
 }
 
+/** 管理画面が、起動したときに受け取るもの。 */
+export type AdminConfig = Pick<PublicConfig, 'urls' | 'contactEmail' | 'usesBalance'>;
+
 export interface Me {
   id: string;
   /** 本人のものと確かめられたメールアドレス。なければnull。 */
@@ -78,8 +81,6 @@ export interface Me {
   displayName: string;
   photoUrl: string | null;
   username: string;
-  /** このサービスを運営する人か。クーポンを作れて、人の利用と、ノートの一般公開を止められる。 */
-  isAdmin: boolean;
   /** 規約が新しくなってから、まだ同意していない。退会と、そのための設定のほかは、同意してから使ってもらう。 */
   mustAgree: boolean;
 }

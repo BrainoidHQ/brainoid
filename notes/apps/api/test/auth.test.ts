@@ -6,7 +6,6 @@ import {
   bob,
   call,
   callWithToken,
-  carol,
   database,
   expectError,
   ok,
@@ -106,32 +105,6 @@ describe('ログイン', () => {
   });
 });
 
-describe('運営する人だけの道', () => {
-  it('どの道でも、あるかどうかを答える前に、運営する人かを確かめる', async () => {
-    await ok(call(alice, 'POST', '/session'));
-    const { slug } = await ok(call<ProjectSummary>(alice, 'POST', '/projects', { name: 'Notes' }));
-    const { token } = await ok(call<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`));
-    await ok(call(bob, 'POST', '/invites/accept', { token }));
-    // 最後の1つは、まだない道。確かめるのを忘れたまま足すことがないように、ここも守られている。
-    for (const path of ['/admin', '/admin/coupons', '/admin/publications/stops', '/admin/new']) {
-      await expectError(call(null, 'GET', path), 401, 'unauthenticated');
-      await expectError(call(carol, 'GET', path), 403, 'invite_required');
-      await expectError(call(bob, 'GET', path), 403, 'forbidden');
-    }
-    await ok(call(alice, 'GET', '/admin/coupons'));
-    await expectError(call(alice, 'GET', '/admin/new'), 404, 'not_found');
-  });
-
-  it('メールアドレスが未確認なら、運営する人のアドレスでも入れない', async () => {
-    await ok(call(alice, 'POST', '/session'));
-    const token = await signToken(alice, { email_verified: false });
-    expect(await callWithToken(token, '/admin/coupons', 'GET')).toMatchObject({
-      status: 403,
-      body: { error: { code: 'forbidden' } },
-    });
-  });
-});
-
 describe('Google以外でのログイン', () => {
   const octo = viaGitHub(alice);
 
@@ -147,16 +120,11 @@ describe('Google以外でのログイン', () => {
     await expectError(call(octo, 'POST', '/session'), 403, 'invite_required');
     await ok(call(octo, 'POST', '/invites/accept', { token }));
     const me = await ok(call<Me>(octo, 'POST', '/session'));
-    expect(me).toMatchObject({ email: null, displayName: 'alice', isAdmin: false });
+    expect(me).toMatchObject({ email: null, displayName: 'alice' });
     // 同じメールアドレスの人とは、別の人のまま。
     expect(me.id).not.toBe((await ok(call<Me>(alice, 'POST', '/session'))).id);
     const { rows } = await database.pool.query('select email from users order by email');
     expect(rows).toEqual([{ email: alice.email }, { email: null }]);
-  });
-
-  it('運営する人と同じメールアドレスでも、運営する人にはならない', async () => {
-    await ok(call(octo, 'POST', '/invites/accept', { token: await invite() }));
-    await expectError(call(octo, 'GET', '/admin/coupons'), 403, 'forbidden');
   });
 
   it('あとからメールアドレスが確かめられたら、同じ人のまま取り込む', async () => {

@@ -10,6 +10,7 @@ This guide deploys Brainoid Notes to Google Cloud. There are three environments,
 - [5. Add staging and prod](#5-add-staging-and-prod)
 - [6. Apply infrastructure changes with GitHub Actions](#6-apply-infrastructure-changes-with-github-actions)
 - [Add GitHub sign-in](#add-github-sign-in)
+- [Open the admin site](#open-the-admin-site)
 - [Receive alerts in Slack](#receive-alerts-in-slack)
 - [Invite your first users](#invite-your-first-users)
 - [Promote a version](#promote-a-version)
@@ -48,11 +49,15 @@ infra/bootstrap.sh <project-id>
 
 cd infra/terraform/environments/dev
 cp terraform.tfvars.example terraform.tfvars   # replace the values with your own
+gcloud services enable iap.googleapis.com --project=<project-id>
+gcloud beta services identity create --service=iap.googleapis.com --project=<project-id>
 terraform init -backend-config="bucket=<project-id>-tfstate"
 terraform apply
 ```
 
 The first `terraform apply` creates the database and takes a while. If it stops with "API has not been used" or "it is disabled", wait a few minutes for the API to become available and run `terraform apply` again.
+
+The two commands before `terraform init` create the identity that Google uses in front of the [admin site](#open-the-admin-site). Terraform cannot create it.
 
 Commit the generated `.terraform.lock.hcl`. Git ignores `terraform.tfvars`, because it contains email addresses.
 
@@ -208,7 +213,7 @@ To add `staging` in between later, do both steps for `staging`, and then do them
 
 ### Prepare the domain for prod
 
-`prod` runs on its own domains from the start: one for Notes, and one for Brainoid Account, where people sign in. The domain of Notes remains in the links you share and in the URLs of public notes.
+`prod` runs on its own domains from the start: one for Notes, one for Brainoid Account, where people sign in, and one for the [admin site](#open-the-admin-site). The domain of Notes remains in the links you share and in the URLs of public notes.
 
 > [!WARNING]
 > If you change the domain of Notes after people start using the service, none of those links will open.
@@ -218,13 +223,14 @@ To add `staging` in between later, do both steps for `staging`, and then do them
    ```hcl
    domain         = "notes.example.com"
    account_domain = "account.example.com"
+   admin_domain   = "admin.example.com"
    ```
 
-2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the two domains.
-3. Open `https://<domain>` in a browser for each of them. A domain is ready when the certificate error is gone and the Cloud Run sample page appears. The certificate can take several tens of minutes.
+2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the three domains.
+3. Open `https://<domain>` in a browser for each of them. A domain is ready when the certificate error is gone and the Cloud Run sample page appears, or, for the admin site, the sign-in page of Google. The certificate can take several tens of minutes.
 4. Add the domain of Account to `authorized_domains`, as in item 1 of step 2. Add the values from `terraform output github_variables` to GitHub as in item 2 of step 4, without changing them.
 
-**Promote the first version only after the sample page appears at both.** Before that, the deployment cannot check that the server responds, and fails.
+**Promote the first version only after the sample page appears at both Notes and Account.** Before that, the deployment cannot check that the server responds, and fails.
 
 The load balancer in front of the domains costs roughly $18 per month even when nobody uses it.
 
@@ -303,6 +309,39 @@ Finish [step 2](#2-enable-google-sign-in) first, and then do this for each envir
 
 Before you remove GitHub from the list, tell the people who use it to add Google on the account page. Without another way to sign in, they cannot open their account until you put GitHub back.
 
+## Open the admin site
+
+[Brainoid Admin](administration.md#admin-site) is where you suspend people, create coupons, and stop public pages. Identity-Aware Proxy (IAP) lets only the Google accounts in `admin_emails` reach it. Finish [step 2](#2-enable-google-sign-in) first, and then do this for each environment.
+
+1. Check whether you need an OAuth client of your own. If the project belongs to a Google Cloud organization and every administrator has an account in it, you do not, so skip to item 4. The following prints nothing if the project has no organization.
+
+   ```sh
+   gcloud projects describe <project-id> --format='value(parent.type)'
+   ```
+
+2. Otherwise, create the client, because the one that Google provides lets in only people in the organization ([Google Cloud documentation](https://docs.cloud.google.com/iap/docs/custom-oauth-configuration)). In the console, open **Google Auth Platform** > **Clients** and create a client of the type **Web application** with a name such as "Brainoid Admin". Then open the client, add this authorized redirect URI, and save:
+
+   ```
+   https://iap.googleapis.com/v1/oauth/clientIds/<client-id>:handleRedirect
+   ```
+
+3. Give the client to IAP. Run this on your own computer. It asks for the ID and the secret, and does not show or keep the secret.
+
+   ```sh
+   infra/set-admin-client.sh <project-id>
+   ```
+
+   > [!WARNING]
+   > Never put the secret in `terraform.tfvars`, the repository, a GitHub variable, or a chat.
+
+4. Write the Google accounts of the administrators as `admin_emails` in `terraform.tfvars` and apply it. Each of them must be an existing Google account. If one is not, applying fails.
+
+   ```hcl
+   admin_emails = ["you@example.com"]
+   ```
+
+5. Each administrator signs in to Notes once with that account and registers. Then open the URL from `terraform output admin_url`. Google asks for the account the first time. After you apply a change, it can take a few minutes to take effect.
+
 ## Receive alerts in Slack
 
 When a server stops responding or reports an error, an alert goes to the address in `alert_email`. If you set `alert_slack`, it also goes to Slack. You can use either one alone.
@@ -329,20 +368,15 @@ Apply items 5 and 6 separately. If the environment was created by a version with
 
 Each environment has its own users and projects, and nothing moves from `dev` to `prod`. **Give people a coupon for `prod` from the start.** This section assumes that you have finished step 5 and promoted a version to `prod`.
 
-1. Write your email address as `admin_emails` in `terraform.tfvars` for `prod` and apply it. Only the people listed there can create coupons, suspend people, and stop public pages.
-
-   ```hcl
-   admin_emails = ["you@example.com"]
-   ```
-
+1. Set up the admin site for `prod`, as described in [Open the admin site](#open-the-admin-site).
    - If people will publish notes, also set `contact_email`, the address for reporting problems. It appears below public notes where anyone can see it, so check first that it receives mail.
    - If people should accept your terms of service and privacy policy, also set `terms`, as described in [Ask users to accept your terms](#ask-users-to-accept-your-terms).
 
 2. Check that the publishing status from item 2 of step 2 is **In production**. While it is **Testing**, Google refuses to sign your users in.
-3. Add `/admin` to the URL of Notes in `prod` to open the admin page. Open "Coupons" (`クーポンを開く`), choose the period and the number of people, and create a coupon. Send the link to the people you invite. You can see the link only now.
+3. On the admin site of `prod`, open "Coupons" (`クーポンを開く`), choose the period and the number of people, and create a coupon. Send the link to the people you invite. You can see the link only now.
 4. They open the link, sign in, and choose "Use coupon" (`クーポンを使う`). This registers them, and they can create their own projects.
 
-If you set `ai_balance`, administrators start with the same trial as everyone else. To use AI more, add to your own balance from "People" (`利用者を開く`) on the admin page. The same applies to `dev`.
+If you set `ai_balance`, administrators start with the same trial as everyone else. To use AI more, add to your own balance from "People" (`利用者を開く`) on the admin site. The same applies to `dev`.
 
 If you sent a link to the wrong person, cancel it on the same page (`取り消す`).
 
@@ -445,11 +479,19 @@ This version replaces the plans with [balances](administration.md#ai-balances). 
 2. Remove `payments`. If anyone pays by card, cancel their subscriptions in Stripe yourself. The app no longer talks to Stripe.
 3. In `ai_limits_usd`, rename `plan_month` to `person_month` and `free_total_month` to `trial_total_month`, and remove `free_month`.
 
-When the database is migrated, the time that is left on a plan becomes a balance, at 1,250 yen for every 30 days, and unused coupons are converted in the same way. Plans and coupons without an end are not converted. Add a balance for those people from "People" (`利用者を開く`) on the admin page, and create new coupons.
+When the database is migrated, the time that is left on a plan becomes a balance, at 1,250 yen for every 30 days, and unused coupons are converted in the same way. Plans and coupons without an end are not converted. Add a balance for those people from "People" (`利用者を開く`) on the admin site, and create new coupons.
+
+### Upgrade to the version with the admin site
+
+This version moves the admin page from `/admin` in Notes to [a site of its own](administration.md#admin-site) behind Identity-Aware Proxy. It adds a server, and GitHub Actions is not allowed to protect it yet. Do this for each environment before you merge, or before you promote:
+
+1. If you have done step 6, run `infra/bootstrap-actions.sh` again. It adds the permission and creates the identity that IAP uses. It needs `terraform.tfvars`, and prints how to get it if it is missing. If you run `terraform apply` yourself, run the two commands for IAP from [step 1](#1-create-the-infrastructure) instead.
+2. Do items 1 to 3 of [Open the admin site](#open-the-admin-site).
+3. If the environment has its own domain, add `admin_domain`, as in [Prepare the domain for prod](#prepare-the-domain-for-prod).
 
 ## Use your own domain for dev or staging
 
-The `run.app` URL is enough for `dev` and `staging`. Brainoid Account then gets the same URL with `account---` in front, which `infra/deploy.sh` sets up with a [traffic tag](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update them in GitHub, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
+The `run.app` URL is enough for `dev` and `staging`. Brainoid Account then gets the same URL with `account---` in front, which `infra/deploy.sh` sets up with a [traffic tag](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). The admin site has a `run.app` URL of its own. `APP_URL` and `SYNC_URL` change, so update them in GitHub, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
 
 ## Troubleshooting
 
@@ -458,7 +500,7 @@ Messages from the app, the scripts, and the workflows are in Japanese. They are 
 ### Deployment and promotion
 
 **A deployment failed.**
-The API, sync, and AI servers return to the previous version automatically. Database tables do not.
+The API, sync, AI, and admin servers return to the previous version automatically. Database tables do not.
 
 **Promotion stops with `mainの中に見つかりません` ("not found in main").**
 The previous environment is not responding, or `SOURCE_APP_URL` is wrong. Open `<SOURCE_APP_URL>/api/ready` and check that it shows a `version`.
@@ -468,6 +510,20 @@ If the error is `not found`, the deployment in the previous environment did not 
 
 **You want to return to an earlier version by hand.**
 Run `gcloud run services update-traffic brainoid-notes --region asia-northeast1 --to-revisions <revision>=100`. Without your own domains, add `--update-tags account=<revision>`, so that Brainoid Account returns to the same version. For the sync server, leave out the tag and replace `brainoid-notes` with `brainoid-notes-sync`. The next deployment switches to the latest version again. If you return from a version that [changed the document format](development.md#changing-the-document-format), notes opened before the return cannot be opened until you deploy the new version again.
+
+**The deployment stops with `入口を通らずに返事をしました` ("answered without going through the entrance").**
+Identity-Aware Proxy is turned off for `brainoid-notes-admin`. The server itself still refuses everyone, so nothing is exposed. Apply the infrastructure again, which turns it back on.
+
+### Admin site
+
+**Google says that you do not have access.**
+Check that you are using the account in `admin_emails`, and that the change was applied. An account outside the organization of the project also needs items 2 and 3 of [Open the admin site](#open-the-admin-site). If you are signed in to several accounts, add `?gcp-iap-mode=CLEAR_LOGIN_COOKIE` to the URL once to choose another one.
+
+**Google says that the OAuth client is invalid, or `redirect_uri_mismatch` appears.**
+The project has no organization, or the account is outside it, and the client is missing or its redirect URI is wrong. Do items 2 and 3 of [Open the admin site](#open-the-admin-site) again.
+
+**The page says `画面を開けませんでした` ("could not open the page").**
+The text below it gives the reason: the address is not registered in Notes, or is not in `admin_emails` of the version that is running.
 
 ### Sign-in and sync
 
@@ -480,7 +536,7 @@ Open `<SYNC_URL>/health` and check that it responds, and look at the logs of `br
 **Many people see `短い間に多くの操作がありました` ("too many actions in a short time").**
 Search the logs of `brainoid-notes` in Cloud Run for `使いすぎている人を断りました` ("refused a heavy user") and check whether the same `uid` appears repeatedly.
 
-- If it does, search for that `uid` under "People" (`利用者を開く`) on the admin page. You can see who it is and suspend them.
+- If it does, search for that `uid` under "People" (`利用者を開く`) on the admin site. You can see who it is and suspend them.
 - If nobody is using the service heavily, the server cannot tell IP addresses apart and counts everyone together. Check whether another device was added in front of Cloud Run. If so, set `CLIENT_IP_HEADER` to match it.
 
 ### AI and agents

@@ -1,4 +1,5 @@
 import { type BrowserContext, expect, type Page, test } from '@playwright/test';
+import { ADMIN_URL } from './playwright.config.ts';
 import {
   body,
   entrance,
@@ -303,7 +304,7 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   );
 
   const { page } = host;
-  await page.goto('/admin');
+  await page.goto(ADMIN_URL);
   await page.getByRole('link', { name: '公開ノートを開く' }).click();
   const field = page.getByLabel('公開ノートのURL');
   await field.fill('http://127.0.0.1/projects/notes');
@@ -313,6 +314,10 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   await page.getByRole('button', { name: 'ノートを確かめる' }).click();
   await expect(page.getByRole('heading', { name: '「写真集」' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'alice@example.com' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '公開しているノートを開く' })).toHaveAttribute(
+    'href',
+    `${url}?view=public`,
+  );
   await expectAccessible(page);
   await page
     .getByLabel('止める理由')
@@ -340,7 +345,7 @@ test('運営する人が公開を止めると、所有者も公開し直せず�
   await expect(dialog).toContainText('運営者が止めています');
   await expect(dialog.getByRole('button')).toHaveText(['閉じる']);
 
-  await page.goto('/admin/publications');
+  await page.goto(`${ADMIN_URL}/notes/publications`);
   await page.getByRole('button', { name: /公開してよいことにする/ }).click();
   await expect(page.getByText('公開してよいことにしました')).toBeVisible();
   await stranger.page.reload();

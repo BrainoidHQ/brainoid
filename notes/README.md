@@ -47,10 +47,13 @@ In another terminal:
 
 ```sh
 pnpm db:migrate
-pnpm dev                           # Notes: http://localhost:5173, Account: http://account.localhost:5173
+pnpm dev                           # Notes: http://localhost:5173, Account: http://account.localhost:5173,
+                                   # Admin: http://admin.localhost:5173
 ```
 
-Choose "Sign in" (`ログイン`), which takes you to Brainoid Account, and sign in there with the email address you put in `notes/.env`. Leave the service (`サービス`) on Google. You then return to Notes. If your browser cannot open `account.localhost`, see [Development](docs/development.md#two-addresses-on-your-machine).
+Choose "Sign in" (`ログイン`), which takes you to Brainoid Account, and sign in there with the email address you put in `notes/.env`. Leave the service (`サービス`) on Google. You then return to Notes. If your browser cannot open `account.localhost`, see [Development](docs/development.md#addresses-on-your-machine).
+
+The [admin site](docs/administration.md#admin-site) asks for no sign-in on your machine. It acts as the first person in `ADMIN_EMAILS`, so register in Notes with that address first.
 
 Your machine does not connect to Google or GitHub: the stand-in for sign-in accepts any address without checking it, so the server refuses to start with it when `NODE_ENV=production`. As in production, it treats addresses from GitHub as unverified, so `ALLOWED_EMAILS` and `ADMIN_EMAILS` do not apply to them. `SIGN_IN_PROVIDERS` in `.env` chooses which services appear.
 
@@ -83,29 +86,29 @@ Before the first `pnpm test:e2e`, install the browser with `pnpm --filter @brain
 
 ## Project structure
 
-| Path                | Contents                                                                       |
-| ------------------- | ------------------------------------------------------------------------------ |
-| `apps/api`          | The API, sync, and AI servers. Also serves the web app and runs scheduled jobs |
-| `apps/web`          | The web app. Its build also includes the pages of Brainoid Account             |
-| `packages/contract` | Types and validation shared by the API and the web app                         |
-| `packages/document` | The structure of a note's text, shared by the browser, sync, and AI            |
-| `e2e`               | End-to-end tests in a browser                                                  |
-| `infra`             | Google Cloud infrastructure and deployment scripts                             |
+| Path                | Contents                                                                              |
+| ------------------- | ------------------------------------------------------------------------------------- |
+| `apps/api`          | The API, sync, AI, and admin servers. Also serves the web app and runs scheduled jobs |
+| `apps/web`          | The web app. Its build also includes the pages of Brainoid Account and Brainoid Admin |
+| `packages/contract` | Types and validation shared by the API and the web app                                |
+| `packages/document` | The structure of a note's text, shared by the browser, sync, and AI                   |
+| `e2e`               | End-to-end tests in a browser                                                         |
+| `infra`             | Google Cloud infrastructure and deployment scripts                                    |
 
-The server and the web app also use directories next to `notes/`: [`account`](../account/) for sign-in, the AI balance, and the account page, [`drive`](../drive/) for images and recordings, and [`shared`](../shared/) for what the pages of every product have in common. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
+The server and the web app also use directories next to `notes/`: [`account`](../account/) for sign-in, the AI balance, and the account page, [`drive`](../drive/) for images and recordings, [`admin`](../admin/) for the admin pages, and [`shared`](../shared/) for what the pages of every product have in common. [Boundaries between products](../CONTRIBUTING.md#boundaries-between-products) explains what may use what.
 
 GitHub reads its settings only from the top of the repository, so the workflows and Dependabot settings are in `.github/workflows/notes-*.yml` and `.github/dependabot.yml`.
 
 ## Documentation
 
-| Document                                              | Read it to                                                                                       |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [Notes](docs/notes.md)                                | Learn how writing, types, properties, links, import and export, and mentions behave              |
-| [AI and agents](docs/ai.md)                           | Learn what AI and agents can do, what they are prevented from doing, and how to change the model |
-| [Administration](docs/administration.md)              | Run the service: public pages, terms, sign-in, account deletion, AI balances, and usage limits   |
-| [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched, and how people stay signed in                |
-| [Development](docs/development.md)                    | Upgrade the editor, change the document format, or change the database schema                    |
-| [Setting up Google Cloud](docs/setup-google-cloud.md) | Deploy your own instance and fix common problems                                                 |
+| Document                                              | Read it to                                                                                                     |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| [Notes](docs/notes.md)                                | Learn how writing, types, properties, links, import and export, and mentions behave                            |
+| [AI and agents](docs/ai.md)                           | Learn what AI and agents can do, what they are prevented from doing, and how to change the model               |
+| [Administration](docs/administration.md)              | Run the service: the admin site, public pages, terms, sign-in, account deletion, AI balances, and usage limits |
+| [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched, and how people stay signed in                              |
+| [Development](docs/development.md)                    | Upgrade the editor, change the document format, or change the database schema                                  |
+| [Setting up Google Cloud](docs/setup-google-cloud.md) | Deploy your own instance and fix common problems                                                               |
 
 ## Deployment
 

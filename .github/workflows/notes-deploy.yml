@@ -5,7 +5,7 @@ name: "Notes: devへ配備"
 on:
   push:
     branches: [main]
-    # 1つのサーバーが account/ と drive/ のコードも使う。動くものに関わらないもののほかは、全部見る。
+    # 1つのイメージに、account/、admin/、drive/ のコードも入る。動くものに関わらないもののほかは、全部見る。
     paths:
       - "**"
       - "!infra/**"

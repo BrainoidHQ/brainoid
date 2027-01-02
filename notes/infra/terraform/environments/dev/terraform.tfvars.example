@@ -3,7 +3,7 @@ project_id = "my-brainoid-dev"
 # gh api repos/<持ち主>/brainoid --jq .id で出る番号
 github_repository_id = "123456789"
 allowed_emails       = ["you@example.com"]
-# クーポンを作れる人。docs/setup-google-cloud.md の「Invite your first users」
+# 管理画面を使える人のGoogleアカウント。docs/setup-google-cloud.md の「Open the admin site」
 admin_emails = ["you@example.com"]
 alert_email          = "you@example.com"
 # Slackで知らせるなら、先に画面でつなぐ。docs/setup-google-cloud.md の「Receive alerts in Slack」
@@ -37,4 +37,5 @@ alert_email          = "you@example.com"
 # }
 # domain         = "dev.example.com"
 # account_domain = "account.dev.example.com"
+# admin_domain   = "admin.dev.example.com"
 # next_deployer = "brainoid-notes-deployer@my-brainoid-staging.iam.gserviceaccount.com"

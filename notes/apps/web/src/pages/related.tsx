@@ -6,12 +6,12 @@ import {
   noteKey,
   type SharedTarget,
 } from '@brainoid/contract';
+import { Choice, Choices } from '@brainoid/shared-web/parts/choice.tsx';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { api } from '../api.ts';
 import { connectionsKey, notePath } from '../links.ts';
-import { Choice, Choices } from '../parts/choice.tsx';
 import { type ListForm, ListFormChoices, useListForm } from '../parts/list-form.tsx';
 import { NoteGrid } from '../parts/note-grid.tsx';
 import { KindMark, NoteLines, ProvisionalMark } from '../parts/note-lines.tsx';

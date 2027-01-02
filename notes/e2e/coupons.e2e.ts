@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ACCOUNT_URL, ADMIN_URL } from './playwright.config.ts';
 import {
   expectAccessible,
   openAs,
@@ -18,17 +19,18 @@ test.beforeEach(resetDatabase);
 
 test('クーポンを作って友達に渡し、友達が自分のプロジェクトで使い始める', async ({ browser }) => {
   const { page: alice, problems: aliceProblems } = await openAs(browser);
-  await alice.goto('/admin');
+  await alice.goto('/');
   await register(alice, 'alice@example.com');
+  await alice.goto(ADMIN_URL);
   await alice.getByRole('link', { name: 'クーポンを開く' }).click();
-  await expect(alice).toHaveURL('/admin/coupons');
+  await expect(alice).toHaveURL(`${ADMIN_URL}/coupons`);
   await expectAccessible(alice);
 
   await alice.getByLabel('渡す人のメモ').fill('ボブさん');
   await alice.getByLabel('渡す残高（1人分）').selectOption('3,000円');
   await alice.getByRole('button', { name: 'クーポンを作る' }).click();
   const link = await alice.getByLabel('このリンクを送ってください').inputValue();
-  expect(link).toMatch(/\/coupon#[\w-]{43}$/);
+  expect(link.startsWith(`${ACCOUNT_URL}/coupon#`)).toBe(true);
   await alice.getByRole('button', { name: 'リンクをコピー' }).click();
   await expect(alice.getByRole('status').filter({ hasText: 'コピーしました' })).toBeVisible();
   await expect(alice.getByRole('listitem').filter({ hasText: 'ボブさん' })).toContainText(
@@ -66,8 +68,9 @@ test('クーポンを作って友達に渡し、友達が自分のプロジェ�
 
 test('取り消したクーポンや、欠けたリンクは、使えないと伝える', async ({ browser }) => {
   const { page, problems } = await openAs(browser);
-  await page.goto('/admin');
+  await page.goto('/');
   await register(page, 'alice@example.com');
+  await page.goto(ADMIN_URL);
   await page.getByRole('link', { name: 'クーポンを開く' }).click();
   await page.getByLabel('渡す人のメモ').fill('キャロルさん');
   await page.getByRole('button', { name: 'クーポンを作る' }).click();

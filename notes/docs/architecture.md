@@ -23,7 +23,7 @@ An open page keeps receiving text, so the sync server also stops pages that may 
 
 ## Products and signing in
 
-Brainoid Notes and Brainoid Account look like separate products, each with its own address, but one server answers for both. It looks at the address of each request (`APP_URL` or `ACCOUNT_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account, and devices, the profile, and account deletion cannot be reached at the address of Notes. An address that belongs to no product answers only the health checks.
+Brainoid Notes and Brainoid Account look like separate products, each with its own address, but one server answers for both. It looks at the address of each request (`APP_URL` or `ACCOUNT_URL`) and decides which product it is (`apps/api/src/http/places.ts`). Each product gets only its own pages and API: notes cannot be read at the address of Account, and devices, the profile, and account deletion cannot be reached at the address of Notes. An address that belongs to no product answers only the health checks. Brainoid Admin is the exception: it has [a server of its own](#the-admin-server).
 
 People sign in only at Account. It is the only page that loads Firebase Authentication, and it keeps nothing from it:
 
@@ -40,6 +40,18 @@ The cookies contain random characters, and the database keeps only hashes of the
 - **Some actions need a fresh sign-in.** Deleting the account and changing the ways to sign in ask the person to sign in again.
 
 To add a product, add its name to `PRODUCTS` in `account/core/src/login/contract.ts` and give it an address. The code for signing in is in `account/core/src/login` and `apps/api/src/http/login.ts`.
+
+## The admin server
+
+Brainoid Admin runs on a separate server (`apps/api/src/admin-server.ts`), built from the same code and using the same database. Identity-Aware Proxy protects a whole server, and the server of Notes must stay open to everyone, so the two cannot be one. No other server has routes for administrators.
+
+- **The proxy decides who gets in.** Only the proxy may call the server, and it lets in only the Google accounts in `admin_emails`. Everyone else sees a page from Google, not from Brainoid.
+- **The server does not rely on the proxy alone.** Each request carries a header that the proxy signed. The server verifies the signature and checks that it was made for this server (`IAP_AUDIENCE`), before it answers with anything, including the files of the pages (`apps/api/src/auth/iap.ts`). In production it does not start without `IAP_AUDIENCE`.
+- **The address in the signature must be in `ADMIN_EMAILS`** and belong to a person who is registered and not suspended.
+- **Requests must come from a page of Admin.** The sign-in of the proxy is a cookie, which the browser would also send when another site makes the request.
+- **It can do less.** The server cannot call AI or read images and recordings.
+
+On your machine there is no proxy. The server then listens only on `127.0.0.1` and acts as the first person in `ADMIN_EMAILS`.
 
 ## Who may change what
 

@@ -1,6 +1,17 @@
 import type { Context } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import { AppError } from './errors.ts';
+
+export const MAX_BODY_BYTES = 64 * 1024;
+
+export const limitBody = (maxSize: number) =>
+  bodyLimit({
+    maxSize,
+    onError: () => {
+      throw new AppError('too_large', '送られた内容が大きすぎます');
+    },
+  });
 
 /** 送られてきたものを、形を確かめてから受け取る。 */
 export async function readJson<T extends z.ZodType>(c: Context, schema: T): Promise<z.output<T>> {

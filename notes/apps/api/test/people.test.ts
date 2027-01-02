@@ -33,6 +33,7 @@ import {
   database,
   documentOf,
   expectError,
+  manage,
   ok,
   type Person,
   queue,
@@ -67,13 +68,12 @@ beforeEach(async () => {
 });
 
 const find = (view: PeopleView = 'ai', query = '') =>
-  ok(call<PersonUsage[]>(alice, 'POST', '/admin/people/find', { view, query }));
+  ok(manage<PersonUsage[]>('POST', '/people/find', { view, query }));
 const names = async (view?: PeopleView, query?: string) =>
   (await find(view, query)).map(({ displayName }) => displayName);
-const stop = (userId: string, reason = 'AIの使いすぎ', who = alice) =>
-  call(who, 'PUT', `/admin/people/${userId}/stop`, { reason });
-const restore = (userId: string, who = alice) =>
-  call(who, 'DELETE', `/admin/people/${userId}/stop`);
+const stop = (userId: string, reason = 'AIの使いすぎ') =>
+  manage('PUT', `/people/${userId}/stop`, { reason });
+const restore = (userId: string) => manage('DELETE', `/people/${userId}/stop`);
 
 async function write(who: Person, title: string, text: string, kind: NoteKind = 'note') {
   const note = await ok(call<NoteSummary>(who, 'POST', `${root}/notes`, { title, kind }));
@@ -135,8 +135,8 @@ describe('利用者の一覧', () => {
   });
 
   it('残高は、期限の過ぎていないものだけを合わせる。1人ずつ足せる', async () => {
-    const add = (userId: string, yen: number, who = alice) =>
-      call(who, 'POST', `/admin/people/${userId}/balance`, { yen });
+    const add = (userId: string, yen: number) =>
+      manage('POST', `/people/${userId}/balance`, { yen });
     const balances = async () =>
       Object.fromEntries((await find()).map(({ id, balanceYen }) => [id, balanceYen]));
     expect(await balances()).toEqual({ [aliceId]: 0, [bobId]: 0 });
@@ -148,7 +148,6 @@ describe('利用者の一覧', () => {
     );
     expect(await balances()).toEqual({ [aliceId]: 0, [bobId]: 1_000 });
 
-    await expectError(add(bobId, 1_000, bob), 403, 'forbidden');
     for (const yen of [0, 10_001, 1.5]) await expectError(add(bobId, yen), 400, 'bad_request');
     await expectError(add(crypto.randomUUID(), 1_000), 404, 'not_found');
   });
@@ -165,21 +164,6 @@ describe('利用者の一覧', () => {
       expect(await names('ai', query), query).toEqual([]);
     }
     expect(await names('ai', ' ')).toHaveLength(2);
-  });
-
-  it('運営する人だけが使える', async () => {
-    const forbidden = [
-      call(bob, 'POST', '/admin/people/find', { view: 'ai', query: '' }),
-      stop(aliceId, '仕返し', bob),
-      restore(bobId, bob),
-    ];
-    for (const reply of forbidden) await expectError(reply, 403, 'forbidden');
-    await expectError(
-      call(null, 'POST', '/admin/people/find', { view: 'ai', query: '' }),
-      401,
-      'unauthenticated',
-    );
-    expect(await names('stopped')).toEqual([]);
   });
 });
 

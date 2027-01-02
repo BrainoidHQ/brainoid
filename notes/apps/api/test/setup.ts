@@ -18,10 +18,12 @@ import { exportJWK, generateKeyPair, type JWTVerifyGetKey, SignJWT } from 'jose'
 import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import type { AskingDependencies } from '../src/ai/runs.ts';
 import { ensureAccount, policyOf } from '../src/ai/spending.ts';
+import { createOperatorVerifier, IAP_HEADER, IAP_ISSUER } from '../src/auth/iap.ts';
 import { createVerifier } from '../src/auth/verify.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
 import { runMigrations } from '../src/db/migrate.ts';
-import { parseServerEnv, type ServerEnv } from '../src/env.ts';
+import { type AdminEnv, parseAdminEnv, parseServerEnv, type ServerEnv } from '../src/env.ts';
+import { createAdminApp } from '../src/http/admin.ts';
 import { createApp } from '../src/http/app.ts';
 import type { Limits } from '../src/limits/limits.ts';
 
@@ -143,6 +145,61 @@ function withLogins(api: ReturnType<typeof createApp>): ReturnType<typeof create
   return api;
 }
 
+// ---- 管理画面 ----
+
+export const ADMIN_URL = 'http://admin.localhost:5173';
+const IAP_AUDIENCE = '/projects/123456789/locations/asia-northeast1/services/brainoid-notes-admin';
+const entrance = await generateKeyPair('ES256');
+export const otherEntranceKey = (await generateKeyPair('ES256')).privateKey;
+
+/** 管理画面の入口が、通した人に付ける証明書。 */
+export function passEntrance(
+  email: string,
+  overrides: Record<string, unknown> = {},
+  key = entrance.privateKey,
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  return new SignJWT({
+    sub: `accounts.google.com:${email}`,
+    email,
+    iss: IAP_ISSUER,
+    aud: IAP_AUDIENCE,
+    iat: now - 10,
+    exp: now + 590,
+    ...overrides,
+  })
+    .setProtectedHeader({ alg: 'ES256', kid: 'test' })
+    .sign(key);
+}
+
+export const startAdmin = (env: Partial<AdminEnv> = {}) =>
+  createAdminApp({
+    db: database.db,
+    env: {
+      ...parseAdminEnv({
+        NODE_ENV: 'test',
+        ADMIN_EMAILS: 'Alice@example.com',
+        ...PRICING,
+      }),
+      ...env,
+    },
+    verify: createOperatorVerifier({
+      audience: IAP_AUDIENCE,
+      keys: async () => entrance.publicKey,
+    }),
+  });
+
+/** 管理画面のAPIを、aliceとして呼ぶ。だれが使えるかは、admin.test.tsで確かめる。 */
+export async function manage<T = { error: { code: string; message: string } }>(
+  method: string,
+  path: string,
+  body?: unknown,
+  api = startAdmin(),
+): Promise<Reply<T>> {
+  const headers = new Headers({ [IAP_HEADER]: await passEntrance(alice.email) });
+  return read(await api.request(`${ADMIN_URL}/api${path}`, withBody({ method, headers }, body)));
+}
+
 const plenty = { burst: 1e12, perSecond: 1e9 };
 /** 届かない上限。上限そのものは、limits.test.tsで確かめる。 */
 export const NO_LIMITS: Limits = {
@@ -159,6 +216,9 @@ export const NO_LIMITS: Limits = {
   syncTraffic: plenty,
   dailyBytes: 1e15,
 };
+
+/** お試しの1,250円は、定価の5ドル分。 */
+const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250' };
 
 export let database: DatabaseHandle;
 /** AIに渡された仕事。failsをtrueにすると、渡せなくなる。 */
@@ -183,9 +243,7 @@ export function useApi(): void {
       ALLOWED_EMAILS: ' Alice@Example.com , ',
       ADMIN_EMAILS: 'Alice@example.com',
       SYNC_URL: 'ws://localhost:3001/sync',
-      // お試しの1,250円は、定価の5ドル分。
-      AI_YEN_PER_USD: '250',
-      AI_TRIAL_YEN: '1250',
+      ...PRICING,
     });
     asking = {
       db: database.db,
@@ -239,12 +297,16 @@ export async function call<T = { error: { code: string; message: string } }>(
 ): Promise<Reply<T>> {
   const headers = new Headers();
   if (who) headers.set('Authorization', `Bearer ${await signToken(who)}`);
-  if (body !== undefined) headers.set('Content-Type', 'application/json');
-  const response = await api.request(`/api${path}`, {
-    method,
-    headers,
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
+  return read(await api.request(`/api${path}`, withBody({ method, headers }, body)));
+}
+
+function withBody(init: { method: string; headers: Headers }, body: unknown): RequestInit {
+  if (body === undefined) return init;
+  init.headers.set('Content-Type', 'application/json');
+  return { ...init, body: JSON.stringify(body) };
+}
+
+async function read<T>(response: Response): Promise<Reply<T>> {
   const text = await response.text();
   return { status: response.status, body: (text ? JSON.parse(text) : null) as T };
 }

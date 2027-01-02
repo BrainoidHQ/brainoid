@@ -12,6 +12,13 @@ resource "google_service_account" "worker" {
   depends_on   = [google_project_service.this]
 }
 
+resource "google_service_account" "admin" {
+  project      = var.project_id
+  account_id   = "${local.name}-admin"
+  display_name = "管理画面のサーバー"
+  depends_on   = [google_project_service.this]
+}
+
 resource "google_service_account" "tasks" {
   project      = var.project_id
   account_id   = "${local.name}-tasks"
@@ -45,6 +52,7 @@ locals {
     api      = google_service_account.api.member
     migrator = google_service_account.migrator.member
     worker   = google_service_account.worker.member
+    admin    = google_service_account.admin.member
   }
 }
 
@@ -124,6 +132,27 @@ resource "google_cloud_run_v2_service_iam_member" "scheduler_calls_worker" {
   member   = google_service_account.scheduler.member
 }
 
+# ---- 管理画面。サーバーを呼べるのは入口だけ、入口を通れるのは運営する人だけにする ----
+
+# 入口が名乗るサービスアカウントは、Googleが用意する。infra/bootstrap-actions.sh が、先に作っておく。
+resource "google_cloud_run_v2_service_iam_member" "entrance_calls_admin" {
+  project  = var.project_id
+  location = google_cloud_run_v2_service.admin.location
+  name     = google_cloud_run_v2_service.admin.name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-iap.iam.gserviceaccount.com"
+}
+
+# メールアドレスは、for_eachの鍵にしない。鍵は、Terraformの出力で、変わるものの名前に入る。
+resource "google_iap_web_cloud_run_service_iam_binding" "operators" {
+  count                  = length(var.admin_emails) > 0 ? 1 : 0
+  project                = var.project_id
+  location               = google_cloud_run_v2_service.admin.location
+  cloud_run_service_name = google_cloud_run_v2_service.admin.name
+  role                   = "roles/iap.httpsResourceAccessor"
+  members                = [for email in var.admin_emails : "user:${lower(email)}"]
+}
+
 # ---- 配備の権限。鍵ファイルを作らず、GitHubの身分証明をそのまま使う ----
 
 resource "google_iam_workload_identity_pool" "github" {
@@ -164,6 +193,7 @@ resource "google_cloud_run_v2_service_iam_member" "deployer" {
     app    = google_cloud_run_v2_service.app.name
     sync   = google_cloud_run_v2_service.sync.name
     worker = google_cloud_run_v2_service.worker.name
+    admin  = google_cloud_run_v2_service.admin.name
   }
   project  = var.project_id
   location = var.region
@@ -186,6 +216,7 @@ resource "google_service_account_iam_member" "deployer_acts_as" {
     api      = google_service_account.api.name
     migrator = google_service_account.migrator.name
     worker   = google_service_account.worker.name
+    admin    = google_service_account.admin.name
   }
   service_account_id = each.value
   role               = "roles/iam.serviceAccountUser"

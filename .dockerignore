@@ -2,6 +2,7 @@
 # 配備の途中では、Google Cloudの認証のファイル（gha-creds-*.json）が、リポジトリのルートに置かれる。
 *
 !account
+!admin
 !drive
 !notes
 !shared

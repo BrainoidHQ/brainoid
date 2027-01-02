@@ -6,25 +6,24 @@ import {
   type Coupon,
   GIVEN_MONTHS,
 } from '@brainoid/account/contract';
-import { accountApi } from '@brainoid/account-web/api.ts';
 import { formatDate, formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { FreshLink } from '@brainoid/shared-web/parts/fresh-link.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router';
-import { ADMIN_PATH } from '../../links.ts';
-import { FreshLink } from '../../parts/fresh-link.tsx';
+import { adminApi } from '../api.ts';
 
 const queryKey = ['coupons'];
 
 /** AIの残高をもらえるクーポンを作り、だれに渡したかを見返す。 */
 export function CouponsPage() {
   const queries = useQueryClient();
-  const coupons = useQuery({ queryKey, queryFn: accountApi.listCoupons });
+  const coupons = useQuery({ queryKey, queryFn: adminApi.listCoupons });
   const refresh = () => queries.invalidateQueries({ queryKey });
-  const create = useMutation({ mutationFn: accountApi.createCoupon, onSuccess: refresh });
-  const revoke = useMutation({ mutationFn: accountApi.revokeCoupon, onSuccess: refresh });
+  const create = useMutation({ mutationFn: adminApi.createCoupon, onSuccess: refresh });
+  const revoke = useMutation({ mutationFn: adminApi.revokeCoupon, onSuccess: refresh });
   // 取り消したクーポンのリンクを、いつまでも見せておかない。
   const fresh = create.data?.id === revoke.variables ? undefined : create.data;
 
@@ -44,14 +43,14 @@ export function CouponsPage() {
 
   return (
     <>
-      <title>クーポン | Brainoid Notes</title>
+      <title>クーポン | Brainoid Admin</title>
       <nav className="bar">
-        <Link to={ADMIN_PATH}>管理画面</Link>
+        <Link to="/">管理画面</Link>
       </nav>
       <h1>クーポン</h1>
       <p>
-        リンクを受け取った人は、招待がなくても登録でき、自分のプロジェクトを作って、
-        もらった残高でAIを使えます。リンクは、作ってから{COUPON_VALID_DAYS}
+        リンクを受け取った人は、招待がなくても登録でき、自分のプロジェクトを作って、もらった残高でAIを使えます。リンクは、作ってから
+        {COUPON_VALID_DAYS}
         日の間、残高は、もらってから
         {GIVEN_MONTHS}か月の間、使えます。
       </p>

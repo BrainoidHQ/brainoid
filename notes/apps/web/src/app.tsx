@@ -11,10 +11,6 @@ import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { Link, matchPath, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { SAVE_PATH, WITHDRAWN_PATH } from './links.ts';
-import { AdminPage, Admins } from './pages/admin/admin.tsx';
-import { CouponsPage } from './pages/admin/coupons.tsx';
-import { PeoplePage } from './pages/admin/people.tsx';
-import { PublicationsPage } from './pages/admin/publications.tsx';
 import { FilePage, FilesPage } from './pages/files.tsx';
 import { HistoryRoute } from './pages/history.tsx';
 import { InvitePage } from './pages/invite.tsx';
@@ -51,12 +47,6 @@ export function App() {
         <Route path={SAVE_PATH} element={<SavePage />} />
         <Route path="/files" element={<FilesPage />} />
         <Route path="/files/:fileId" element={<FilePage />} />
-        <Route path="/admin" element={<Admins />}>
-          <Route index element={<AdminPage />} />
-          <Route path="coupons" element={<CouponsPage />} />
-          <Route path="people" element={<PeoplePage />} />
-          <Route path="publications" element={<PublicationsPage />} />
-        </Route>
         <Route path="/projects/:slug">
           <Route index element={<NoteListRoute />} />
           <Route path="notes/:title" element={<NoteRoute />} />

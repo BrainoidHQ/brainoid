@@ -1,23 +1,36 @@
 import { type Publication, type PublicationStop, STOP_REASON_MAX } from '@brainoid/contract';
+import { notePath, previewPath } from '@brainoid/shared-web/links.ts';
 import { formatDate } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { openNotesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, Fragment, useState } from 'react';
 import { Link } from 'react-router';
-import { api } from '../../api.ts';
-import { ADMIN_PATH, notePath, previewPath, readNoteUrl } from '../../links.ts';
+import { adminApi } from '../api.ts';
 
 const stopsKey = ['publication-stops'];
-const EXAMPLE = '/projects/…/notes/…';
+const EXAMPLE = 'projects/…/notes/…';
+
+/** 貼り付けたノートのURLから、名前を取り出す。ノートのURLでなければnull。 */
+function readNoteUrl(text: string): { slug: string; title: string } | null {
+  const path = URL.parse(text.trim())?.pathname ?? '';
+  const [, slug, title] = path.match(/^\/projects\/([^/]+)\/notes\/([^/]+)\/?$/) ?? [];
+  if (!slug || !title) return null;
+  try {
+    return { slug, title: decodeURIComponent(title) };
+  } catch {
+    return null;
+  }
+}
 
 /** 一般公開されたノートのうち、問題のあるものを止める。 */
 export function PublicationsPage() {
   const queries = useQueryClient();
   const [found, setFound] = useState<Publication | null>(null);
-  const find = useMutation({ mutationFn: api.findPublication, onSuccess: setFound });
-  const stops = useQuery({ queryKey: stopsKey, queryFn: api.listPublicationStops });
+  const find = useMutation({ mutationFn: adminApi.findPublication, onSuccess: setFound });
+  const stops = useQuery({ queryKey: stopsKey, queryFn: adminApi.listPublicationStops });
   const lift = useMutation({
-    mutationFn: ({ id }: PublicationStop) => api.liftPublicationStop(id),
+    mutationFn: ({ id }: PublicationStop) => adminApi.liftPublicationStop(id),
     onSuccess: (_, { id }) => {
       if (found?.stop?.id === id) setFound(null);
       return queries.invalidateQueries({ queryKey: stopsKey });
@@ -36,9 +49,9 @@ export function PublicationsPage() {
 
   return (
     <>
-      <title>公開ノート | Brainoid Notes</title>
+      <title>公開ノート | Brainoid Admin</title>
       <nav className="bar">
-        <Link to={ADMIN_PATH}>管理画面</Link>
+        <Link to="/">管理画面</Link>
       </nav>
       <h1>公開ノート</h1>
       <p>
@@ -52,12 +65,12 @@ export function PublicationsPage() {
             required
             autoComplete="off"
             spellCheck={false}
-            placeholder={`${location.origin}${EXAMPLE}`}
+            placeholder={openNotesUrl('/') + EXAMPLE}
           />
         </label>
         {isUnreadable && (
           <p className="notice" role="alert">
-            ノートのURLではないようです。「{EXAMPLE}」の形のURLを、すべて貼ってください
+            ノートのURLではないようです。「/{EXAMPLE}」の形のURLを、すべて貼ってください
           </p>
         )}
         <Notice error={find.error} />
@@ -104,7 +117,7 @@ interface FoundProps {
 function Found({ publication, onStopped }: FoundProps) {
   const { noteId, url, owners, stop } = publication;
   const halt = useMutation({
-    mutationFn: (reason: string) => api.stopPublication(noteId, reason),
+    mutationFn: (reason: string) => adminApi.stopPublication(noteId, reason),
     onSuccess: onStopped,
   });
 
@@ -118,7 +131,11 @@ function Found({ publication, onStopped }: FoundProps) {
       <h2>{url ? `「${url.title}」` : '公開を止めたノート'}</h2>
       {url && (
         <p>
-          <a href={previewPath(notePath(url.slug, url.title))} target="_blank" rel="noreferrer">
+          <a
+            href={openNotesUrl(previewPath(notePath(url.slug, url.title)))}
+            target="_blank"
+            rel="noreferrer"
+          >
             公開しているノートを開く
           </a>
         </p>

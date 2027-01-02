@@ -43,13 +43,10 @@ const queries = new QueryClient({
 });
 
 /** 製品の画面を始める。どの製品も、設定と、だれがログインしているかを受け取ってから、画面を出す。 */
-export async function boot(
+export const boot = (
   open: (config: PublicConfig, person: Person | null) => ReactNode | Promise<ReactNode>,
-): Promise<void> {
-  const container = document.getElementById('root');
-  if (!container) throw new Error('#rootがありません');
-  const root = createRoot(container);
-  try {
+): Promise<void> =>
+  render(async () => {
     const [config, person] = await Promise.all([
       sessionApi.config(),
       prepareLogin(() => queries.clear()),
@@ -58,7 +55,16 @@ export async function boot(
     prepareAi(config);
     prepareContact(config.contactEmail);
     prepareTerms(config);
-    const app = await open(config, person);
+    return open(config, person);
+  });
+
+/** 用意ができたら、画面を出す。Brainoidのログインを使わない画面（admin/web）は、ここから始める。 */
+export async function render(prepare: () => Promise<ReactNode>): Promise<void> {
+  const container = document.getElementById('root');
+  if (!container) throw new Error('#rootがありません');
+  const root = createRoot(container);
+  try {
+    const app = await prepare();
     root.render(
       <StrictMode>
         <Rescue frame={(notice) => <main className="page">{notice}</main>}>
@@ -71,6 +77,7 @@ export async function boot(
   } catch (error) {
     root.render(
       <main className="page">
+        <h1>画面を開けませんでした</h1>
         <Notice error={error} onRetry={() => location.reload()} />
       </main>,
     );

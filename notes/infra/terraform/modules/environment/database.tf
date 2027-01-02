@@ -66,7 +66,7 @@ resource "google_sql_user" "migrator" {
   database_roles = ["cloudsqlsuperuser"]
 }
 
-# APIとworkerには、移行ジョブが行の読み書きだけを許す。
+# ほかのサーバーには、移行ジョブが行の読み書きだけを許す。
 resource "google_sql_user" "api" {
   project  = var.project_id
   instance = google_sql_database_instance.main.name
@@ -78,5 +78,12 @@ resource "google_sql_user" "worker" {
   project  = var.project_id
   instance = google_sql_database_instance.main.name
   name     = trimsuffix(google_service_account.worker.email, ".gserviceaccount.com")
+  type     = "CLOUD_IAM_SERVICE_ACCOUNT"
+}
+
+resource "google_sql_user" "admin" {
+  project  = var.project_id
+  instance = google_sql_database_instance.main.name
+  name     = trimsuffix(google_service_account.admin.email, ".gserviceaccount.com")
   type     = "CLOUD_IAM_SERVICE_ACCOUNT"
 }

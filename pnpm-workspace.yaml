@@ -3,6 +3,7 @@ packages:
   - notes/packages/*
   - notes/e2e
   - account/*
+  - admin/*
   - drive/*
   - shared/*
 saveExact: true

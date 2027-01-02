@@ -22,10 +22,7 @@ import type {
   NoteSummary,
   NoteVersion,
   NoteVersionContent,
-  PeopleView,
-  PersonUsage,
   ProjectSummary,
-  Publication,
   PublicationStop,
   PublicNote,
   PublicNoteList,
@@ -70,19 +67,6 @@ const note = (slug: string, noteId: string) => `${project(slug)}/notes/${noteId}
 
 export const api = {
   getSyncTicket: () => request<SyncTicket>('POST', '/sync/ticket'),
-
-  findPeople: (view: PeopleView, query: string) =>
-    request<PersonUsage[]>('POST', '/admin/people/find', { view, query }),
-  stopPerson: (id: string, reason: string) =>
-    request<void>('PUT', `/admin/people/${id}/stop`, { reason }),
-  restorePerson: (id: string) => request<void>('DELETE', `/admin/people/${id}/stop`),
-
-  findPublication: (url: { slug: string; title: string }) =>
-    request<Publication>('GET', `/admin/publications?${new URLSearchParams(url)}`),
-  stopPublication: (noteId: string, reason: string) =>
-    request<Publication>('POST', `/admin/publications/${noteId}/stop`, { reason }),
-  listPublicationStops: () => request<PublicationStop[]>('GET', '/admin/publications/stops'),
-  liftPublicationStop: (id: string) => request<void>('DELETE', `/admin/publications/stops/${id}`),
 
   listProjects: () => request<ProjectSummary[]>('GET', '/projects'),
   createProject: (name: string) => request<ProjectSummary>('POST', '/projects', { name }),

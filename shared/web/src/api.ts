@@ -55,6 +55,8 @@ export async function send(method: string, path: string, body?: unknown): Promis
   const response = await fetch(`/api${path}`, {
     method,
     headers: {
+      // 管理画面の入口（IAP）のログインが切れていたら、ログインの画面へ転送せずに、401で断ってもらう。
+      'X-Requested-With': 'XMLHttpRequest',
       ...(speaker ? { [PERSON_HEADER]: speaker } : {}),
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
     },
@@ -68,6 +70,12 @@ export async function send(method: string, path: string, body?: unknown): Promis
   const json: unknown = await response.json().catch(() => null);
   const error = (json as ErrorBody | null)?.error;
   if (error?.code === 'unauthenticated') signedOut();
+  if (!error && response.status === 401) {
+    throw new ApiError(
+      'unauthenticated',
+      'ログインの期限が切れました。ページを読み込み直してください',
+    );
+  }
   throw new ApiError(
     error?.code ?? 'internal',
     error?.message ?? 'サーバーが応答しません。少し待ってから、もう一度試してください',

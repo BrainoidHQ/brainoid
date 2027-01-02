@@ -1,10 +1,7 @@
 import type {
   AiAccount,
   BalanceNotice,
-  Coupon,
   CouponPreview,
-  CreateCoupon,
-  CreatedCoupon,
   LoginDevice,
   SignInServices,
   UsedCoupon,
@@ -42,12 +39,6 @@ export const accountApi = {
       token,
       agreedTerms: getTerms()?.version,
     }),
-
-  listCoupons: () => request<Coupon[]>('GET', '/admin/coupons'),
-  createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/admin/coupons', input),
-  revokeCoupon: (id: string) => request<void>('DELETE', `/admin/coupons/${id}`),
-  giveBalance: (personId: string, yen: number) =>
-    request<void>('POST', `/admin/people/${personId}/balance`, { yen }),
 };
 
 export const balanceKey = ['account', 'balance'];

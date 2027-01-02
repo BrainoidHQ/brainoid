@@ -9,7 +9,7 @@
   },
   "scripts": {
     "services": "docker compose --file notes/compose.yaml up -d --wait && firebase --config notes/firebase.json emulators:start --only auth --project demo-brainoid",
-    "dev": "pnpm --parallel --filter './notes/apps/*' \"/^dev(:sync|:worker)?$/\"",
+    "dev": "pnpm --parallel --filter './notes/apps/*' \"/^dev(:sync|:worker|:admin)?$/\"",
     "db:generate": "pnpm --filter @brainoid/api db:generate",
     "db:migrate": "pnpm --filter @brainoid/api db:migrate",
     "lint": "biome check .",

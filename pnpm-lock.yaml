@@ -262,6 +262,40 @@ importers:
         specifier: 8.4.6
         version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
+  admin/web:
+    dependencies:
+      '@brainoid/account':
+        specifier: workspace:*
+        version: link:../../account/core
+      '@brainoid/contract':
+        specifier: workspace:*
+        version: link:../../notes/packages/contract
+      '@brainoid/shared-web':
+        specifier: workspace:*
+        version: link:../../shared/web
+      '@tanstack/react-query':
+        specifier: 5.108.10
+        version: 5.108.10(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-router:
+        specifier: 8.5.5
+        version: 8.5.5(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.5
+        version: 24.19.5
+      '@types/react':
+        specifier: 19.3.4
+        version: 19.3.4
+      typescript:
+        specifier: 7.1.2
+        version: 7.1.2
+      vite:
+        specifier: 8.4.6
+        version: 8.4.6(@types/node@24.19.5)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+
   drive/core:
     dependencies:
       drizzle-orm:
@@ -383,6 +417,9 @@ importers:
       '@brainoid/account-web':
         specifier: workspace:*
         version: link:../../../account/web
+      '@brainoid/admin-web':
+        specifier: workspace:*
+        version: link:../../../admin/web
       '@brainoid/contract':
         specifier: workspace:*
         version: link:../../packages/contract

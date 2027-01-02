@@ -306,7 +306,7 @@ describe('ログインの途中を、横から使わせない', () => {
     }
     // 残高だけは、AIを頼む画面に出すので、どの製品からも読める。
     expect((await browser.send(`${URLS.notes}/api/account/balance`)).status).toBe(200);
-    for (const path of ['/projects', '/admin/coupons', '/login/start']) {
+    for (const path of ['/projects', '/login/start']) {
       expect(await codeOf(await browser.send(`${URLS.account}/api${path}`))).toEqual([
         404,
         'not_found',

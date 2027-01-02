@@ -22,14 +22,21 @@ function precompress(): Plugin {
   };
 }
 
-/** 手元の開発でも、本番と同じく、Accountの住所ではAccountの画面を出す。 */
+/** 管理画面のサーバーへ回すために、手元でだけ付ける目印。 */
+const ADMIN_API = '/to-admin';
+
+/** 手元の開発でも、本番と同じく、住所ごとの画面を出す。管理画面の住所だけは、別のサーバーが答える。 */
 function pageByAddress(): Plugin {
   return {
     name: 'page-by-address',
     configureServer({ middlewares }) {
       middlewares.use((request, _response, next) => {
+        const place = request.headers.host?.match(/^(account|admin)\./)?.[1];
         const isPage = request.headers.accept?.includes('text/html');
-        if (isPage && request.headers.host?.startsWith('account.')) request.url = '/account.html';
+        if (place && isPage) request.url = `/${place}.html`;
+        else if (place === 'admin' && request.url?.startsWith('/api/')) {
+          request.url = ADMIN_API + request.url;
+        }
         next();
       });
     },
@@ -39,6 +46,18 @@ function pageByAddress(): Plugin {
 export default defineConfig({
   plugins: [pageByAddress(), react(), precompress()],
   // 住所はそのまま渡す。APIは、それを見て、どの製品として答えるかを決める。
-  server: { proxy: { '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false } } },
-  build: { sourcemap: false, rolldownOptions: { input: ['index.html', 'account.html'] } },
+  server: {
+    proxy: {
+      '/api': { target: 'http://127.0.0.1:8080', changeOrigin: false },
+      [ADMIN_API]: {
+        target: 'http://127.0.0.1:8083',
+        changeOrigin: false,
+        rewrite: (path) => path.slice(ADMIN_API.length),
+      },
+    },
+  },
+  build: {
+    sourcemap: false,
+    rolldownOptions: { input: ['index.html', 'account.html', 'admin.html'] },
+  },
 });

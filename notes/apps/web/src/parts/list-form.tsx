@@ -1,5 +1,5 @@
+import { Choice, Choices } from '@brainoid/shared-web/parts/choice.tsx';
 import { useState } from 'react';
-import { Choice, Choices } from './choice.tsx';
 
 /** 一覧の形式。グリッドはカバー画像とタイトルで、リストは1行ずつか表で見せる。選ぶまでは、グリッド。 */
 export type ListForm = 'grid' | 'list';

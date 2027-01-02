@@ -5,7 +5,7 @@ import type {
   CreatedCoupon,
   UsedCoupon,
 } from '@brainoid/account/contract';
-import type { Me, ProjectSummary } from '@brainoid/contract';
+import type { ProjectSummary } from '@brainoid/contract';
 import { describe, expect, it } from 'vitest';
 import {
   alice,
@@ -16,9 +16,10 @@ import {
   createBlankProject,
   database,
   expectError,
+  manage,
   ok,
   type Person,
-  startApi,
+  startAdmin,
   useApi,
 } from './setup.ts';
 
@@ -30,9 +31,9 @@ const TRIAL = 1_250;
 async function create(change: Partial<CreateCoupon> = {}): Promise<CreatedCoupon> {
   await ok(call(alice, 'POST', '/session'));
   const input = { memo: 'ボブさん', yen: 1_000, people: 1, ...change };
-  return ok(call<CreatedCoupon>(alice, 'POST', '/admin/coupons', input));
+  return ok(manage<CreatedCoupon>('POST', '/coupons', input));
 }
-const list = () => ok(call<Coupon[]>(alice, 'GET', '/admin/coupons'));
+const list = () => ok(manage<Coupon[]>('GET', '/coupons'));
 const apply = (who: Person, { token }: { token: string }) =>
   call<UsedCoupon>(who, 'POST', '/account/coupons/apply', { token });
 
@@ -48,7 +49,7 @@ describe('クーポンを渡す', () => {
     expect(preview).toEqual({ yen: 1_000, expiresAt: coupon.expiresAt });
     expect(await ok(apply(bob, coupon))).toEqual({ yen: 1_000, balanceYen: TRIAL + 1_000 });
 
-    expect((await ok(call<Me>(bob, 'POST', '/session'))).isAdmin).toBe(false);
+    await ok(call(bob, 'POST', '/session'));
     const project = await ok(
       call<ProjectSummary>(bob, 'POST', '/projects', { name: 'ボブのノート' }),
     );
@@ -105,8 +106,8 @@ describe('クーポンを渡す', () => {
     );
     const revoked = await create({ people: 2 });
     await ok(apply(bob, revoked));
-    await ok(call(alice, 'DELETE', `/admin/coupons/${revoked.id}`));
-    await expectError(call(alice, 'DELETE', `/admin/coupons/${revoked.id}`), 404, 'not_found');
+    await ok(manage('DELETE', `/coupons/${revoked.id}`));
+    await expectError(manage('DELETE', `/coupons/${revoked.id}`), 404, 'not_found');
     for (const token of [late.token, revoked.token, 'a'.repeat(43)]) {
       await expectError(
         call(null, 'POST', '/account/coupons/preview', { token }),
@@ -140,31 +141,14 @@ describe('退会との関わり', () => {
   });
 });
 
-describe('クーポンを作れる人', () => {
-  it('運営する人だけが、作り、見て、取り消せる', async () => {
-    const coupon = await create();
-    await ok(apply(bob, coupon));
-    const input = { memo: '', yen: 500, people: 1 };
-    for (const [who, status, code] of [
-      [bob, 403, 'forbidden'],
-      [null, 401, 'unauthenticated'],
-    ] as const) {
-      await expectError(call(who, 'POST', '/admin/coupons', input), status, code);
-      await expectError(call(who, 'GET', '/admin/coupons'), status, code);
-      await expectError(call(who, 'DELETE', `/admin/coupons/${coupon.id}`), status, code);
-    }
-    expect((await ok(call<Me>(alice, 'POST', '/session'))).isAdmin).toBe(true);
-    expect(await list()).toHaveLength(1);
-  });
-
+describe('クーポンを作る', () => {
   it('おかしな額や人数では作れない。残高を使わないサーバーでも作れない', async () => {
     await ok(call(alice, 'POST', '/session'));
     const input = { memo: '', yen: 500, people: 1 };
     for (const change of [{ yen: 501 }, { people: 0 }, { people: 101 }, { people: 1.5 }]) {
-      const body = { ...input, ...change };
-      await expectError(call(alice, 'POST', '/admin/coupons', body), 400, 'bad_request');
+      await expectError(manage('POST', '/coupons', { ...input, ...change }), 400, 'bad_request');
     }
-    const api = startApi({}, { AI_YEN_PER_USD: undefined });
-    await expectError(call(alice, 'POST', '/admin/coupons', input, api), 400, 'bad_request');
+    const api = startAdmin({ AI_YEN_PER_USD: undefined });
+    await expectError(manage('POST', '/coupons', input, api), 400, 'bad_request');
   });
 });

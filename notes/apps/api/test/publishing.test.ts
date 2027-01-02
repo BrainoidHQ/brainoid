@@ -24,6 +24,7 @@ import {
   database,
   documentOf,
   expectError,
+  manage,
   ok,
   type Person,
   queue,
@@ -419,22 +420,19 @@ it('読まれ続けても、回線ごとに、送った量で止める', async (
 });
 
 describe('運営する人が止める', () => {
-  // aliceは、運営する人でもある。bobのプロジェクトのノートを止める。
+  // 運営する人のaliceが、参加していない、bobのプロジェクトのノートを止める。
   let theirs: ProjectSummary;
   let note: NoteSummary;
   const noteOf = () => `/projects/${theirs.slug}/notes/${note.id}`;
-  const find = (title = '写真集', who: Person = alice, slug = theirs.slug) =>
-    call<Publication>(
-      who,
-      'GET',
-      `/admin/publications?${new URLSearchParams({ slug, title }).toString()}`,
-    );
-  const stop = (who: Person | null = alice, reason = '写真の無断転載', id = note.id) =>
-    call<Publication>(who, 'POST', `/admin/publications/${id}/stop`, { reason });
-  const stopPath = (id = 'stops') => `/admin/publications/${id}`;
-  const stops = () => ok(call<PublicationStop[]>(alice, 'GET', stopPath()));
+  const find = (title = '写真集', slug = theirs.slug) =>
+    manage<Publication>('GET', `/notes/publications?${new URLSearchParams({ slug, title })}`);
+  const stop = (reason = '写真の無断転載') =>
+    manage<Publication>('POST', `/notes/publications/${note.id}/stop`, { reason });
+  const stops = () => ok(manage<PublicationStop[]>('GET', '/notes/publications/stops'));
+  const lift = (id = '') => manage('DELETE', `/notes/publications/stops/${id}`);
   const expectStopped = () => expectHidden('写真集', theirs.slug);
   beforeEach(async () => {
+    await ok(call(alice, 'POST', '/session'));
     theirs = await createBlankProject(bob, 'Their Notes');
     note = await ok(
       call<NoteSummary>(bob, 'POST', `/projects/${theirs.slug}/notes`, { title: '写真集' }),
@@ -457,8 +455,8 @@ describe('運営する人が止める', () => {
   it('非公開のノートは、あるかどうかも、運営する人に見せない', async () => {
     const missing = await find('まだない');
     expect(missing.status).toBe(404);
-    expect(await find('写真集', alice, 'no-such-project')).toEqual(missing);
-    expect(await find('写真集', alice, '\0')).toEqual(missing);
+    expect(await find('写真集', 'no-such-project')).toEqual(missing);
+    expect(await find('写真集', '\0')).toEqual(missing);
     await ok(call(bob, 'DELETE', `${noteOf()}/publication`));
     expect(await find()).toEqual(missing);
     expect(await stop()).toEqual(missing);
@@ -512,14 +510,14 @@ describe('運営する人が止める', () => {
 
   it('2度止めても記録は1つで、先の理由が残る', async () => {
     await Promise.all([stop(), stop()]);
-    await ok(stop(alice, '別の理由'));
+    await ok(stop('別の理由'));
     expect((await stops()).map(({ reason }) => reason)).toEqual(['写真の無断転載']);
   });
 
   it('止めるのをやめても公開には戻らず、所有者が公開し直すと同じURLで読める', async () => {
     const { stop: made } = await ok(stop());
-    await ok(call(alice, 'DELETE', stopPath(`stops/${made?.id}`)));
-    await expectError(call(alice, 'DELETE', stopPath(`stops/${made?.id}`)), 404, 'not_found');
+    await ok(lift(made?.id));
+    await expectError(lift(made?.id), 404, 'not_found');
     await expectStopped();
     expect(await ok(call(bob, 'GET', `${noteOf()}/publication-stop`))).toBeNull();
     const again = await ok(call<NoteSummary>(bob, 'PUT', `${noteOf()}/publication`));
@@ -536,16 +534,10 @@ describe('運営する人が止める', () => {
     expect((await database.pool.query('select * from stopped_urls')).rows).toEqual([]);
   });
 
-  it('運営する人だけができる。理由は必ず要る', async () => {
-    await expectError(stop(bob), 403, 'forbidden');
-    await expectError(stop(null), 401, 'unauthenticated');
-    await expectError(find('写真集', bob), 403, 'forbidden');
-    await expectError(call(bob, 'GET', stopPath()), 403, 'forbidden');
-    await expectError(stop(alice, '  '), 400, 'bad_request');
+  it('理由は必ず要る。参加していない人には見えない', async () => {
+    await expectError(stop('  '), 400, 'bad_request');
     await ok(read('写真集', theirs.slug));
-    const { stop: made } = await ok(stop());
-    await expectError(call(bob, 'DELETE', stopPath(`stops/${made?.id}`)), 403, 'forbidden');
-    // 参加していない人には、理由も見えない。
+    await ok(stop());
     await call(carol, 'POST', '/session');
     expect((await call(carol, 'GET', `${noteOf()}/publication-stop`)).status).not.toBe(200);
   });

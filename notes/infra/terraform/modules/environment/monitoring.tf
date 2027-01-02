@@ -2,7 +2,7 @@ locals {
   # 知らせのメールで、どの環境のことかが分かるようにする。
   watched_name = var.environment == "prod" ? "Brainoid Notes" : "Brainoid Notes（${var.environment}）"
   # 同じプロジェクトにある、ほかの製品のエラーでは知らせない。
-  own_services   = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker] : service.name])
+  own_services   = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker, google_cloud_run_v2_service.admin] : service.name])
   own_jobs       = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
   with_alerts    = var.alert_email != null || var.alert_slack != null
   alert_channels = concat(google_monitoring_notification_channel.email[*].id, data.google_monitoring_notification_channel.slack[*].name)
@@ -89,7 +89,7 @@ resource "google_monitoring_alert_policy" "errors" {
   combiner              = "OR"
   notification_channels = local.alert_channels
   conditions {
-    display_name = "API、同期、AIのサーバー、ジョブのどれかがERRORを記録"
+    display_name = "API、同期、AI、管理画面のサーバー、ジョブのどれかがERRORを記録"
     condition_matched_log {
       filter = join(" OR ", [
         "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\"))",

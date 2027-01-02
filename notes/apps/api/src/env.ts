@@ -179,7 +179,7 @@ const serverSchema = askingSchema.extend({
   SIGNUP_MODE: z.enum(['invite', 'open']).default('invite'),
   /** 招待もクーポンもなしで登録できる人。 */
   ALLOWED_EMAILS: emails,
-  /** このサービスを運営する人。登録でき、クーポンを作れて、ノートの一般公開を止められる。 */
+  /** このサービスを運営する人。招待なしで登録でき、管理画面（http/admin.ts）を使える。 */
   ADMIN_EMAILS: emails,
   /** 公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
   CONTACT_EMAIL: optional(z.email()),
@@ -190,6 +190,29 @@ const serverSchema = askingSchema.extend({
   LIMITS_SCALE,
 });
 export type ServerEnv = z.infer<typeof serverSchema>;
+
+/** IAPが守っている、Cloud RunのサーバーかLBの裏側の名前。 */
+const iapAudience = z
+  .string()
+  .regex(/^\/projects\/\d+\/(locations\/[^/]+\/services\/[^/]+|global\/backendServices\/\d+)$/);
+
+/** 管理画面のサーバー。残高とクーポンの決まりは、Notesのサーバーと同じ値にする。 */
+const adminSchema = askingSchema.extend({
+  ...serverSchema.pick({
+    NODE_ENV: true,
+    APP_URL: true,
+    ACCOUNT_URL: true,
+    PORT: true,
+    APP_VERSION: true,
+    ADMIN_EMAILS: true,
+    CONTACT_EMAIL: true,
+    WEB_DIST: true,
+  }).shape,
+  ADMIN_URL: address.default('http://admin.localhost:5173'),
+  /** 管理画面の入口（auth/iap.ts）。空にできるのは、手元と試験だけ。 */
+  IAP_AUDIENCE: optional(iapAudience),
+});
+export type AdminEnv = z.infer<typeof adminSchema>;
 
 const syncSchema = serverSchema.pick({
   NODE_ENV: true,
@@ -241,6 +264,17 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
   const env = serverSchema.parse(withCloudRun(source));
   return withWholeQueue(withoutLocalFiles(withSafeAddresses(withoutEmulatorInProduction(env))));
+}
+
+/** 入口を確かめないと、だれでも運営する人になれる。 */
+export function parseAdminEnv(source: NodeJS.ProcessEnv): AdminEnv {
+  const env = adminSchema.parse(source);
+  if (env.NODE_ENV === 'production' && !env.IAP_AUDIENCE) {
+    throw new Error(
+      '本番環境では、IAP_AUDIENCE に、入口が守っているサーバーの名前を入れてください',
+    );
+  }
+  return env;
 }
 
 /** cookieは住所ごとに分かれる。住所が同じだと分けられず、httpだと、途中で読まれてしまう。 */

@@ -1,10 +1,10 @@
 # Administration
 
-This document is for the people who run a Brainoid Notes service. It covers the admin page, public pages, terms, account deletion, AI balances, coupons, and usage limits.
+This document is for the people who run a Brainoid Notes service. It covers the admin site, public pages, terms, account deletion, AI balances, coupons, and usage limits.
 
 The user interface is in Japanese. Where it helps, this document gives the label on the screen in parentheses.
 
-- [Admin page](#admin-page)
+- [Admin site](#admin-site)
 - [Public pages](#public-pages)
 - [Consent to terms](#consent-to-terms)
 - [Ways to sign in](#ways-to-sign-in)
@@ -13,12 +13,14 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [Usage limits](#usage-limits)
 - [Suspending a person](#suspending-a-person)
 
-## Admin page
+## Admin site
 
-The admin page is at `/admin`. There you can suspend people, create coupons, and stop public pages. Only the people listed in `ADMIN_EMAILS` can open it. No other page links to it, so enter the URL directly.
+Brainoid Admin is where you suspend people, add to balances, create coupons, and stop public pages. It covers every Brainoid product and has an address of its own. `terraform output admin_url` prints it. No other page links to it, so keep it as a bookmark. [Open the admin site](setup-google-cloud.md#open-the-admin-site) explains how to set it up.
 
-- **The API enforces access.** Every route under `/api/admin/` checks that the person is an administrator before it even says whether something exists (`admin` in `apps/api/src/http/app.ts`). Someone else who knows the URL can neither see nor do anything.
-- **Anyone else who opens the page returns to the list of projects**, as with a URL that does not exist.
+- **You open it with a Google account in `admin_emails`.** Google asks you to sign in before anything from Brainoid appears. Signing in to Notes or Account does not count, and a GitHub account does not work.
+- **You must have registered in Notes with the same address first.** What you do is recorded under that registration. If it is missing or suspended, the admin site says so.
+- **Two checks protect it.** Identity-Aware Proxy refuses everyone else before the request reaches the server. The server then checks, for every request, the signature that the proxy added and `ADMIN_EMAILS` (`apps/api/src/http/admin.ts`). [The admin server](architecture.md#the-admin-server) explains how.
+- **To remove an administrator, take them out of `admin_emails` and apply.** Both checks then refuse them.
 
 ## Public pages
 
@@ -39,7 +41,7 @@ Notes can be published one at a time. A public note keeps its URL (`/projects/<p
 
 ### Stopping a public page
 
-If you receive a report, for example about a copyright violation, open "Public notes" (`公開ノートを開く`) on the admin page and paste the URL of the note. The page shows how to contact the owners and lets you stop the publication (`apps/api/src/notes/stopping.ts`).
+If you receive a report, for example about a copyright violation, open "Public notes" (`公開ノートを開く`) on the [admin site](#admin-site) and paste the URL of the note. The page shows how to contact the owners and lets you stop the publication (`apps/api/src/notes/stopping.ts`).
 
 - **The page becomes unreadable right away, and owners cannot publish it again.** Members can still read and edit the note in the project. This does not prevent someone from copying the text to another note and publishing that. If you find such a copy, stop it too.
 - **Administrators see only what is public.** For a private note, the answer is the same as for a missing one, so a note that its owner has already unpublished cannot be stopped. While a publication is stopped, only the owners' contact details and the URL from the time of the stop are shown, so that you can hear their side.
@@ -103,7 +105,7 @@ AI is charged by use. Each person has a balance in yen, and each use of AI takes
 
 The account page shows the balance, what it was used for this month, and each use. People who can no longer open a note do not see its title there.
 
-Buying a balance by card is not available yet. Until then, a balance comes from the trial, from coupons, and from administrators, who can add up to 10,000 yen at a time from "People" (`利用者を開く`) on the admin page. Added balances cannot be taken back.
+Buying a balance by card is not available yet. Until then, a balance comes from the trial, from coupons, and from administrators, who can add up to 10,000 yen at a time from "People" (`利用者を開く`) on the [admin site](#admin-site). Added balances cannot be taken back.
 
 ### Limits for everyone together
 
@@ -119,7 +121,7 @@ Balances belong to Brainoid Account, which other Brainoid products will share. T
 
 ### Coupons
 
-A coupon is a link that adds to a balance. People in `ADMIN_EMAILS` create coupons from "Coupons" (`クーポンを開く`) on the admin page.
+A coupon is a link that adds to a balance. People in `ADMIN_EMAILS` create coupons from "Coupons" (`クーポンを開く`) on the [admin site](#admin-site).
 
 - **A coupon also lets people sign up.** Someone who receives one can register without an invitation and create their own projects. They do not join the projects of the person who gave it to them.
 - **Choose 500, 1,000, 3,000, or 5,000 yen for each person.** The balance can be used for six months from the day the coupon is used.
@@ -153,7 +155,7 @@ The app alone cannot stop a flood of requests from many networks. [Open sign-up 
 
 ## Suspending a person
 
-If someone causes trouble by using too much even within the limits, people in `ADMIN_EMAILS` can suspend them from "People" (`利用者を開く`) on the admin page. The page lists AI costs, the amount written, and the time spent at the limits over the last 30 days, highest first (`apps/api/src/auth/people.ts`).
+If someone causes trouble by using too much even within the limits, people in `ADMIN_EMAILS` can suspend them from "People" (`利用者を開く`) on the [admin site](#admin-site). The page lists AI costs, the amount written, and the time spent at the limits over the last 30 days, highest first (`apps/api/src/auth/people.ts`).
 
 - **A suspended person can do nothing from that moment.** Open pages are disconnected, AI jobs stop, and agents they approved pause. They cannot delete their account either. They cannot sign up again with any service they used for this account, but this does not prevent them from using a different account.
 - **Nothing is deleted, and you can lift the suspension at any time.** What they wrote and their projects are unchanged, and their agents work again from the next scheduled time. Text that was not sent because of the suspension is sent when they open the app in the same browser, for up to 30 days.

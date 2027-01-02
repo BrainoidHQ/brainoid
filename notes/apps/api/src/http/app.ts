@@ -8,8 +8,6 @@ import {
 } from '@brainoid/account';
 import {
   autoLimitSchema,
-  createCouponSchema,
-  giveSchema,
   PRODUCTS,
   type Product,
   type SyncTicket,
@@ -27,9 +25,7 @@ import {
   createNoteSchema,
   createProjectSchema,
   decideSuggestionSchema,
-  type ErrorBody,
   existingTitlesSchema,
-  findPeopleSchema,
   importSchema,
   inviteTokenSchema,
   isDay,
@@ -42,8 +38,6 @@ import {
   savePageSchema,
   startImageSchema,
   startRecordingSchema,
-  stopPersonSchema,
-  stopPublicationSchema,
   tickTaskSchema,
   updateAccountSchema,
   updateMemberSchema,
@@ -54,10 +48,8 @@ import {
 } from '@brainoid/contract';
 import { type Drive, LOCAL_FILES, type OpenedDrive, openDrive, StorageFull } from '@brainoid/drive';
 import { sql } from 'drizzle-orm';
-import { type Context, Hono } from 'hono';
-import { bodyLimit } from 'hono/body-limit';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
-import { secureHeaders } from 'hono/secure-headers';
 import { z } from 'zod';
 import { approveAgent, getAgent, listAgents, runAgentNow, stopAgent } from '../ai/agents.ts';
 import { askForReply } from '../ai/asking.ts';
@@ -74,14 +66,7 @@ import {
   readUseCursor,
 } from '../ai/spending.ts';
 import { decideSuggestion, listSuggestions } from '../ai/suggestions.ts';
-import {
-  applyCoupon,
-  makeCoupon,
-  showCoupon,
-  showCoupons,
-  withdrawCoupon,
-} from '../auth/coupons.ts';
-import { findPeople, giveBalance, restorePerson, stopPerson } from '../auth/people.ts';
+import { applyCoupon, showCoupon } from '../auth/coupons.ts';
 import { termsOf } from '../auth/terms.ts';
 import { changeUsername } from '../auth/usernames.ts';
 import { findUser, isAdmin, openSession, toMe, type User, updateProfile } from '../auth/users.ts';
@@ -100,7 +85,6 @@ import {
   viewImages,
 } from '../files/files.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
-import { log } from '../log.ts';
 import { findClass, suggestProperties } from '../notes/classes.ts';
 import { getOrigin, getVersion, listVersions, restoreVersion } from '../notes/history.ts';
 import { indexOwnEdits } from '../notes/indexing.ts';
@@ -125,13 +109,7 @@ import { findPublicImage, listPublicNotes, readPublicNote } from '../notes/publi
 import { listPublished, publishNote, unpublishNote } from '../notes/publishing.ts';
 import { collectNotes, findRelated } from '../notes/related.ts';
 import { searchNotes } from '../notes/search.ts';
-import {
-  findPublication,
-  getStop,
-  liftStop,
-  listStops,
-  stopPublication,
-} from '../notes/stopping.ts';
+import { getStop } from '../notes/stopping.ts';
 import { listTasks, tickTask } from '../notes/tasks.ts';
 import { confirmTidied, listTidied, undoTidied } from '../notes/tidied.ts';
 import { exportNote, exportProject, importNotes } from '../notes/transfer.ts';
@@ -164,11 +142,12 @@ import {
   startRecording,
   stopMinutes,
 } from '../recordings/recordings.ts';
-import { AppError } from './errors.ts';
+import { AppError, respondWithError } from './errors.ts';
+import { type Allowed, protectPage } from './headers.ts';
 import { HttpLimits } from './limiting.ts';
 import { loginRoutes } from './login.ts';
 import { createPlaces } from './places.ts';
-import { readId, readJson } from './reading.ts';
+import { limitBody, MAX_BODY_BYTES, readId, readJson } from './reading.ts';
 import { serveWeb } from './web.ts';
 
 export interface AppDependencies {
@@ -191,7 +170,6 @@ type Env = AppEnv;
 
 /** 残高は、AIを使うどの製品の画面でも見せ、自動で動くAIの上限もその場で変えられる。 */
 const BALANCE = /^\/api\/account\/balance(\/|$)/;
-const MAX_BODY_BYTES = 64 * 1024;
 // 画面は、130万文字までに分けて送ってくる。Cloud Runが受け取れるのは32MBまで。
 const MAX_IMPORT_BYTES = 8 * 1024 * 1024;
 
@@ -205,10 +183,10 @@ export function createApp({
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
   const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
-  const headersOf = {
-    account: secureHeaders(securityHeaders(env, 'account', null)),
-    notes: secureHeaders(securityHeaders(env, 'notes', files?.origin ?? null)),
-  } satisfies Record<Product, unknown>;
+  const headersOf: Record<Product, MiddlewareHandler> = {
+    account: protectPage(env, allowedAtAccount(env)),
+    notes: protectPage(env, allowedAtNotes(env, files?.origin ?? null)),
+  };
   const { visiting } = limited;
   const canTidy = enqueue !== null && env.AI_TIDYING === 'on';
 
@@ -216,7 +194,9 @@ export function createApp({
   const atAccount = places.only('account');
 
   app.use((c, next) => headersOf[places.productAt(c) ?? 'notes'](c, next));
-  app.onError((error, c) => respondWithError(c, error));
+  app.onError((error, c) =>
+    respondWithError(c, error instanceof StorageFull ? storageFull(error) : error),
+  );
 
   const api = new Hono<Env>();
 
@@ -249,14 +229,6 @@ export function createApp({
     await next();
   });
 
-  /** このサービスを運営する人であることを確かめる。 */
-  const administrating = createMiddleware<Env>(async (c, next) => {
-    if (!isAdmin(c.get('identity'), env)) {
-      throw new AppError('forbidden', 'この操作は、このサービスを運営する人だけができます');
-    }
-    await next();
-  });
-
   api.get('/health', visiting, (c) => c.json({ ok: true, version: env.APP_VERSION }));
   api.get('/ready', visiting, async (c) => {
     await db.execute(sql`select 1`);
@@ -265,7 +237,7 @@ export function createApp({
   // ここから下は、製品の住所でだけ答える。Notesの画面に弱いところがあっても、アカウントのことはできない。
   api.use(places.only(...PRODUCTS));
   api.use('/account/*', (c, next) => (BALANCE.test(c.req.path) ? next() : atAccount(c, next)));
-  for (const path of ['/projects', '/public', '/files', '/invites', '/admin', '/sync']) {
+  for (const path of ['/projects', '/public', '/files', '/invites', '/sync']) {
     api.use(`${path}/*`, places.only('notes'));
   }
   api.route('/login', loginRoutes({ db, verify, env, places, limited, authenticated }));
@@ -304,54 +276,6 @@ export function createApp({
     const { token, agreedTerms } = await readJson(c, acceptInviteSchema);
     return c.json(await acceptInvite(db, env, c.get('identity'), token, agreedTerms));
   });
-
-  // 運営する人だけの道。だれが呼んだかは、ここで1度だけ確かめる。この下に足した道も、必ず守られる。
-  const admin = new Hono<Env>()
-    .use(authenticated, registered, administrating)
-    .get('/coupons', async (c) => c.json(await showCoupons(db)))
-    .post('/coupons', async (c) => {
-      const input = await readJson(c, createCouponSchema);
-      return c.json(await makeCoupon(db, env, c.get('user').id, input), 201);
-    })
-    .delete('/coupons/:couponId', async (c) => {
-      await withdrawCoupon(db, readId(c.req.param('couponId')));
-      return c.body(null, 204);
-    })
-    .get('/publications/stops', async (c) => c.json(await listStops(db)))
-    .delete('/publications/stops/:stopId', async (c) => {
-      await liftStop(db, readId(c.req.param('stopId')));
-      return c.body(null, 204);
-    })
-    .get('/publications', async (c) =>
-      c.json(await findPublication(db, c.req.query('slug') ?? '', c.req.query('title') ?? '')),
-    )
-    .post('/publications/:noteId/stop', async (c) => {
-      const { reason } = await readJson(c, stopPublicationSchema);
-      const noteId = readId(c.req.param('noteId'));
-      return c.json(await stopPublication(db, c.get('user').id, noteId, reason));
-    })
-    // 探す言葉はメールアドレスなので、アクセスログに残るURLには載せず、本文で受け取る。
-    .post('/people/find', async (c) => {
-      const { view, query } = await readJson(c, findPeopleSchema);
-      return c.json(await findPeople(db, env, view, query));
-    })
-    .put('/people/:userId/stop', async (c) => {
-      const { reason } = await readJson(c, stopPersonSchema);
-      const target = readId(c.req.param('userId'));
-      await stopPerson(db, env, c.get('user').id, target, reason);
-      return c.body(null, 204);
-    })
-    .delete('/people/:userId/stop', async (c) => {
-      await restorePerson(db, c.get('user').id, readId(c.req.param('userId')));
-      return c.body(null, 204);
-    })
-    .post('/people/:userId/balance', async (c) => {
-      const { yen } = await readJson(c, giveSchema);
-      const target = readId(c.req.param('userId'));
-      await giveBalance(db, env, c.get('user').id, target, yen);
-      return c.body(null, 204);
-    });
-  api.route('/admin', admin);
 
   // 一般公開したノートと、その一覧。ログインしていなくても読めるのは、これだけ。
   api.get('/public/projects/:slug/notes', visiting, async (c) =>
@@ -524,18 +448,15 @@ export function createApp({
   app.route('/api', api);
   if (env.WEB_DIST) {
     app.use(visiting);
-    serveWeb(app, env.WEB_DIST, places);
+    serveWeb(app, env.WEB_DIST, (c) => {
+      const product = places.productAt(c);
+      // Cloud Runの番号の住所など、決めていない住所では、ログインできない。決めた住所へ送る。
+      if (!product) return places.urlOf('notes', c.req.path);
+      return product === 'account' ? 'account.html' : 'index.html';
+    });
   }
   return app;
 }
-
-const limitBody = (maxSize: number) =>
-  bodyLimit({
-    maxSize,
-    onError: () => {
-      throw new AppError('too_large', '送られた内容が大きすぎます');
-    },
-  });
 
 type NoteEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
 
@@ -946,28 +867,6 @@ function respondInPublic(c: Context, shown: PublicNote | PublicNoteList): Respon
   });
 }
 
-function respondWithError(c: Context, thrown: unknown): Response {
-  const error = thrown instanceof StorageFull ? storageFull(thrown) : thrown;
-  const known = error instanceof AppError;
-  if (!known) {
-    log.error(
-      { err: error, method: c.req.method, path: c.req.path, trace: c.req.header('traceparent') },
-      '処理に失敗しました',
-    );
-  }
-  const shown = known
-    ? error
-    : new AppError(
-        'internal',
-        'サーバーで問題が起きました。少し待ってから、もう一度試してください',
-      );
-  const body: ErrorBody = { error: { code: shown.code, message: shown.message } };
-  if (shown.retryAfterMs !== undefined) {
-    c.header('Retry-After', String(Math.ceil(shown.retryAfterMs / 1000)));
-  }
-  return c.json(body, shown.status);
-}
-
 function storageFull({ left }: StorageFull): AppError {
   const mb = Math.floor(left / 1024 / 1024);
   return new AppError(
@@ -976,52 +875,27 @@ function storageFull({ left }: StorageFull): AppError {
   );
 }
 
-/** 画面で動いてよいものと、つないでよい相手。filesは、画面がファイルの中身を直接やりとりする相手。 */
-function securityHeaders(env: ServerEnv, product: Product, files: string | null) {
+/** ログインのサービスは、Accountの画面だけが使う。 */
+function allowedAtAccount(env: ServerEnv): Allowed {
   const local = env.AUTH_EMULATOR_URL ? [env.AUTH_EMULATOR_URL] : [];
-  const storage = files ? [files] : [];
-  // ログインのサービスは、Accountの画面だけが使う。
-  const allowed =
-    product === 'account'
-      ? {
-          scripts: ['https://apis.google.com'],
-          connections: [
-            'https://identitytoolkit.googleapis.com',
-            'https://securetoken.googleapis.com',
-            ...local,
-          ],
-          media: ["'none'"],
-          frames: [`https://${env.AUTH_DOMAIN}`, ...local],
-        }
-      : {
-          scripts: [],
-          connections: [new URL(env.SYNC_URL).origin, ...storage],
-          // blob:は、選んだ録音の長さを、送る前に画面で読むため。
-          media: ["'self'", 'blob:', ...storage],
-          frames: ["'none'"],
-        };
   return {
-    contentSecurityPolicy: {
-      defaultSrc: ["'none'"],
-      baseUri: ["'none'"],
-      formAction: ["'self'"],
-      frameAncestors: ["'none'"],
-      scriptSrc: ["'self'", ...allowed.scripts],
-      styleSrc: ["'self'"],
-      // 本文に貼られた画像は、どこにあるか決められない。httpsだけを許す。
-      // blob:は、送り終える前の画像を、先に見せるため。
-      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      fontSrc: ["'self'"],
-      manifestSrc: ["'self'"],
-      connectSrc: ["'self'", ...allowed.connections],
-      mediaSrc: allowed.media,
-      frameSrc: allowed.frames,
-    },
-    // ログインの小窓と話すのは、Accountだけ。ほかのサイトからは、どちらも切り離す。
-    crossOriginOpenerPolicy: product === 'account' ? 'same-origin-allow-popups' : 'same-origin',
-    referrerPolicy: 'strict-origin-when-cross-origin',
-    strictTransportSecurity:
-      env.NODE_ENV === 'production' ? 'max-age=31536000; includeSubDomains' : false,
-    xFrameOptions: 'DENY',
-  } satisfies Parameters<typeof secureHeaders>[0];
+    scripts: ['https://apis.google.com'],
+    connections: [
+      'https://identitytoolkit.googleapis.com',
+      'https://securetoken.googleapis.com',
+      ...local,
+    ],
+    frames: [`https://${env.AUTH_DOMAIN}`, ...local],
+    talksToPopups: true,
+  };
+}
+
+/** filesは、画面がファイルの中身を直接やりとりする相手。 */
+function allowedAtNotes(env: ServerEnv, files: string | null): Allowed {
+  const storage = files ? [files] : [];
+  return {
+    connections: [new URL(env.SYNC_URL).origin, ...storage],
+    // blob:は、選んだ録音の長さを、送る前に画面で読むため。
+    media: ["'self'", 'blob:', ...storage],
+  };
 }

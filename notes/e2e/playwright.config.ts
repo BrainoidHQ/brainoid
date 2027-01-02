@@ -9,9 +9,14 @@ const AUTH_PORT = 9199;
 const PORT = 8180;
 export const SYNC_PORT = 8181;
 export const WORKER_URL = 'http://127.0.0.1:8182';
+const ADMIN_PORT = 8183;
 /** 製品ごとの住所。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
 export const APP_URL = `http://localhost:${PORT}`;
 export const ACCOUNT_URL = `http://account.localhost:${PORT}`;
+/** 管理画面だけは、別のサーバーが答える。入口（IAP）はないので、いつもaliceが使っていることになる。 */
+export const ADMIN_URL = `http://admin.localhost:${ADMIN_PORT}`;
+/** Nodeからは、localhostの下の名前につなげない。 */
+export const ADMIN_SERVER = `http://127.0.0.1:${ADMIN_PORT}`;
 
 const shared = {
   DATABASE_URL,
@@ -34,6 +39,7 @@ export const TERMS = {
   points: ['18歳以上の人だけが使えます'],
   changes: '料金の決まりを足しました',
 };
+const ADMINS = { ADMIN_EMAILS: 'alice@example.com', CONTACT_EMAIL: 'support@example.com' };
 /** 試験の中で同期サーバーを止めて、起こし直せるようにする。 */
 export const SYNC_ENV = { ...shared, PORT: String(SYNC_PORT) };
 
@@ -77,8 +83,7 @@ export default defineConfig({
         SYNC_URL: `ws://127.0.0.1:${SYNC_PORT}/sync`,
         WORKER_URL,
         ALLOWED_EMAILS: 'alice@example.com',
-        ADMIN_EMAILS: 'alice@example.com',
-        CONTACT_EMAIL: 'support@example.com',
+        ...ADMINS,
         TERMS: JSON.stringify([TERMS]),
         ...PRICING,
         ...FEATURES,
@@ -103,6 +108,23 @@ export default defineConfig({
         ...PRICING,
         ...FEATURES,
         FILES_DIR,
+      },
+    },
+    {
+      command: 'node apps/api/dist/admin-server.js',
+      cwd: '..',
+      url: `${ADMIN_SERVER}/api/health`,
+      timeout: 30_000,
+      env: {
+        DATABASE_URL,
+        LOG_LEVEL: 'warn',
+        PORT: String(ADMIN_PORT),
+        ADMIN_URL,
+        APP_URL,
+        ACCOUNT_URL,
+        ...ADMINS,
+        ...PRICING,
+        WEB_DIST: 'apps/web/dist',
       },
     },
   ],

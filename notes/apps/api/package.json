@@ -12,6 +12,7 @@
     "dev": "tsx watch --env-file-if-exists=../../.env src/server.ts",
     "dev:sync": "PORT=8081 tsx watch --env-file-if-exists=../../.env src/sync-server.ts",
     "dev:worker": "PORT=8082 tsx watch --env-file-if-exists=../../.env src/worker.ts",
+    "dev:admin": "PORT=8083 tsx watch --env-file-if-exists=../../.env src/admin-server.ts",
     "build": "node build.mjs",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file-if-exists=../../.env src/jobs/migrate.ts",

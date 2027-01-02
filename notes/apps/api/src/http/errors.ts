@@ -1,5 +1,7 @@
-import type { ErrorCode } from '@brainoid/contract';
+import type { ErrorBody, ErrorCode } from '@brainoid/contract';
+import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { log } from '../log.ts';
 
 const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   bad_request: 400,
@@ -43,6 +45,28 @@ export class AppError extends Error {
   get status(): ContentfulStatusCode {
     return STATUS[this.code];
   }
+}
+
+/** 断ったことを伝える。思いがけない失敗は、中身をログにだけ残す。 */
+export function respondWithError(c: Context, error: unknown): Response {
+  const known = error instanceof AppError;
+  if (!known) {
+    log.error(
+      { err: error, method: c.req.method, path: c.req.path, trace: c.req.header('traceparent') },
+      '処理に失敗しました',
+    );
+  }
+  const shown = known
+    ? error
+    : new AppError(
+        'internal',
+        'サーバーで問題が起きました。少し待ってから、もう一度試してください',
+      );
+  const body: ErrorBody = { error: { code: shown.code, message: shown.message } };
+  if (shown.retryAfterMs !== undefined) {
+    c.header('Retry-After', String(Math.ceil(shown.retryAfterMs / 1000)));
+  }
+  return c.json(body, shown.status);
 }
 
 /** 参加していない人には、あるかどうかも教えない。 */

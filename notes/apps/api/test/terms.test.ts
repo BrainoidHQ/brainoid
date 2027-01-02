@@ -9,6 +9,7 @@ import {
   call as callPlain,
   database,
   expectError,
+  manage,
   ok,
   type Person,
   type Reply,
@@ -103,11 +104,7 @@ describe('規約への同意', () => {
     );
     const invite = await ok(callPlain<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`));
     const coupon = await ok(
-      callPlain<CreatedCoupon>(alice, 'POST', '/admin/coupons', {
-        memo: '友達',
-        yen: 500,
-        people: 1,
-      }),
+      manage<CreatedCoupon>('POST', '/coupons', { memo: '友達', yen: 500, people: 1 }),
     );
     for (const [path, token] of [
       ['/invites/accept', invite.token],

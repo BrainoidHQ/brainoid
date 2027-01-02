@@ -10,6 +10,7 @@ await build({
     'src/server.ts',
     'src/sync-server.ts',
     'src/worker.ts',
+    'src/admin-server.ts',
     'src/jobs/migrate.ts',
     'src/jobs/purge.ts',
   ],

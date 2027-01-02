@@ -40,6 +40,10 @@ patiently() {
   return 1
 }
 
+# 管理画面の入口（Identity-Aware Proxy）が名乗るサービスアカウント。Terraformには、作る手段がない。
+gcloud services enable iap.googleapis.com --project "$project"
+patiently gcloud beta services identity create --service iap.googleapis.com --project "$project"
+
 echo "1/4 GitHubの身分証明を受け付けます"
 gcloud services enable iam.googleapis.com iamcredentials.googleapis.com secretmanager.googleapis.com \
   sts.googleapis.com --project "$project"
@@ -87,7 +91,7 @@ grant "$planner" --condition=None \
 grant "$applier" --condition=None \
   roles/artifactregistry.admin roles/cloudscheduler.admin roles/cloudsql.admin roles/cloudtasks.admin \
   roles/compute.loadBalancerAdmin roles/compute.networkAdmin roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser \
-  roles/iam.workloadIdentityPoolAdmin roles/logging.configWriter roles/monitoring.editor roles/run.admin \
+  roles/iam.workloadIdentityPoolAdmin roles/iap.admin roles/logging.configWriter roles/monitoring.editor roles/run.admin \
   roles/serviceusage.apiKeysAdmin roles/serviceusage.serviceUsageAdmin
 # プロジェクト全体の権限のうち、配れるのは iam.tf に書いてある3つだけ。増やすときは、ここにも足して、もう一度動かす。
 cat >"$work/roles.json" <<JSON

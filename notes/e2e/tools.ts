@@ -84,10 +84,14 @@ export async function openAs(browser: Browser): Promise<Visitor> {
 }
 
 /** サーバーが渡す設定の一部を、変えて見せる。 */
-export async function changeConfig(page: Page, change: Record<string, unknown>): Promise<void> {
+export async function changeConfig(
+  page: Page,
+  change: Record<string, unknown>,
+  server = APP_URL,
+): Promise<void> {
   await page.route('**/api/config', async (route) => {
-    // Nodeは、localhostの下の名前につなげない。設定は、どの住所で聞いても同じ。
-    const response = await fetch(`${APP_URL}/api/config`);
+    // Nodeは、localhostの下の名前につなげない。設定は、NotesとAccountのどちらで聞いても同じ。
+    const response = await fetch(`${server}/api/config`);
     await route.fulfill({ json: { ...(await response.json()), ...change } });
   });
 }

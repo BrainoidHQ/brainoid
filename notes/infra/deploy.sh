@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 1つのイメージを1つの環境へ出す。GitHub Actionsから呼ぶ。
-#   表を新しくする → 同期サーバー → AIのサーバー → APIと画面 の順に出し、動くか確かめる。
+#   表を新しくする → 同期サーバー → AIのサーバー → 管理画面 → APIと画面 の順に出し、動くか確かめる。
 #   だめなら、出したものを前の版に戻す。
 # 表は戻さない。だから、表の変更は必ず前の版でも動く形にすること。
 # 開いている画面は前の版のままなので、同期の約束も、前の版の画面と話せる形を保つこと。
@@ -12,8 +12,14 @@ set -euo pipefail
 name=brainoid-notes
 flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
+# 管理画面は、あとから足したサーバー。構成がまだの環境では、表に手を付ける前に止まる。
+if ! gcloud run services describe "$name-admin" "${flags[@]}" --format 'value(metadata.name)' >/dev/null; then
+  echo "::error::$name-admin がありません。先に、構成（infra/terraform）を反映してください"
+  exit 1
+fi
+
 # gcloudは、プロジェクト番号の入らない形の住所も出す。リポジトリは公開なので、どの住所もログに出さない。
-for service in "$name" "$name-sync" "$name-worker"; do
+for service in "$name" "$name-sync" "$name-worker" "$name-admin"; do
   gcloud run services describe "$service" "${flags[@]}" --format json |
     jq --raw-output '[.. | strings | scan("[a-z0-9.-]+\\.run\\.app")] | unique[] | "::add-mask::\(.)"'
 done
@@ -59,7 +65,7 @@ roll_back() {
 }
 
 # release <サービス> <起動するファイル> [確かめるURL...]
-# AIのサーバーは外から呼べないので、URLでは確かめない。起動しなければ、deployが失敗する。
+# AIと管理画面のサーバーは外から呼べないので、URLでは確かめない。起動しなければ、deployが失敗する。
 release() {
   previous[$1]=$(gcloud run services describe "$1" "${flags[@]}" \
     --format 'value(status.latestReadyRevisionName)')
@@ -76,5 +82,12 @@ gcloud run jobs execute "$name-migrate" --wait "${flags[@]}"
 
 release "$name-sync" dist/sync-server.js "$SYNC_URL/health"
 release "$name-worker" dist/worker.js
+release "$name-admin" dist/admin-server.js
+# 入口（Identity-Aware Proxy）が外れていたら、だれにでも返事が届く。
+admin_url=$(gcloud run services describe "$name-admin" "${flags[@]}" --format 'value(status.url)')
+if curl --silent --max-time 30 "$admin_url/api/health" | grep -qF '"ok":true'; then
+  echo "::error::$name-admin が、入口を通らずに返事をしました"
+  roll_back
+fi
 release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready"
 echo "配備しました: $VERSION"

@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ADMIN_URL } from './playwright.config.ts';
 import {
   body,
   expectAccessible,
@@ -76,7 +77,7 @@ test('残高が少なくなると、画面の上で1度だけ知らせる。運�
   await expect(bob.getByRole('heading', { level: 1 })).toBeVisible();
   await expect(notice).toHaveCount(0);
 
-  await alice.goto('/admin/people');
+  await alice.goto(`${ADMIN_URL}/people`);
   await alice.getByRole('button', { name: 'bobさんの残高を足す' }).click();
   const dialog = alice.getByRole('dialog', { name: 'bobさんの残高を足しますか？' });
   await dialog.getByLabel('足す額（円）').fill('20000');

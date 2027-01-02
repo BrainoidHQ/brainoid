@@ -1,5 +1,4 @@
 import { GIFT_MAX, GIVEN_MONTHS } from '@brainoid/account/contract';
-import { accountApi } from '@brainoid/account-web/api.ts';
 import {
   PEOPLE_MAX,
   type PeopleView,
@@ -8,6 +7,8 @@ import {
   USAGE_DAYS,
 } from '@brainoid/contract';
 import { getContactEmail } from '@brainoid/shared-web/contact.ts';
+import { Avatar } from '@brainoid/shared-web/parts/avatar.tsx';
+import { Choice, Choices } from '@brainoid/shared-web/parts/choice.tsx';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import {
   formatDate,
@@ -19,10 +20,7 @@ import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { api } from '../../api.ts';
-import { ADMIN_PATH } from '../../links.ts';
-import { Avatar } from '../../parts/avatar.tsx';
-import { Choice, Choices } from '../../parts/choice.tsx';
+import { adminApi } from '../api.ts';
 
 const queryKey = ['people'];
 const VIEWS: [PeopleView, string][] = [
@@ -42,7 +40,7 @@ export function PeoplePage() {
   const [done, setDone] = useState('');
   const people = useQuery({
     queryKey: [...queryKey, view, query],
-    queryFn: () => api.findPeople(view, query),
+    queryFn: () => adminApi.findPeople(view, query),
     placeholderData: keepPreviousData,
   });
   const finish = (message: string) => {
@@ -50,7 +48,7 @@ export function PeoplePage() {
     return queries.invalidateQueries({ queryKey });
   };
   const restore = useMutation({
-    mutationFn: ({ id }: PersonUsage) => api.restorePerson(id),
+    mutationFn: ({ id }: PersonUsage) => adminApi.restorePerson(id),
     onSuccess: (_, { displayName }) => finish(`${displayName}さんの利用を、元に戻しました`),
   });
 
@@ -61,9 +59,9 @@ export function PeoplePage() {
 
   return (
     <>
-      <title>利用者 | Brainoid Notes</title>
+      <title>利用者 | Brainoid Admin</title>
       <nav className="bar">
-        <Link to={ADMIN_PATH}>管理画面</Link>
+        <Link to="/">管理画面</Link>
       </nav>
       <h1>利用者</h1>
       <p>
@@ -217,7 +215,7 @@ interface GiveDialogProps {
 function GiveDialog({ person, onGiven, onClose }: GiveDialogProps) {
   const amount = useRef<HTMLInputElement>(null);
   const give = useMutation({
-    mutationFn: (yen: number) => accountApi.giveBalance(person.id, yen),
+    mutationFn: (yen: number) => adminApi.giveBalance(person.id, yen),
     onSuccess: async (_, yen) => {
       onClose();
       await onGiven(yen);
@@ -260,7 +258,7 @@ interface StopDialogProps {
 function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
   const reason = useRef<HTMLTextAreaElement>(null);
   const stop = useMutation({
-    mutationFn: () => api.stopPerson(person.id, reason.current?.value ?? ''),
+    mutationFn: () => adminApi.stopPerson(person.id, reason.current?.value ?? ''),
     onSuccess: async () => {
       onClose();
       await onStopped();

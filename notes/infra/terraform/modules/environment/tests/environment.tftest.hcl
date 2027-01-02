@@ -151,7 +151,7 @@ run "without_domain" {
     condition = toset(concat(
       [for grant in google_cloud_run_v2_service_iam_member.deployer : grant.name],
       [for grant in google_cloud_run_v2_job_iam_member.deployer : grant.name],
-    )) == toset(["brainoid-notes", "brainoid-notes-sync", "brainoid-notes-worker", "brainoid-notes-migrate", "brainoid-notes-purge"])
+    )) == toset(["brainoid-notes", "brainoid-notes-sync", "brainoid-notes-worker", "brainoid-notes-admin", "brainoid-notes-migrate", "brainoid-notes-purge"])
     error_message = "配備で差し替えられるものを、Notesのサービスとジョブだけにすること"
   }
   assert {
@@ -202,6 +202,7 @@ run "domain_is_not_a_url" {
   variables {
     domain         = "https://notes.example.com/"
     account_domain = "account.example.com"
+    admin_domain   = "admin.example.com"
   }
 
   expect_failures = [var.domain]
@@ -213,19 +214,113 @@ run "account_needs_its_own_domain" {
   variables {
     domain         = "notes.example.com"
     account_domain = "notes.example.com"
+    admin_domain   = "admin.example.com"
   }
 
   expect_failures = [var.account_domain]
 }
 
-run "both_domains_or_none" {
+run "admin_needs_its_own_domain" {
   command = plan
 
   variables {
-    domain = "notes.example.com"
+    domain         = "notes.example.com"
+    account_domain = "account.example.com"
+    admin_domain   = "account.example.com"
+  }
+
+  expect_failures = [var.admin_domain]
+}
+
+run "account_goes_with_notes" {
+  command = plan
+
+  variables {
+    domain       = "notes.example.com"
+    admin_domain = "admin.example.com"
   }
 
   expect_failures = [var.account_domain]
+}
+
+run "admin_goes_with_notes" {
+  command = plan
+
+  variables {
+    domain         = "notes.example.com"
+    account_domain = "account.example.com"
+  }
+
+  expect_failures = [var.admin_domain]
+}
+
+run "admin" {
+  command = plan
+
+  variables {
+    admin_emails = ["You@example.com", "other@example.com"]
+    ai_balance   = { yen_per_usd = 250 }
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.admin.iap_enabled && google_cloud_run_v2_service.admin.invoker_iam_disabled != true
+    error_message = "管理画面のサーバーを、入口で守ること"
+  }
+  assert {
+    condition = (
+      google_cloud_run_v2_service_iam_member.entrance_calls_admin.name == "brainoid-notes-admin" &&
+      google_cloud_run_v2_service_iam_member.entrance_calls_admin.member == "serviceAccount:service-123456789@gcp-sa-iap.iam.gserviceaccount.com"
+    )
+    error_message = "管理画面のサーバーを呼べるのは、入口だけであること"
+  }
+  assert {
+    condition = (
+      google_iap_web_cloud_run_service_iam_binding.operators[0].cloud_run_service_name == "brainoid-notes-admin" &&
+      google_iap_web_cloud_run_service_iam_binding.operators[0].members == toset(["user:you@example.com", "user:other@example.com"])
+    )
+    error_message = "入口を通れるのは、運営する人だけであること"
+  }
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.admin.template[0].containers[0].env : env.name => env.value
+      if contains(["APP_URL", "ACCOUNT_URL", "ADMIN_URL", "ADMIN_EMAILS", "IAP_AUDIENCE"], env.name)
+      } == {
+      APP_URL      = output.app_url
+      ACCOUNT_URL  = output.account_url
+      ADMIN_URL    = "https://brainoid-notes-admin-123456789.asia-northeast1.run.app"
+      ADMIN_EMAILS = "You@example.com,other@example.com"
+      IAP_AUDIENCE = "/projects/123456789/locations/asia-northeast1/services/brainoid-notes-admin"
+    }
+    error_message = "入口の証明書のあて先と、運営する人と、製品ごとの住所が、管理画面のサーバーに渡ること"
+  }
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.admin.template[0].containers[0].env : env.name => env.value if startswith(env.name, "AI_")
+      } == {
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
+      if contains(["AI_YEN_PER_USD", "AI_TRIAL_YEN", "AI_MONTHLY_USD", "AI_AGENT_DAILY_USD", "AI_TOTAL_MONTHLY_USD", "AI_TRIAL_TOTAL_MONTHLY_USD"], env.name)
+    }
+    error_message = "1人ごとの残高を、Notesと同じ値で計算すること"
+  }
+}
+
+run "nobody_enters_admin_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(google_iap_web_cloud_run_service_iam_binding.operators) == 0 && google_cloud_run_v2_service.admin.iap_enabled
+    error_message = "運営する人を書かなければ、だれも管理画面に入れないこと"
+  }
+}
+
+run "operators_are_addresses" {
+  command = plan
+
+  variables {
+    admin_emails = ["you@example.com,other@example.com"]
+  }
+
+  expect_failures = [var.admin_emails]
 }
 
 run "contact_is_one_address" {
@@ -414,8 +509,8 @@ run "ai" {
     error_message = "1分ごとに、AIのサーバーが受け付ける名乗り方で呼ぶこと"
   }
   assert {
-    condition     = length(split(",", { for env in google_cloud_run_v2_job.jobs["migrate"].template[0].template[0].containers[0].env : env.name => env.value }["APP_DB_ROLES"])) == 2
-    error_message = "AIのサーバーも、行の読み書きができること"
+    condition     = length(split(",", { for env in google_cloud_run_v2_job.jobs["migrate"].template[0].template[0].containers[0].env : env.name => env.value }["APP_DB_ROLES"])) == 3
+    error_message = "AIと管理画面のサーバーも、行の読み書きができること"
   }
 }
 
@@ -632,24 +727,33 @@ run "with_domain" {
   variables {
     domain         = "notes.example.com"
     account_domain = "account.example.com"
+    admin_domain   = "admin.example.com"
     alert_email    = "ops@example.com"
     min_instances  = 1
   }
 
   assert {
-    condition     = output.app_url == "https://notes.example.com" && output.account_url == "https://account.example.com"
+    condition     = output.app_url == "https://notes.example.com" && output.account_url == "https://account.example.com" && output.admin_url == "https://admin.example.com"
     error_message = "独自ドメインのURLになること"
   }
   assert {
     condition = (
       google_compute_managed_ssl_certificate.app[0].managed[0].domains == tolist(["notes.example.com"]) &&
-      google_compute_managed_ssl_certificate.account[0].managed[0].domains == tolist(["account.example.com"])
+      google_compute_managed_ssl_certificate.account[0].managed[0].domains == tolist(["account.example.com"]) &&
+      google_compute_managed_ssl_certificate.admin[0].managed[0].domains == tolist(["admin.example.com"])
     )
     error_message = "証明書を、ドメインごとに分けること"
   }
   assert {
-    condition     = google_cloud_run_v2_service.app.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+    condition     = google_cloud_run_v2_service.app.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER" && google_cloud_run_v2_service.admin.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
     error_message = "ロードバランサーを通らない道を閉じること"
+  }
+  assert {
+    condition = (
+      { for rule in google_compute_url_map.app[0].host_rule : one(rule.hosts) => rule.path_matcher } == { "notes.example.com" = "app", "admin.example.com" = "admin" } &&
+      google_cloud_run_v2_service.admin.iap_enabled && length(google_compute_backend_service.admin[0].iap) == 0 && google_compute_backend_service.admin[0].enable_cdn != true
+    )
+    error_message = "管理画面のドメインが別の道を通り、入口がCloud Runの側の1つだけであること"
   }
   assert {
     condition     = output.github_variables.SYNC_URL == "https://notes.example.com/sync" && google_cloud_run_v2_service.sync.ingress == "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
@@ -675,7 +779,7 @@ run "with_domain" {
   }
   assert {
     condition = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == join(" OR ", [
-      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\"))",
+      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-notes-admin\"))",
       "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-notes-migrate\" OR \"brainoid-notes-purge\"))",
     ])
     error_message = "ほかの製品のエラーでは知らせないこと"

@@ -7,8 +7,10 @@ image="${1:?使い方: infra/check-image.sh <イメージ>}"
 port=8480
 sync_port=8481
 worker_port=8482
+admin_port=8483
 
-cleanup() { docker rm --force brainoid-check brainoid-check-sync brainoid-check-worker >/dev/null 2>&1 || true; }
+servers=(brainoid-check brainoid-check-sync brainoid-check-worker brainoid-check-admin)
+cleanup() { docker rm --force "${servers[@]}" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 echo "表を新しくする"
@@ -27,6 +29,11 @@ docker run --detach --name brainoid-check-worker --network host --env PORT=$work
   --env DATABASE_URL="$DATABASE_URL" --env AI_PROVIDER=google-cloud --env AI_PROJECT_ID=check \
   --env WORKER_URL=http://127.0.0.1:$worker_port \
   "$image" node dist/worker.js >/dev/null
+docker run --detach --name brainoid-check-admin --network host --env PORT=$admin_port \
+  --env DATABASE_URL="$DATABASE_URL" --env IAP_AUDIENCE=/projects/1/locations/check/services/check \
+  --env APP_URL=https://notes.example.com --env ACCOUNT_URL=https://account.example.com \
+  --env ADMIN_URL=https://admin.example.com --env ADMIN_EMAILS=you@example.com \
+  "$image" node dist/admin-server.js >/dev/null
 curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
   "http://127.0.0.1:$port/api/ready"
 curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
@@ -39,9 +46,16 @@ for product in Notes Account; do
   curl --silent --fail --header "Host: ${product,,}.example.com" "http://127.0.0.1:$port/" |
     grep -q "<title>Brainoid $product</title>"
 done
+# 管理画面は、入口の証明書がなければ、画面のファイルも渡さない。
+curl --silent --fail --retry 20 --retry-delay 1 --retry-all-errors --output /dev/null \
+  "http://127.0.0.1:$admin_port/api/ready"
+for path in / /api/config; do
+  test "$(curl --silent --output /dev/null --write-out '%{http_code}' --header 'Host: admin.example.com' \
+    "http://127.0.0.1:$admin_port$path")" = 403
+done
 
 echo "止めると、受け付けた分を終えてから正常に終わる"
-for name in brainoid-check brainoid-check-sync brainoid-check-worker; do
+for name in "${servers[@]}"; do
   docker stop "$name" >/dev/null
   test "$(docker inspect "$name" --format '{{.State.ExitCode}}')" = 0
 done

@@ -1,8 +1,10 @@
-import { FILES_PATH, projectPath } from '@brainoid/shared-web/links.ts';
+import { FILES_PATH, notePath, projectPath } from '@brainoid/shared-web/links.ts';
 
 /** ほかの製品の画面や、共通の部品からも開く場所。 */
 export {
   FILES_PATH,
+  notePath,
+  previewPath,
   projectPath,
   settingsPath,
   WITHDRAWN_PATH,
@@ -15,16 +17,9 @@ export {
 
 /** 読んでいるWebのページを保存する画面。`?url=…&title=…` を付けて、ほかのアプリから開く。 */
 export const SAVE_PATH = '/save';
-/** 運営する人だけが開ける場所。ほかの画面からは、つながない。 */
-export const ADMIN_PATH = '/admin';
-export const COUPONS_PATH = `${ADMIN_PATH}/coupons`;
-export const PEOPLE_PATH = `${ADMIN_PATH}/people`;
-export const PUBLICATIONS_PATH = `${ADMIN_PATH}/publications`;
 
 export const searchPath = (slug: string, words: string) =>
   words ? `${projectPath(slug)}?${new URLSearchParams({ q: words })}` : projectPath(slug);
-export const notePath = (slug: string, title: string) =>
-  `${projectPath(slug)}/notes/${encodeURIComponent(title)}`;
 export const newNotePath = (slug: string) => `${projectPath(slug)}/new`;
 export const provisionalPath = (slug: string) => `${projectPath(slug)}/provisional`;
 /** AIに聞くチャット。IDを省くと、新しい会話。 */
@@ -35,24 +30,8 @@ export const historyPath = (slug: string, noteId: string) =>
 
 export const TRASH_PATH = `${FILES_PATH}?in=trash`;
 
-/**
- * 一般公開したノートと一覧は、参加者が書く画面と同じURLで読める。
- * 参加者が、ほかの人からの見え方を確かめるときだけ、後ろに印を付ける。
- */
-export const previewPath = (path: string) => `${path}?view=public`;
+/** 上の previewPath で開いたか。 */
 export const isPreview = (search: string) => new URLSearchParams(search).get('view') === 'public';
-
-/** 貼り付けたノートのURLから、名前を取り出す。ノートのURLでなければnull。 */
-export function readNoteUrl(text: string): { slug: string; title: string } | null {
-  const path = URL.parse(text.trim(), location.origin)?.pathname ?? '';
-  const [, slug, title] = path.match(/^\/projects\/([^/]+)\/notes\/([^/]+)\/?$/) ?? [];
-  if (!slug || !title) return null;
-  try {
-    return { slug, title: decodeURIComponent(title) };
-  } catch {
-    return null;
-  }
-}
 
 /** リンクの行き先。`[[/別のプロジェクト/ノート]]` と明示したときだけ、プロジェクトの外へ出る。 */
 export function linkPath(slug: string, title: string): string {

@@ -35,7 +35,7 @@ variable "allowed_emails" {
 }
 
 variable "admin_emails" {
-  description = "このサービスを運営する人。クーポンを作れて、ノートの一般公開を止められる"
+  description = "このサービスを運営する人のGoogleアカウント。管理画面（Brainoid Admin）を使える"
   type        = list(string)
   default     = []
 }
@@ -83,6 +83,11 @@ variable "account_domain" {
   default = null
 }
 
+variable "admin_domain" {
+  type    = string
+  default = null
+}
+
 variable "alert_email" {
   type    = string
   default = null
@@ -122,6 +127,7 @@ module "environment" {
   ai_balance           = var.ai_balance
   domain               = var.domain
   account_domain       = var.account_domain
+  admin_domain         = var.admin_domain
   alert_email          = var.alert_email
   alert_slack          = var.alert_slack
   ai_anthropic         = var.ai_anthropic
@@ -145,6 +151,10 @@ output "app_url" {
 
 output "account_url" {
   value = module.environment.account_url
+}
+
+output "admin_url" {
+  value = module.environment.admin_url
 }
 
 output "domain_ip_address" {

@@ -1,24 +1,24 @@
 # Development
 
-This document covers changes that need extra care. To run the app and its tests, see the [README](../README.md#getting-started). Run commands at the top of the repository. Paths that start with `account/` or `shared/` are from there too, and all others are in `notes/`.
+This document covers changes that need extra care. To run the app and its tests, see the [README](../README.md#getting-started). Run commands at the top of the repository. Paths that start with `account/`, `admin/`, or `shared/` are from there too, and all others are in `notes/`.
 
-- [Two addresses on your machine](#two-addresses-on-your-machine)
+- [Addresses on your machine](#addresses-on-your-machine)
 - [Upgrading Lexical and Yjs](#upgrading-lexical-and-yjs)
 - [Changing the document format](#changing-the-document-format)
 - [Changing the database schema](#changing-the-database-schema)
 - [Changing the command menu, the guide, and the ready-made classes](#changing-the-command-menu-the-guide-and-the-ready-made-classes)
 
-## Two addresses on your machine
+## Addresses on your machine
 
-Notes runs at `http://localhost:5173` and Account at `http://account.localhost:5173`. Both come from the same development server, as in production. Chrome, Edge, and Firefox send every name under `localhost` to your own machine. If your browser cannot open `account.localhost`, add this line to `/etc/hosts`:
+Notes runs at `http://localhost:5173`, Account at `http://account.localhost:5173`, and Admin at `http://admin.localhost:5173`. All three come from the same development server, which passes API requests from Admin to the [admin server](architecture.md#the-admin-server) and the others to the API. Chrome, Edge, and Firefox send every name under `localhost` to your own machine. If your browser cannot open `account.localhost`, add this line to `/etc/hosts`:
 
 ```
-127.0.0.1 account.localhost
+127.0.0.1 account.localhost admin.localhost
 ```
 
 Open Notes at `localhost`, not at `127.0.0.1`. The server answers only at the addresses in `APP_URL` and `ACCOUNT_URL`, and at any other address it sends you to Notes.
 
-Pages of Account are in `account/web`, and what both products use is in `shared/web`. Neither imports anything about notes or projects, and pages of Notes never load Firebase. `apps/web` builds the pages of both products, because one server sends them.
+Pages of Account are in `account/web`, pages of Admin in `admin/web`, and what all of them use is in `shared/web`. None of these imports anything about notes or projects, and only pages of Account load Firebase. `apps/web` builds the pages of every product, because they are sent from one image.
 
 ## Upgrading Lexical and Yjs
 

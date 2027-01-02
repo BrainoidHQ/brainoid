@@ -12,6 +12,7 @@
   "dependencies": {
     "@brainoid/account": "workspace:*",
     "@brainoid/account-web": "workspace:*",
+    "@brainoid/admin-web": "workspace:*",
     "@brainoid/contract": "workspace:*",
     "@brainoid/document": "workspace:*",
     "@brainoid/drive": "workspace:*",

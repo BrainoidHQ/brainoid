@@ -1,4 +1,4 @@
-# リポジトリのルートから組み立てる。1つのサーバーに、account/ と drive/ のコードも入る。
+# リポジトリのルートから組み立てる。1つのイメージに、account/、admin/、drive/ のコードも入る。
 #   docker build --file notes/Dockerfile .
 FROM node:24.24.0-trixie-slim AS build
 WORKDIR /src
@@ -9,7 +9,7 @@ RUN pnpm build
 # APIが動くのに要る依存だけを集める。
 RUN pnpm --filter @brainoid/api deploy --prod --legacy /out
 
-# API、同期サーバー、定期ジョブは同じイメージを使い、起動するファイルだけを変える。
+# API、同期、AI、管理画面のサーバーと、定期ジョブは同じイメージを使い、起動するファイルだけを変える。
 FROM node:24.24.0-trixie-slim
 # 録音の形をそろえるのに使う。証明書は、ffmpegが録音の置き場を確かめるのに要る。
 RUN apt-get update \

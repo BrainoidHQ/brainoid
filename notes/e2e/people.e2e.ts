@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { ADMIN_SERVER, ADMIN_URL } from './playwright.config.ts';
 import {
   body,
   changeConfig,
@@ -7,7 +8,6 @@ import {
   openAs,
   openNote,
   resetDatabase,
-  signIn,
   start,
   startSync,
   stored,
@@ -30,10 +30,10 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
   await bob.keyboard.type('残しておきたい文章');
   await expect.poll(() => stored('感想')).toBe('残しておきたい文章');
 
-  await alice.goto('/admin');
+  await alice.goto(ADMIN_URL);
   await expectAccessible(alice);
   await alice.getByRole('link', { name: '利用者を開く' }).click();
-  await expect(alice).toHaveURL('/admin/people');
+  await expect(alice).toHaveURL(`${ADMIN_URL}/people`);
   const people = alice.getByRole('listitem');
   await expect(people).toHaveCount(2);
   await expect(people.filter({ hasText: 'alice@example.com' })).toContainText('運営者');
@@ -46,7 +46,7 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
   await expect(people).toHaveCount(1);
   await expect(people).toContainText('0.1MB未満');
   // 探した言葉はメールアドレスのこともあるので、URLには出さない。
-  await expect(alice).toHaveURL('/admin/people');
+  await expect(alice).toHaveURL(`${ADMIN_URL}/people`);
 
   await alice.getByRole('button', { name: 'bobさんの利用を止める' }).click();
   const dialog = alice.getByRole('dialog', { name: 'bobさんの利用を止めますか？' });
@@ -93,8 +93,8 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
 test('問い合わせの窓口を決めていなければ、止める前に知らせる', async ({ browser }) => {
   const { page: alice, problems } = await start(browser);
   await invite(browser, alice);
-  await changeConfig(alice, { contactEmail: null });
-  await alice.goto('/admin/people');
+  await changeConfig(alice, { contactEmail: null }, ADMIN_SERVER);
+  await alice.goto(`${ADMIN_URL}/people`);
   await alice.getByRole('button', { name: 'bobさんの利用を止める' }).click();
   await expect(alice.getByRole('dialog')).toContainText('CONTACT_EMAIL');
   await expectAccessible(alice);
@@ -104,29 +104,50 @@ test('問い合わせの窓口を決めていなければ、止める前に知�
   expect(problems).toEqual([]);
 });
 
-test('管理画面は、運営する人だけが、URLを直接開いて使える', async ({ browser }) => {
+test('管理画面は、ほかの画面からはつながない。Brainoidにログインしていなくても使える', async ({
+  browser,
+}) => {
+  const { page: operator, problems: operatorProblems } = await openAs(browser);
+  // 入口は通れても、だれがしたかを残せないので、先に使い始めてもらう。
+  await operator.goto(`${ADMIN_URL}/people`);
+  await expect(operator.getByRole('alert')).toContainText(
+    '先に、alice@example.comで、Brainoid Notesを使い始めてください',
+  );
+  await expectAccessible(operator);
+
   const { page: alice, problems: aliceProblems } = await start(browser);
-  const { page: bob, problems: bobProblems } = await invite(browser, alice);
-  // 運営する人でも、アカウントの画面からはつながない。
   await alice.goto('/account');
   await expect(alice.getByRole('heading', { name: 'ユーザー名' })).toBeVisible();
-  await expect(alice.locator('a[href^="/admin"]')).toHaveCount(0);
+  await expect(alice.locator('a[href*="admin"]')).toHaveCount(0);
+  await alice.goto('/admin/people');
+  await expect(alice).toHaveURL('/');
+  await expect(alice.getByRole('heading', { level: 1 })).toHaveText('プロジェクト');
 
-  const asked: string[] = [];
-  bob.on('request', (request) => asked.push(new URL(request.url()).pathname));
-  for (const path of ['', '/people', '/coupons', '/publications']) {
-    await bob.goto(`/admin${path}`);
-    await expect(bob).toHaveURL('/');
-    await expect(bob.getByRole('heading', { level: 1 })).toHaveText('プロジェクト');
-  }
-  expect(asked.filter((path) => path.startsWith('/api/admin'))).toEqual([]);
+  await operator.getByRole('button', { name: 'もう一度試す' }).click();
+  await expect(operator.getByRole('heading', { level: 1 })).toHaveText('利用者');
+  await expect(operator.getByRole('listitem')).toHaveCount(1);
+  await operator.getByRole('link', { name: '管理画面' }).click();
+  await expect(operator).toHaveURL(`${ADMIN_URL}/`);
+  await expect(operator.getByRole('heading', { level: 1 })).toHaveText('管理画面');
+  await operator.goto(`${ADMIN_URL}/nowhere`);
+  await expect(operator).toHaveURL(`${ADMIN_URL}/`);
+  expect([...operatorProblems, ...aliceProblems]).toEqual([]);
+});
 
-  const { page: visitor, problems: visitorProblems } = await openAs(browser);
-  await visitor.goto('/admin/people');
-  await signIn(visitor, 'alice@example.com');
-  await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('利用者');
-  await visitor.getByRole('link', { name: '管理画面' }).click();
-  await expect(visitor).toHaveURL('/admin');
-  await expect(visitor.getByRole('heading', { level: 1 })).toHaveText('管理画面');
-  expect([...aliceProblems, ...bobProblems, ...visitorProblems]).toEqual([]);
+test('入口のログインが切れたら、読み込み直すように伝える。書きかけは消さない', async ({
+  browser,
+}) => {
+  const { page, problems } = await start(browser);
+  await page.goto(`${ADMIN_URL}/coupons`);
+  await page.getByLabel('渡す人のメモ').fill('書きかけ');
+  // 入口は、画面のプログラムが呼んだときは、JSONではない401を返す。
+  await page.route('**/api/coupons', async (route) => {
+    expect(route.request().headers()['x-requested-with']).toBe('XMLHttpRequest');
+    await route.fulfill({ status: 401, contentType: 'text/html', body: 'Invalid IAP credentials' });
+  });
+  await page.getByRole('button', { name: 'クーポンを作る' }).click();
+  await expect(page.getByRole('alert')).toContainText('ログインの期限が切れました');
+  await expect(page.getByLabel('渡す人のメモ')).toHaveValue('書きかけ');
+  await expectAccessible(page);
+  expect(problems).toEqual([]);
 });

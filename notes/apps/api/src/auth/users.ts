@@ -1,6 +1,6 @@
 import type { Identity } from '@brainoid/account';
 import { type Me, NAMELESS, type ProfileUpdate } from '@brainoid/contract';
-import { eq, sql } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
@@ -23,18 +23,13 @@ export type Administration = Pick<ServerEnv, 'ADMIN_EMAILS'>;
 export const isAdmin = ({ email }: Pick<Identity, 'email'>, { ADMIN_EMAILS }: Administration) =>
   email !== null && ADMIN_EMAILS.includes(email);
 
-export async function toMe(
-  db: Queryable,
-  user: User,
-  policy: Administration & TermsPolicy,
-): Promise<Me> {
+export async function toMe(db: Queryable, user: User, policy: TermsPolicy): Promise<Me> {
   return {
     id: user.id,
     email: user.email,
     displayName: user.displayName,
     photoUrl: user.photoUrl,
     username: await ensureUsername(db, user.id),
-    isAdmin: isAdmin(user, policy),
     mustAgree: await mustAgree(db, policy, user.id),
   };
 }
@@ -42,6 +37,21 @@ export async function toMe(
 export async function findUser(db: Queryable, identity: Identity): Promise<User | undefined> {
   const [user] = await db.select().from(users).where(eq(users.authUid, identity.uid));
   if (user) refuseSuspended(user);
+  return user;
+}
+
+/** 管理画面を使う人の、利用者としての行。メールアドレスは、管理画面の入口で確かめてある（auth/iap.ts）。 */
+export async function findOperator(db: Queryable, email: string): Promise<User> {
+  const [user] = await db
+    .select()
+    .from(users)
+    .where(eq(users.email, email))
+    .orderBy(desc(users.createdAt))
+    .limit(1);
+  if (!user) {
+    throw new AppError('forbidden', `先に、${email}で、Brainoid Notesを使い始めてください`);
+  }
+  refuseSuspended(user);
   return user;
 }
 

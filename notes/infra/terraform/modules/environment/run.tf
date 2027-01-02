@@ -17,18 +17,21 @@ locals {
     STORAGE_GB_PER_PERSON = tostring(var.storage_gb_per_person)
   })
   # 空のままなら、AIに関わるものは画面に何も出ない。
-  ai_env = var.ai_enabled ? merge({
-    WORKER_URL           = local.worker_url
-    TASK_QUEUE           = google_cloud_tasks_queue.ai.id
-    AGENT_TASK_QUEUE     = google_cloud_tasks_queue.agents.id
-    TASK_ACCOUNT         = google_service_account.tasks.email
-    AI_REPLY_USD         = tostring(var.ai_limits_usd.reply)
-    AI_AGENT_RUN_USD     = tostring(var.ai_limits_usd.agent_run)
+  ai_env = var.ai_enabled ? merge(local.spending_env, {
+    WORKER_URL       = local.worker_url
+    TASK_QUEUE       = google_cloud_tasks_queue.ai.id
+    AGENT_TASK_QUEUE = google_cloud_tasks_queue.agents.id
+    TASK_ACCOUNT     = google_service_account.tasks.email
+    AI_REPLY_USD     = tostring(var.ai_limits_usd.reply)
+    AI_AGENT_RUN_USD = tostring(var.ai_limits_usd.agent_run)
+    AI_TIDYING       = var.ai_tidying ? "on" : "off"
+    AI_TIDY_RUN_USD  = tostring(var.ai_limits_usd.tidy_run)
+  }) : {}
+  # 残高と上限。管理画面も、Notesと同じ値で、1人ごとの残高を計算する。
+  spending_env = var.ai_enabled ? merge({
     AI_MONTHLY_USD       = tostring(var.ai_limits_usd.person_month)
     AI_AGENT_DAILY_USD   = tostring(var.ai_limits_usd.agent_day)
     AI_TOTAL_MONTHLY_USD = tostring(var.ai_limits_usd.total_month)
-    AI_TIDYING           = var.ai_tidying ? "on" : "off"
-    AI_TIDY_RUN_USD      = tostring(var.ai_limits_usd.tidy_run)
     # 書かなければ、全体の4割。登録がいくら増えても、残高をもらった人の分は残る。
     AI_TRIAL_TOTAL_MONTHLY_USD = tostring(coalesce(var.ai_limits_usd.trial_total_month, var.ai_limits_usd.total_month * 0.4))
     }, var.ai_balance == null ? {} : {
@@ -63,7 +66,7 @@ locals {
       account = google_service_account.migrator.email
       env = merge(local.database_env, {
         DB_USER      = google_sql_user.migrator.name
-        APP_DB_ROLES = join(",", [google_sql_user.api.name, google_sql_user.worker.name])
+        APP_DB_ROLES = join(",", [google_sql_user.api.name, google_sql_user.worker.name, google_sql_user.admin.name])
       })
     }
     purge = {
@@ -208,6 +211,88 @@ resource "google_cloud_run_v2_service" "sync" {
         }
         # 届いた更新のあとに、一覧や履歴へ反映する仕事がある。その間も動かし続ける。
         cpu_idle          = false
+        startup_cpu_boost = true
+      }
+
+      startup_probe {
+        tcp_socket {
+          port = 8080
+        }
+        period_seconds    = 1
+        failure_threshold = 60
+      }
+    }
+  }
+
+  lifecycle {
+    ignore_changes = [
+      client,
+      client_version,
+      template[0].containers[0].image,
+      template[0].containers[0].command,
+      template[0].containers[0].args,
+      template[0].revision,
+    ]
+  }
+
+  depends_on = [google_project_iam_member.database_connect, google_project_iam_member.database_login]
+}
+
+# 運営する人だけが使う、管理画面のサーバー。入口（Identity-Aware Proxy）が、許したGoogleアカウントだけを通す。
+# 入口は、サーバーの全体にかかる。だれでも開けるNotesとは、サーバーを分けるしかない。
+resource "google_cloud_run_v2_service" "admin" {
+  project             = var.project_id
+  name                = "${local.name}-admin"
+  location            = var.region
+  deletion_protection = var.environment == "prod"
+  ingress             = local.ingress
+  iap_enabled         = true
+
+  scaling {
+    min_instance_count = 0
+    max_instance_count = 1
+  }
+
+  template {
+    service_account                  = google_service_account.admin.email
+    timeout                          = "60s"
+    max_instance_request_concurrency = 80
+
+    vpc_access {
+      egress = "PRIVATE_RANGES_ONLY"
+      network_interfaces {
+        network    = google_compute_network.main.id
+        subnetwork = google_compute_subnetwork.main.id
+      }
+    }
+
+    containers {
+      # 起動するファイルは infra/deploy.sh が指定する。仮のイメージには入っていないため。
+      image = local.placeholder_image
+
+      dynamic "env" {
+        for_each = merge(local.database_env, local.spending_env, {
+          DB_USER     = google_sql_user.admin.name
+          APP_URL     = local.app_url
+          ACCOUNT_URL = local.account_url
+          ADMIN_URL   = local.admin_url
+          # 入口が書く証明書の、あて先。サーバーは、これが自分あてかを、毎回確かめる。
+          IAP_AUDIENCE  = "/projects/${data.google_project.this.number}/locations/${var.region}/services/${local.name}-admin"
+          ADMIN_EMAILS  = join(",", var.admin_emails)
+          CONTACT_EMAIL = var.contact_email
+        })
+        content {
+          name  = env.key
+          value = env.value
+        }
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi"
+        }
+        cpu_idle          = true
         startup_cpu_boost = true
       }
 

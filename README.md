@@ -8,11 +8,12 @@ Brainoid is a family of open source products, developed together in one reposito
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | [`notes`](notes/)     | **Brainoid Notes**: a lightweight knowledge base designed so that your text is never lost, with AI writing in the same notes |
 | [`account`](account/) | **Brainoid Account**: signing in, and the AI balance, for every product                                                      |
+| [`admin`](admin/)     | **Brainoid Admin**: the pages for the people who run the service, for every product                                          |
 | [`drive`](drive/)     | **Brainoid Drive**: where images and recordings are kept. It has no pages of its own yet                                     |
 
 ## Getting started
 
-The products look separate, but for now one server in [`notes/apps/api`](notes/apps/api/) runs all of them. They share one set of tools and dependency versions, and you run every command at the top of the repository. What their pages have in common, such as buttons and error messages, is in [`shared`](shared/), and settings in Google Cloud that they share, such as sign-in, are in [`infra`](infra/).
+The products look separate, but for now one server in [`notes/apps/api`](notes/apps/api/) runs all of them. Only Brainoid Admin has a server of its own, built from the same code. All products share one set of tools and dependency versions, and you run every command at the top of the repository. What their pages have in common, such as buttons and error messages, is in [`shared`](shared/), and settings in Google Cloud that they share, such as sign-in, are in [`infra`](infra/).
 
 To run Brainoid on your machine, follow [Getting started](notes/README.md#getting-started) in Brainoid Notes.
 

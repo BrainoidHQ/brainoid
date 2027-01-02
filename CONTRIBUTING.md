@@ -67,11 +67,12 @@ Add `!` after the scope when a change needs action from the people who run the p
 
 ## Boundaries between products
 
-One server in `notes/apps/api` runs every product for now. The code is divided by product all the same, so that a product can move to a server of its own later.
+The servers in `notes/apps/api` run every product for now. The code is divided by product all the same, so that a product can move to a server of its own later.
 
-- **`account/`, `drive/`, and `shared/` import nothing from `notes/`.** Each package lists what it uses in its own `package.json`, and pnpm makes any other import fail.
+- **`account/`, `admin/`, `drive/`, and `shared/` import nothing from `notes/`.** Each package lists what it uses in its own `package.json`, and pnpm makes any other import fail.
 - **Notes uses the other products only through what their packages export.** It never reads or writes their tables. Tables of different products do not refer to each other.
 - **Only what the pages of several products use goes into `shared/`**, such as buttons, error messages, and types that describe the person who is signed in.
+- **Pages for the people who run the service go into [`admin/`](admin/README.md)**, whichever product they are about. Other products have no admin pages or admin API.
 - **Registering and deleting accounts is still in `notes/apps/api/src/auth`.** The tables of Notes refer to the table of people, so this cannot move without changing the database.
 
 All products share one workspace and one `pnpm-lock.yaml` at the top of the repository.
