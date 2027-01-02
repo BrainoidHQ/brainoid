@@ -3,7 +3,7 @@ run-name: "Notes: ${{ inputs.environment }} の構成を反映する"
 
 # Google Cloudの構成を変える。変更を調べ、人が承認したら反映する。変更がなければ、承認を待たずに終わる。
 # 使うのは、mainのTerraformと、Secret Managerに預けた terraform.tfvars。準備は notes/docs/setup-google-cloud.md の6。
-# リポジトリは公開なので、ログに出すのは、変わるものの名前だけにする（notes/infra/terraform.sh）。
+# リポジトリは公開なので、ログに出すのは、変わるものの数だけにする（notes/infra/terraform.sh）。
 # 伏せた値は、仕事の outputs で次の仕事に渡せない。だから、調べる環境と反映する環境の両方に、同じ値を登録する。
 
 on:

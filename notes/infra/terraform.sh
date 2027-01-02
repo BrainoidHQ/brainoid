@@ -2,7 +2,7 @@
 # 1つの環境の構成を、調べるか反映する。GitHub Actionsから呼ぶ。
 #   infra/terraform.sh plan    変更を調べて、内容を記録に残す
 #   infra/terraform.sh apply   もう一度調べ、承認された内容と同じときだけ反映する
-# リポジトリは公開なので、ログに出すのは、変わるものの名前だけにする。
+# リポジトリは公開なので、ログに出すのは、変わるものの数だけにする。何が変わるかは、記録のほうに残す。
 # 値は、Terraformのエラーにも出る。値を渡したあとの出力は、すべて記録のほうに残す。
 set -euo pipefail
 : "${PROJECT:?}" "${ENVIRONMENT:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_RUN_ATTEMPT:?}"
@@ -35,20 +35,23 @@ make_plan() {
   terraform plan -input=false -no-color -detailed-exitcode -var-file "$work/terraform.tfvars" \
     -out "$work/plan.bin" "$@" >"$work/error.txt" 2>&1 || status=$?
   if ((status != 0 && status != 2)); then give_up error.txt "変更を調べられませんでした。"; fi
-  terraform show -no-color "$work/plan.bin" >"$work/plan.txt"
+  {
+    list_changes
+    echo
+    terraform show -no-color "$work/plan.bin"
+  } >"$work/plan.txt"
   changed=$((status == 2))
 }
 
-# 同じ名前のものは数でまとめる。for_eachの鍵には値が入りうるので、出さない。
+# 変わるものを1行ずつ「操作：名前」と書き出す。名前には値が入りうるので、ログには出さない。
 list_changes() {
   terraform show -json "$work/plan.bin" | jq --raw-output '
-    {create: "足す", update: "変える", delete: "**消す**", forget: "管理から外す"} as $words
+    {create: "足す", update: "変える", delete: "消す", forget: "管理から外す"} as $words
     | [.resource_changes[]? | select(.mode == "managed" and .change.actions != ["no-op"]) | {
-        name: "\(.type).\(.name)",
-        action: (if (.change.actions | length) > 1 then "**作り直す**" else $words[.change.actions[0]] end)
+        address,
+        action: (if (.change.actions | length) > 1 then "作り直す" else $words[.change.actions[0]] end)
       }]
-    | group_by([.action, .name])[]
-    | "| \(.[0].action) | `\(.[0].name)` | \(length) |"'
+    | sort_by(.action, .address) | .[] | "\(.action)：\(.address)"'
 }
 
 # initは値を読まないので、そのまま出してよい。
@@ -68,9 +71,12 @@ case "${1:-}" in
     {
       echo "### $ENVIRONMENT の構成の変更"
       echo
-      echo "| 操作 | 対象 | 数 |"
-      echo "| --- | --- | --- |"
-      list_changes
+      echo "| 操作 | 数 |"
+      echo "| --- | --- |"
+      list_changes | sed 's/：.*//' | uniq -c | while read -r count action; do
+        if [[ "$action" == 消す || "$action" == 作り直す ]]; then action="**$action**"; fi
+        echo "| $action | $count |"
+      done
       echo
       echo "[くわしい内容]($url)を読んでから、承認してください。Google Cloudのプロジェクトを見られるアカウントで開けます。"
     } | tee -a "$GITHUB_STEP_SUMMARY"
@@ -89,8 +95,8 @@ case "${1:-}" in
     terraform apply -input=false -json "$work/plan.bin" 2>&1 | tee "$work/apply.json" |
       jq --unbuffered --raw-input --raw-output 'fromjson? |
         if .type == "change_summary" then ."@message"
-        elif .type == "apply_start" or .type == "apply_complete" or .type == "apply_errored" then
-          "\(.type) \(.hook.resource.resource_type).\(.hook.resource.resource_name)"
+        elif .type == "apply_complete" then "1つ反映しました"
+        elif .type == "apply_errored" then "1つ反映できませんでした"
         else empty end' || status=$?
     {
       jq --raw-input --raw-output '. as $line | (fromjson? // {"@message": $line})

@@ -255,7 +255,7 @@ A change is applied in this order. If nothing has changed, the process ends afte
 > [!IMPORTANT]
 > The apply job gets powerful permissions that can change almost anything in the Google Cloud project. Only approved runs of `notes-terraform.yml` on `main` of this repository can use them. Forks, pull requests, and other branches cannot. Even so, let only people you trust write to `main` or approve runs.
 
-If the repository is public, anyone can read the logs of GitHub Actions. The logs show only the types and names of what changes. Email addresses, other values, and error details go to a place that only people with access to the Google Cloud project can open, and they are deleted after 90 days. The project number, the addresses on `run.app`, and the email addresses of service accounts appear as `***`.
+If the repository is public, anyone can read the logs of GitHub Actions. The logs show only how many things are added, changed, or deleted. What they are, their values, and error details go to a place that only people with access to the Google Cloud project can open, and they are deleted after 90 days. The project number, the addresses on `run.app`, and the email addresses of service accounts appear as `***`. The project ID does appear. It is not a secret, because the sign-in page sends it to every browser.
 
 ### Set it up
 
