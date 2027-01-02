@@ -4,6 +4,7 @@ run-name: "Notes: ${{ inputs.environment }} の構成を反映する"
 # Google Cloudの構成を変える。変更を調べ、人が承認したら反映する。変更がなければ、承認を待たずに終わる。
 # 使うのは、mainのTerraformと、Secret Managerに預けた terraform.tfvars。準備は notes/docs/setup-google-cloud.md の6。
 # リポジトリは公開なので、ログに出すのは、変わるものの名前だけにする（notes/infra/terraform.sh）。
+# 伏せた値は、仕事の outputs で次の仕事に渡せない。だから、調べる環境と反映する環境の両方に、同じ値を登録する。
 
 on:
   workflow_dispatch:
@@ -18,6 +19,9 @@ on:
     inputs:
       environment:
         type: string
+        required: true
+    secrets:
+      TERRAFORM_IDENTITY_PROVIDER:
         required: true
 
 # 配備と同じ列に並び、同時には動かさない。
@@ -43,7 +47,6 @@ jobs:
       changed: ${{ steps.plan.outputs.changed }}
       record: ${{ steps.plan.outputs.record }}
       project: ${{ vars.GCP_PROJECT_ID }}
-      identity_provider: ${{ vars.TERRAFORM_IDENTITY_PROVIDER }}
     env:
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
       ENVIRONMENT: ${{ inputs.environment }}
@@ -63,10 +66,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: 環境を指す値をログに出さない
+        run: notes/infra/mask-logs.sh
+        env:
+          PROJECT: ${{ vars.GCP_PROJECT_ID }}
+          PROVIDER: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
       # 読むことだけができる。
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          workload_identity_provider: ${{ vars.TERRAFORM_IDENTITY_PROVIDER }}
+          workload_identity_provider: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
           service_account: brainoid-notes-planner@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
       - &gcloud
         uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
@@ -92,9 +100,14 @@ jobs:
       id-token: write
     steps:
       - *checkout
+      - name: 環境を指す値をログに出さない
+        run: notes/infra/mask-logs.sh
+        env:
+          PROJECT: ${{ needs.plan.outputs.project }}
+          PROVIDER: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
-          workload_identity_provider: ${{ needs.plan.outputs.identity_provider }}
+          workload_identity_provider: ${{ secrets.TERRAFORM_IDENTITY_PROVIDER }}
           service_account: brainoid-notes-applier@${{ needs.plan.outputs.project }}.iam.gserviceaccount.com
       - *gcloud
       - *terraform

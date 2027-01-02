@@ -180,7 +180,7 @@ To run without AI, write `ai_enabled = false` in the module of the environment's
 GitHub Actions proves its identity to Google Cloud with its own tokens, so you do not create a key file.
 
 1. In the repository, go to **Settings** > **Environments** and create `notes-dev`. The whole repository shares one list of environments, so the name starts with the product.
-2. Add the seven values from `terraform output github_variables` to the variables of that environment.
+2. Add the seven values from `terraform output github_variables` to that environment: `WORKLOAD_IDENTITY_PROVIDER` under **Environment secrets**, and the other six under **Environment variables**. None of them is a key, but `WORKLOAD_IDENTITY_PROVIDER` contains the project number, and the logs of a public repository show variables to everyone. The deployment stops if it is not a secret.
 3. Add the variable `NOTES_DEPLOY_ENABLED` with the value `true` to the repository.
 4. Block direct pushes to `main`, and allow only pull requests that passed CI. Select five required checks: `notes-changes`, `notes-check`, `notes-e2e`, `notes-image`, and `notes-terraform`. When a pull request does not change `notes/`, all of them except `notes-changes` are skipped and count as passed.
 
@@ -197,12 +197,12 @@ For each environment, repeat steps 1 to 3 and items 1 and 2 of step 4. The direc
 Next, let the new environment receive versions from the previous one. The previous environment is `dev` for `staging`, and `staging` for `prod`. If you skip `staging`, it is `dev` for `prod`.
 
 1. Run `terraform output deployer` in the new environment. In the previous environment, write the value as `next_deployer` in `terraform.tfvars` and run `terraform apply`.
-2. Add two variables to the GitHub environment of the new environment:
+2. Add two values to the GitHub environment of the new environment:
 
-   | Name                      | Value                                                            |
-   | ------------------------- | ---------------------------------------------------------------- |
-   | `SOURCE_APP_URL`          | The same value as `APP_URL` in the previous environment          |
-   | `SOURCE_IMAGE_REPOSITORY` | The same value as `IMAGE_REPOSITORY` in the previous environment |
+   | Name                      | Where    | Value                                                            |
+   | ------------------------- | -------- | ---------------------------------------------------------------- |
+   | `SOURCE_APP_URL`          | Secret   | The same value as `APP_URL` in the previous environment          |
+   | `SOURCE_IMAGE_REPOSITORY` | Variable | The same value as `IMAGE_REPOSITORY` in the previous environment |
 
 To add `staging` in between later, do both steps for `staging`, and then do them again for `prod` with `staging` as the previous environment.
 
@@ -222,7 +222,7 @@ To add `staging` in between later, do both steps for `staging`, and then do them
 
 2. Run `terraform output domain_ip_address` and add the IP address to DNS as an A record for each of the two domains.
 3. Open `https://<domain>` in a browser for each of them. A domain is ready when the certificate error is gone and the Cloud Run sample page appears. The certificate can take several tens of minutes.
-4. Add the domain of Account to `authorized_domains`, as in item 1 of step 2. Add the values from `terraform output github_variables` to the GitHub variables without changing them.
+4. Add the domain of Account to `authorized_domains`, as in item 1 of step 2. Add the values from `terraform output github_variables` to GitHub as in item 2 of step 4, without changing them.
 
 **Promote the first version only after the sample page appears at both.** Before that, the deployment cannot check that the server responds, and fails.
 
@@ -241,7 +241,7 @@ A change is applied in this order. If nothing has changed, the process ends afte
 > [!IMPORTANT]
 > The apply job gets powerful permissions that can change almost anything in the Google Cloud project. Only approved runs of `notes-terraform.yml` on `main` of this repository can use them. Forks, pull requests, and other branches cannot. Even so, let only people you trust write to `main` or approve runs.
 
-If the repository is public, anyone can read the logs of GitHub Actions. The logs show only the types and names of what changes. Email addresses, other values, and error details go to a place that only people with access to the Google Cloud project can open, and they are deleted after 90 days.
+If the repository is public, anyone can read the logs of GitHub Actions. The logs show only the types and names of what changes. Email addresses, other values, and error details go to a place that only people with access to the Google Cloud project can open, and they are deleted after 90 days. The project number, the addresses on `run.app`, and the email addresses of service accounts appear as `***`.
 
 ### Set it up
 
@@ -255,8 +255,8 @@ Do this for each environment. Item 4 is needed only once.
    ```
 
 3. In the repository, go to **Settings** > **Environments** and set up two environments:
-   - `notes-dev`: add the two values printed at the end of item 2 to its variables. `GCP_PROJECT_ID` is the one you already added in step 4.
-   - `notes-dev-terraform`: create it. Add the people who approve to **Required reviewers**. Set **Deployment branches and tags** to **Selected branches and tags**, and add only `main`. If you work alone, leave **Prevent self-review** off.
+   - `notes-dev`: add `TERRAFORM_IDENTITY_PROVIDER`, printed at the end of item 2, to its secrets. `GCP_PROJECT_ID` is the variable you already added in step 4.
+   - `notes-dev-terraform`: create it, and add `TERRAFORM_IDENTITY_PROVIDER` to its secrets too. Add the people who approve to **Required reviewers**. Set **Deployment branches and tags** to **Selected branches and tags**, and add only `main`. If you work alone, leave **Prevent self-review** off.
 4. Add the variable `NOTES_TERRAFORM_ENABLED` with the value `true` to the repository.
 5. Open **Actions** on GitHub, select the workflow `Notes: 構成を反映する` (`notes-terraform.yml`), and run it on `main` for the environment. The move is complete when it reports that there are no changes (`変更はありません`).
 6. Delete `terraform.tfvars` from your computer. If you keep it and it later differs from the stored one, you cannot tell which is right.
@@ -449,7 +449,7 @@ When the database is migrated, the time that is left on a plan becomes a balance
 
 ## Use your own domain for dev or staging
 
-The `run.app` URL is enough for `dev` and `staging`. Brainoid Account then gets the same URL with `account---` in front, which `infra/deploy.sh` sets up with a [traffic tag](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update the GitHub variables, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
+The `run.app` URL is enough for `dev` and `staging`. Brainoid Account then gets the same URL with `account---` in front, which `infra/deploy.sh` sets up with a [traffic tag](https://docs.cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration). To use your own domains, follow [Prepare the domain for prod](#prepare-the-domain-for-prod). `APP_URL` and `SYNC_URL` change, so update them in GitHub, and set `SOURCE_APP_URL` of the next environment to the same value. Each environment adds the cost of a load balancer.
 
 ## Troubleshooting
 

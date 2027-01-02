@@ -12,6 +12,12 @@ set -euo pipefail
 name=brainoid-notes
 flags=(--project "$PROJECT" --region "$REGION" --quiet)
 
+# gcloudは、プロジェクト番号の入らない形の住所も出す。リポジトリは公開なので、どの住所もログに出さない。
+for service in "$name" "$name-sync" "$name-worker"; do
+  gcloud run services describe "$service" "${flags[@]}" --format json |
+    jq --raw-output '[.. | strings | scan("[a-z0-9.-]+\\.run\\.app")] | unique[] | "::add-mask::\(.)"'
+done
+
 # Accountも、Notesと同じサービスが受ける。住所は、Terraformがサービスに渡した値をそのまま使う。
 account_url=$(gcloud run services describe "$name" "${flags[@]}" --format json |
   jq --raw-output '.spec.template.spec.containers[0].env[] | select(.name == "ACCOUNT_URL").value')
@@ -71,4 +77,4 @@ gcloud run jobs execute "$name-migrate" --wait "${flags[@]}"
 release "$name-sync" dist/sync-server.js "$SYNC_URL/health"
 release "$name-worker" dist/worker.js
 release "$name" dist/server.js "$APP_URL/api/ready" "$account_url/api/ready"
-echo "配備しました: $APP_URL と $account_url ($VERSION)"
+echo "配備しました: $VERSION"

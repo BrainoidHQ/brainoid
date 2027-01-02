@@ -17,7 +17,7 @@ output "deployer" {
 }
 
 output "github_variables" {
-  description = "GitHubのEnvironmentに登録する値。どれも秘密ではない"
+  description = "GitHubのEnvironmentに登録する値。鍵ではないが、WORKLOAD_IDENTITY_PROVIDERだけは、公開のログに出ないようにSecretsに入れる"
   value = {
     GCP_PROJECT_ID             = var.project_id
     GCP_REGION                 = var.region

@@ -144,7 +144,10 @@ fi
 
 cat <<END
 
-できました。GitHubの環境 notes-$environment の Variables に、次の2つを登録してください。
+できました。GitHubの環境に、次の2つを登録してください。
+TERRAFORM_IDENTITY_PROVIDER にはプロジェクト番号が入っているので、公開のログに出ないように、Variables ではなく Secrets に入れます。
+  notes-$environment の Variables：
   GCP_PROJECT_ID              = $project
+  notes-$environment と notes-$environment-terraform の両方の Secrets：
   TERRAFORM_IDENTITY_PROVIDER = projects/$number/locations/global/workloadIdentityPools/$pool/providers/actions
 END

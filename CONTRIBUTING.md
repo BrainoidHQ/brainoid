@@ -62,7 +62,7 @@ Add `!` after the scope when a change needs action from the people who run the p
 
 - Write documentation in English. Code comments and the user interface are currently in Japanese.
 - Describe what Brainoid does in its own terms, without comparing it with other products. Name another product only when readers need it to run or use Brainoid.
-- Use placeholders such as `<project-id>` and `you@example.com`. This repository is public, so never commit real email addresses, project numbers, or URLs of private environments.
+- Use placeholders such as `<project-id>` and `you@example.com`. This repository is public, so never commit real email addresses, project numbers, or URLs of private environments. The logs of GitHub Actions are public too: put such values in secrets, not in variables, and do not print them.
 
 ## Adding a product
 
