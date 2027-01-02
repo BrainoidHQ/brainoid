@@ -226,6 +226,8 @@ resource "google_cloud_run_v2_service" "sync" {
       dynamic "env" {
         for_each = merge(local.database_env, local.auth_env, local.visitor_env, {
           DB_USER = google_sql_user.api.name
+          # 使いすぎた人を自動で止めるときに、運営する人だけは止めない。
+          ADMIN_EMAILS = join(",", var.admin_emails)
         })
         content {
           name  = env.key

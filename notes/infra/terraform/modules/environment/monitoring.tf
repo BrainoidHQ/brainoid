@@ -2,8 +2,13 @@ locals {
   # 知らせのメールで、どの環境のことかが分かるようにする。
   watched_name = var.environment == "prod" ? "Brainoid Notes" : "Brainoid Notes（${var.environment}）"
   # 同じプロジェクトにある、ほかの製品のエラーでは知らせない。
-  own_services   = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker, google_cloud_run_v2_service.admin] : service.name])
-  own_jobs       = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
+  own_services = join("\" OR \"", [for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.sync, google_cloud_run_v2_service.worker, google_cloud_run_v2_service.admin] : service.name])
+  own_jobs     = join("\" OR \"", [for job in google_cloud_run_v2_job.jobs : job.name])
+  own_logs = join(" OR ", [
+    "(resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\"))",
+    "(resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"${local.own_jobs}\"))",
+  ])
+  runbook_url    = "https://github.com/BrainoidHQ/brainoid/blob/main/notes/docs/incidents.md"
   with_alerts    = var.alert_email != null || var.alert_slack != null
   alert_channels = concat(google_monitoring_notification_channel.email[*].id, data.google_monitoring_notification_channel.slack[*].name)
   watched = !local.with_alerts ? {} : merge(
@@ -94,11 +99,76 @@ resource "google_monitoring_alert_policy" "errors" {
   conditions {
     display_name = "API、同期、AI、管理画面のサーバー、ジョブのどれかがERRORを記録"
     condition_matched_log {
+      # alarmの付いたものは、下の safety が、文章ごと知らせる。
       # IAPは、ログインしていない人を断るたびに、管理画面のサーバーの監査ログにERRORを残す。断るのは正しい動きなので、数えない。
-      filter = join(" OR ", [
-        "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\") AND NOT protoPayload.serviceName = \"iap.googleapis.com\")",
-        "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"${local.own_jobs}\"))",
+      filter = "severity >= ERROR AND NOT jsonPayload.alarm:* AND NOT protoPayload.serviceName = \"iap.googleapis.com\" AND (${local.own_logs})"
+    }
+  }
+  alert_strategy {
+    notification_rate_limit {
+      period = "3600s"
+    }
+  }
+}
+
+# 攻撃のおそれ、自動で止めたこと、緊急の操作、残高の食い違い、自動で直せない脆弱性。文章は、アプリ（apps/api/src/guard/alarms.ts）と
+# GitHub Actions（infra/alarm.sh）が書く。同じことを何度も知らせないのも、そちらで決める。
+resource "google_monitoring_alert_policy" "safety" {
+  count                 = local.with_alerts ? 1 : 0
+  project               = var.project_id
+  display_name          = "${local.watched_name}の安全に関わる知らせ"
+  combiner              = "OR"
+  notification_channels = local.alert_channels
+  conditions {
+    display_name = "アプリかGitHub Actionsが、alarmの付いた記録を残した"
+    condition_matched_log {
+      filter           = "severity >= ERROR AND jsonPayload.alarm:* AND (${local.own_logs} OR logName = \"projects/${var.project_id}/logs/${local.name}-checks\")"
+      label_extractors = { message = "EXTRACT(jsonPayload.message)" }
+    }
+  }
+  documentation {
+    content = "$${log.extracted_label.message}"
+    links {
+      display_name = "手順書"
+      url          = local.runbook_url
+    }
+  }
+  alert_strategy {
+    notification_rate_limit {
+      period = "300s"
+    }
+  }
+}
+
+# prodの構成は、承認を通ったGitHub Actionsだけが変える。ほかのだれかが変えたら、本人の操作か、乗っ取りのどちらか。
+# devとstagingは、作りながら手で変えることが多いので、知らせない。
+resource "google_monitoring_alert_policy" "changes" {
+  count                 = local.with_alerts && var.environment == "prod" ? 1 : 0
+  project               = var.project_id
+  display_name          = "${local.watched_name}の構成や権限が、直接変えられた"
+  combiner              = "OR"
+  notification_channels = local.alert_channels
+  conditions {
+    display_name = "人がGoogle Cloudの何かを変えたか、GitHub Actionsのほかが権限や鍵を変えた"
+    condition_matched_log {
+      filter = join(" AND ", [
+        "logName = \"projects/${var.project_id}/logs/cloudaudit.googleapis.com%2Factivity\"",
+        "protoPayload.authenticationInfo.principalEmail:*",
+        # infra/bootstrap-actions.sh が作る、構成を反映する側。
+        "NOT protoPayload.authenticationInfo.principalEmail = \"${local.name}-applier@${var.project_id}.iam.gserviceaccount.com\"",
+        "(NOT protoPayload.authenticationInfo.principalEmail =~ \"gserviceaccount[.]com$\" OR protoPayload.methodName =~ \"(SetIamPolicy|ServiceAccountKey|CreateServiceAccount|WorkloadIdentityPool)\")",
       ])
+      label_extractors = {
+        who    = "EXTRACT(protoPayload.authenticationInfo.principalEmail)"
+        method = "EXTRACT(protoPayload.methodName)"
+      }
+    }
+  }
+  documentation {
+    content = "$${log.extracted_label.who} が、$${log.extracted_label.method} を行いました。自分の操作なら、何もしなくて大丈夫です。心当たりがなければ、そのアカウントが乗っ取られています。手順書の「Someone changed Google Cloud」のとおりに止めてください。"
+    links {
+      display_name = "手順書"
+      url          = local.runbook_url
     }
   }
   alert_strategy {

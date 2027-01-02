@@ -13,6 +13,8 @@ resource "google_sql_database_instance" "main" {
     disk_autoresize             = true
     disk_autoresize_limit       = 100
     deletion_protection_enabled = true
+    # 書かないと、データベースを消したときに、控えも一緒に消える。消した人が攻撃者でも、ここから戻せるようにする。
+    retain_backups_on_delete = true
 
     ip_configuration {
       ipv4_enabled    = false

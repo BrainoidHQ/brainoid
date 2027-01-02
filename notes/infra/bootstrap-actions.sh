@@ -28,6 +28,8 @@ pool="$name-terraform"
 # 調べる側は読むだけ。反映する側は構成を変えられるが、承認を通った処理だけが名乗れる。
 planner="$name-planner@$project.iam.gserviceaccount.com"
 applier="$name-applier@$project.iam.gserviceaccount.com"
+# アプリを配備する側。Terraform（iam.tf）が、先に作っている。
+deployer="$name-deployer@$project.iam.gserviceaccount.com"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -90,7 +92,8 @@ grant "$planner" --condition=None \
   roles/storage.bucketViewer
 grant "$applier" --condition=None \
   roles/artifactregistry.admin roles/cloudscheduler.admin roles/cloudsql.admin roles/cloudtasks.admin \
-  roles/compute.loadBalancerAdmin roles/compute.networkAdmin roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser \
+  roles/compute.loadBalancerAdmin roles/compute.networkAdmin roles/compute.securityAdmin \
+  roles/iam.serviceAccountAdmin roles/iam.serviceAccountUser \
   roles/iam.workloadIdentityPoolAdmin roles/iap.admin roles/logging.configWriter roles/monitoring.editor roles/run.admin \
   roles/serviceusage.apiKeysAdmin roles/serviceusage.serviceUsageAdmin
 # プロジェクト全体の権限のうち、配れるのは iam.tf に書いてある3つだけ。増やすときは、ここにも足して、もう一度動かす。
@@ -109,6 +112,8 @@ cat >"$work/buckets.json" <<JSON
 }
 JSON
 grant "$applier" "--condition-from-file=$work/buckets.json" roles/storage.admin
+# 自動の更新に失敗したことを、Slackに知らせる（infra/alarm.sh）。できるのは、記録を書き足すことだけ。
+grant "$deployer" --condition=None roles/logging.logWriter
 
 echo "4/4 値と記録の置き場所を作ります"
 # 変更の内容には、メールアドレスなども出る。プロジェクトの人だけが開けて、90日で消える場所に置く。

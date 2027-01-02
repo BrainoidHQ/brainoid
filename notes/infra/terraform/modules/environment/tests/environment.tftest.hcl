@@ -17,6 +17,18 @@ mock_provider "google" {
       name = "projects/test-project/notificationChannels/slack"
     }
   }
+  mock_resource "google_compute_security_policy" {
+    override_during = plan
+    defaults = {
+      id = "projects/test-project/global/securityPolicies/mock"
+    }
+  }
+  mock_resource "google_compute_ssl_policy" {
+    override_during = plan
+    defaults = {
+      id = "projects/test-project/global/sslPolicies/mock"
+    }
+  }
   mock_resource "google_compute_network" {
     defaults = {
       id = "projects/test-project/global/networks/brainoid-notes"
@@ -835,10 +847,28 @@ run "alerts_to_slack" {
   }
   assert {
     condition = length(google_monitoring_notification_channel.email) == 0 && alltrue([
-      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0]] :
+      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0], google_monitoring_alert_policy.safety[0]] :
       policy.notification_channels == tolist(["projects/test-project/notificationChannels/slack"])
     ])
     error_message = "メールがなくても見張り、Slackだけに知らせること"
+  }
+}
+
+run "changes_to_prod" {
+  command = plan
+
+  variables {
+    environment = "prod"
+    alert_slack = "Brainoid Notes"
+  }
+
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.changes[0].conditions[0].condition_matched_log[0].filter, "NOT protoPayload.authenticationInfo.principalEmail = \"brainoid-notes-applier@test-project.iam.gserviceaccount.com\"")
+    error_message = "承認を通ったGitHub Actionsの変更では、知らせないこと"
+  }
+  assert {
+    condition     = google_sql_database_instance.main.settings[0].retain_backups_on_delete
+    error_message = "データベースを消されても、控えが残ること"
   }
 }
 
@@ -852,7 +882,7 @@ run "alerts_to_email_and_slack" {
 
   assert {
     condition = alltrue([
-      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0]] :
+      for policy in [google_monitoring_alert_policy.down["api"], google_monitoring_alert_policy.errors[0], google_monitoring_alert_policy.safety[0]] :
       length(policy.notification_channels) == 2
     ])
     error_message = "両方を書いたら、両方に知らせること"
@@ -918,11 +948,30 @@ run "with_domain" {
     error_message = "利用者と同じURLを見張ること"
   }
   assert {
-    condition = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == join(" OR ", [
-      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-admin\") AND NOT protoPayload.serviceName = \"iap.googleapis.com\")",
-      "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-notes-migrate\" OR \"brainoid-notes-purge\"))",
-    ])
-    error_message = "ほかの製品のエラーと、IAPが人を断った記録では知らせないこと"
+    condition     = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == "severity >= ERROR AND NOT jsonPayload.alarm:* AND NOT protoPayload.serviceName = \"iap.googleapis.com\" AND ((resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-admin\")) OR (resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-notes-migrate\" OR \"brainoid-notes-purge\")))"
+    error_message = "ほかの製品のエラーと、IAPが人を断った記録では知らせないこと。文章ごと知らせるものを、2度知らせないこと"
+  }
+  assert {
+    condition = (
+      strcontains(google_monitoring_alert_policy.safety[0].conditions[0].condition_matched_log[0].filter, "jsonPayload.alarm:* AND (") &&
+      google_monitoring_alert_policy.safety[0].documentation[0].content == "$${log.extracted_label.message}" &&
+      contains(keys(google_monitoring_alert_policy.safety[0].conditions[0].condition_matched_log[0].label_extractors), "message")
+    )
+    error_message = "安全に関わる知らせは、アプリが書いた文章のまま届くこと"
+  }
+  assert {
+    condition     = length(google_monitoring_alert_policy.changes) == 0
+    error_message = "作りながら手で変える環境では、構成の変更を知らせないこと"
+  }
+  assert {
+    condition = alltrue([
+      for backend in [google_compute_backend_service.app[0], google_compute_backend_service.sync[0]] : backend.security_policy == google_compute_security_policy.flood[0].id
+    ]) && { for rule in google_compute_security_policy.flood[0].rule : rule.priority => rule.action } == { 1000 = "throttle", 2147483647 = "allow" }
+    error_message = "Notesにも同期にも、1つの回線からの大量のアクセスが届かないこと"
+  }
+  assert {
+    condition     = google_compute_target_https_proxy.app[0].ssl_policy == google_compute_ssl_policy.modern[0].id && google_compute_ssl_policy.modern[0].min_tls_version == "TLS_1_2"
+    error_message = "古い暗号の接続を断ること"
   }
   assert {
     condition     = google_monitoring_alert_policy.errors[0].display_name == "Brainoid Notes（staging）でエラーが起きた"

@@ -12,6 +12,48 @@ resource "google_compute_global_address" "web" {
   depends_on = [google_project_service.this]
 }
 
+# 1つの回線から大量に来たら、サーバーに届く前に断る。1人ごとの上限は、APIと同期サーバーが数える。
+resource "google_compute_security_policy" "flood" {
+  count       = local.with_domain
+  project     = var.project_id
+  name        = "${local.name}-flood"
+  description = "1つの回線からの、大量のアクセスを断る"
+  rule {
+    priority    = 1000
+    description = "1分に6,000回まで"
+    action      = "throttle"
+    match {
+      versioned_expr = "SRC_IPS_V1"
+      config {
+        src_ip_ranges = ["*"]
+      }
+    }
+    rate_limit_options {
+      # 職場や学校では、全員が1つの回線に見える。数百人が一度に開いても、届かない数にする。
+      rate_limit_threshold {
+        count        = 6000
+        interval_sec = 60
+      }
+      enforce_on_key = "IP"
+      conform_action = "allow"
+      exceed_action  = "deny(429)"
+    }
+  }
+  # 最後の決まり。どの方針にも、必ず1つ要る。
+  rule {
+    priority    = 2147483647
+    description = "ほかは通す"
+    action      = "allow"
+    match {
+      versioned_expr = "SRC_IPS_V1"
+      config {
+        src_ip_ranges = ["*"]
+      }
+    }
+  }
+  depends_on = [google_project_service.this]
+}
+
 resource "google_compute_region_network_endpoint_group" "app" {
   count                 = local.with_domain
   project               = var.project_id
@@ -28,6 +70,7 @@ resource "google_compute_backend_service" "app" {
   project               = var.project_id
   name                  = local.name
   load_balancing_scheme = "EXTERNAL_MANAGED"
+  security_policy       = google_compute_security_policy.flood[0].id
   enable_cdn            = true
   # APIが、ログインしていない相手を数えるために使う。
   custom_request_headers = ["${local.client_ip_header}:{client_ip_address}"]
@@ -60,6 +103,7 @@ resource "google_compute_backend_service" "sync" {
   project                = var.project_id
   name                   = "${local.name}-sync"
   load_balancing_scheme  = "EXTERNAL_MANAGED"
+  security_policy        = google_compute_security_policy.flood[0].id
   custom_request_headers = ["${local.client_ip_header}:{client_ip_address}"]
   backend {
     group = google_compute_region_network_endpoint_group.sync[0].id
@@ -157,11 +201,22 @@ resource "google_compute_managed_ssl_certificate" "admin" {
   depends_on = [google_project_service.this]
 }
 
+# 書かないと、2021年に廃止されたTLS 1.0と1.1でもつながる。
+resource "google_compute_ssl_policy" "modern" {
+  count           = local.with_domain
+  project         = var.project_id
+  name            = local.name
+  profile         = "MODERN"
+  min_tls_version = "TLS_1_2"
+  depends_on      = [google_project_service.this]
+}
+
 resource "google_compute_target_https_proxy" "app" {
-  count   = local.with_domain
-  project = var.project_id
-  name    = local.name
-  url_map = google_compute_url_map.app[0].id
+  count      = local.with_domain
+  project    = var.project_id
+  name       = local.name
+  url_map    = google_compute_url_map.app[0].id
+  ssl_policy = google_compute_ssl_policy.modern[0].id
   ssl_certificates = [
     google_compute_managed_ssl_certificate.app[0].id,
     google_compute_managed_ssl_certificate.account[0].id,
