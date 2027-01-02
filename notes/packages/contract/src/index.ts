@@ -196,8 +196,8 @@ export interface PersonUsage {
   writtenBytes: number;
   /** 上限に届いて断った時間（分）。 */
   refusedMinutes: number;
-  /** 利用を止めていれば、その日時と理由。 */
-  stopped: { at: string; reason: string } | null;
+  /** 利用を止めていれば、その日時と理由。自動で止めたなら、untilに、元に戻る日時。 */
+  stopped: { at: string; reason: string; until: string | null } | null;
 }
 
 export const STOP_REASON_MAX = 500;

@@ -1,12 +1,18 @@
 import { eq, type SQL, sql } from 'drizzle-orm';
+import type { Administration } from '../auth/users.ts';
 import type { Database } from '../db/client.ts';
 import { dailyRefusals, users } from '../db/schema.ts';
+import { alarm } from '../guard/alarms.ts';
+import { SUSPEND_AFTER_MINUTES, suspend } from '../guard/suspending.ts';
 import { log } from '../log.ts';
 import { Meter } from './meter.ts';
 import { today } from './writing.ts';
 
-/** 断った相手。ログインの番号か、利用者の番号で見分ける。 */
-type Who = { uid: string } | { userId: string };
+/**
+ * 断った相手。ログインの番号か、利用者の番号で見分ける。
+ * outsideは、外部のAIが、この人の代わりに呼んだもの。本人のしたことではなく、本人には見えないので、分けて記録する。
+ */
+type Who = { uid: string; outside?: true } | { userId: string };
 
 /**
  * 断った相手の記録。運営する人が、だれが多く使っているかを調べられるようにする。
@@ -14,34 +20,54 @@ type Who = { uid: string } | { userId: string };
  */
 export class Refusals {
   private readonly db: Database;
+  private readonly policy: Administration;
   private readonly recorded = new Meter({ burst: 1, perSecond: 1 / 60 });
   private readonly all = new Meter({ burst: 1_000, perSecond: 1 });
   private readonly alarms = new Meter({ burst: 1, perSecond: 1 / 3600 });
 
-  constructor(db: Database) {
+  constructor(db: Database, policy: Administration) {
     this.db = db;
+    this.policy = policy;
   }
 
   /** ログインしていない相手なら、whoはnull。どこから来たかは残さない。 */
   add(who: Who | null): void {
     if (who && this.recorded.take(JSON.stringify(who)) === 0) {
       log.warn(who, '使いすぎている人を断りました');
-      // 断る返事を、数え終わるまで待たせない。
-      void recordRefusal(
-        this.db,
-        'uid' in who ? eq(users.authUid, who.uid) : eq(users.id, who.userId),
-      ).catch((err: unknown) => log.warn({ err }, '断った時間を数えられませんでした'));
+      // 外部のAIが働きすぎても、本人の利用は止めない。断るだけで、ほかの人は守れる。
+      if (!('outside' in who)) this.count(who);
     }
-    // ERRORで残すと、運営する人にメールが届く。
     if (this.all.take('') > 0 && this.alarms.take('') === 0) {
-      log.error('断る数が、急に増えています。大量のアクセスを受けているかもしれません');
+      alarm(
+        'attack',
+        '断る数が、急に増えています。大量のアクセスを受けているかもしれません。人と回線ごとに断っているので、サイトが開けるなら、何もしなくて大丈夫です',
+        { sign: 'flood' },
+      );
+    }
+  }
+
+  /** 断る返事を、数え終わるまで待たせない。 */
+  private count(who: Who): void {
+    this.record('uid' in who ? eq(users.authUid, who.uid) : eq(users.id, who.userId)).catch(
+      (err: unknown) => log.warn({ err }, '断った時間を数えられませんでした'),
+    );
+  }
+
+  private async record(who: SQL): Promise<void> {
+    const counted = await recordRefusal(this.db, who);
+    // ちょうどその分に届いたときだけ止める。運営する人が元に戻した人を、その日のうちに、また止めない。
+    if (counted?.minutes === SUSPEND_AFTER_MINUTES) {
+      await suspend(this.db, this.policy, counted.userId);
     }
   }
 }
 
 /** まだ登録していない人なら、何も残さない。 */
-async function recordRefusal(db: Database, who: SQL): Promise<void> {
-  await db
+async function recordRefusal(
+  db: Database,
+  who: SQL,
+): Promise<{ userId: string; minutes: number } | undefined> {
+  const [counted] = await db
     .insert(dailyRefusals)
     .select(
       db
@@ -52,5 +78,7 @@ async function recordRefusal(db: Database, who: SQL): Promise<void> {
     .onConflictDoUpdate({
       target: [dailyRefusals.userId, dailyRefusals.day],
       set: { minutes: sql`${dailyRefusals.minutes} + 1` },
-    });
+    })
+    .returning({ userId: dailyRefusals.userId, minutes: dailyRefusals.minutes });
+  return counted;
 }

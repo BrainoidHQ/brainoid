@@ -1,6 +1,6 @@
-import type { Identity } from '@brainoid/account';
+import { type Identity, unfreezeAccount } from '@brainoid/account';
 import { type Me, NAMELESS, type ProfileUpdate } from '@brainoid/contract';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, lte, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
@@ -39,10 +39,29 @@ export async function findUser(
   db: Queryable,
   { uid }: Pick<Identity, 'uid'>,
 ): Promise<User | undefined> {
-  const [user] = await db.select().from(users).where(eq(users.authUid, uid));
+  const read = async () => (await db.select().from(users).where(eq(users.authUid, uid)))[0];
+  let user = await read();
+  if (user?.disabledUntil && user.disabledUntil <= new Date()) {
+    await endSuspensions(db, user.id);
+    user = await read();
+  }
   if (user) refuseSuspended(user);
   return user;
 }
+
+/** 自動で止めた人のうち、時間の過ぎた人を元に戻す。本人が来たときに、その人だけ。来ない人は、1日1回の掃除で。 */
+export async function endSuspensions(db: Queryable, userId?: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    const ended = await tx
+      .update(users)
+      .set(NOT_DISABLED)
+      .where(and(lte(users.disabledUntil, sql`now()`), userId ? eq(users.id, userId) : undefined))
+      .returning({ id: users.id });
+    for (const { id } of ended) await unfreezeAccount(tx, id);
+  });
+}
+
+export const NOT_DISABLED = { disabledAt: null, disabledReason: null, disabledUntil: null };
 
 /** 管理画面を使う人の、利用者としての行。メールアドレスは、管理画面の入口で確かめてある（auth/iap.ts）。 */
 export async function findOperator(db: Queryable, email: string): Promise<User> {
@@ -59,10 +78,13 @@ export async function findOperator(db: Queryable, email: string): Promise<User> 
   return user;
 }
 
-function refuseSuspended({ disabledAt, disabledReason }: User): void {
+function refuseSuspended({ disabledAt, disabledReason, disabledUntil }: User): void {
   if (!disabledAt) return;
   const reason = disabledReason ? `。\n理由：${disabledReason}` : '';
-  throw new AppError('account_disabled', `このアカウントの利用は、運営者が止めています${reason}`);
+  const what = disabledUntil
+    ? 'このアカウントの利用を、しばらくの間、自動で止めています'
+    : 'このアカウントの利用は、運営者が止めています';
+  throw new AppError('account_disabled', what + reason);
 }
 
 /**

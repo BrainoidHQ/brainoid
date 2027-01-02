@@ -212,7 +212,7 @@ export function createApp({
   pausesFreshMs,
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
-  const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
+  const limited = new HttpLimits(db, limits, env);
   const headersOf: Record<Product, MiddlewareHandler> = {
     account: protectPage(env, allowedAtAccount(env)),
     notes: protectPage(env, allowedAtNotes(env, files?.origin ?? null)),

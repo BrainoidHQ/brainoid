@@ -1,6 +1,8 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import { createMiddleware } from 'hono/factory';
+import type { Administration } from '../auth/users.ts';
 import type { Database } from '../db/client.ts';
+import type { ServerEnv } from '../env.ts';
 import { type Limits, SMALLEST_KB } from '../limits/limits.ts';
 import { Meter, Turns } from '../limits/meter.ts';
 import { Refusals } from '../limits/refusals.ts';
@@ -42,10 +44,14 @@ export class HttpLimits {
   private readonly imports = new Turns(1);
   private readonly refusals: Refusals;
 
-  constructor(db: Database, limits: Limits, ipHeader: string | undefined) {
+  constructor(
+    db: Database,
+    limits: Limits,
+    env: Administration & Pick<ServerEnv, 'CLIENT_IP_HEADER'>,
+  ) {
     this.limits = limits;
-    this.ipHeader = ipHeader;
-    this.refusals = new Refusals(db);
+    this.ipHeader = env.CLIENT_IP_HEADER;
+    this.refusals = new Refusals(db, env);
     this.visitors = new Meter(limits.visitor);
     this.signups = new Meter(limits.signup);
     this.guesses = new Meter(limits.guess);
@@ -61,10 +67,7 @@ export class HttpLimits {
   }
 
   private refuse(c: Context<AppEnv>, waitMs: number): AppError {
-    return this.refusePerson(c.get('identity')?.uid, waitMs);
-  }
-
-  private refusePerson(uid: string | undefined, waitMs: number): AppError {
+    const uid = c.get('identity')?.uid;
     this.refusals.add(uid ? { uid } : null);
     return tooMany(waitMs);
   }
@@ -108,26 +111,33 @@ export class HttpLimits {
 
   /** 本人確認のあとに通す。1人の操作が、ほかの人の分のデータベースの接続まで使い切らないようにする。 */
   inTurn(c: Context<AppEnv>, work: () => Promise<void>): Promise<void> {
-    const { uid } = c.get('identity');
-    return this.takeTurn(uid, uid, work);
+    return this.takeTurn(c.get('identity').uid, (wait) => this.refuse(c, wait), work);
   }
 
   /**
    * 外のAIが、この人の代わりに呼んだもの。本人の画面とは別に数えるので、
-   * AIが続けて読んでも、本人の画面が待たされることはない。働かせすぎていれば、読む前に断る。
+   * AIが続けて読んでも、本人の画面が待たされたり、利用が止まったりすることはない。働かせすぎていれば、読む前に断る。
    */
   async inOutsideTurn<T>(uid: string, work: () => Promise<T>): Promise<T> {
     const key = `outside ${uid}`;
+    const refuse = (waitMs: number) => {
+      this.refusals.add({ uid, outside: true });
+      return tooMany(waitMs);
+    };
     const wait = this.work.waitFor(key);
-    if (wait) throw this.refusePerson(uid, wait);
-    return this.takeTurn(key, uid, work);
+    if (wait) throw refuse(wait);
+    return this.takeTurn(key, refuse, work);
   }
 
-  private async takeTurn<T>(key: string, uid: string, work: () => Promise<T>): Promise<T> {
+  private async takeTurn<T>(
+    key: string,
+    refuse: (waitMs: number) => AppError,
+    work: () => Promise<T>,
+  ): Promise<T> {
     const wait = this.requests.take(key);
-    if (wait) throw this.refusePerson(uid, wait);
+    if (wait) throw refuse(wait);
     const leave = await this.turns.enter(key);
-    if (!leave) throw this.refusePerson(uid, 1_000);
+    if (!leave) throw refuse(1_000);
     try {
       return await workingFor((ms) => this.work.spend(key, ms), work);
     } finally {

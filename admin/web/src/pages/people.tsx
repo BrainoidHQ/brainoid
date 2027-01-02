@@ -15,6 +15,7 @@ import {
   formatDay,
   formatDollars,
   formatMegabytes,
+  formatTime,
   formatYen,
 } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
@@ -166,7 +167,10 @@ function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLine
           </small>
           {stopped && (
             <small>
-              {formatDate(stopped.at)}に止めました。{stopped.reason && `理由：${stopped.reason}`}
+              {stopped.until
+                ? `自動で止めました。${formatTime(stopped.until)}に、元に戻ります。`
+                : `${formatDate(stopped.at)}に止めました。`}
+              {stopped.reason && `理由：${stopped.reason}`}
             </small>
           )}
         </span>
@@ -181,7 +185,7 @@ function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLine
             残高を足す
           </button>
         )}
-        {stopped ? (
+        {stopped && (
           <button
             type="button"
             className="quiet"
@@ -191,17 +195,16 @@ function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLine
           >
             元に戻す
           </button>
-        ) : (
-          !person.isAdmin && (
-            <button
-              type="button"
-              className="quiet danger"
-              aria-label={`${displayName}さんの利用を止める`}
-              onClick={onStop}
-            >
-              止める
-            </button>
-          )
+        )}
+        {(stopped ? stopped.until : !person.isAdmin) && (
+          <button
+            type="button"
+            className="quiet danger"
+            aria-label={`${displayName}さんの利用を${stopped ? '止め続ける' : '止める'}`}
+            onClick={onStop}
+          >
+            {stopped ? '止め続ける' : '止める'}
+          </button>
         )}
       </div>
     </li>

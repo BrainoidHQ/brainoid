@@ -17,6 +17,7 @@ run(async () => {
       throw new AppError('unauthenticated', 'ログインしてください');
     },
     version: env.APP_VERSION,
+    policy: env,
     limits: scaleLimits(LIMITS, env.LIMITS_SCALE),
     ipHeader: env.CLIENT_IP_HEADER,
   });

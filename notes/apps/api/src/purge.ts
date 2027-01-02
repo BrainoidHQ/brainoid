@@ -7,6 +7,7 @@ import {
   removeUnfinishedFiles,
 } from '@brainoid/drive';
 import { and, desc, eq, exists, inArray, lt, lte, ne, notExists, or, sql } from 'drizzle-orm';
+import { endSuspensions } from './auth/users.ts';
 import type { Database } from './db/client.ts';
 import {
   agentRuns,
@@ -43,6 +44,8 @@ export interface Purged {
 
 /** 期限の過ぎたものを完全に消す。削除したものは30日。1日1回のジョブから呼ぶ。 */
 export async function purgeExpired(db: Database, now = new Date()): Promise<Purged> {
+  // 承認したエージェントが、本人が来るのを待たずに、また働けるようにする。
+  await endSuspensions(db);
   const limit = new Date(now.getTime() - PROJECT_RETENTION_DAYS * DAY);
   const count = async (query: PromiseLike<unknown[]>) => (await query).length;
 

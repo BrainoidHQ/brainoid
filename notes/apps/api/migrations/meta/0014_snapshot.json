@@ -1,5 +1,5 @@
 {
-  "id": "a4a9fd62-7af1-4cc7-9cab-c05f4c72222d",
+  "id": "7ba13d84-e48b-4417-944a-091e4e9efd6c",
   "prevId": "3cbb2dc1-9e44-44b6-86c6-b93b5d4922da",
   "version": "7",
   "dialect": "postgresql",
@@ -3496,6 +3496,12 @@
         "disabled_reason": {
           "name": "disabled_reason",
           "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "disabled_until": {
+          "name": "disabled_until",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         }

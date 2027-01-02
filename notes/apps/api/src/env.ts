@@ -232,6 +232,7 @@ const syncSchema = serverSchema.pick({
   NODE_ENV: true,
   PORT: true,
   APP_VERSION: true,
+  ADMIN_EMAILS: true,
   SIGN_IN_PROVIDERS: true,
   CLIENT_IP_HEADER: true,
   LIMITS_SCALE: true,

@@ -77,6 +77,8 @@ export const users = pgTable('users', {
   disabledAt: time(),
   /** 止めた理由。止められた本人に見せる。 */
   disabledReason: text(),
+  /** 自動で止めたとき（guard/suspending.ts）に、元に戻る時刻。運営する人が止めたなら空で、自動では戻らない。 */
+  disabledUntil: time(),
 });
 
 /** 利用規約とプライバシーポリシーに、いつ、どの版で同意したか（auth/terms.ts）。 */

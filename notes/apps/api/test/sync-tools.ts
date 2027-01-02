@@ -11,7 +11,7 @@ import type { Bytes } from '@brainoid/document/server';
 import { Client } from '../../../packages/document/test/client.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
 import { type SyncOptions, SyncServer } from '../src/sync/server.ts';
-import { DATABASE_URL, logIn, NO_LIMITS, type Person, signToken } from './setup.ts';
+import { alice, DATABASE_URL, logIn, NO_LIMITS, type Person, signToken } from './setup.ts';
 
 /** 1台の同期サーバーと、その手前の回線。サーバーを入れ替えても、回線を切っても、URLは変わらない。 */
 export class Line {
@@ -56,6 +56,7 @@ export class Line {
       database,
       admit: logIn,
       version: 'test',
+      policy: { ADMIN_EMAILS: [alice.email] },
       limits: NO_LIMITS,
       ...this.options,
     });

@@ -15,7 +15,7 @@ import {
 } from '@brainoid/contract';
 import { and, inArray } from 'drizzle-orm';
 import { type RawData, type WebSocket, WebSocketServer } from 'ws';
-import { findUser } from '../auth/users.ts';
+import { type Administration, findUser } from '../auth/users.ts';
 import { type BusMessage, publish, type Subscription, subscribe } from '../bus.ts';
 import type { DatabaseHandle } from '../db/client.ts';
 import { notes } from '../db/schema.ts';
@@ -39,6 +39,8 @@ export interface SyncOptions {
   /** 画面が名乗った引換券から、だれのログインかを確かめる。使えなければ、unauthenticatedの例外にする。 */
   admit: (ticket: string) => Promise<Login>;
   version: string;
+  /** 運営する人。使いすぎても、自動では止めない。 */
+  policy: Administration;
   limits?: Limits;
   /** つないできた相手のIPアドレスが入るヘッダー。なければ、直接つないできた相手を見る。 */
   ipHeader?: string | undefined;
@@ -147,11 +149,11 @@ export class SyncServer {
   private isRewriting = false;
   private rebuilding: Promise<void> = Promise.resolve();
 
-  constructor({ database, admit, version, limits = LIMITS, ipHeader }: SyncOptions) {
+  constructor({ database, admit, version, policy, limits = LIMITS, ipHeader }: SyncOptions) {
     this.database = database;
     this.admit = admit;
     this.catchingUp = new CatchingUp(database.db);
-    this.refusals = new Refusals(database.db);
+    this.refusals = new Refusals(database.db, policy);
     this.limits = limits;
     this.ipHeader = ipHeader;
     this.connects = new Meter(limits.connect);

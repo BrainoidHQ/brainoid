@@ -26,7 +26,7 @@ import { AppError } from '../http/errors.ts';
 import { today } from '../limits/writing.ts';
 import { log } from '../log.ts';
 import { usernamesOf } from './usernames.ts';
-import { type Administration, isAdmin } from './users.ts';
+import { type Administration, isAdmin, NOT_DISABLED, type User } from './users.ts';
 
 /**
  * 運営する人が、だれが多く使っているかを見て、使いすぎる人の利用を止める。
@@ -127,6 +127,7 @@ export async function findPeople(
     stopped: user.disabledAt && {
       at: user.disabledAt.toISOString(),
       reason: user.disabledReason ?? '',
+      until: user.disabledUntil?.toISOString() ?? null,
     },
   }));
 }
@@ -169,38 +170,53 @@ export async function stopPerson(
   reason: string,
 ): Promise<void> {
   const isStopped = await db.transaction(async (tx) => {
-    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('no key update');
-    if (!user) throw noSuchPerson();
+    const user = await holdPerson(tx, userId);
     if (isAdmin(user, env)) {
       throw new AppError('forbidden', '運営する人の利用は止められません');
     }
-    // 運営する人が2人いて、同時に止めても、先の理由を残す。
-    if (user.disabledAt) return false;
-    await tx
-      .update(users)
-      .set({ disabledAt: new Date(), disabledReason: reason })
-      .where(eq(users.id, userId));
-    await tx
-      .update(agentRuns)
-      .set({ stopRequested: true })
-      .where(
-        and(
-          active,
-          or(
-            eq(agentRuns.userId, userId),
-            eq(agentRuns.payerId, userId),
-            eq(agentRuns.approvedBy, userId),
-          ),
-        ),
-      );
+    // 運営する人が2人いて、同時に止めても、先の理由を残す。自動で止めた人なら、戻らないように止め直す。
+    if (user.disabledAt && !user.disabledUntil) return false;
     // 残高の持ち主でなければ、止めた印を残せない。申し込みの途中の人に、払う画面を開いてしまう。
     await ensureAccount(tx, env, userId);
-    await freezeAccount(tx, userId);
-    await publish(tx, { type: 'person', userId });
+    await disable(tx, userId, reason, null);
     return true;
   });
   if (isStopped) log.warn({ userId, operatorId }, '利用を止めました');
   await stopRenewing(db, cashier, userId);
+}
+
+export async function holdPerson(tx: Queryable, userId: string): Promise<User> {
+  const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('no key update');
+  if (!user) throw noSuchPerson();
+  return user;
+}
+
+/** 利用を止める。untilがあれば、その時刻に、自動で元に戻る。 */
+export async function disable(
+  tx: Queryable,
+  userId: string,
+  reason: string,
+  until: Date | null,
+): Promise<void> {
+  await tx
+    .update(users)
+    .set({ disabledAt: new Date(), disabledReason: reason, disabledUntil: until })
+    .where(eq(users.id, userId));
+  await tx
+    .update(agentRuns)
+    .set({ stopRequested: true })
+    .where(
+      and(
+        active,
+        or(
+          eq(agentRuns.userId, userId),
+          eq(agentRuns.payerId, userId),
+          eq(agentRuns.approvedBy, userId),
+        ),
+      ),
+    );
+  await freezeAccount(tx, userId);
+  await publish(tx, { type: 'person', userId });
 }
 
 /** 元に戻す。承認したエージェントも、次の予定から、また働く。 */
@@ -212,7 +228,7 @@ export async function restorePerson(
   await db.transaction(async (tx) => {
     const [restored] = await tx
       .update(users)
-      .set({ disabledAt: null, disabledReason: null })
+      .set(NOT_DISABLED)
       .where(eq(users.id, userId))
       .returning({ id: users.id });
     if (!restored) throw noSuchPerson();

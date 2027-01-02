@@ -172,11 +172,11 @@ describe('上限に届いた時間', () => {
   const minutes = async () => (await find('refusals')).map((it) => [it.id, it.refusedMinutes]);
 
   it('1分の間に何度断っても1と数え、次の分からは足していく', async () => {
-    const refusals = new Refusals(database.db);
+    const refusals = new Refusals(database.db, { ADMIN_EMAILS: [] });
     for (let n = 0; n < 5; n++) refusals.add({ userId: bobId });
     await until(async () => (await minutes())[0]?.[1] === 1, '数える');
     // 別のサーバーが断った分も、同じところに足す。
-    new Refusals(database.db).add({ uid: bob.uid });
+    new Refusals(database.db, { ADMIN_EMAILS: [] }).add({ uid: bob.uid });
     await until(async () => (await minutes())[0]?.[1] === 2, '足す');
     expect(await minutes()).toEqual([
       [bobId, 2],
