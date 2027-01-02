@@ -11,7 +11,7 @@ import { recordAgreement, requireAgreement, type TermsPolicy } from '../auth/ter
 import { findUser, registerUser, type User } from '../auth/users.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { projectInvites, projectMembers, projects, users } from '../db/schema.ts';
-import { AppError } from '../http/errors.ts';
+import { AppError, Suspicious } from '../http/errors.ts';
 import { holdAccess, withAccess } from './access.ts';
 import { getProject, requireOwner } from './projects.ts';
 
@@ -115,7 +115,8 @@ export async function revokeInvitesBy(
 }
 
 const invalid = () =>
-  new AppError(
+  new Suspicious(
+    'guessed-link',
     'invite_invalid',
     'この招待リンクは使えません。新しいリンクを送ってもらってください',
   );

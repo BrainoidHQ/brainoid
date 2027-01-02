@@ -42,13 +42,20 @@ export function isPublicAddress(address: string): boolean {
   return family === 6 && open6.check(address, 'ipv6') && !reserved.check(address, 'ipv6');
 }
 
+/** 社内や手元のサーバーを読ませようとしていた。攻撃のことがあるので、呼んだ側で見分けられるようにする。 */
+export class InnerAddressError extends Error {
+  constructor() {
+    super('公開された宛先ではありません');
+  }
+}
+
 /** つなぐ直前に引いた番号を確かめ、その番号につなぐ。確かめたあとで、別の番号に替えられることもない。 */
 const publicLookup: LookupFunction = (hostname, options, callback) => {
   lookup(hostname, { ...options, all: true }, (error, addresses) => {
     const [first] = addresses ?? [];
     if (error) callback(error, '', 4);
     else if (!first || !addresses.every(({ address }) => isPublicAddress(address))) {
-      callback(new Error('公開された宛先ではありません'), '', 4);
+      callback(new InnerAddressError(), '', 4);
     } else if (options.all) callback(null, addresses);
     else callback(null, first.address, first.family);
   });

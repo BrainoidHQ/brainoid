@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { PROPERTY_URL_MAX } from '@brainoid/contract';
 import { imageText } from '@brainoid/document';
 import { getPublic, isOpenable, readBytes } from '@brainoid/shared-server';
+import { sawUnreadable } from '../guard/signs.ts';
 
 /**
  * 本の表紙や人物の写真のURLを、Webのページから読み取る。
@@ -36,8 +37,9 @@ export const findPicture: FindPicture = async (pageUrl, signal) => {
     const image = await open(picture.url, 'image/*', limited);
     image.response.destroy();
     return /^image\//i.test(image.response.headers['content-type'] ?? '') ? picture : null;
-  } catch {
+  } catch (error) {
     signal.throwIfAborted();
+    sawUnreadable(error);
     return null;
   }
 };

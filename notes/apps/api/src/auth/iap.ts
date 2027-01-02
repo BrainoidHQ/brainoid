@@ -1,5 +1,5 @@
 import { createRemoteJWKSet, type JWTVerifyGetKey, jwtVerify } from 'jose';
-import { AppError } from '../http/errors.ts';
+import { Suspicious } from '../http/errors.ts';
 import { isKeyFetchFailure } from './verify.ts';
 
 /**
@@ -47,4 +47,4 @@ export function createOperatorVerifier({
 
 // 401にすると、画面は、読み込み直せば直ると伝える。ここで断るのは、読み込み直しても直らないもの。
 const notThroughEntrance = () =>
-  new AppError('forbidden', '管理画面の入口を通ったことを、確かめられません');
+  new Suspicious('around-entrance', 'forbidden', '管理画面の入口を通ったことを、確かめられません');

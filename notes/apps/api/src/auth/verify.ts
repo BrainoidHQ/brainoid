@@ -9,7 +9,7 @@ import {
   type JWTVerifyGetKey,
   jwtVerify,
 } from 'jose';
-import { AppError } from '../http/errors.ts';
+import { AppError, Suspicious } from '../http/errors.ts';
 
 /** Identity Platformの通行証を確かめる。受け取るのは、Accountでログインするときだけ（http/login.ts）。 */
 export type VerifyToken = (token: string) => Promise<Identity>;
@@ -79,7 +79,11 @@ function decodeOrThrow(token: string): JWTPayload {
 }
 
 const invalidToken = () =>
-  new AppError('unauthenticated', 'ログインの有効期限が切れました。もう一度ログインしてください');
+  new Suspicious(
+    'forged-login',
+    'unauthenticated',
+    'ログインの有効期限が切れました。もう一度ログインしてください',
+  );
 
 function toIdentity(claims: JWTPayload, allowed: ReadonlyMap<unknown, SignInProvider>): Identity {
   if (!claims.sub) throw invalidToken();

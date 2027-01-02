@@ -1,6 +1,7 @@
 import type { ErrorBody, ErrorCode } from '@brainoid/contract';
 import type { Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
+import { type Sign, sawSign } from '../guard/signs.ts';
 import { log } from '../log.ts';
 
 const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
@@ -50,8 +51,19 @@ export class AppError extends Error {
   }
 }
 
-/** 断ったことを伝える。思いがけない失敗は、中身をログにだけ残す。 */
-export function respondWithError(c: Context, error: unknown): Response {
+/** 断ったもののうち、続くと攻撃かもしれないもの。相手には、ふつうの断り方と同じに見える。 */
+export class Suspicious extends AppError {
+  readonly sign: Sign;
+
+  constructor(sign: Sign, code: ErrorCode, message: string) {
+    super(code, message);
+    this.sign = sign;
+  }
+}
+
+/** 断ったことを伝える。思いがけない失敗は、中身をログにだけ残す。whoは、ログインしている人の番号。 */
+export function respondWithError(c: Context, error: unknown, who?: string): Response {
+  if (error instanceof Suspicious) sawSign(error.sign, who);
   const known = error instanceof AppError;
   if (!known) {
     log.error(
@@ -74,7 +86,8 @@ export function respondWithError(c: Context, error: unknown): Response {
 
 /** 参加していない人には、あるかどうかも教えない。 */
 export const projectNotFound = () =>
-  new AppError(
+  new Suspicious(
+    'prowling',
     'not_found',
     'プロジェクトが見つかりません。URLか、参加しているかを確かめてください',
   );

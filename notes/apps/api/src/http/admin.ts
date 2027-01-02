@@ -23,7 +23,7 @@ import { plusOffer } from '../files/space.ts';
 import { pause, resume, signEveryoneOut } from '../guard/emergency.ts';
 import { listPauses } from '../guard/pauses.ts';
 import { findPublication, liftStop, listStops, stopPublication } from '../notes/stopping.ts';
-import { AppError, respondWithError } from './errors.ts';
+import { AppError, respondWithError, Suspicious } from './errors.ts';
 import { protectPage } from './headers.ts';
 import { connectCashier, paymentFailed } from './payments.ts';
 import { isOwnPage } from './places.ts';
@@ -80,11 +80,15 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
   const operating = createMiddleware<Env>(async (c, next) => {
     // 入口のログインはcookieなので、ほかのサイトの画面が呼んでも付いてくる。
     if (!isOwnPage(c, home)) {
-      throw new AppError('forbidden', 'この画面からは、この操作はできません');
+      throw new Suspicious('foreign-page', 'forbidden', 'この画面からは、この操作はできません');
     }
     const email = c.get('email');
     if (!isAdmin({ email }, env)) {
-      throw new AppError('forbidden', `${email}は、運営する人として登録されていません`);
+      throw new Suspicious(
+        'not-operator',
+        'forbidden',
+        `${email}は、運営する人として登録されていません`,
+      );
     }
     c.set('operatorId', (await findOperator(db, email)).id);
     await next();

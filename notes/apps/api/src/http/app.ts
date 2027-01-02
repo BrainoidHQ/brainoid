@@ -94,6 +94,7 @@ import {
 } from '../files/files.ts';
 import { driveSettings, plusOffer } from '../files/space.ts';
 import { PauseBoard } from '../guard/pauses.ts';
+import { sawUnreadable } from '../guard/signs.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { findClass, suggestProperties } from '../notes/classes.ts';
 import { getOrigin, getVersion, listVersions, restoreVersion } from '../notes/history.ts';
@@ -207,7 +208,7 @@ export function createApp({
   enqueue = createQueue(env),
   files = openDrive(driveSettings(env)),
   limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
-  findClient = createClientFinder(),
+  findClient = createClientFinder(undefined, sawUnreadable),
   pausesFreshMs,
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
@@ -233,6 +234,7 @@ export function createApp({
         : error instanceof PaymentError
           ? paymentFailed(error)
           : error,
+      c.get('identity')?.uid,
     ),
   );
 

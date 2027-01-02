@@ -113,8 +113,11 @@ function readDescriptionUrl(id: string): URL | null {
 
 export type FindClient = (id: string) => Promise<Client | null>;
 
-/** 番号から、アプリを探す関数を作る。読んだ説明は、少しの間、覚えておく。 */
-export function createClientFinder(read: ReadDescription = readDescription): FindClient {
+/** 番号から、アプリを探す関数を作る。読んだ説明は、少しの間、覚えておく。読めなかったわけは、onUnreadableに渡す。 */
+export function createClientFinder(
+  read: ReadDescription = readDescription,
+  onUnreadable: (error: unknown) => void = () => {},
+): FindClient {
   const remembered = new Map<string, { client: Client; until: number }>();
   return async (id) => {
     if (id.startsWith(REGISTERED)) return readRegistered(id);
@@ -122,7 +125,10 @@ export function createClientFinder(read: ReadDescription = readDescription): Fin
     if (!url) return null;
     const known = remembered.get(id);
     if (known && known.until > Date.now()) return known.client;
-    const description = await read(url).catch(() => null);
+    const description = await read(url).catch((error: unknown) => {
+      onUnreadable(error);
+      return null;
+    });
     // ほかのアプリの説明を、自分のサイトに置いて名乗ることはできない。
     if ((description as { client_id?: unknown } | null)?.client_id !== id) return null;
     const client = toClient(id, description);

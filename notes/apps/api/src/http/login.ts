@@ -26,6 +26,7 @@ import { cutLogins } from '../auth/signing-out.ts';
 import type { VerifyToken } from '../auth/verify.ts';
 import type { Database } from '../db/client.ts';
 import type { ServerEnv } from '../env.ts';
+import { sawSign } from '../guard/signs.ts';
 import type { AppEnv } from './app.ts';
 import { AppError } from './errors.ts';
 import type { HttpLimits } from './limiting.ts';
@@ -127,6 +128,7 @@ export function loginRoutes({
         const login = pass && (await usePass(db, product, pass, verifierOf(door, state)));
         if (!login) {
           limited.countStranger(c);
+          sawSign('forged-login');
           to.searchParams.set(LOGIN_FAILED, '');
           return c.redirect(String(to), 303);
         }

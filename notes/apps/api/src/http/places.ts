@@ -4,7 +4,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import type { Queryable } from '../db/client.ts';
 import { type ServerEnv, urlsOf } from '../env.ts';
-import { AppError } from './errors.ts';
+import { AppError, Suspicious } from './errors.ts';
 
 /**
  * 製品ごとの住所と、そこで使うcookie。1つのサーバーが、住所を見て、どの製品として答えるかを決める。
@@ -58,7 +58,7 @@ export function createPlaces(
   function requireOwnPage(c: Context): void {
     const product = productAt(c);
     if (product && isOwnPage(c, urls[product])) return;
-    throw new AppError('forbidden', 'この画面からは、この操作はできません');
+    throw new Suspicious('foreign-page', 'forbidden', 'この画面からは、この操作はできません');
   }
 
   async function findHere(db: Queryable, c: Context): Promise<Login | null> {

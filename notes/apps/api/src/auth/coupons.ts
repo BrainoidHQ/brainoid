@@ -21,7 +21,7 @@ import { ensureAccount, policyOf } from '../ai/spending.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
-import { AppError } from '../http/errors.ts';
+import { AppError, Suspicious } from '../http/errors.ts';
 import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts';
 import { findUser, registerUser } from './users.ts';
 
@@ -31,7 +31,8 @@ import { findUser, registerUser } from './users.ts';
  */
 
 const unusable = () =>
-  new AppError(
+  new Suspicious(
+    'guessed-link',
     'coupon_invalid',
     'このクーポンは使えません。期限が過ぎたか、もう使われています。コードが合っているかを確かめて、だめなら、くれた人に新しいものを頼んでください',
   );
