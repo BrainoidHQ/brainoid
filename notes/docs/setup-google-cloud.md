@@ -192,6 +192,8 @@ GitHub Actions proves its identity to Google Cloud with its own tokens, so you d
 3. Add the variable `NOTES_DEPLOY_ENABLED` with the value `true` to the repository.
 4. Block direct pushes to `main`, and allow only pull requests that passed CI. Select five required checks: `notes-changes`, `notes-check`, `notes-e2e`, `notes-image`, and `notes-terraform`. When a pull request does not change `notes/`, all of them except `notes-changes` are skipped and count as passed.
 
+Security updates then reach `dev` without you. `notes-updates.yml` merges what Dependabot proposes once it has passed every check, and refreshes the packages of the image when Debian has fixed one. If `main` accepts only pull requests, let GitHub Actions bypass that rule, or the refresh fails and you get an alert each week. [A vulnerability could not be fixed automatically](incidents.md#a-vulnerability-could-not-be-fixed-automatically) explains the rest.
+
 For the first deployment, open **Actions** on GitHub, select the workflow `Notes: devへ配備` (`notes-deploy.yml`), and run it on `main`. After that, every change to the code that reaches `main` is deployed to `dev` automatically.
 
 Open the URL from `terraform output app_url` and sign in with an account listed in `allowed_emails` or `admin_emails`.
@@ -211,6 +213,8 @@ Next, let the new environment receive versions from the previous one. The previo
    | ------------------------- | -------- | ---------------------------------------------------------------- |
    | `SOURCE_APP_URL`          | Secret   | The same value as `APP_URL` in the previous environment          |
    | `SOURCE_IMAGE_REPOSITORY` | Variable | The same value as `IMAGE_REPOSITORY` in the previous environment |
+
+3. For `prod`, open the environment `notes-prod` in GitHub, add yourself to **Required reviewers**, and allow only `main` under **Deployment branches and tags**. Nothing then reaches `prod` without your approval. Also add the variable `NOTES_PROD_ENABLED` with the value `true` to the repository, so that you hear about security fixes that wait in `dev`.
 
 To add `staging` in between later, do both steps for `staging`, and then do them again for `prod` with `staging` as the previous environment.
 
@@ -236,7 +240,7 @@ To add `staging` in between later, do both steps for `staging`, and then do them
 
 **Promote the first version only after the sample page appears at Notes, Account, and Drive.** Before that, the deployment cannot check that the server responds, and fails.
 
-The load balancer in front of the domains costs roughly $18 per month even when nobody uses it.
+The load balancer in front of the domains costs roughly $18 per month, and Cloud Armor $7, even when nobody uses it.
 
 ## 6. Apply infrastructure changes with GitHub Actions
 
@@ -533,7 +537,7 @@ At first, only people with an invitation or a coupon can sign up. Before you let
 
 To close sign-up again, remove the line and apply. People who have already signed up can keep using the service.
 
-[Limits for each person and network](administration.md#usage-limits) always apply. However, a flood of requests from many networks costs money for every request that arrives, even if it is refused: about $0.40 per million requests ([Cloud Run pricing](https://cloud.google.com/run/pricing)). To protect against that too, add Cloud Armor to the load balancer, which refuses requests before they reach Cloud Run. Together with the load balancer, this costs roughly $25 per month even when nobody uses it.
+[Limits for each person and network](administration.md#usage-limits) always apply. However, a flood of requests from many networks costs money for every request that arrives, even if it is refused: about $0.40 per million requests ([Cloud Run pricing](https://cloud.google.com/run/pricing)). Cloud Armor, which comes with your own domain, refuses a network that sends more than 6,000 requests per minute before the requests reach Cloud Run.
 
 ## Upgrade to a version that adds infrastructure
 
@@ -566,6 +570,10 @@ This version moves the admin page from `/admin` in Notes to [a site of its own](
 ### Upgrade to the version with Brainoid Drive
 
 This version gives the images and recordings an address of their own. An environment without its own domain needs nothing but the steps above. If the environment has its own domain, add `drive_domain` and its A record, as in [Prepare the domain for prod](#prepare-the-domain-for-prod), and deploy only after the Cloud Run sample page or Notes appears at the new domain.
+
+### Upgrade to the version with safety alerts
+
+This version adds [alerts about safety](administration.md#alerts-about-safety), and Cloud Armor for environments with their own domain. If you have done step 6, run `infra/bootstrap-actions.sh` again for each environment before you merge. It lets GitHub Actions create Cloud Armor and send alerts. It needs `terraform.tfvars`, and prints how to get it if it is missing.
 
 ## Use your own domain for dev or staging
 

@@ -39,7 +39,7 @@ export async function suspend(db: Database, policy: Administration, userId: stri
   if (result === 'suspended') {
     alarm(
       'suspended',
-      `上限に届き続けた人の利用を、自動で${SUSPENDED_HOURS}時間止めました。何もしなくて大丈夫です。間違いなら、管理画面の「利用者」の「止めている人」で、元に戻してください`,
+      `上限に届き続けた人の利用を、自動で${SUSPENDED_HOURS}時間止めました。何もしなくて大丈夫です。間違いなら、管理画面の「利用者」の「止めている人」で、元に戻してください（番号：${userId}）`,
       { userId },
     );
   }

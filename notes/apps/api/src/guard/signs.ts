@@ -37,12 +37,12 @@ const WATCHES: Record<Sign, Watch> = {
   'around-entrance': {
     usual: null,
     message:
-      '管理画面に、入口を通らない接続が来ました。断りましたが、ふだんは起きません。手順書（docs/incidents.md）の「管理画面」を開いて、入口の設定を確かめてください',
+      '管理画面に、入口を通らない接続が来ました。断りましたが、ふだんは起きません。手順書の「Someone reached the admin site」を開いて、入口の設定を確かめてください',
   },
   'not-operator': {
     usual: null,
     message:
-      '運営する人ではないGoogleアカウントが、管理画面の入口を通りました。断りましたが、入口を通れる人の設定が、変えられているかもしれません。手順書（docs/incidents.md）の「管理画面」を開いてください',
+      '運営する人ではないGoogleアカウントが、管理画面の入口を通りました。断りましたが、入口を通れる人の設定が、変えられているかもしれません。手順書の「Someone reached the admin site」を開いてください',
   },
   'forged-login': {
     usual: perHour(60),
@@ -58,7 +58,7 @@ const WATCHES: Record<Sign, Watch> = {
   },
   prowling: {
     usual: perHour(100),
-    message: `1人が、参加していないプロジェクトを、次々に開こうとしています。${REFUSED}管理画面の「利用者」で、この番号の人を探し、利用を止めるかを決めてください`,
+    message: `1人が、参加していないプロジェクトを、次々に開こうとしています。${REFUSED}管理画面の「利用者」で、最後の番号の人を探し、利用を止めるかを決めてください`,
   },
   'inner-address': {
     usual: perHour(20),
@@ -78,7 +78,9 @@ const told = new Meter({ burst: 1, perSecond: 1 / HOUR });
 export function sawSign(sign: Sign, who?: string): void {
   if (meters.get(sign)?.take(who ?? '') === 0) return;
   if (told.take(sign) > 0) return;
-  alarm('attack', WATCHES[sign].message, { sign, ...(who ? { uid: who } : {}) });
+  // Slackに届くのは文章だけなので、だれのことかも、文章に入れる。
+  const message = WATCHES[sign].message + (who ? `（番号：${who}）` : '');
+  alarm('attack', message, { sign, ...(who ? { uid: who } : {}) });
 }
 
 /** 人が決めたURLを読めなかった。社内のサーバーを指していたときだけ、数える。 */

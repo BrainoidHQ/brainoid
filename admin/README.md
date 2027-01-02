@@ -1,6 +1,6 @@
 # Brainoid Admin
 
-The pages for the people who run Brainoid: suspending people, adding to balances, coupons, and stopping public notes. The admin pages of every product belong here, so that there is only one place to protect and to look.
+The pages for the people who run Brainoid: suspending people, adding to balances, coupons, stopping public notes, and stopping parts of the service in an emergency. The admin pages of every product belong here, so that there is only one place to protect and to look.
 
 | Path  | Contents                                                                     |
 | ----- | ---------------------------------------------------------------------------- |

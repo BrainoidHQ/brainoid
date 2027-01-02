@@ -12,6 +12,8 @@ The user interface is in Japanese. Where it helps, this document gives the label
 - [AI balances](#ai-balances)
 - [Usage limits](#usage-limits)
 - [Suspending a person](#suspending-a-person)
+- [Emergency](#emergency)
+- [Alerts about safety](#alerts-about-safety)
 
 ## Admin site
 
@@ -184,7 +186,7 @@ Limits for each person and each network keep heavy use by a few from stopping th
 - **Every new API route needs a limit.** Add `limited.visiting` to routes that work without signing in. `authenticated` counts routes that need sign-in. Also add `writing` to routes that add text, and `changing` to routes that add rows.
 - **Sudden increases send an alert.** Heavy users are logged. Administrators are alerted when refusals rise suddenly and when the database grows beyond 20 GB (`database_alert_gb`). Alerts go to email (`alert_email`), Slack (`alert_slack`), or both.
 
-The app alone cannot stop a flood of requests from many networks. [Open sign-up to everyone](setup-google-cloud.md#open-sign-up-to-everyone) explains how to stop one before it reaches the app.
+With your own domain, Cloud Armor refuses a network that sends more than 6,000 requests per minute before the requests reach the app. Without one, every request reaches the app and costs a little, even if it is refused.
 
 ## Suspending a person
 
@@ -197,4 +199,28 @@ If someone causes trouble by using too much even within the limits, people in `A
 - **Administrators see only the name, verified email address, balance, and amounts used.** What the person wrote and which projects they are in are not shown. Search terms can be email addresses, so they are kept out of the URL and therefore out of access logs.
 - **An administrator cannot be suspended.** Remove them from `ADMIN_EMAILS` first. Who suspended whom, who lifted it, and when are logged by ID only.
 
+**Someone who keeps hitting the limits is suspended automatically.** After being refused in 60 different minutes of one day, in Japan time, a person is suspended for 24 hours (`apps/api/src/guard/suspending.ts`). You get an alert, and "People" shows when it ends. Select `元に戻す` to end it now, or `止め続ける` to keep it. At most three people a day are suspended this way, because more than that usually means that the refusals are our own fault. Calls from [other AI apps](outside-ai.md) do not count, because the person cannot see what an app does. Card payments continue unless you select `止め続ける`. Administrators are never suspended.
+
 If a suspended person asks for what they wrote, lift the suspension, let them export it from the project settings, and suspend them again. Do the same if they ask to delete their account.
+
+## Emergency
+
+"Emergency" (`緊急を開く`) on the [admin site](#admin-site) stops one part of every product at a time: AI, [other AI apps](outside-ai.md), new sign-ups, card payments, adding files, public notes, or the whole service. It can also sign everyone out, which disconnects other AI apps too. It needs no deployment and takes effect in a few seconds (`apps/api/src/guard/`).
+
+- **Nothing is deleted.** Select `元に戻す` to undo a stop. Only signing everyone out cannot be undone, and people can sign in again right away.
+- **Text being written is not lost.** It stays in each browser and is sent after the stop ends.
+- **Every action sends an alert.** If you did not do it, someone else is using an administrator account.
+
+[When something goes wrong](incidents.md) explains which one to use, and what to do next.
+
+## Alerts about safety
+
+Alerts about safety come separately from ordinary errors, and their text says what to do. There are few of them, so that you read each one:
+
+- Signs of an attack that go beyond what ordinary use causes, such as forged sign-ins, one person trying to open other people's projects, or any request that reaches the admin site around its entrance (`apps/api/src/guard/signs.ts`). The same sign is reported at most once an hour.
+- Automatic suspensions, and everything done on the emergency page.
+- Balances that do not match their records, checked once a day.
+- Security updates that could not be applied automatically.
+- In `prod`, changes to Google Cloud that did not come from the approved workflow (`infra/terraform/modules/environment/monitoring.tf`).
+
+To add one, call `alarm()` from `apps/api/src/guard/alarms.ts`. Never put an email address or the contents of a note in it.

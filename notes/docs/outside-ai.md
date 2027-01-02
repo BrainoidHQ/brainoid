@@ -55,6 +55,8 @@ These rules are checked again each time an app calls, not only when it is connec
 - **The person is suspended, or deletes their account.**
 - **Nobody uses the connection for 90 days**, or a year has passed since it was allowed. The app then asks again.
 
+- **An administrator signs everyone out** in an [emergency](administration.md#emergency). An administrator can also stop all apps for a while, which keeps the connections.
+
 Signing out does not end a connection, because apps work while no browser is open.
 
 ## Remaining risks

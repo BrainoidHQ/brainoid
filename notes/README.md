@@ -108,6 +108,7 @@ GitHub reads its settings only from the top of the repository, so the workflows 
 | [AI and agents](docs/ai.md)                           | Learn what AI and agents can do, what they are prevented from doing, and how to change the model               |
 | [Other AI apps](docs/outside-ai.md)                   | Let Claude, ChatGPT, and other apps read notes, and learn how that is kept safe                                |
 | [Administration](docs/administration.md)              | Run the service: the admin site, public pages, terms, sign-in, account deletion, AI balances, and usage limits |
+| [When something goes wrong](docs/incidents.md)        | Respond to an alert, an attack, or lost data                                                                   |
 | [Architecture](docs/architecture.md)                  | Understand how text is saved, synced, and searched, and how people stay signed in                              |
 | [Development](docs/development.md)                    | Upgrade the editor, change the document format, or change the database schema                                  |
 | [Setting up Google Cloud](docs/setup-google-cloud.md) | Deploy your own instance and fix common problems                                                               |

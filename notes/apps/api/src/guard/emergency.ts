@@ -23,7 +23,7 @@ const NAMES: Record<Pausable, string> = {
   service: 'サービス全体',
 };
 const NOT_YOU =
-  '心当たりがなければ、管理画面を使えるGoogleアカウントが乗っ取られています。手順書（docs/incidents.md）を開いてください';
+  '心当たりがなければ、管理画面を使えるGoogleアカウントが乗っ取られています。手順書の「An administrator account is taken over」を開いてください';
 
 /** 止める。動いているAIの仕事は、続けてよいかを確かめるたびに（projects/access.ts）、これを見て止まる。 */
 export async function pause(db: Database, operatorId: string, what: Pausable): Promise<void> {
