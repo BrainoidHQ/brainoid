@@ -779,10 +779,10 @@ run "with_domain" {
   }
   assert {
     condition = google_monitoring_alert_policy.errors[0].conditions[0].condition_matched_log[0].filter == join(" OR ", [
-      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-notes-admin\"))",
+      "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"brainoid-notes\" OR \"brainoid-notes-sync\" OR \"brainoid-notes-worker\" OR \"brainoid-notes-admin\") AND NOT protoPayload.serviceName = \"iap.googleapis.com\")",
       "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"brainoid-notes-migrate\" OR \"brainoid-notes-purge\"))",
     ])
-    error_message = "ほかの製品のエラーでは知らせないこと"
+    error_message = "ほかの製品のエラーと、IAPが人を断った記録では知らせないこと"
   }
   assert {
     condition     = google_monitoring_alert_policy.errors[0].display_name == "Brainoid Notes（staging）でエラーが起きた"

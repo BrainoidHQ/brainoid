@@ -91,8 +91,9 @@ resource "google_monitoring_alert_policy" "errors" {
   conditions {
     display_name = "API、同期、AI、管理画面のサーバー、ジョブのどれかがERRORを記録"
     condition_matched_log {
+      # IAPは、ログインしていない人を断るたびに、管理画面のサーバーの監査ログにERRORを残す。断るのは正しい動きなので、数えない。
       filter = join(" OR ", [
-        "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\"))",
+        "(severity >= ERROR AND resource.type = \"cloud_run_revision\" AND resource.labels.service_name = (\"${local.own_services}\") AND NOT protoPayload.serviceName = \"iap.googleapis.com\")",
         "(severity >= ERROR AND resource.type = \"cloud_run_job\" AND resource.labels.job_name = (\"${local.own_jobs}\"))",
       ])
     }
