@@ -1,0 +1,9 @@
+# cp terraform.tfvars.example terraform.tfvars で使う。terraform.tfvarsはGitに入れない。
+project_id = "my-brainoid-dev"
+# ログインの画面を置いてよいドメイン。ここにないものは消えるので、すべての製品の分を書く。
+authorized_domains = [
+  # ログインの小窓が戻ってくるところ。必ず要る
+  "my-brainoid-dev.firebaseapp.com",
+  # Brainoid Account。notes/infra/terraform/environments/dev の terraform output account_url から、https:// を除いたもの
+  "account---brainoid-notes-123456789012.asia-northeast1.run.app",
+]
