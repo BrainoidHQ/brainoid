@@ -14,9 +14,14 @@ allowBuilds:
   esbuild: false
   protobufjs: false
   re2: false
+# 発行元の確かさが、前の版より下がった版を入れない。乗っ取られた作者が出した版を防ぐ。
+trustPolicy: no-downgrade
+trustPolicyExclude:
+  # 古い系列の修正版で、発行の仕方が違うだけ。
+  - chokidar@4.0.3
 # 開発用の道具が、脆弱性のある古い部品をまだ使っているので、直った版に替える。
+# 道具が求める版と大きく違うと、Dependabotは直せずに失敗する。ここに書けるのは人だけ。
 # 道具（drizzle-kit、firebase-tools）が新しい部品を使うようになったら消す。
 overrides:
   "@esbuild-kit/core-utils>esbuild": 0.25.12
-  "archiver-utils>glob": 14.0.9
-  "exegesis>glob": 14.0.9
+  glob: 15.0.20
