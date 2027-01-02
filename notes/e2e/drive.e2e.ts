@@ -31,8 +31,12 @@ test.afterEach(async () => {
 });
 
 const tiles = (page: Page) => page.locator('.month .tile');
-const show = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: '見るもの' }).getByRole('link', { name }).click();
+/** 見るものを切り替える。並ぶものが前と同じでも、前の一覧が消えてから先へ進む。 */
+async function show(page: Page, name: string): Promise<void> {
+  const link = page.getByRole('navigation', { name: '見るもの' }).getByRole('link', { name });
+  await link.click();
+  await expect(link).toHaveAttribute('aria-current', 'page');
+}
 /** 一覧の見本が、どれも見えている。 */
 async function expectTiles(page: Page, names: string[]): Promise<void> {
   await expect(tiles(page).locator('img')).toHaveCount(names.length);
