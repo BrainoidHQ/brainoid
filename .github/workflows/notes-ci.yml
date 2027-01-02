@@ -82,10 +82,15 @@ jobs:
         env:
           CONVERGENCE_RUNS: 1000
 
-  e2e:
-    name: notes-e2e
+  # ブラウザの試験は、1つのデータベースを使うので、順にしか走らない。半分ずつ、別の機械で同時に動かす。
+  e2e-parts:
+    name: notes-e2e (${{ matrix.part }}/2)
     needs: changes
     if: needs.changes.outputs.notes == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     services:
@@ -98,14 +103,27 @@ jobs:
       - *databases
       - run: pnpm build
       - run: pnpm --filter @brainoid/e2e exec playwright install --with-deps chromium
-      - run: pnpm test:e2e
+      - run: pnpm test:e2e --shard=${{ matrix.part }}/2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: notes-playwright-report
+          name: notes-playwright-report-${{ matrix.part }}
           path: |
             notes/e2e/playwright-report
             notes/e2e/test-results
+
+  # 必須の確かめには、この名前を選んである。分ける数を変えても、選び直さなくてよい。
+  e2e:
+    name: notes-e2e
+    needs: [changes, e2e-parts]
+    # 飛ばすと、通ったことになる。途中で止まったときも、ここで必ず確かめる。
+    if: always() && needs.changes.outputs.notes == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.e2e-parts.result }}
 
   image:
     name: notes-image
