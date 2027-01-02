@@ -77,6 +77,8 @@ export interface PaymentDependencies {
   limited: HttpLimits;
   /** ログインしている、登録済みの人だけを通す。 */
   members: readonly [MiddlewareHandler<AppEnv>, MiddlewareHandler<AppEnv>];
+  /** 運営する人が、カードでの支払いを止めていない間だけ通す。 */
+  open: MiddlewareHandler;
 }
 
 /** Brainoid Plusの様子。払うはずの日を過ぎていれば、Stripeに聞き直してから返す。 */
@@ -87,7 +89,7 @@ export const plusRoutes = ({ db, card, members }: PaymentDependencies) =>
     return c.json(await showPlus(db, id));
   });
 
-export function paymentRoutes({ db, env, card, limited, members }: PaymentDependencies) {
+export function paymentRoutes({ db, env, card, limited, members, open }: PaymentDependencies) {
   const needCard = () => {
     if (card) return card;
     throw new AppError('payment_unavailable', 'いまは、カードでの支払いを受け付けていません');
@@ -101,10 +103,10 @@ export function paymentRoutes({ db, env, card, limited, members }: PaymentDepend
 
   const own = new Hono<AppEnv>()
     .use(...members)
-    .post('/plus', limited.changing(10), async (c) =>
+    .post('/plus', open, limited.changing(10), async (c) =>
       c.json((await startPlus(db, needCard(), await payerOf(c))) satisfies PaymentPage),
     )
-    .post('/deposit', limited.changing(10), async (c) => {
+    .post('/deposit', open, limited.changing(10), async (c) => {
       const { yen } = await readJson(c, depositSchema);
       if (!env.AI_YEN_PER_USD) {
         throw new AppError('bad_request', 'このサーバーは、残高を使わない設定になっています');

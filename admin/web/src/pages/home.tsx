@@ -4,7 +4,7 @@ import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { adminApi } from '../api.ts';
-import { COUPONS_PATH, PEOPLE_PATH, PUBLICATIONS_PATH } from '../links.ts';
+import { COUPONS_PATH, EMERGENCY_PATH, PEOPLE_PATH, PUBLICATIONS_PATH } from '../links.ts';
 
 /** 管理画面の入口。製品ごとに分けて並べる。製品が増えたら、ここに足す。 */
 export function HomePage({ usesBalance }: { usesBalance: boolean }) {
@@ -12,6 +12,13 @@ export function HomePage({ usesBalance }: { usesBalance: boolean }) {
     <>
       <title>Brainoid Admin</title>
       <h1>管理画面</h1>
+      <section>
+        <h2>緊急</h2>
+        <p>
+          問題が起きたときに、機能を1つずつ止めたり、全員をログアウトさせたりできます。
+          <Link to={EMERGENCY_PATH}>緊急を開く</Link>
+        </p>
+      </section>
       <section>
         <h2>Brainoid Account</h2>
         <p>

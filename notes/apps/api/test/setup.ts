@@ -276,7 +276,9 @@ export function useApi(): void {
     };
     folder = await mkdtemp(join(tmpdir(), 'brainoid-files-'));
     files = openDrive(driveSettings({ ...env, FILES_DIR: folder })) as OpenedDrive;
-    app = withLogins(createApp({ ...asking, env, files, verify, findClient, limits: NO_LIMITS }));
+    app = withLogins(
+      createApp({ ...asking, env, files, verify, findClient, limits: NO_LIMITS, pausesFreshMs: 0 }),
+    );
   });
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
@@ -301,6 +303,7 @@ export const startApi = (limits: Partial<Limits>, env: Partial<ServerEnv> = {}) 
       verify,
       findClient,
       limits: { ...NO_LIMITS, ...limits },
+      pausesFreshMs: 0,
     }),
   );
 

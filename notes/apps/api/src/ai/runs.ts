@@ -12,6 +12,7 @@ import { publish } from '../bus.ts';
 import type { Database, Queryable } from '../db/client.ts';
 import { agentRuns, notes } from '../db/schema.ts';
 import type { AskingEnv } from '../env.ts';
+import { isPaused, pausedError } from '../guard/pauses.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { getNote } from '../notes/notes.ts';
@@ -49,13 +50,17 @@ export type Reserved = Pick<Run, 'id' | 'cost'> & { payerId: string };
  * 費用を引かれる人の分が、残っているか。残っていれば、1回に使ってよい費用を取り置く。なければ、その理由。
  * いま働いているものが終われば足りるだけなら、それが終わるまで'wait'。
  */
-export type Budget = { state: 'open'; reserved: Reserved } | { state: Refusal };
+export type Budget =
+  | { state: 'open'; reserved: Reserved }
+  /** pausedは、運営する人が、AIを止めている。 */
+  | { state: Refusal | 'paused' };
 
 export async function reserve(
   tx: Queryable,
   env: AskingEnv,
   { payerId, use, isAuto = false, wanted }: ReserveOptions,
 ): Promise<Budget> {
+  if (await isPaused(tx, 'ai')) return { state: 'paused' };
   // 自動で整えている分は数えない。たくさん並んでも、人が頼んだことを待たせない。
   const isAsked = sql`${agentRuns.purpose} is distinct from 'tidy'`;
   const activeCount = await tx.$count(
@@ -121,6 +126,7 @@ export async function requireBudget(
 ): Promise<Reserved> {
   const budget = await reserve(tx, env, { payerId: userId, use, wanted });
   if (budget.state === 'open') return budget.reserved;
+  if (budget.state === 'paused') throw pausedError('ai');
   if (budget.state === 'wait') {
     throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
   }

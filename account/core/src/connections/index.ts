@@ -14,6 +14,7 @@ export {
   endAllConnections,
   endConnection,
   endConnectionOf,
+  endEveryConnection,
   findConnection,
   findConnections,
   listConnections,

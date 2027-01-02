@@ -2,6 +2,7 @@ import type { NoteKind, ProjectSummary } from '@brainoid/contract';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { Database } from '../db/client.ts';
 import { notes, projectMembers, projects, users } from '../db/schema.ts';
+import { isPaused } from '../guard/pauses.ts';
 import { AppError } from '../http/errors.ts';
 import { log } from '../log.ts';
 import { inProject } from '../notes/notes.ts';
@@ -59,7 +60,7 @@ export async function work(
   return 'finished';
 }
 
-/** 頼まれてから始めるまでの間に、やめたか、ノートが消えたか、頼んだ人が外れるか止められていたら、始めずにnullを返す。 */
+/** 頼まれてから始めるまでの間に、やめたか、ノートが消えたか、頼んだ人が外れるか止められたか、AIを止めていたら、始めずにnullを返す。 */
 async function start(
   db: Database,
   model: Model,
@@ -68,7 +69,8 @@ async function start(
   ears: Ears | null,
   tidying: TidyingModel,
 ): Promise<RunResult | null> {
-  const project = run.stopRequested ? null : await findProject(db, run);
+  if (run.stopRequested || (await isPaused(db, 'ai'))) return null;
+  const project = await findProject(db, run);
   if (!project) return null;
   if (run.purpose === 'chat') return answerInChat(db, model, run, project);
   if (!isNoteRun(run)) return null;

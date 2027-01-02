@@ -19,6 +19,7 @@ import { findUser } from '../auth/users.ts';
 import { type BusMessage, publish, type Subscription, subscribe } from '../bus.ts';
 import type { DatabaseHandle } from '../db/client.ts';
 import { notes } from '../db/schema.ts';
+import { isPaused } from '../guard/pauses.ts';
 import { AppError } from '../http/errors.ts';
 import { LIMITS, type Limits } from '../limits/limits.ts';
 import { Meter, Turns } from '../limits/meter.ts';
@@ -328,6 +329,11 @@ export class SyncServer {
       ws.close(CLOSE.unauthenticated);
       return null;
     }
+    // 画面は、ときどきつなぎ直しながら待つ。書いたものは、つながるまで手元に残る。
+    if (await isPaused(db, 'service')) {
+      ws.close(CLOSE.tryAgain);
+      return null;
+    }
     const projectId = await findOpenableNote(db, user.id, noteId);
     if (!projectId) {
       ws.close(CLOSE.gone);
@@ -542,6 +548,10 @@ export class SyncServer {
       void this.recheck(({ loginId }) => loginId === message.loginId);
       return;
     }
+    if (message.type === 'everyone') {
+      void this.recheck(() => true);
+      return;
+    }
     if (message.type === 'links') {
       void this.announceLinks(message.projectId, message.keys);
       return;
@@ -623,14 +633,17 @@ export class SyncServer {
     if (!affected.length) return;
     const { db } = this.database;
     const alive = findAlive(db, [...new Set(affected.map(({ loginId }) => loginId))]);
+    const paused = isPaused(db, 'service');
     const rechecked = Promise.all(
       affected.map(async ({ userId, loginId, noteId, ws }) => {
         try {
-          const [logins, allowed] = await Promise.all([
+          const [logins, isClosed, allowed] = await Promise.all([
             alive,
+            paused,
             findOpenableNote(db, userId, noteId),
           ]);
           if (!logins.has(loginId)) ws.close(CLOSE.unauthenticated);
+          else if (isClosed) ws.close(CLOSE.tryAgain);
           else if (!allowed) ws.close(CLOSE.gone);
         } catch (err) {
           log.error({ err, noteId }, '権限を確かめられないので、つなぎ直してもらいます');

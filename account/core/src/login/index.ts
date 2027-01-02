@@ -4,6 +4,7 @@ export { describeDevice } from './device.ts';
 export {
   challengeOf,
   endAllLogins,
+  endEveryLogin,
   endLogin,
   endOtherLogins,
   findAlive,

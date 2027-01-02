@@ -3,11 +3,14 @@ import { createCouponSchema, giveSchema, type UnusedBalance } from '@brainoid/ac
 import {
   type AdminConfig,
   findPeopleSchema,
+  type Pausable,
+  pausableSchema,
+  type SignedOut,
   stopPersonSchema,
   stopPublicationSchema,
 } from '@brainoid/contract';
 import { sql } from 'drizzle-orm';
-import { Hono } from 'hono';
+import { type Context, Hono } from 'hono';
 import { createMiddleware } from 'hono/factory';
 import { policyOf } from '../ai/spending.ts';
 import { makeCoupon, showCoupons, withdrawCoupon } from '../auth/coupons.ts';
@@ -17,6 +20,8 @@ import { findOperator, isAdmin } from '../auth/users.ts';
 import type { Database } from '../db/client.ts';
 import { type AdminEnv, urlsOf } from '../env.ts';
 import { plusOffer } from '../files/space.ts';
+import { pause, resume, signEveryoneOut } from '../guard/emergency.ts';
+import { listPauses } from '../guard/pauses.ts';
 import { findPublication, liftStop, listStops, stopPublication } from '../notes/stopping.ts';
 import { AppError, respondWithError } from './errors.ts';
 import { protectPage } from './headers.ts';
@@ -135,6 +140,20 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
       return c.body(null, 204);
     })
 
+    // 問題が起きたときに、機能を止めて、戻す。
+    .get('/pauses', async (c) => c.json(await listPauses(db)))
+    .put('/pauses/:what', async (c) => {
+      await pause(db, c.get('operatorId'), readPausable(c));
+      return c.body(null, 204);
+    })
+    .delete('/pauses/:what', async (c) => {
+      await resume(db, c.get('operatorId'), readPausable(c));
+      return c.body(null, 204);
+    })
+    .delete('/logins', async (c) =>
+      c.json({ count: await signEveryoneOut(db, c.get('operatorId')) } satisfies SignedOut),
+    )
+
     // ---- Brainoid Notes ----
     .get('/notes/publications', async (c) =>
       c.json(await findPublication(db, c.req.query('slug') ?? '', c.req.query('title') ?? '')),
@@ -162,4 +181,10 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
     );
   }
   return app;
+}
+
+function readPausable(c: Context): Pausable {
+  const what = pausableSchema.safeParse(c.req.param('what'));
+  if (!what.success) throw new AppError('not_found', '止められるものの中に、これはありません');
+  return what.data;
 }

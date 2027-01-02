@@ -1,7 +1,7 @@
 import { findConnection, type OpenConnection } from '@brainoid/account';
 import { READ_NOTES } from '@brainoid/account/contract';
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { type Context, Hono } from 'hono';
+import { type Context, Hono, type MiddlewareHandler } from 'hono';
 import { findUser } from '../auth/users.ts';
 import type { Database } from '../db/client.ts';
 import type { ServerEnv } from '../env.ts';
@@ -28,9 +28,11 @@ interface McpDependencies {
   env: Pick<ServerEnv, 'APP_VERSION'>;
   places: Places;
   limited: HttpLimits;
+  /** 運営する人が、外部のAIとの連携を止めていない間だけ通す。 */
+  open: MiddlewareHandler;
 }
 
-export function mcpRoutes({ db, env, places, limited }: McpDependencies): Hono<AppEnv> {
+export function mcpRoutes({ db, env, places, limited, open }: McpDependencies): Hono<AppEnv> {
   const metadata = places.urlOf('notes', MCP_METADATA_PATH).href;
   const { origin } = places.urlOf('notes');
 
@@ -68,7 +70,7 @@ export function mcpRoutes({ db, env, places, limited }: McpDependencies): Hono<A
     return new Response(body.byteLength ? body : null, { status: response.status, headers });
   }
 
-  return new Hono<AppEnv>().all(MCP_PATH, places.only('notes'), async (c) => {
+  return new Hono<AppEnv>().all(MCP_PATH, places.only('notes'), open, async (c) => {
     c.header('Cache-Control', 'no-store');
     const [, token] = c.req.header('Authorization')?.match(/^Bearer +([\w.~+/=-]+)$/i) ?? [];
     const connection = token ? await findConnection(db, 'notes', token) : null;

@@ -25,6 +25,7 @@ export const ERROR_CODES = [
   'too_large',
   'storage_full',
   'too_many_requests',
+  'paused',
   'internal',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];

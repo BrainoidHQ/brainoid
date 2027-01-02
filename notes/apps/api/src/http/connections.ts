@@ -38,6 +38,8 @@ export interface ConnectionDependencies {
   findClient: FindClient;
   /** ログインしている、登録済みの人だけを通す。 */
   members: readonly [MiddlewareHandler<AppEnv>, MiddlewareHandler<AppEnv>];
+  /** 運営する人が、外部のAIとの連携を止めていない間だけ通す。 */
+  open: MiddlewareHandler;
 }
 
 export function connectionRoutes({
@@ -46,6 +48,7 @@ export function connectionRoutes({
   limited,
   findClient,
   members,
+  open,
 }: ConnectionDependencies): Hono<AppEnv> {
   const address = places.urlOf('notes', MCP_PATH).href;
   const issuer = places.urlOf('account').origin;
@@ -110,7 +113,7 @@ export function connectionRoutes({
       ]);
       return c.json({ connections, projects, address } satisfies ConnectionList);
     })
-    .post('/preview', async (c) => {
+    .post('/preview', open, async (c) => {
       const { request } = await readJson(c, askConnectionSchema);
       const { app } = await readRequest(request);
       const projects = await listConnectable(db, c.get('user').id);
@@ -121,7 +124,7 @@ export function connectionRoutes({
       const { returnWith } = await readRequest(request);
       return c.json(returnWith({ error: 'access_denied' }));
     })
-    .post('/', limited.changing(5), async (c) => {
+    .post('/', open, limited.changing(5), async (c) => {
       const { request, projectIds } = await readJson(c, allowConnectionSchema);
       const { returnWith, app, clientId, redirectUri, challenge } = await readRequest(request);
       const { uid } = c.get('identity');

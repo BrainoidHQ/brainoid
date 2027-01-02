@@ -6,10 +6,13 @@ import type {
 } from '@brainoid/account/contract';
 import type {
   AdminConfig,
+  Pausable,
+  Pause,
   PeopleView,
   PersonUsage,
   Publication,
   PublicationStop,
+  SignedOut,
 } from '@brainoid/contract';
 import { request } from '@brainoid/shared-web/api.ts';
 
@@ -28,6 +31,10 @@ export const adminApi = {
   listCoupons: () => request<Coupon[]>('GET', '/coupons'),
   createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/coupons', input),
   revokeCoupon: (id: string) => request<void>('DELETE', `/coupons/${id}`),
+  listPauses: () => request<Pause[]>('GET', '/pauses'),
+  pause: (what: Pausable) => request<void>('PUT', `/pauses/${what}`),
+  resume: (what: Pausable) => request<void>('DELETE', `/pauses/${what}`),
+  signEveryoneOut: () => request<SignedOut>('DELETE', '/logins'),
 
   // ---- Brainoid Notes ----
   findPublication: (url: { slug: string; title: string }) =>

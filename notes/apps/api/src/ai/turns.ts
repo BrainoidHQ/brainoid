@@ -148,7 +148,7 @@ async function takeTurn(
 
     const budget = await reserveTurn(tx, env, approvedBy);
     // 番を進めずに、次の回にもう一度確かめる。
-    if (budget.state === 'wait') return null;
+    if (budget.state === 'wait' || budget.state === 'paused') return null;
     await moveOn();
     if (budget.state !== 'open') {
       await recordRest(tx, { ...agent, approvedBy });
@@ -213,7 +213,7 @@ async function takeArrival(
     if (!arrival) return null;
 
     const budget = await reserveTurn(tx, env, approvedBy);
-    if (budget.state === 'wait' || budget.state === 'day') return null;
+    if (['wait', 'day', 'paused'].includes(budget.state)) return null;
     if (budget.state !== 'open') {
       await forgetArrivals(tx, agentNoteId);
       // ノートが変わるたびに同じことを並べないように、休み始めたときだけ残す。

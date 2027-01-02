@@ -25,6 +25,8 @@ export type BusMessage =
   | { type: 'person'; userId: string }
   /** このログインを切った。同じログインで開いている画面を、すべて切る。 */
   | { type: 'login'; loginId: string }
+  /** 全員をログアウトさせたか、サービスを止めた。開いている画面を、すべて確かめ直す。 */
+  | { type: 'everyone' }
   | {
       type: 'presence';
       from: string;

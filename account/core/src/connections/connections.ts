@@ -232,6 +232,9 @@ export const endConnection = (db: Queryable, uid: string, id: string) =>
 
 export const endAllConnections = (db: Queryable, uid: string) => end(db, eq(connections.uid, uid));
 
+/** 全員の、すべての連携を解除する。運営する人が、緊急のときにだけ使う。 */
+export const endEveryConnection = (db: Queryable) => end(db, undefined);
+
 /** アプリの側から切る。渡した文字のどちらかを持っていれば切れる。 */
 export async function endConnectionOf(
   db: Queryable,

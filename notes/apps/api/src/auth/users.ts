@@ -4,6 +4,7 @@ import { desc, eq, sql } from 'drizzle-orm';
 import type { Queryable } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import type { ServerEnv } from '../env.ts';
+import { isPaused, pausedError } from '../guard/pauses.ts';
 import { AppError } from '../http/errors.ts';
 import { takeWritingBack } from '../limits/writing.ts';
 import {
@@ -98,6 +99,10 @@ async function register(
   tx: Queryable,
   { uid: authUid, email, displayName, photoUrl }: Identity,
 ): Promise<User> {
+  if (await isPaused(tx, 'signup')) {
+    const known = await tx.$count(users, eq(users.authUid, authUid));
+    if (!known) throw pausedError('signup');
+  }
   const [user] = await tx
     .insert(users)
     .values({ authUid, email, displayName, photoUrl })

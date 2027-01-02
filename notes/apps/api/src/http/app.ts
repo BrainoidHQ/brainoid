@@ -34,6 +34,7 @@ import {
   inviteTokenSchema,
   isDay,
   nameSpeakerSchema,
+  type Pausable,
   type ProjectSummary,
   type PublicConfig,
   type PublicNote,
@@ -92,6 +93,7 @@ import {
   viewImages,
 } from '../files/files.ts';
 import { driveSettings, plusOffer } from '../files/space.ts';
+import { PauseBoard } from '../guard/pauses.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { findClass, suggestProperties } from '../notes/classes.ts';
 import { getOrigin, getVersion, listVersions, restoreVersion } from '../notes/history.ts';
@@ -181,6 +183,8 @@ export interface AppDependencies {
   limits?: Limits;
   /** つなごうとしている外のアプリを確かめる。試験で差し替える。 */
   findClient?: FindClient;
+  /** 止めているかを確かめ直すまでの時間。試験で差し替える。 */
+  pausesFreshMs?: number;
 }
 
 export type AppEnv = {
@@ -204,6 +208,7 @@ export function createApp({
   files = openDrive(driveSettings(env)),
   limits = scaleLimits(LIMITS, env.LIMITS_SCALE),
   findClient = createClientFinder(),
+  pausesFreshMs,
 }: AppDependencies): Hono<Env> {
   const app = new Hono<Env>();
   const limited = new HttpLimits(db, limits, env.CLIENT_IP_HEADER);
@@ -269,6 +274,14 @@ export function createApp({
   });
   // ここから下は、製品の住所でだけ答える。Notesの画面に弱いところがあっても、アカウントのことはできない。
   api.use(places.only(...PRODUCTS));
+  const board = new PauseBoard(db, pausesFreshMs);
+  const unlessPaused = (what: Pausable) =>
+    createMiddleware(async (_c, next) => {
+      await board.require(what);
+      await next();
+    });
+  api.use(unlessPaused('service'));
+  api.use('/public/*', unlessPaused('public'));
   api.use('/account/*', (c, next) => (EVERYWHERE.test(c.req.path) ? next() : atAccount(c, next)));
   api.use('/files/*', (c, next) => (c.req.path === STORAGE_USE ? next() : atDrive(c, next)));
   for (const path of ['/projects', '/public', '/invites', '/sync']) {
@@ -278,7 +291,10 @@ export function createApp({
   // 外のアプリとのつながり。許可を出す手続きと、本人があとから見直すところ。
   api.route('/oauth', oauthRoutes({ db, places, limited }));
   const members = [authenticated, registered] as const;
-  api.route('/account/connections', connectionRoutes({ db, places, limited, findClient, members }));
+  api.route(
+    '/account/connections',
+    connectionRoutes({ db, places, limited, findClient, members, open: unlessPaused('outside') }),
+  );
 
   // 同期サーバーは別の住所にあり、cookieが届かない。代わりに、1回だけ使える引換券を渡す。
   api.post('/sync/ticket', authenticated, registered, async (c) =>
@@ -362,7 +378,7 @@ export function createApp({
     )
     .get('/homes', async (c) => c.json(await listHomes(db, c.get('user').id)))
     .get('/use', async (c) => c.json(await getStorageUse(db, needDrive(files), c.get('user').id)))
-    .post('/', limited.changing(1), async (c) => {
+    .post('/', unlessPaused('files'), limited.changing(1), async (c) => {
       const input = await readJson(c, addImageSchema);
       return c.json(await addImage(db, imageDrive(files), c.get('user').id, input), 201);
     })
@@ -416,7 +432,7 @@ export function createApp({
     return c.body(null, 204);
   });
   const card = connectCard(env);
-  const paying = { db, env, card, limited, members };
+  const paying = { db, env, card, limited, members, open: unlessPaused('payments') };
   api.route('/account/plus', plusRoutes(paying));
   api.route('/account/payments', paymentRoutes(paying));
 
@@ -505,7 +521,10 @@ export function createApp({
       await revokeInvite(db, c.get('user').id, c.req.param('slug'), inviteId);
       return c.body(null, 204);
     });
-  projects.route('/:slug', noteRoutes({ db, env, enqueue, drive: files?.drive ?? null }, limited));
+  projects.route(
+    '/:slug',
+    noteRoutes({ db, env, enqueue, drive: files?.drive ?? null }, limited, unlessPaused('files')),
+  );
   api.route('/projects', projects);
 
   api.all('*', visiting, () => {
@@ -514,7 +533,7 @@ export function createApp({
 
   app.route('/api', api);
   app.route('/', oauthMetadata({ places, limited }));
-  app.route('/', mcpRoutes({ db, env, places, limited }));
+  app.route('/', mcpRoutes({ db, env, places, limited, open: unlessPaused('outside') }));
   if (env.WEB_DIST) {
     app.use(visiting);
     serveWeb(app, env.WEB_DIST, (c) => {
@@ -536,7 +555,12 @@ const PAGES = {
 type NoteEnv = { Variables: Env['Variables'] & { project: ProjectSummary } };
 
 /** ノートの操作。ログインの確認は、つなぎ先のprojectsが済ませている。 */
-function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<NoteEnv> {
+function noteRoutes(
+  asking: RecordingDependencies,
+  limited: HttpLimits,
+  /** ファイルを増やす操作に付ける。 */
+  takesFiles: MiddlewareHandler,
+): Hono<NoteEnv> {
   const { db } = asking;
   const writing = limited.writing(db);
   // 頼むたびに記録が残り、費用を数える間は、ほかの人が頼むのも待たせる。
@@ -759,7 +783,7 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
       await dropRewrite(db, c.get('project'), c.get('user').id, noteId, rewriteId);
       return c.body(null, 204);
     })
-    .post('/images', limited.changing(1), async (c) => {
+    .post('/images', takesFiles, limited.changing(1), async (c) => {
       const input = await readJson(c, startImageSchema);
       const drive = imageDrive(asking);
       return c.json(await startImage(db, drive, c.get('project'), c.get('user').id, input), 201);
@@ -780,7 +804,7 @@ function noteRoutes(asking: RecordingDependencies, limited: HttpLimits): Hono<No
       const noteId = readId(c.req.param('noteId'));
       return c.json(await listRecordings(db, c.get('project'), c.get('user').id, noteId));
     })
-    .post('/notes/:noteId/recordings', asksAi, async (c) => {
+    .post('/notes/:noteId/recordings', takesFiles, asksAi, async (c) => {
       const input = await readJson(c, startRecordingSchema);
       const noteId = readId(c.req.param('noteId'));
       const userId = c.get('user').id;

@@ -209,6 +209,28 @@ const stopReasonSchema = z
 /** 止められた本人に見せる。 */
 export const stopPersonSchema = z.strictObject({ reason: stopReasonSchema });
 
+/** 運営する人が、問題が起きたときに、1つずつ止められるもの。serviceを止めると、ほかも全部止まる。 */
+export const PAUSABLE = [
+  'ai',
+  'outside',
+  'signup',
+  'payments',
+  'files',
+  'public',
+  'service',
+] as const;
+export type Pausable = (typeof PAUSABLE)[number];
+export const pausableSchema = z.enum(PAUSABLE);
+/** いま止めているもの。 */
+export interface Pause {
+  what: Pausable;
+  pausedAt: string;
+}
+/** 全員をログアウトさせたときの、切れたログインの数。 */
+export interface SignedOut {
+  count: number;
+}
+
 // ---- ノート ----
 
 /** ログインに使ったサービスから、名前がわからなかった人の、仮の名前。 */

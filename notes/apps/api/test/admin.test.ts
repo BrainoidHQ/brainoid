@@ -35,6 +35,8 @@ const PATHS: [method: string, path: string][] = [
   ['PUT', '/people/00000000-0000-7000-8000-000000000000/stop'],
   ['GET', '/balance/unused'],
   ['GET', '/coupons'],
+  ['PUT', '/pauses/service'],
+  ['DELETE', '/logins'],
   ['GET', '/notes/publications/stops'],
   ['GET', '/new'],
 ];

@@ -8,6 +8,7 @@ import {
   type NoteChange,
   type NoteFacts,
   type NoteProperty,
+  PAUSABLE,
   REPLY_PROBLEMS,
   REPLY_STATUSES,
   type RewriteRequest,
@@ -236,6 +237,13 @@ export const publicationStops = pgTable('publication_stops', {
   stoppedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
   liftedAt: time(),
+});
+
+/** 運営する人が、いま止めている機能（guard/pauses.ts）。元に戻すと、行が消える。 */
+export const pauses = pgTable('pauses', {
+  what: text({ enum: PAUSABLE }).primaryKey(),
+  pausedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
 });
 
 export const notes = pgTable(

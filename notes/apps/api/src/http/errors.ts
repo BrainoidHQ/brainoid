@@ -28,6 +28,7 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   too_large: 413,
   storage_full: 413,
   too_many_requests: 429,
+  paused: 503,
   internal: 500,
 };
 

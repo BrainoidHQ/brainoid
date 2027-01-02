@@ -193,6 +193,10 @@ export const endOtherLogins = (db: Queryable, uid: string, loginId: string) =>
 
 export const endAllLogins = (db: Queryable, uid: string) => end(db, eq(logins.uid, uid));
 
+/** 全員の、すべてのログインを切る。切れた数を返す。運営する人が、緊急のときにだけ使う。 */
+export const endEveryLogin = async (db: Queryable): Promise<number> =>
+  (await end(db, undefined)).length;
+
 /**
  * 切れたログインと、登録しないまま離れた人の情報を消す。1日1回の掃除から呼ぶ。
  * 登録しているかは、Accountの表ではわからないので、呼ぶ側が条件で渡す。
