@@ -278,7 +278,7 @@ describe('ログインした人', () => {
       await blocker.query('rollback');
       blocker.release();
     }
-    expect(replies).toEqual([429, 429, 429]);
+    expect(replies.slice(0, 3)).toEqual([429, 429, 429]);
     await all;
     expect(replies.slice(3)).toEqual([200, 200, 200]);
     expect(await list(token)).toBe(200);

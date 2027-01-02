@@ -283,8 +283,9 @@ export function useApi(): void {
   beforeEach(async () => {
     Object.assign(queue, { runs: [], fails: false });
     screens.clear();
+    // 断った時間は、返事のあとで数える。前の試験の分がまだ終わっていなくても、互いに待ち合わないように、先に押さえる。
     await database.pool.query(
-      `truncate users, projects, daily_writing, retired_usernames, drive.files,
+      `truncate daily_refusals, users, projects, daily_writing, retired_usernames, drive.files,
        account.accounts, account.coupons, account.logins, account.connections cascade`,
     );
   });
