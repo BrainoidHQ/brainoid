@@ -28,6 +28,17 @@ alert_email          = "you@example.com"
 #   yen_per_usd = 250
 #   trial_yen   = 300
 # }
+# 会費のBrainoid Plus。storage_gbは、会費の人が入れておける大きさ（GB）。yenは、1か月の会費（税込み）
+# plus = {
+#   storage_gb = 30
+#   yen        = 680
+# }
+# カードでの支払い。先に infra/stripe.sh staging <プロジェクトID> を動かすと、portalが分かる
+# docs/setup-google-cloud.md の「Accept card payments」
+# payments = {
+#   portal         = "bpc_..."
+#   disclosure_url = "" # 特定商取引法に基づく表記のURL。prodでは必ず要る
+# }
 # 記事も丸ごと読ませるなら、Claude Consoleで作ったIDを書く。docs/setup-google-cloud.md の3
 # ai_anthropic = {
 #   organization_id    = "00000000-0000-0000-0000-000000000000"

@@ -73,6 +73,24 @@ variable "ai_balance" {
   default = null
 }
 
+variable "plus" {
+  description = "会費のBrainoid Plus。書き方は terraform.tfvars.example"
+  type = object({
+    storage_gb = optional(number, 30)
+    yen        = optional(number, 680)
+  })
+  default = null
+}
+
+variable "payments" {
+  description = "カードでの支払い。先に infra/stripe.sh を動かす。書き方は terraform.tfvars.example"
+  type = object({
+    portal         = string
+    disclosure_url = optional(string, "")
+  })
+  default = null
+}
+
 variable "domain" {
   description = "Notesを開くドメイン。配ったリンクや公開ノートのURLに残るので、使い始めたら変えない"
   type        = string
@@ -128,6 +146,8 @@ module "environment" {
   sign_in_providers    = var.sign_in_providers
   terms                = var.terms
   ai_balance           = var.ai_balance
+  plus                 = var.plus
+  payments             = var.payments
   domain               = var.domain
   account_domain       = var.account_domain
   drive_domain         = var.drive_domain

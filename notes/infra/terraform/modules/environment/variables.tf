@@ -321,6 +321,48 @@ variable "storage_gb_per_person" {
   }
 }
 
+variable "plus" {
+  description = <<-EOT
+    会費のBrainoid Plus。入れておける大きさが増える。nullなら、画面にも管理画面にも、何も出さない
+    storage_gb：会費の人が入れておける、画像と録音を合わせた大きさ（GB）
+    yen：1か月の会費（円、税込み）。変えても、すでに払っている人の会費は変わらない
+  EOT
+  type = object({
+    storage_gb = optional(number, 30)
+    yen        = optional(number, 680)
+  })
+  default = null
+  validation {
+    condition = var.plus == null || try(
+      var.plus.storage_gb > var.storage_gb_per_person && var.plus.yen >= 50 && floor(var.plus.yen) == var.plus.yen, false
+    )
+    error_message = "storage_gbは storage_gb_per_person より大きく、yenは50以上の整数にしてください。"
+  }
+}
+
+variable "payments" {
+  description = <<-EOT
+    カードで、会費とAIの残高を払えるようにする。先に infra/stripe.sh で鍵を預ける（docs/setup-google-cloud.md）。nullなら、払うボタンを出さない
+    portal：解約やカードの変更に使う、Stripeの画面の設定。infra/stripe.sh が出す
+    disclosure_url：特定商取引法に基づく表記のURL。prodでは必ず要る
+  EOT
+  type = object({
+    portal         = string
+    disclosure_url = optional(string, "")
+  })
+  default = null
+  validation {
+    condition     = var.payments == null || try(startswith(var.payments.portal, "bpc_"), false)
+    error_message = "portalは、infra/stripe.sh が出した bpc_ で始まる文字にしてください。"
+  }
+  validation {
+    condition = var.payments == null || try(
+      startswith(var.payments.disclosure_url, "https://") || (var.payments.disclosure_url == "" && var.environment != "prod"), false
+    )
+    error_message = "disclosure_urlは https:// で始まるURLにしてください。prodでは、省けません。"
+  }
+}
+
 variable "database_alert_gb" {
   description = "データベースがこの大きさ（GB）を超えたら、毎日知らせる。ディスクは自動で増え、減らすことはできない"
   type        = number

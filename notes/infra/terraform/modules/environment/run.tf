@@ -12,10 +12,25 @@ locals {
   # ロードバランサーを置いたら、それを通らない道を閉じる。
   ingress        = var.domain == null ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
   recordings_env = { RECORDINGS_BUCKET = google_storage_bucket.recordings.name }
-  files_env = merge(local.recordings_env, {
-    IMAGES_BUCKET         = google_storage_bucket.images.name
-    STORAGE_GB_PER_PERSON = tostring(var.storage_gb_per_person)
+  files_env = merge(local.recordings_env, local.plus_env, {
+    IMAGES_BUCKET = google_storage_bucket.images.name
   })
+  # 1人ごとの広さと、会費のBrainoid Plus。管理画面も、Notesと同じ値で、クーポンの説明を出す。
+  plus_env = merge({ STORAGE_GB_PER_PERSON = tostring(var.storage_gb_per_person) }, var.plus == null ? {} : {
+    STORAGE_GB_WITH_PLUS = tostring(var.plus.storage_gb)
+    PLUS_YEN             = tostring(var.plus.yen)
+  })
+  payment_env = var.payments == null ? {} : {
+    STRIPE_PORTAL  = var.payments.portal
+    DISCLOSURE_URL = var.payments.disclosure_url
+  }
+  # 中身は infra/stripe.sh が預ける。Terraformは中身を知らないので、stateにも残らない。
+  payment_secrets = var.payments == null ? {} : {
+    STRIPE_SECRET_KEY     = "${local.name}-stripe-key"
+    STRIPE_WEBHOOK_SECRET = "${local.name}-stripe-webhook"
+  }
+  # 管理画面で利用を止めた人の、次の引き落としも止める。
+  admin_secrets = { for name, secret in local.payment_secrets : name => secret if name == "STRIPE_SECRET_KEY" }
   # 空のままなら、AIに関わるものは画面に何も出ない。
   ai_env = var.ai_enabled ? merge(local.spending_env, {
     WORKER_URL       = local.worker_url
@@ -111,7 +126,7 @@ resource "google_cloud_run_v2_service" "app" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.files_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, {
+        for_each = merge(local.database_env, local.files_env, local.auth_env, local.ai_env, local.visitor_env, local.terms_env, local.payment_env, {
           DB_USER        = google_sql_user.api.name
           APP_URL        = local.app_url
           ACCOUNT_URL    = local.account_url
@@ -127,6 +142,19 @@ resource "google_cloud_run_v2_service" "app" {
         content {
           name  = env.key
           value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = local.payment_secrets
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = env.value
+              version = "latest"
+            }
+          }
         }
       }
 
@@ -272,7 +300,7 @@ resource "google_cloud_run_v2_service" "admin" {
       image = local.placeholder_image
 
       dynamic "env" {
-        for_each = merge(local.database_env, local.spending_env, {
+        for_each = merge(local.database_env, local.spending_env, local.plus_env, {
           DB_USER     = google_sql_user.admin_server.name
           APP_URL     = local.app_url
           ACCOUNT_URL = local.account_url
@@ -286,6 +314,19 @@ resource "google_cloud_run_v2_service" "admin" {
         content {
           name  = env.key
           value = env.value
+        }
+      }
+
+      dynamic "env" {
+        for_each = local.admin_secrets
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = env.value
+              version = "latest"
+            }
+          }
         }
       }
 

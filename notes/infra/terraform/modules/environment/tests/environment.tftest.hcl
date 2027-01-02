@@ -604,6 +604,109 @@ run "ai_balance_needs_whole_yen" {
   expect_failures = [var.ai_balance]
 }
 
+run "plus_and_payments_are_off" {
+  command = plan
+
+  assert {
+    condition = !anytrue(flatten([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.admin] : [
+        for env in service.template[0].containers[0].env :
+        startswith(env.name, "STRIPE_") || contains(["STORAGE_GB_WITH_PLUS", "PLUS_YEN"], env.name)
+      ]
+    ]))
+    error_message = "書かなければ、Brainoid Plusも、カードでの支払いも出ないこと"
+  }
+}
+
+run "plus_is_passed" {
+  command = plan
+
+  variables {
+    plus = {}
+  }
+
+  assert {
+    condition = alltrue([
+      for service in [google_cloud_run_v2_service.app, google_cloud_run_v2_service.admin] : {
+        for env in service.template[0].containers[0].env : env.name => env.value
+        if contains(["STORAGE_GB_PER_PERSON", "STORAGE_GB_WITH_PLUS", "PLUS_YEN"], env.name)
+      } == { STORAGE_GB_PER_PERSON = "1", STORAGE_GB_WITH_PLUS = "30", PLUS_YEN = "680" }
+    ])
+    error_message = "会費と広さが、Notesと管理画面に、同じ値で渡ること"
+  }
+}
+
+run "plus_is_larger" {
+  command = plan
+
+  variables {
+    storage_gb_per_person = 50
+    plus                  = {}
+  }
+
+  expect_failures = [var.plus]
+}
+
+run "payments_are_passed" {
+  command = plan
+
+  variables {
+    plus     = {}
+    payments = { portal = "bpc_1AbCdEf" }
+  }
+
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env : env.name => env.value
+      if contains(["STRIPE_PORTAL", "DISCLOSURE_URL"], env.name)
+      } == {
+      STRIPE_PORTAL  = "bpc_1AbCdEf"
+      DISCLOSURE_URL = ""
+    }
+    error_message = "支払いの画面の設定が、APIに渡ること"
+  }
+
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.app.template[0].containers[0].env :
+      env.name => env.value_source[0].secret_key_ref[0].secret if length(env.value_source) > 0
+      } == {
+      STRIPE_SECRET_KEY     = "brainoid-notes-stripe-key"
+      STRIPE_WEBHOOK_SECRET = "brainoid-notes-stripe-webhook"
+    }
+    error_message = "鍵は、値ではなく、預けた場所だけを書くこと"
+  }
+
+  assert {
+    condition = {
+      for env in google_cloud_run_v2_service.admin.template[0].containers[0].env :
+      env.name => env.value_source[0].secret_key_ref[0].secret if length(env.value_source) > 0
+    } == { STRIPE_SECRET_KEY = "brainoid-notes-stripe-key" }
+    error_message = "管理画面には、支払いを止めるための鍵だけを渡すこと"
+  }
+}
+
+run "payments_need_the_portal" {
+  command = plan
+
+  variables {
+    payments = { portal = "" }
+  }
+
+  expect_failures = [var.payments]
+}
+
+run "production_payments_need_the_disclosure" {
+  command = plan
+
+  variables {
+    environment = "prod"
+    payments    = { portal = "bpc_1AbCdEf" }
+  }
+
+  expect_failures = [var.payments]
+}
+
 run "one_limit_changed" {
   command = plan
 
