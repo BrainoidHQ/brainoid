@@ -82,18 +82,18 @@ function SaveForm({ shared }: { shared: SharedPage }) {
               {save.data.isNew
                 ? 'に保存しました。'
                 : page.memo.trim()
-                  ? 'に、ひとことを足しました。'
-                  : 'に、もう保存してありました。'}
+                  ? 'に、ひとことを追加しました。'
+                  : 'に保存済みです。'}
             </p>
-            <p className="aside">この画面は、閉じてかまいません。</p>
+            <p className="aside">この画面は閉じてかまいません。</p>
           </>
         )}
       </div>
       <Notice error={projects.error} onRetry={() => projects.refetch()} />
       {active?.length === 0 && (
         <p>
-          保存先のプロジェクトが、まだありません。
-          <Link to="/">プロジェクトを作る</Link>
+          保存先のプロジェクトがまだありません。
+          <Link to="/">プロジェクトを作成</Link>
         </p>
       )}
       {isOpen && active && active.length > 0 && !save.data && (
@@ -102,9 +102,8 @@ function SaveForm({ shared }: { shared: SharedPage }) {
             <p>
               このページは、
               <Link to={notePath(project.slug, note.title)}>{note.title}</Link>
-              に、もう保存してあります。
-              {note.isPublic &&
-                '一般公開しているノートなので、足したひとことも、だれでも読めます。'}
+              に保存済みです。
+              {note.isPublic && '一般公開中のノートのため、追加したひとことも、だれでも読めます。'}
             </p>
           ) : (
             <>
@@ -134,7 +133,7 @@ function SaveForm({ shared }: { shared: SharedPage }) {
             </>
           )}
           <label>
-            {note ? 'ひとこと' : 'ひとこと（なくてもよい）'}
+            {note ? 'ひとこと' : 'ひとこと（任意）'}
             <textarea
               rows={3}
               maxLength={MEMO_MAX}
@@ -153,7 +152,7 @@ function SaveForm({ shared }: { shared: SharedPage }) {
                 value={project?.id ?? ''}
                 onChange={(event) => setChosen(event.currentTarget.value)}
               >
-                {!project && <option value="">選んでください</option>}
+                {!project && <option value="">選択してください</option>}
                 {active.map(({ id, name }) => (
                   <option key={id} value={id}>
                     {name}
@@ -164,7 +163,7 @@ function SaveForm({ shared }: { shared: SharedPage }) {
           )}
           <Notice error={save.error} />
           <button type="submit" className="primary" disabled={save.isPending}>
-            {note ? 'ひとことを足す' : '保存'}
+            {note ? 'ひとことを追加' : '保存'}
           </button>
         </form>
       )}
@@ -181,19 +180,19 @@ function Entrances() {
     <>
       <section>
         <h2>iPhoneの共有ボタンから開く</h2>
-        <p>「ショートカット」アプリに、一度だけ用意します。</p>
+        <p>最初に一度だけ、「ショートカット」アプリで設定します。</p>
         <ol className="points">
           <li>「ショートカット」アプリで「＋」を押し、名前を「Brainoidに保存」にします。</li>
           <li>下の「ⓘ」を押して、「共有シートに表示」をオンにします。</li>
           <li>
-            次の5つのアクションを、この順に足します。
+            次の5つのアクションを、この順に追加します。
             <ol className="points">
               <li>「入力からURLを取得」。入力は「ショートカットの入力」にします。</li>
               <li>「URLエンコード」。</li>
               <li>「名前を取得」。対象を「ショートカットの入力」に変えます。</li>
               <li>「URLエンコード」。</li>
               <li>
-                「URLを開く」。下の文字を貼り、【1】を1つめの「URLエンコード」の結果に、【2】を2つめの結果に入れ替えます。
+                「URLを開く」。下の文字列を貼り付け、【1】を1つ目の「URLエンコード」の結果に、【2】を2つ目の結果に置き換えます。
                 <Code text={forShortcut} />
               </li>
             </ol>
@@ -201,19 +200,19 @@ function Entrances() {
           <li>Safariでこの画面を開き、ログインしておきます。</li>
         </ol>
         <p>
-          記事を読んでいるときに、共有ボタンから「Brainoidに保存」を選ぶと、この画面に、URLとタイトルが入ります。
+          記事を読んでいるときに共有ボタンから「Brainoidに保存」を選ぶと、URLとタイトルが入力された状態でこの画面が開きます。
         </p>
       </section>
       <section>
         <h2>Androidの共有ボタンから開く</h2>
         <p>
-          Chromeでこの画面を開いてログインし、Chromeのメニューの「ホーム画面に追加」から、インストールします。共有ボタンの一覧に「Brainoid」が加わり、選ぶと、この画面が開きます。
+          Chromeでこの画面を開いてログインし、Chromeのメニューの「ホーム画面に追加」から、インストールします。共有ボタンの一覧に「Brainoid」が追加され、選ぶとこの画面が開きます。
         </p>
       </section>
       <section>
         <h2>パソコンのブックマークから開く</h2>
         <p>
-          ブックマークを1つ足して、URLの欄に下の文字を貼ります。読んでいるページでそのブックマークを押すと、この画面が開きます。
+          ブックマークを1つ追加し、URLの欄に下の文字列を貼り付けます。閲覧中のページでそのブックマークを押すと、この画面が開きます。
         </p>
         <Code text={bookmark} />
       </section>

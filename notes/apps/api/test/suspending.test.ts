@@ -77,10 +77,10 @@ describe('断られ続けた人', () => {
     const { status, body } = await call(bob, 'POST', '/session');
     expect(status).toBe(403);
     expect(body.error.code).toBe('account_disabled');
-    expect(body.error.message).toContain('自動で止めています');
-    expect(body.error.message).toContain('24時間で、自動で元に戻ります');
+    expect(body.error.message).toContain('自動で停止しています');
+    expect(body.error.message).toContain('24時間後に自動で再開されます');
     expect(alarms.mock.calls).toEqual([
-      [{ alarm: 'suspended', userId: bobId }, expect.stringContaining('24時間止めました')],
+      [{ alarm: 'suspended', userId: bobId }, expect.stringContaining('24時間停止しました')],
     ]);
   });
 
@@ -154,9 +154,9 @@ describe('断られ続けた人', () => {
     );
     expect(rows).toEqual([{ stopped: 3 }]);
     const messages = alarms.mock.calls.map(([, message]) => String(message));
-    expect(messages.filter((message) => message.includes('自動で24時間止めました'))).toHaveLength(
+    expect(messages.filter((message) => message.includes('自動で24時間停止しました'))).toHaveLength(
       3,
     );
-    expect(messages.filter((message) => message.includes('やめています'))).toHaveLength(1);
+    expect(messages.filter((message) => message.includes('中断しています'))).toHaveLength(1);
   });
 });

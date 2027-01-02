@@ -49,7 +49,7 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
   if (end) {
     return (
       <span className="fact-hint" style={end}>
-        Enterで欄に移す
+        Enterでプロパティの欄に移動
       </span>
     );
   }
@@ -67,7 +67,7 @@ export function LineHint({ editor }: { editor: LexicalEditor }) {
       <button
         type="button"
         className="quiet"
-        aria-label="見出しや表などを入れる"
+        aria-label="見出しや表などを挿入"
         onMouseDown={(event) => event.preventDefault()}
         onClick={open}
       >

@@ -30,9 +30,9 @@ const row = (page: Page, name: string) =>
   facts(page)
     .locator('.fact')
     .filter({ has: page.getByRole('link', { name, exact: true }) });
-const marks = (page: Page) => facts(page).getByRole('button', { name: /AIが入れました/ });
+const marks = (page: Page) => facts(page).getByRole('button', { name: /AIが入力しました/ });
 const markOf = (page: Page, value: string) =>
-  facts(page).getByRole('button', { name: `「${value}」はAIが入れました` });
+  facts(page).getByRole('button', { name: `「${value}」はAIが入力しました` });
 const undo = (page: Page) => facts(page).getByRole('button', { name: 'すべて元に戻す' });
 
 const decided = async () =>
@@ -44,8 +44,8 @@ const decided = async () =>
 
 async function turnOn(page: Page): Promise<void> {
   await page.goto('/projects/notes/settings');
-  await page.getByRole('button', { name: '自動で整えるようにする' }).click();
-  await expect(page.getByRole('button', { name: '自動で整えるのをやめる' })).toBeVisible();
+  await page.getByRole('button', { name: '自動整理をオンにする' }).click();
+  await expect(page.getByRole('button', { name: '自動整理をオフにする' })).toBeVisible();
 }
 
 /** 書く手が止まってから、2分たったことにする。 */
@@ -62,10 +62,10 @@ test('書く手が止まると欄が埋まり、理由を見て、1回で元に�
   const { page, problems } = await start(browser);
   await page.goto('/projects/notes/settings');
   // オフの間は、聞いたときだけ送ると約束している。
-  await expect(page.getByText('聞いたときだけ')).toBeVisible();
+  await expect(page.getByText('質問したときだけ')).toBeVisible();
   await turnOn(page);
-  await expect(page.getByText('聞いたときだけ')).toBeHidden();
-  await expect(page.getByText('費用は、オンにしたaliceの残高から引きます')).toBeVisible();
+  await expect(page.getByText('質問したときだけ')).toBeHidden();
+  await expect(page.getByText('料金は、オンにしたaliceさんの残高から差し引かれます')).toBeVisible();
   await expectAccessible(page);
   const guest = await invite(browser, page);
 
@@ -102,7 +102,7 @@ test('書く手が止まると欄が埋まり、理由を見て、1回で元に�
   await expect(reason).toContainText('著者は宮沢賢治');
   await expect(reason).toBeInViewport({ ratio: 1 });
   await expectAccessible(page);
-  await reason.getByRole('button', { name: '合っている' }).click();
+  await reason.getByRole('button', { name: '正しい' }).click();
   await expect(marks(page)).toHaveCount(2);
   await expect(marks(guest.page)).toHaveCount(2);
 
@@ -126,14 +126,14 @@ test('人が直すと印が消え、消した値は、書き足しても入れ�
   await wait();
   await expect(marks(page)).toHaveCount(3);
 
-  await row(page, '評価').getByRole('button', { name: '「4」を直す' }).click();
+  await row(page, '評価').getByRole('button', { name: '「4」を編集' }).click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('5');
   await page.keyboard.press('Enter');
   await page.keyboard.press('Escape');
   await expect(marks(page)).toHaveCount(2);
   await markOf(page, '宮沢賢治').click();
-  await facts(page).getByRole('button', { name: '消す', exact: true }).click();
+  await facts(page).getByRole('button', { name: '削除', exact: true }).click();
   await expect(marks(page)).toHaveCount(1);
   await expect.poll(decided).toEqual(['著者', '評価']);
 

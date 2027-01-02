@@ -20,7 +20,7 @@ run(async () => {
   }
   const size = await databaseGb(db);
   await close();
-  log.info({ ...purged, files, databaseGb: size }, '期限の過ぎたものを消しました');
+  log.info({ ...purged, files, databaseGb: size }, '期限切れのデータを削除しました');
   // ERRORで残すと、運営する人にメールが届く。ディスクは自動で増え、減らすことはできない。
   if (size > env.DATABASE_ALERT_GB)
     log.error({ databaseGb: size }, 'データベースが大きくなっています');

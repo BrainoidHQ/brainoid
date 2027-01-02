@@ -72,7 +72,7 @@ function FileView({ file }: { file: StoredFileDetail }) {
         <h1>{name}</h1>
         {purgeAt && (
           <p className="notice calm" role="status">
-            ごみ箱に入っています。{formatDate(purgeAt)}に完全に消えます。
+            ごみ箱に入っています。{formatDate(purgeAt)}に完全に削除されます。
           </p>
         )}
         <dl>
@@ -84,7 +84,7 @@ function FileView({ file }: { file: StoredFileDetail }) {
                       {title}
                     </a>
                   ))
-                : 'どのノートにも出ていません'}
+                : 'どのノートでも使われていません'}
             </Fact>
           )}
           <Fact name="プロジェクト">
@@ -94,20 +94,20 @@ function FileView({ file }: { file: StoredFileDetail }) {
               '削除したプロジェクト'
             )}
           </Fact>
-          <Fact name="入れた日">{formatDay(createdAt)}</Fact>
+          <Fact name="追加日">{formatDay(createdAt)}</Fact>
           {owner && (
-            <Fact name="持ち主">
+            <Fact name="追加した人">
               {owner.displayName}
               {owner.isMe && '（自分）'}
             </Fact>
           )}
           {seconds !== null && <Fact name="長さ">{formatLength(seconds)}</Fact>}
-          <Fact name="大きさ">{formatBytes(size)}</Fact>
+          <Fact name="サイズ">{formatBytes(size)}</Fact>
         </dl>
         <div className="actions">
           {isImage && project && !purgeAt && (
             <button type="button" onClick={() => void copy()}>
-              ノートに貼るためにコピー
+              ノートに貼り付け用にコピー
             </button>
           )}
           <a className="button" href={file.url} target="_blank" rel="noreferrer">
@@ -119,9 +119,10 @@ function FileView({ file }: { file: StoredFileDetail }) {
           {file.mayTrash && <MoveButton files={[file]} isTrashed={purgeAt !== null} />}
         </div>
         <p className="about-view" role="status">
-          {isCopied && `コピーしました。「${project?.name}」のノートに貼り付けると、画像が出ます。`}
+          {isCopied &&
+            `コピーしました。「${project?.name}」のノートに貼り付けると、画像が表示されます。`}
         </p>
-        {!isImage && <p className="about-view">録音は、入れてあるノートで消せます。</p>}
+        {!isImage && <p className="about-view">録音は、追加先のノートで削除できます。</p>}
       </div>
     </div>
   );

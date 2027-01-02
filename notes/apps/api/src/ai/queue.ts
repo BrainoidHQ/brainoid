@@ -26,9 +26,9 @@ export function createQueue(env: AskingEnv, auth?: Pick<GoogleAuth, 'request'>):
   return async ({ id: runId }) => {
     void fetch(urlOf(runId), { method: 'POST' })
       .then((response) => {
-        if (!response.ok) log.error({ runId, status: response.status }, 'AIの仕事に失敗しました');
+        if (!response.ok) log.error({ runId, status: response.status }, 'AIの処理に失敗しました');
       })
-      .catch((err: unknown) => log.error({ err, runId }, 'AIのサーバーに渡せませんでした'));
+      .catch((err: unknown) => log.error({ err, runId }, 'AIのサーバーに処理を渡せませんでした'));
   };
 }
 

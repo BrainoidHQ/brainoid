@@ -15,7 +15,7 @@ import { MCP_METADATA_PATH, MCP_PATH } from './oauth.ts';
 import type { Places } from './places.ts';
 
 /**
- * 外のAI（ClaudeやChatGPTなど）が、ノートを読みに来る入口（MCP）。
+ * 外部のAI（ClaudeやChatGPTなど）が、ノートを読みに来る入口（MCP）。
  *
  * だれの、どのつながりかは、付いてきた鍵だけで決める。cookieは見ないので、ほかのサイトの画面から、
  * ログインしている人のふりをして呼ばれることはない。呼ばれるたびに、つながりが切れていないかと、
@@ -52,7 +52,7 @@ export function mcpRoutes({ db, env, places, limited, open }: McpDependencies): 
   function requireKnownOrigin(c: Context, { host }: OpenConnection): void {
     const from = c.req.header('Origin');
     if (!from || from === origin || (host && from === `https://${host}`)) return;
-    throw new AppError('forbidden', 'この画面からは、つなげません');
+    throw new AppError('forbidden', 'この画面からは連携できません');
   }
 
   async function answer(request: Request, reader: Reader): Promise<Response> {
@@ -60,7 +60,7 @@ export function mcpRoutes({ db, env, places, limited, open }: McpDependencies): 
       maxRequestBodySize: MAX_BODY_BYTES,
       // 変わったことを知らせ続けるつなぎ方には応えない。つないだままの相手が、順番をふさいでしまう。
       maxSubscriptions: 0,
-      onerror: (err) => log.warn({ err }, '外のAIの頼みに応えられませんでした'),
+      onerror: (err) => log.warn({ err }, '外部のAIからのリクエストを処理できませんでした'),
     });
     const response = await handler.fetch(request);
     // 中身ができあがるまで待つ。先に返すと、まだ調べている途中なのに、次の番が始まってしまう。

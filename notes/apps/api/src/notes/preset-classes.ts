@@ -47,7 +47,7 @@ export async function addPresetClass(
   title: string,
 ): Promise<NoteClass | null> {
   const preset = findPresetClass(title);
-  if (!preset) throw new AppError('bad_request', 'この名前のクラスは、用意されていません');
+  if (!preset) throw new AppError('bad_request', 'この名前のクラスは用意されていません');
   if (!(await findNoteByTitle(db, project, preset.title))) {
     const properties = preset.properties.map(({ name, value }) => ({ name, values: [value] }));
     await importNotes(db, project, userId, [
@@ -63,5 +63,5 @@ export async function addPresetClass(
 }
 
 const describe = (title: string) => `\
-型に「${title}」を選んだノートには、上のプロパティの欄が出ます。使い方に合わせて、足したり消したりできます。
-「${title}」のノートは、この下に並びます。`;
+型に「${title}」を選んだノートには、上のプロパティの欄が表示されます。使い方に合わせて、追加や削除ができます。
+「${title}」のノートは、この下に一覧で表示されます。`;

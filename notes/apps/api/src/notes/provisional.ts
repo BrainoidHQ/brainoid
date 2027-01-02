@@ -58,7 +58,7 @@ export async function createProvisionalNote(
       .where(and(eq(agentRuns.id, runId), active, eq(agentRuns.stopRequested, false)))
       .returning({ id: agentRuns.id });
     // 止められたあとや、終わったとみなされたあとに、記録に載らないノートを増やさない。
-    if (!recorded.length) throw new AppError('not_found', 'この仕事は、もう終わっています');
+    if (!recorded.length) throw new AppError('not_found', 'この処理は、すでに終了しています');
     return created.id;
   });
   if (noteId) await indexNote(db, noteId);
@@ -104,7 +104,7 @@ export async function undoRun(
     .where(and(eq(agentRuns.id, runId), eq(agentRuns.projectId, project.id)));
   if (!run?.agentId) throw new AppError('not_found', 'この記録は見つかりません');
   if (isActiveReply(run)) {
-    throw new AppError('ai_busy', 'まだ実行中です。終わってから、取り消してください');
+    throw new AppError('ai_busy', 'まだ実行中です。終わってから取り消してください');
   }
   if (run.undoneAt) return { deleted: 0, kept: [] };
   // 書いた直後で、まだ反映されていない編集やリンクも、見落とさないようにする。

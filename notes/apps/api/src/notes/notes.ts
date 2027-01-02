@@ -286,7 +286,7 @@ export async function createNote(
     const created = await insertNote(tx, project, userId, title, kind);
     if (created) return created;
     const winner = await findByCurrentTitle(tx, project, title);
-    if (!winner) throw new Error('ノートを作れませんでした');
+    if (!winner) throw new Error('ノートを作成できませんでした');
     return winner;
   });
 }
@@ -333,12 +333,12 @@ export async function renameNote(
       .returning(summaryColumns)
       .catch((error: unknown) => {
         if (!isUniqueViolation(error, TITLE_CONSTRAINT)) throw error;
-        throw new AppError('title_taken', `「${title}」というノートが、すでにあります`);
+        throw new AppError('title_taken', `「${title}」というノートがすでにあります`);
       });
     const [search] = await tx.select().from(noteSearch).where(eq(noteSearch.noteId, noteId));
     if (search) await saveSearch(tx, { ...before, title }, search.seq, search.body);
     if (before.titleKey !== key) {
-      // 非公開のころのタイトルは、外の人には知らせない。
+      // 非公開のころのタイトルは、外部の人には知らせない。
       const isPublic = before.publishedAt !== null;
       await tx
         .insert(noteAliases)
@@ -488,7 +488,7 @@ export async function restoreNote(
         if (!isUniqueViolation(error, TITLE_CONSTRAINT)) throw error;
         throw new AppError(
           'title_taken',
-          '同じタイトルの新しいノートがあります。そちらのタイトルを変えてから、戻してください',
+          '同じタイトルの新しいノートがあります。そのノートのタイトルを変更してから、元に戻してください',
         );
       });
     if (!note) throw noteNotFound();

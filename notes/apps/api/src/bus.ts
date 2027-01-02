@@ -77,10 +77,10 @@ export async function subscribe(
       try {
         onMessage(JSON.parse(payload ?? '') as BusMessage);
       } catch (err) {
-        log.error({ err }, '連絡を処理できませんでした');
+        log.error({ err }, '通知を処理できませんでした');
       }
     });
-    next.on('error', (err) => log.warn({ err }, '連絡用の接続が切れました'));
+    next.on('error', (err) => log.warn({ err }, '通知用の接続が切れました'));
     next.on('end', () => {
       client = undefined;
       if (closed) return;
@@ -98,7 +98,7 @@ export async function subscribe(
       try {
         return await connect();
       } catch (err) {
-        log.warn({ err }, '連絡用の接続を作り直せません。待ってから、もう一度試します');
+        log.warn({ err }, '通知用の接続を再作成できません。しばらく待ってから再試行します');
       }
     }
   }

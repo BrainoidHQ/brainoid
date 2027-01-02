@@ -27,7 +27,7 @@ Alerts about safety arrive under a name that ends in `の安全に関わる知�
 
 | The alert says                                                         | What to do                                                                                                                                        |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| It ends with `何もしなくて大丈夫です` ("nothing to do")                | Nothing                                                                                                                                           |
+| It ends with `対応は不要です` ("no action needed")                     | Nothing                                                                                                                                           |
 | Someone was suspended automatically                                    | Nothing. It ends after 24 hours. If it was a mistake, lift it ([One person attacks](#one-person-attacks-the-service))                             |
 | The automatic suspension stopped, because too many people were refused | The cause may be ours. Check "People" on the admin site, and [roll back](#a-flaw-lets-people-see-what-they-should-not) if a new version caused it |
 | The admin site was reached around its entrance                         | [Someone reached the admin site](#someone-reached-the-admin-site)                                                                                 |
@@ -36,13 +36,13 @@ Alerts about safety arrive under a name that ends in `の安全に関わる知�
 
 ## Stop something first
 
-Open "Emergency" (`緊急を開く`) on the [admin site](administration.md#admin-site). You can stop one thing at a time, and it takes effect in a few seconds. Nothing is deleted, and you can undo it at any time.
+Open "Emergency" (`緊急ページを開く`) on the [admin site](administration.md#admin-site). You can stop one thing at a time, and it takes effect in a few seconds. Nothing is deleted, and you can undo it at any time.
 
 | Stop                                         | When                                                      | What still works                                                                             |
 | -------------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | AI                                           | The cost of AI rises suddenly                             | Reading and writing                                                                          |
 | Other AI apps (`外部のAIとの連携`)           | Someone reads notes in bulk through a connected app       | Everything in Notes itself. The connections remain                                           |
-| New sign-ups (`新しい登録`)                  | Fake accounts keep appearing                              | Everything for people who already registered                                                 |
+| New sign-ups (`新規登録`)                    | Fake accounts keep appearing                              | Everything for people who already registered                                                 |
 | Card payments (`カードでの支払い`)           | Someone seems to pay with stolen cards                    | Brainoid Plus for those who have it, monthly payments, and canceling                         |
 | Adding files (`ファイルの追加`)              | Floods of files arrive                                    | Viewing the files that are there                                                             |
 | Public notes (`公開ノート`)                  | Public notes are abused in large numbers                  | Everything for members                                                                       |
@@ -115,8 +115,8 @@ In `prod`, only the approved workflow changes anything. The alert arrives when a
 
 Someone who is refused for 60 minutes in one day is suspended automatically for 24 hours. At most three people a day are suspended this way, and never an administrator. More than that usually means a fault of our own.
 
-- **To lift it**, open "People" (`利用者を開く`) on the admin site, choose `止めている人`, and select `元に戻す`. The same person is not suspended again on that day.
-- **To keep it**, select `止め続ける`. It then no longer ends by itself.
+- **To lift it**, open "People" (`利用者を開く`) on the admin site, choose `停止中の利用者`, and select `再開`. The same person is not suspended again on that day.
+- **To keep it**, select `停止し続ける`. It then no longer ends by itself.
 - **To find the person in an alert**, search for the number at the end of the alert.
 
 If the attack comes from many networks or accounts, stop new sign-ups. Cloud Armor already refuses a network that sends more than 6,000 requests per minute.

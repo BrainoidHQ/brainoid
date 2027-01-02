@@ -36,7 +36,7 @@ export class CatchingUp {
       } catch (err) {
         const wait = before ? Math.min(before.wait * 2, WAIT_MAX_MS) : WAIT_MIN_MS;
         this.stuck.set(noteId, { wait, retryAt: Date.now() + wait });
-        log.error({ err, noteId }, '反映の遅れを取り戻せませんでした');
+        log.error({ err, noteId }, '未反映の更新を反映できませんでした');
       }
     }
   }

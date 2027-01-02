@@ -174,7 +174,7 @@ export class Room {
         added = timed(() => document.apply(update));
       } catch (error) {
         if (!(error instanceof InvalidUpdateError)) throw error;
-        log.warn({ err: error, noteId: this.noteId }, '壊れた更新を断りました');
+        log.warn({ err: error, noteId: this.noteId }, '壊れた更新を拒否しました');
         refuse('broken');
         return;
       }

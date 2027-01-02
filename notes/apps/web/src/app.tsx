@@ -70,7 +70,7 @@ function ToAccount() {
   return null;
 }
 
-/** 画像と録音は、Driveにある。ノートの本文と、前に送ったリンクは、Notesの住所のまま残っている。 */
+/** 画像と録音は、Driveにある。ノートの本文と、前に送ったリンクは、Notesのアドレスのまま残っている。 */
 function ToDrive() {
   const { pathname, search } = useLocation();
   const path = pathname === FILES_PATH ? `/${search}` : pathname;
@@ -157,8 +157,8 @@ function Frame({ me }: { me: Me }) {
       <main className="page">
         {mustAgree ? (
           <p className="notice calm">
-            新しい利用規約に、まだ同意していません。
-            <Link to="/">同意の画面へ</Link>
+            新しい利用規約にまだ同意していません。
+            <Link to="/">同意画面へ</Link>
           </p>
         ) : (
           <>

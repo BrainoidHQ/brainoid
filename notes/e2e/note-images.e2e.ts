@@ -97,7 +97,7 @@ test('貼り付け、ドラッグ、「/」の一覧、メニューから入れ�
   await expect(button).toHaveCount(0);
 
   await page.getByLabel('ノートの操作').click();
-  await choose(page, () => page.getByRole('button', { name: '画像を入れる' }).click(), [sea]);
+  await choose(page, () => page.getByRole('button', { name: '画像を追加' }).click(), [sea]);
   await expectShown(page, 5);
   await expectAccessible(page);
 
@@ -134,9 +134,7 @@ test('入れられない画像は、理由を伝えて本文から外し、送�
   await give(page, 'paste', [
     { name: '花.heic', mimeType: 'image/heic', buffer: Buffer.from('x') },
   ]);
-  await expect(problem(page)).toContainText(
-    '「花.heic」を入れられませんでした。このブラウザーでは',
-  );
+  await expect(problem(page)).toContainText('「花.heic」を追加できませんでした。このブラウザでは');
   await expect(body(page).locator('.ref-image')).toHaveCount(0);
   await expectAccessible(page);
   await problem(page).getByRole('button', { name: '閉じる' }).click();
@@ -144,19 +142,19 @@ test('入れられない画像は、理由を伝えて本文から外し、送�
   await give(page, 'drop', [
     { name: '図.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') },
   ]);
-  await expect(problem(page)).toContainText('「図.svg」を入れられませんでした。JPEG、PNG');
+  await expect(problem(page)).toContainText('「図.svg」を追加できませんでした。JPEG、PNG');
   await problem(page).getByRole('button', { name: '閉じる' }).click();
 
   // 通信が切れたら、入れた場所に残し、つながってから送り直す。
   await page.context().setOffline(true);
   await lines(page).last().click();
   await give(page, 'paste', [sea]);
-  await expect(problem(page)).toContainText('「海.jpg」を送れませんでした。つながりません');
-  await expect(body(page).getByText('画像を送れませんでした')).toBeVisible();
+  await expect(problem(page)).toContainText('「海.jpg」を送信できませんでした。接続できません');
+  await expect(body(page).getByText('画像を送信できませんでした')).toBeVisible();
   await expect(figures(page)).toHaveCount(1);
   await expectAccessible(page);
   await page.context().setOffline(false);
-  await problem(page).getByRole('button', { name: 'もう一度送る' }).click();
+  await problem(page).getByRole('button', { name: '再送信' }).click();
   await expectShown(page, 1);
   await expect(problem(page)).toHaveCount(0);
 
@@ -167,13 +165,13 @@ test('入れられない画像は、理由を伝えて本文から外し、送�
      from drive.files`,
   );
   await give(page, 'paste', [sea, sea]);
-  await expect(problem(page)).toContainText('「海.jpg」など2枚を入れられませんでした');
+  await expect(problem(page)).toContainText('「海.jpg」など2枚を追加できませんでした');
   await expect(figures(page)).toHaveCount(1);
   await expect.poll(() => stored('旅')).toMatch(new RegExp(`^一\n${IMAGE}\n*$`));
   await expectAccessible(page);
-  await problem(page).getByRole('link', { name: '容量を空ける' }).click();
+  await problem(page).getByRole('link', { name: 'Driveで空き容量を増やす' }).click();
   await expect(page).toHaveURL(`${DRIVE_URL}/`);
-  await expect(page.getByText(/^1GBのうち、1GBを使っています/)).toBeVisible();
+  await expect(page.getByText(/^1GB中1GBを使用中/)).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
@@ -191,7 +189,7 @@ test('画像の欄に入れた表紙が、一覧のカバーになり、公開�
   await openNote(page, '本');
   await page.getByLabel('種類').selectOption('クラス');
   await facts(page)
-    .getByRole('button', { name: '「著者」「読んだ日」「評価」「表紙」を入れる' })
+    .getByRole('button', { name: '「著者」「読んだ日」「評価」「表紙」を追加' })
     .click()
     .catch(() => {});
   await openNote(page, '銀河鉄道の夜');
@@ -216,9 +214,7 @@ test('画像の欄に入れた表紙が、一覧のカバーになり、公開�
   await page.getByLabel('ノートの操作').click();
   await page.getByRole('button', { name: '一般公開' }).click();
   await page.getByRole('button', { name: '公開する' }).click();
-  await expect(
-    page.getByRole('dialog').getByRole('button', { name: '公開をやめる' }),
-  ).toBeVisible();
+  await expect(page.getByRole('dialog').getByRole('button', { name: '公開を終了' })).toBeVisible();
 
   const stranger = await (await browser.newContext()).newPage();
   await stranger.goto(page.url());
@@ -234,7 +230,7 @@ test('画像の欄に入れた表紙が、一覧のカバーになり、公開�
     .poll(() => stranger.locator('.card img').evaluate((one: HTMLImageElement) => one.naturalWidth))
     .toBe(1600);
 
-  await page.getByRole('dialog').getByRole('button', { name: '公開をやめる' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '公開を終了' }).click();
   await expect.poll(async () => (await stranger.request.get(address ?? '')).status()).toBe(404);
   expect(problems).toEqual([]);
 });
@@ -257,12 +253,12 @@ test('書き出したzipを取り込むと、画像ごと元に戻る', async ({
   await query('delete from notes');
   await query('delete from drive.files');
   await page.reload();
-  const importing = page.getByLabel('ファイルを選んで取り込む');
+  const importing = page.getByLabel('ファイルを選択して取り込む');
   await importing.setInputFiles({ name: 'notes.zip', mimeType: 'application/zip', buffer: zip });
   await expect(page.getByText('1件のノートと、1枚の画像を読み取りました')).toBeVisible();
   await expectAccessible(page);
   await page.getByRole('button', { name: '1件のノートを取り込む' }).click();
-  await expect(page.getByText('1枚の画像を入れました。')).toBeVisible();
+  await expect(page.getByText('1枚の画像を追加しました。')).toBeVisible();
   await openNote(page, '旅');
   await expectShown(page, 1);
   await expect(lines(page).last()).toHaveText('海');
@@ -283,7 +279,7 @@ test('書き出したzipを取り込むと、画像ごと元に戻る', async ({
   ]);
   await expect(page.getByText('1件のノートと、1枚の画像を読み取りました')).toBeVisible();
   await page.getByRole('button', { name: '1件のノートを取り込む' }).click();
-  await expect(page.getByText('1枚の画像を入れました。')).toBeVisible();
+  await expect(page.getByText('1枚の画像を追加しました。')).toBeVisible();
   expect(await stored('山')).toMatch(
     /^!\[図\]\(\/files\/[0-9a-f-]{36}\)\n!\[外\]\(https:\/\/img\.example\/a\.png\)$/,
   );

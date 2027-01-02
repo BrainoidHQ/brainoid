@@ -38,7 +38,7 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
   await expectAccessible(alice);
 
   await alice.getByRole('link', { name: '設定' }).click();
-  await alice.getByRole('button', { name: '招待リンクを作る' }).click();
+  await alice.getByRole('button', { name: '招待リンクを作成' }).click();
   const link = await alice.getByLabel('このリンクを送ってください').inputValue();
   expect(link).toMatch(/\/invite#[\w-]{43}$/);
   await expectAccessible(alice);
@@ -46,7 +46,7 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
   const { page: bob, problems: bobProblems } = await openAs(browser);
   await bob.goto(link);
   await expect(bob.getByRole('heading', { level: 1 })).toHaveText('読書メモ');
-  await expect(bob.getByText('aliceさんが、このプロジェクトに招待しています。')).toBeVisible();
+  await expect(bob.getByText('aliceさんから、このプロジェクトに招待されています。')).toBeVisible();
   await signIn(bob, 'bob@example.com');
   await expect(
     bob.getByText('利用規約とプライバシーポリシーに同意したことになります'),
@@ -61,7 +61,7 @@ test('プロジェクトを書いて作り、友達を招待し、一緒に使�
 
   await alice.reload();
   await expect(alice.getByText('1人が参加しました')).toBeVisible();
-  await alice.getByRole('button', { name: 'bobを所有者にする' }).click();
+  await alice.getByRole('button', { name: 'bobさんを所有者にする' }).click();
   await expect(alice.getByRole('listitem').filter({ hasText: 'bob' })).toContainText('所有者');
   await bob.reload();
   await expect(bob.getByRole('heading', { name: '招待リンク' })).toBeVisible();
@@ -93,15 +93,15 @@ test('URLの名前を変え、削除し、元に戻す', async ({ browser }) => 
   await page.goto('/');
   await register(page, 'alice@example.com');
   await page.getByLabel('新しいプロジェクトの名前').fill('My Notes');
-  await page.getByRole('button', { name: '作る' }).click();
+  await page.getByRole('button', { name: '作成' }).click();
   await expect(page).toHaveURL(/\/projects\/my-notes$/);
   await page.getByRole('link', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/projects\/my-notes\/settings$/);
 
-  await page.getByLabel('URLの名前').fill('API');
+  await page.getByLabel('URL用の名前').fill('API');
   await page.getByRole('button', { name: '変更を保存' }).click();
   await expect(page.getByRole('alert')).toContainText('半角の英小文字');
-  await page.getByLabel('URLの名前').fill('notes');
+  await page.getByLabel('URL用の名前').fill('notes');
   await page.getByRole('button', { name: '変更を保存' }).click();
   await expect(page).toHaveURL(/\/projects\/notes\/settings$/);
 
@@ -146,7 +146,7 @@ test('規約に同意するまでは登録されず、版が変わると、も�
   await signIn(page, 'alice@example.com');
   const heading = page.getByRole('heading', { name: '利用規約への同意' });
   await expect(heading).toBeVisible();
-  await expect(page.getByText('2026年1月15日の版です')).toBeVisible();
+  await expect(page.getByText('2026年1月15日版')).toBeVisible();
   await expect(page.getByText('18歳以上の人だけが使えます')).toBeVisible();
   // 初めての人には、前の版との違いを見せない。
   await expect(page.getByText('変わったこと')).toHaveCount(0);
@@ -159,14 +159,14 @@ test('規約に同意するまでは登録されず、版が変わると、も�
   await page.getByRole('button', { name: '同意して使う' }).click();
   await expect(page.getByLabel('新しいプロジェクトの名前')).toBeVisible();
   await page.getByLabel('新しいプロジェクトの名前').fill('Trip');
-  await page.getByRole('button', { name: '作る' }).click();
+  await page.getByRole('button', { name: '作成' }).click();
   await expect(page.getByRole('heading', { name: 'Trip' })).toBeVisible();
 
   await query("update agreements set version = '2025-01-15'");
   await page.reload();
   const again = page.getByRole('heading', { name: '新しい利用規約への同意' });
   await expect(again).toBeVisible();
-  await expect(page.getByText('変わったこと：料金の決まりを足しました')).toBeVisible();
+  await expect(page.getByText('変更点：料金の決まりを足しました')).toBeVisible();
   await expectAccessible(page);
 
   // 同意しない人も、書き出しと退会の画面には進める。ノートの画面には進めない。
@@ -179,7 +179,7 @@ test('規約に同意するまでは登録されず、版が変わると、も�
   await page.getByRole('link', { name: 'アカウント' }).click();
   await page.getByRole('button', { name: '退会する' }).click();
   await expect(page.getByRole('dialog', { name: '退会しますか？' })).toBeVisible();
-  await page.getByRole('button', { name: 'やめる' }).click();
+  await page.getByRole('button', { name: 'キャンセル' }).click();
   await page.goto('/projects/trip');
   await expect(again).toBeVisible();
 
@@ -204,7 +204,7 @@ test('規約が変わる前に、どの画面でも知らせる。閉じても�
   await page.reload();
   const notice = page.getByRole('complementary', { name: '規約の変更' });
   await expect(notice).toContainText('2999年6月1日から');
-  await expect(notice).toContainText('変わること：退会の決まりを足します');
+  await expect(notice).toContainText('変更点：退会の決まりを足します');
   await expect(notice.getByRole('link', { name: '利用規約' })).toHaveAttribute(
     'href',
     'https://example.com/next',
@@ -214,7 +214,7 @@ test('規約が変わる前に、どの画面でも知らせる。閉じても�
   await expect(notice).toHaveCount(0);
   await page.reload();
   await page.getByRole('link', { name: 'アカウント' }).click();
-  await expect(page.getByText('変わること：退会の決まりを足します')).toBeVisible();
+  await expect(page.getByText('変更点：退会の決まりを足します')).toBeVisible();
   await expect(notice).toHaveCount(0);
   await expectAccessible(page);
   expect(problems).toEqual([]);
@@ -229,10 +229,8 @@ test('ログインしていない人には、トップで製品を紹介する�
     '書いて、つなげて、話せるノート。',
   );
   // 招待がなくても始められるようには、読めないこと。
-  await expect(page.getByText('いまは招待制です')).toBeVisible();
-  await expect(
-    page.getByRole('heading', { name: 'いまは、招待された人だけが使えます' }),
-  ).toBeVisible();
+  await expect(page.getByText('現在は招待制です')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ご利用には招待が必要です' })).toBeVisible();
   await expect(page.getByRole('link', { name: '利用規約' })).toBeVisible();
   await expect(page.getByText('と書いていました。')).toHaveCSS('opacity', '1');
   await expectAccessible(page);
@@ -251,7 +249,7 @@ test('ログインしていない人には、トップで製品を紹介する�
 
   await page.goto('/projects/notes');
   await expect(entrance(page)).toBeVisible();
-  await expect(page.getByText('いまは招待制です')).toHaveCount(0);
+  await expect(page.getByText('現在は招待制です')).toHaveCount(0);
   expect(problems).toEqual([]);
 });
 
@@ -265,7 +263,7 @@ test('招待されていない人は入れず、使えないリンクはそう�
   await expect(entrance(page)).toBeVisible();
 
   await page.goto('/invite#nonsense');
-  await expect(page.getByRole('alert')).toContainText('この招待リンクは使えません');
+  await expect(page.getByRole('alert')).toContainText('この招待リンクは無効です');
   await page.goto('about:blank');
   await page.goto('/invite');
   await expect(page.getByText('リンクの一部が欠けています')).toBeVisible();
@@ -282,23 +280,23 @@ test('退会すると、自分だけのプロジェクトごと消え、ログ�
 
   // 所有者がいなくなるプロジェクトがあれば、先に片付けてもらう。
   await askToWithdraw();
-  await expect(alice.getByRole('alert')).toContainText('「Notes」の所有者が、あなただけです');
+  await expect(alice.getByRole('alert')).toContainText('「Notes」の所有者はあなただけです');
   await expectAccessible(alice);
   await alice.getByRole('alert').getByRole('link', { name: 'Notes' }).click();
   // 参加する前に読んだ一覧が、しばらく残っている。
   await alice.reload();
-  await alice.getByRole('button', { name: 'bobを外す' }).click();
+  await alice.getByRole('button', { name: 'bobさんを外す' }).click();
   await alice.getByRole('dialog').getByRole('button', { name: '外す' }).click();
   await expect(alice.getByRole('listitem').filter({ hasText: 'bob' })).toHaveCount(0);
 
   await askToWithdraw();
   await expect(alice.getByRole('dialog')).toContainText('あなただけのプロジェクト（「Notes」）');
   await expectAccessible(alice);
-  await alice.getByRole('dialog').getByRole('button', { name: 'やめる' }).click();
+  await alice.getByRole('dialog').getByRole('button', { name: 'キャンセル' }).click();
   await alice.getByRole('button', { name: '退会する' }).click();
   await alice.getByRole('dialog').getByRole('button', { name: 'ログインし直して退会' }).click();
   await expect(alice.getByRole('status').filter({ hasText: '退会しました' })).toBeVisible();
-  await expect(alice.getByText('いまは招待制です')).toHaveCount(0);
+  await expect(alice.getByText('現在は招待制です')).toHaveCount(0);
   await expectAccessible(alice);
   expect(await query('select 1 from users where email = $1', ['alice@example.com'])).toEqual([]);
   expect(await query('select 1 from projects')).toEqual([]);

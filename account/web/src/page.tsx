@@ -37,8 +37,8 @@ export function AccountPage() {
       </p>
       {me.mustAgree && (
         <p className="notice calm">
-          新しい利用規約に、まだ同意していません。
-          <a href={notesUrl()}>同意の画面へ</a>
+          新しい利用規約にまだ同意していません。
+          <a href={notesUrl()}>同意画面へ</a>
         </p>
       )}
       <Profile />
@@ -57,7 +57,7 @@ export function AccountPage() {
         <section>
           <h2>規約</h2>
           <p>
-            <TermsLinks terms={terms} />（{formatDay(terms.version)}の版）
+            <TermsLinks terms={terms} />（{formatDay(terms.version)}版）
           </p>
           {nextTerms && <NextTerms terms={nextTerms} />}
         </section>
@@ -92,7 +92,9 @@ function Profile() {
   return (
     <section>
       <h2>名前と写真</h2>
-      <p>同じプロジェクトの参加者に見えます。前に書いたノートの履歴の名前も、一緒に変わります。</p>
+      <p>
+        同じプロジェクトの参加者に表示されます。変更すると、過去のノートの履歴に表示される名前も変わります。
+      </p>
       <form className="fields" onSubmit={submit}>
         <label>
           名前
@@ -134,10 +136,10 @@ function Username() {
     <section>
       <h2>ユーザー名</h2>
       <p>
-        ほかの人と重ならない名前を、自分で決められます。最初に入っているのは、仮の名前です。
-        Brainoid Notesの本文でCtrl+iを押すと、
+        ほかの人と重複しない名前を自由に設定できます。初期設定は仮の名前です。Brainoid
+        Notesの本文でCtrl+iを押すと、
         <code>[[{me.username}.icon]]</code>
-        が入り、自分のアイコンになります。
+        が入力され、自分のアイコンとして表示されます。
       </p>
       <form className="fields" onSubmit={submit}>
         <label>
@@ -152,7 +154,7 @@ function Username() {
             aria-describedby="username-help"
           />
           <small id="username-help">
-            変えても、前の名前で書いたアイコンはそのまま出ます。前の名前は、参加者に見えます。
+            変更しても、以前の名前で入力したアイコンはそのまま表示されます。以前の名前は参加者に表示されます。
           </small>
         </label>
         <Notice error={save.error} />

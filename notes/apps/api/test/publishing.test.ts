@@ -375,7 +375,7 @@ describe('ログインしていない人に見えるもの', () => {
       expect((await call(null, method, publicNote('お知らせ'))).status).toBe(404);
       expect((await call(null, method, publicList())).status).toBe(404);
     }
-    // 使っている人でも、参加していなければ、外の人と同じ。
+    // 使っている人でも、参加していなければ、外部の人と同じ。
     const { rows } = await database.pool.query("select id from users where email like 'bob%'");
     await ok(call(bob, 'DELETE', `${root}/members/${rows[0].id}`));
     const inside = ['', '/markdown', '/versions', '/origin', '/replies'];

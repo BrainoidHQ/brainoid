@@ -11,7 +11,7 @@ export type Page = 'index.html' | 'account.html' | 'admin.html' | 'drive.html';
 /**
  * 画面のファイルを配る。APIと同じイメージに入れるので、画面とAPIの版がずれず、
  * 前の版に戻すときも一緒に戻る。CDNを前に置けば、そのままキャッシュされる。
- * openは、開いた住所に出す画面を決める。URLを返すと、そこへ送る。
+ * openは、開いたアドレスに出す画面を決める。URLを返すと、そこへ送る。
  */
 export function serveWeb<E extends Env>(
   app: Hono<E>,

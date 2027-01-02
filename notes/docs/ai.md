@@ -36,7 +36,7 @@ What AI read and what it cost are recorded in `agent_runs`. The text of a reply 
 
 Select text and choose "Rewrite with AI" (`AIで直す`), or press Ctrl+J (Cmd+J on a Mac). You can ask for a rewrite, a summary, or a translation, or describe what you want in your own words. AI then shows a suggestion.
 
-- **Only people change the text.** The worker stores the suggestion in `rewrites` and never touches the note. When the person who asked chooses "Replace" (`置き換える`) or "Insert below" (`下に入れる`), the change is made as that person's edit, and one undo reverses it.
+- **Only people change the text.** The worker stores the suggestion in `rewrites` and never touches the note. When the person who asked chooses "Replace" (`置き換える`) or "Insert below" (`下に挿入`), the change is made as that person's edit, and one undo reverses it.
 - **Only the person who asked sees the suggestion.** It is deleted once they choose or cancel. Suggestions left behind by a closed page are deleted by a daily cleanup.
 - **Text that changed in the meantime is not replaced.** If even one character of the selected lines has changed, only "Insert below" remains. A replacement rewrites only the parts that differ, so text that someone else types into the same line at that moment is kept (`packages/document/src/passages.ts`).
 - **Incomplete text is never suggested.** Otherwise, people could replace their text without noticing that the rest is missing.
@@ -94,7 +94,7 @@ The accepted forms are defined in `packages/contract/src/schedule.ts` for times 
 
 ### Approval and scheduled runs
 
-1. An owner chooses "Run with these instructions" (`この指示で動かす`) below the text. AI checks once whether the instructions ask for something an agent cannot do. If so, the screen shows what is impossible and why, and waits for the owner to choose again. Otherwise, `agents` records the approval to run with exactly this text and these properties.
+1. An owner chooses "Allow running with these instructions" (`この指示で実行を許可`) below the text. AI checks once whether the instructions ask for something an agent cannot do. If so, the screen shows what is impossible and why, and waits for the owner to choose again. Otherwise, `agents` records the approval to run with exactly this text and these properties.
 2. Every minute, Cloud Scheduler calls `/tick` on the worker. The worker creates a run for each agent whose time has come, sets the next time, and puts the run in a queue separate from replies.
 3. Right before it starts, the worker checks the approval again. It then reads the linked notes and the web, and creates a new note.
 4. The new note is a draft and does not appear in the list of recent notes. It becomes an ordinary note when a person edits it or links to it.
@@ -164,7 +164,7 @@ AI can keep notes organized without being asked. After a person stops writing, i
 This is off in two places, and both must be on:
 
 - **For the service:** set `ai_tidying = true` in Terraform, or `AI_TIDYING=on` in `.env` on your machine. Until then, nothing about it appears on the screen. [Measure how well the model does](development.md#measuring-how-well-the-ai-fills-in-notes) first.
-- **For each project:** an owner turns on "Tidy automatically" (`自動で整える`) in the project settings. It works only on notes that people write after that.
+- **For each project:** an owner turns on "Tidy notes automatically" (`ノートの自動整理`) in the project settings. It works only on notes that people write after that.
 
 ### When it works
 
@@ -181,7 +181,7 @@ Agents, classes, and public notes are never tidied. A note whose title is only a
 These rules are enforced by code and by the records in `tidied_fields`, not by instructions to AI.
 
 - **It never changes what people wrote.** It does not touch the text, and it fills in only fields that are empty or that hold nothing but its own values.
-- **Its values are always marked.** Each one has the mark `✦` until a person confirms it. Select the mark to see the sentence it is based on, and choose "Correct" (`合っている`) or "Remove" (`消す`).
+- **Its values are always marked.** Each one has the mark `✦` until a person confirms it. Select the mark to see the sentence it is based on, and choose "Correct" (`正しい`) or "Delete" (`削除`).
 - **One step undoes everything.** "Undo all" (`すべて元に戻す`) removes every value that is still marked. That note is not tidied again.
 - **It does not repeat what a person rejected.** Once someone changes, removes, or confirms a value, that field belongs to people, even if it is empty. AI leaves it alone from then on.
 - **It does not invent types.** It chooses only from the classes that the project has and the ready-made ones. Once someone deletes a class, AI no longer offers it.

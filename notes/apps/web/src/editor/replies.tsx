@@ -66,7 +66,8 @@ export function useReplies({ slug, noteId, isUsed, whenSaved }: RepliesOptions):
     try {
       const savedId = await whenSaved();
       if (isCancelled()) return;
-      if (!savedId) throw new ApiError('offline', 'この行を保存できなかったので、頼めませんでした');
+      if (!savedId)
+        throw new ApiError('offline', 'この行を保存できなかったため、依頼できませんでした');
       const reply = await api.ask(slug, savedId, request.question);
       queries.setQueryData<Reply[]>(keyOf(savedId), (before = []) => [
         reply,
@@ -78,7 +79,7 @@ export function useReplies({ slug, noteId, isUsed, whenSaved }: RepliesOptions):
       await queries.invalidateQueries({ queryKey: keyOf(savedId) });
     } catch (error) {
       const message =
-        error instanceof ApiError ? error.message : '頼めませんでした。もう一度試してください';
+        error instanceof ApiError ? error.message : '依頼できませんでした。もう一度試してください';
       show({ error: message });
     }
   }
@@ -99,12 +100,12 @@ export function useReplies({ slug, noteId, isUsed, whenSaved }: RepliesOptions):
 }
 
 const PROBLEMS: Record<ReplyProblem, string> = {
-  busy: 'AIが混み合っていて、返事をもらえませんでした。少し待ってから、もう一度聞いてください',
-  unavailable: 'いまはAIにつながりません。続くようなら、運営に知らせてください',
-  refused: 'AIが、この質問には答えられませんでした',
-  too_long: '返事が長くなりすぎたので、途中で終わりました',
+  busy: 'AIが混み合っているため、返事を取得できませんでした。しばらく待ってから、もう一度質問してください',
+  unavailable: '現在、AIに接続できません。この状態が続く場合は、運営者にお知らせください',
+  refused: 'AIはこの質問に回答できませんでした',
+  too_long: '返事が長くなりすぎたため、途中で終了しました',
   interrupted: '返事が途中で止まりました',
-  limit: 'AIの上限に達しました',
+  limit: 'AIの利用上限に達しました',
 };
 
 /** 頼んだ人の画面の下にだけ出る、返事が来るまでの知らせ。 */
@@ -125,7 +126,7 @@ export function ReplyBar({ replies }: { replies: Replies }) {
       <div className="reply-bar" role="alert">
         <span>{problem}</span>
         <button type="button" onClick={() => void ask(asking.request)}>
-          {agent === null ? 'もう一度聞く' : 'もう一度頼む'}
+          {agent === null ? 'もう一度聞く' : 'もう一度依頼する'}
         </button>
         <button type="button" className="quiet" onClick={dismiss}>
           閉じる
@@ -137,7 +138,7 @@ export function ReplyBar({ replies }: { replies: Replies }) {
     <div className="reply-bar" role="status">
       <span>{describe(agent, reply?.status === 'writing')}</span>
       <button type="button" onClick={() => (reply ? void stop(reply.id) : dismiss())}>
-        止める
+        停止
       </button>
     </div>
   );
@@ -145,7 +146,7 @@ export function ReplyBar({ replies }: { replies: Replies }) {
 
 function describe(agent: string | null, isWorking: boolean): string {
   if (agent === null) return isWorking ? 'AIが書いています' : 'AIに聞いています';
-  return isWorking ? `「${agent}」が仕事をしています` : `「${agent}」に頼んでいます`;
+  return isWorking ? `「${agent}」が作業しています` : `「${agent}」に依頼しています`;
 }
 
 /** 押した返事のアイコンと、その場所。 */
@@ -204,7 +205,7 @@ export function ReplyPanel({ slug, open, replies, onClose }: ReplyPanelProps) {
 const ENDINGS: Partial<Record<ReplyStatus, string>> = {
   writing: '書いています',
   waiting: '順番を待っています',
-  stopped: '途中で止めた返事です',
+  stopped: '途中で停止した返事です',
 };
 
 function AboutReply(props: { slug: string; reply: Reply; onStop(replyId: string): Promise<void> }) {
@@ -221,7 +222,7 @@ function AboutReply(props: { slug: string; reply: Reply; onStop(replyId: string)
       {ending && <p>{ending}</p>}
       {reply.reads.length > 0 ? (
         <>
-          <h2>この返事のために読んだノート</h2>
+          <h2>この返事の作成時に読んだノート</h2>
           <ul>
             {reply.reads.map((note) => (
               <li key={note.id}>
@@ -231,12 +232,12 @@ function AboutReply(props: { slug: string; reply: Reply; onStop(replyId: string)
           </ul>
         </>
       ) : (
-        !isActive && <p>読んだのは、このノートだけです</p>
+        !isActive && <p>読んだのはこのノートだけです</p>
       )}
-      {reply.yen !== null && <small>使った残高は{formatYen(reply.yen)}です</small>}
+      {reply.yen !== null && <small>利用額は{formatYen(reply.yen)}です</small>}
       {isActive && (
         <button type="button" onClick={() => void onStop(reply.id)}>
-          止める
+          停止
         </button>
       )}
     </>

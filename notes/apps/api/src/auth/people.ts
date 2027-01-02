@@ -155,7 +155,8 @@ function matches(db: Queryable, query: string): SQL | undefined {
   );
 }
 
-const noSuchPerson = () => new AppError('not_found', 'この人は見つかりません。退会したようです');
+const noSuchPerson = () =>
+  new AppError('not_found', 'この利用者は見つかりません。退会した可能性があります');
 
 /**
  * 利用を止める。開いている画面も、頼んだAIの仕事も、その場で止まる。書いたものは、何も消さない。
@@ -172,7 +173,7 @@ export async function stopPerson(
   const isStopped = await db.transaction(async (tx) => {
     const user = await holdPerson(tx, userId);
     if (isAdmin(user, env)) {
-      throw new AppError('forbidden', '運営する人の利用は止められません');
+      throw new AppError('forbidden', '運営者の利用は停止できません');
     }
     // 運営する人が2人いて、同時に止めても、先の理由を残す。自動で止めた人なら、戻らないように止め直す。
     if (user.disabledAt && !user.disabledUntil) return false;
@@ -181,7 +182,7 @@ export async function stopPerson(
     await disable(tx, userId, reason, null);
     return true;
   });
-  if (isStopped) log.warn({ userId, operatorId }, '利用を止めました');
+  if (isStopped) log.warn({ userId, operatorId }, '利用を停止しました');
   await stopRenewing(db, cashier, userId);
 }
 
@@ -234,7 +235,7 @@ export async function restorePerson(
     if (!restored) throw noSuchPerson();
     await unfreezeAccount(tx, userId);
   });
-  log.warn({ userId, operatorId }, '止めていた利用を、元に戻しました');
+  log.warn({ userId, operatorId }, '停止していた利用を再開しました');
 }
 
 /** 1人の残高を足す。お礼や、間違って減った分を戻すときに使う。もらった残高になり、期限が付く。 */
@@ -246,7 +247,7 @@ export async function giveBalance(
   yen: number,
 ): Promise<void> {
   if (!hasBalance(policyOf(env))) {
-    throw new AppError('bad_request', 'このサーバーは、残高を使わない設定になっています');
+    throw new AppError('bad_request', 'このサーバーは残高を使わない設定になっています');
   }
   await db.transaction(async (tx) => {
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('key share');
@@ -254,5 +255,5 @@ export async function giveBalance(
     await ensureAccount(tx, env, userId);
     await grant(tx, { personId: userId, kind: 'gift', yen });
   });
-  log.warn({ userId, operatorId, yen }, '残高を足しました');
+  log.warn({ userId, operatorId, yen }, '残高を追加しました');
 }

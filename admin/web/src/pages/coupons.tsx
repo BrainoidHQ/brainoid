@@ -53,32 +53,32 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
       </nav>
       <h1>クーポン</h1>
       <p>
-        受け取った人は、招待がなくても登録でき、自分のプロジェクトを作れます。もう使っている人も、いつでも使えます。クーポンは、作ってから
-        {COUPON_VALID_DAYS}日の間、使えます。
+        受け取った人は、招待がなくても登録して、自分のプロジェクトを作成できます。すでに利用している人も使えます。クーポンの有効期限は、作成から
+        {COUPON_VALID_DAYS}日間です。
       </p>
-      {usesBalance && <p>もらったAIの残高は、{GIVEN_MONTHS}か月の間、使えます。</p>}
+      {usesBalance && <p>受け取ったAIの残高は、{GIVEN_MONTHS}か月間利用できます。</p>}
       {plus && (
         <p>
-          Brainoid Plusの間は、画像や録音を{plus.gb}
-          GBまで入れられます。もらった月数が過ぎると、自動で無料に戻り、料金はかかりません。
+          Brainoid Plusの期間中は、画像や録音を{plus.gb}
+          GBまで保存できます。期間が終わると自動で無料プランに戻り、料金はかかりません。
         </p>
       )}
       <form className="fields" onSubmit={submit}>
         <label>
-          渡す人のメモ
+          渡す相手のメモ
           <input
             name="memo"
             maxLength={COUPON_MEMO_MAX}
             autoComplete="off"
             aria-describedby="memo-help"
           />
-          <small id="memo-help">受け取った人には見えません。</small>
+          <small id="memo-help">受け取る人には表示されません。</small>
         </label>
         {plus && (
           <label>
-            渡すPlusの期間（1人分）
+            Plusの期間（1人あたり）
             <select name="months" defaultValue={usesBalance ? 0 : PLUS_MONTHS[0]}>
-              <option value={0}>渡さない</option>
+              <option value={0}>なし</option>
               {PLUS_MONTHS.map((months) => (
                 <option key={months} value={months}>
                   {months}か月
@@ -89,9 +89,9 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
         )}
         {usesBalance && (
           <label>
-            渡す残高（1人分）
+            残高（1人あたり）
             <select name="yen" defaultValue={1_000}>
-              <option value={0}>渡さない</option>
+              <option value={0}>なし</option>
               {COUPON_YEN.map((yen) => (
                 <option key={yen} value={yen}>
                   {formatYen(yen)}
@@ -101,7 +101,7 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
           </label>
         )}
         <label>
-          使える人数
+          利用できる人数
           <input
             name="people"
             type="number"
@@ -113,7 +113,7 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
         </label>
         <Notice error={create.error} />
         <button type="submit" disabled={create.isPending}>
-          クーポンを作る
+          クーポンを作成
         </button>
       </form>
       {/* 「#」より後ろはサーバーに送られないので、アクセスログに残らない。 */}
@@ -122,7 +122,7 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
           <FreshLink key={fresh.id} link={accountUrl(`/coupon#${fresh.token}`)} />
           <p>
             コード <code>{fresh.token}</code>{' '}
-            だけを伝えて、アカウントの画面の「クーポン」に打ち込んでもらうこともできます。
+            だけを伝えて、アカウントの画面の「クーポン」に入力してもらうこともできます。
           </p>
         </>
       )}
@@ -130,7 +130,7 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
       <Notice error={revoke.error} />
       {coupons.data && coupons.data.length > 0 && (
         <section>
-          <h2>作ったクーポン</h2>
+          <h2>作成したクーポン</h2>
           <ul className="lines">
             {coupons.data.map((coupon) => (
               <CouponLine
@@ -154,7 +154,7 @@ interface CouponLineProps {
 }
 
 function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
-  const name = coupon.memo || `${formatDate(coupon.createdAt)}に作ったクーポン`;
+  const name = coupon.memo || `${formatDate(coupon.createdAt)}に作成したクーポン`;
   const state = describeState(coupon);
   return (
     <li>
@@ -162,12 +162,12 @@ function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
         <span className="body">
           {name}
           <small>
-            {describeGift(coupon)}。{coupon.people}人のうち{coupon.useCount}人が使いました。
-            {state ?? `${formatDate(coupon.expiresAt)}まで使えます。`}
+            {describeGift(coupon)}。{coupon.people}人中{coupon.useCount}人が利用しました。
+            {state ?? `${formatDate(coupon.expiresAt)}まで有効です。`}
           </small>
           {coupon.usedBy.length > 0 && (
             <small>
-              使った人：{coupon.usedBy.map(({ displayName }) => displayName).join('、')}
+              利用した人：{coupon.usedBy.map(({ displayName }) => displayName).join('、')}
             </small>
           )}
         </span>
@@ -194,7 +194,7 @@ const describeGift = ({ yen, months }: Coupon) =>
 
 /** もう使えないなら、その理由。 */
 function describeState({ isRevoked, useCount, people, expiresAt }: Coupon): string | null {
-  if (isRevoked) return '取り消しました。';
-  if (useCount >= people) return '使い終わりました。';
-  return new Date(expiresAt) <= new Date() ? '期限が過ぎました。' : null;
+  if (isRevoked) return '取り消し済みです。';
+  if (useCount >= people) return 'すべて利用済みです。';
+  return new Date(expiresAt) <= new Date() ? '有効期限が切れています。' : null;
 }

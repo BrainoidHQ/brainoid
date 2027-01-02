@@ -48,7 +48,7 @@ export async function publishNote(
 }
 
 const stopped = () =>
-  new AppError('forbidden', 'このノートの一般公開は、運営者が止めています。公開し直せません');
+  new AppError('forbidden', 'このノートの一般公開は、運営者が停止しています。再公開はできません');
 
 export async function unpublishNote(
   db: Database,

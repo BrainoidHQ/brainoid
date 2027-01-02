@@ -53,7 +53,7 @@ function Members({ project }: { project: ProjectSummary }) {
   });
   return (
     <section>
-      <h2>参加している人</h2>
+      <h2>参加者</h2>
       <Notice error={members.error} onRetry={() => members.refetch()} />
       <ul className="lines">
         {members.data?.map((member) => (
@@ -89,7 +89,7 @@ function MemberLine({ project, member }: { project: ProjectSummary; member: Memb
           {member.displayName}
           {/* 名前は、だれでも好きに付けられる。所有者には、確かめられた人かどうかがわかるようにする。 */}
           {(member.email || project.role === 'owner') && (
-            <small>{member.email ?? '確かめられたメールアドレスなし'}</small>
+            <small>{member.email ?? '確認済みのメールアドレスなし'}</small>
           )}
         </span>
         {member.role === 'owner' && <span className="meta">所有者</span>}
@@ -98,7 +98,7 @@ function MemberLine({ project, member }: { project: ProjectSummary; member: Memb
             <button
               type="button"
               className="quiet"
-              aria-label={`${member.displayName}を${member.role === 'owner' ? '所有者から外す' : '所有者にする'}`}
+              aria-label={`${member.displayName}さんを${member.role === 'owner' ? '所有者から外す' : '所有者にする'}`}
               disabled={changeRole.isPending}
               onClick={() => changeRole.mutate()}
             >
@@ -107,7 +107,7 @@ function MemberLine({ project, member }: { project: ProjectSummary; member: Memb
             <button
               type="button"
               className="quiet"
-              aria-label={`${member.displayName}を外す`}
+              aria-label={`${member.displayName}さんを外す`}
               onClick={() => setRemoving(true)}
             >
               外す
@@ -118,14 +118,14 @@ function MemberLine({ project, member }: { project: ProjectSummary; member: Memb
       <Notice error={changeRole.error} />
       {removing && (
         <Confirm
-          title={`${member.displayName}を外しますか？`}
+          title={`${member.displayName}さんをプロジェクトから外しますか？`}
           action="外す"
           pending={remove.isPending}
           error={remove.error}
           onConfirm={() => remove.mutate()}
           onClose={() => setRemoving(false)}
         >
-          このプロジェクトを開けなくなります。もう一度招待すれば、また参加できます。
+          このプロジェクトを開けなくなります。再度招待すれば、また参加できます。
         </Confirm>
       )}
     </li>
@@ -151,7 +151,7 @@ function Invites({ project }: { project: ProjectSummary }) {
   return (
     <section>
       <h2>招待リンク</h2>
-      <p>リンクを受け取った人は、7日の間、何人でも参加できます。</p>
+      <p>リンクの有効期限は7日間です。リンクを受け取った人は、何人でも参加できます。</p>
       {/* 「#」より後ろはサーバーに送られないので、アクセスログに残らない。 */}
       {fresh && <FreshLink key={fresh.id} link={`${location.origin}/invite#${fresh.token}`} />}
       <ul className="lines">
@@ -161,7 +161,7 @@ function Invites({ project }: { project: ProjectSummary }) {
               <span className="body">
                 {formatDate(invite.createdAt)}に{invite.createdByName}が作成
                 <small>
-                  {formatDate(invite.expiresAt)}まで使えます。{invite.useCount}人が参加しました
+                  {formatDate(invite.expiresAt)}まで有効です。{invite.useCount}人が参加しました
                 </small>
               </span>
               <button
@@ -178,7 +178,7 @@ function Invites({ project }: { project: ProjectSummary }) {
       </ul>
       <Notice error={invites.error ?? create.error ?? revoke.error} />
       <button type="button" disabled={create.isPending} onClick={() => create.mutate()}>
-        招待リンクを作る
+        招待リンクを作成
       </button>
     </section>
   );
@@ -198,24 +198,27 @@ function Ai({ project }: { project: ProjectSummary }) {
         <>
           <p>
             行に<code>@AI</code>
-            と書いてEnterを押すと、下に返事が来ます。聞いたとき{project.tidyBy ? 'に' : 'だけ'}
-            、そのノートと、つながっているノートの文章をAIに送ります。
+            と書いてEnterを押すと、下に返事が表示されます。質問したとき
+            {project.tidyBy ? 'に' : 'だけ'}
+            、そのノートと、つながっているノートの文章をAIに送信します。
           </p>
           <p>
-            ノートだけではわからないときは、Webも調べ、返事に出典を付けます。検索の言葉は、外の検索サービスに送られます。
+            ノートだけではわからないときはWebも検索し、返事に出典を付けます。検索キーワードは、外部の検索サービスに送信されます。
           </p>
           <p>
-            文字を選んで「AIで直す」を押すと、書き直し、要約、翻訳の案が出ます。選ぶまで、本文は変わりません。
+            文字を選択して「AIで直す」を押すと、書き直し、要約、翻訳の案が表示されます。案を採用するまで、本文は変わりません。
           </p>
           <p>
-            上の「AIに聞く」を押すと、ノートを開かなくても、プロジェクトの全体について聞けます。会話は、聞いた本人にだけ見えます。
+            上の「AIに聞く」を押すと、ノートを開かなくても、プロジェクト全体について質問できます。会話は質問した本人だけに表示されます。
           </p>
           <p>
-            タイトルの下の種類で「エージェント」を選び、本文に指示を書くと、そのとおりに働くエージェントになります。所有者が承認するまで動きません。承認したエージェントには、「@」のメンションでも頼めます。
+            タイトルの下の種類で「エージェント」を選び、本文に指示を書くと、そのとおりに動作するエージェントになります。所有者が承認するまで実行されません。承認したエージェントには、「@」のメンションでも依頼できます。
           </p>
           <p>
-            AIの費用は、聞いた人から引きます。エージェントが自動で動いた分は、承認した人から引きます。
-            <Link to={BALANCE_PATH}>{usesBalance() ? '自分の残高を見る' : '自分の残りを見る'}</Link>
+            AIの料金は、質問した人の負担になります。エージェントが自動で実行した分は、承認した人の負担になります。
+            <Link to={BALANCE_PATH}>
+              {usesBalance() ? '自分の残高を見る' : '自分の利用枠を見る'}
+            </Link>
           </p>
         </>
       ) : (
@@ -224,7 +227,7 @@ function Ai({ project }: { project: ProjectSummary }) {
       <Notice error={change.error} />
       {project.role === 'owner' && (
         <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
-          {project.ai ? 'AIを使わないようにする' : 'AIを使えるようにする'}
+          {project.ai ? 'AIを無効にする' : 'AIを有効にする'}
         </button>
       )}
     </section>
@@ -246,30 +249,30 @@ function Tidying({ project }: { project: ProjectSummary }) {
   });
   return (
     <section>
-      <h2>自動で整える</h2>
+      <h2>ノートの自動整理</h2>
       <p>
         {isOn
-          ? '書く手が2分止まると、AIがそのノートを読み、型、空いている欄、話題を入れます。'
-          : 'オンにすると、書く手が2分止まったときに、AIがそのノートを読み、型、空いている欄、話題を入れます。'}
-        本文と、人が書いた値は変わりません。AIが入れた値には「✦」が付き、ノートごとに1回で元に戻せます。
+          ? '入力が2分間止まると、AIがそのノートを読み、型、空の項目、話題を入力します。'
+          : 'オンにすると、入力が2分間止まったときに、AIがそのノートを読み、型、空の項目、話題を入力します。'}
+        本文と、人が入力した値は変わりません。AIが入力した値には「✦」が付き、ノートごとにまとめて元に戻せます。
       </p>
       <p>
-        書いたノートの文章を、聞かなくてもAIに送ることになります。一般公開しているノートは送りません。費用は、
-        {payer ? `オンにした${payer.displayName}` : 'オンにした人'}
-        {usesBalance() ? 'の残高から引きます。' : 'の分に入ります。'}
-        自動で動くAIの上限に達したら、休みます。
+        AIに質問しなくても、書いたノートの文章がAIに送信されます。一般公開中のノートは送信されません。料金は、
+        {payer ? `オンにした${payer.displayName}さん` : 'オンにした人'}
+        {usesBalance() ? 'の残高から差し引かれます。' : 'の利用枠から差し引かれます。'}
+        AIの自動実行の上限に達すると停止します。
       </p>
       <Notice error={change.error} />
       {project.role === 'owner' && (
         <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
-          {isOn ? '自動で整えるのをやめる' : '自動で整えるようにする'}
+          {isOn ? '自動整理をオフにする' : '自動整理をオンにする'}
         </button>
       )}
     </section>
   );
 }
 
-/** ClaudeやChatGPTなど、外のAIのアプリに読ませること。つなぐのは、Accountの画面で、1人ずつする。 */
+/** ClaudeやChatGPTなど、外部のAIのアプリに読ませること。つなぐのは、Accountの画面で、1人ずつする。 */
 function OutsideAi({ project }: { project: ProjectSummary }) {
   const queries = useQueryClient();
   const queryKey = ['projects', project.slug, 'connections'];
@@ -283,26 +286,26 @@ function OutsideAi({ project }: { project: ProjectSummary }) {
   });
   return (
     <section>
-      <h2>外のAI</h2>
+      <h2>外部のAIとの連携</h2>
       <p>
-        ClaudeやChatGPTなどから、このプロジェクトのノートを探して読めます。読まれた文章は、ほかの人が書いたものも、そのAIの会社に送られます。
-        <a href={accountUrl('/#connections')}>つなぎ方を見る</a>
+        ClaudeやChatGPTなどの外部のAIから、このプロジェクトのノートを検索して読めるようにします。読み取られた内容は、ほかの人が書いたものも含めて、そのAIの提供会社に送信されます。
+        <a href={accountUrl('/#connections')}>連携の方法を見る</a>
       </p>
       <p>
         {project.membersConnect
-          ? 'いまは、参加している人なら、だれでもつなげます。'
-          : 'いまは、所有者だけがつなげます。'}
+          ? '現在は、参加者全員が連携できます。'
+          : '現在は、所有者だけが連携できます。'}
       </p>
       <Notice error={connections.error} onRetry={() => connections.refetch()} />
       {connections.data && connections.data.length > 0 && (
-        <ul className="lines" aria-label="つないでいるアプリ">
+        <ul className="lines" aria-label="連携中のアプリ">
           {connections.data.map(({ id, appName, host, displayName, seenAt }) => (
             <li key={id}>
               <div className="line">
                 <span className="body">
-                  {displayName}の{appName}
+                  {displayName}さんの{appName}
                   <small>
-                    {host ?? 'コンピューターのアプリ'}。最後に使ったのは{formatTime(seenAt)}ごろ
+                    {host ?? 'パソコンのアプリ'}。最終利用：{formatTime(seenAt)}ごろ
                   </small>
                 </span>
               </div>
@@ -313,7 +316,7 @@ function OutsideAi({ project }: { project: ProjectSummary }) {
       <Notice error={change.error} />
       {project.role === 'owner' && (
         <button type="button" disabled={change.isPending} onClick={() => change.mutate()}>
-          {project.membersConnect ? '所有者だけがつなげるようにする' : '参加者もつなげるようにする'}
+          {project.membersConnect ? '所有者だけに許可する' : '参加者全員に許可する'}
         </button>
       )}
     </section>
@@ -354,7 +357,7 @@ function Names({ project }: { project: ProjectSummary }) {
           />
         </label>
         <label>
-          URLの名前
+          URL用の名前
           <input
             name="slug"
             defaultValue={project.slug}
@@ -364,7 +367,7 @@ function Names({ project }: { project: ProjectSummary }) {
             spellCheck={false}
             aria-describedby="slug-help"
           />
-          <small id="slug-help">変えても、前のURLから、このプロジェクトに着きます。</small>
+          <small id="slug-help">変更しても、以前のURLからこのプロジェクトを開けます。</small>
         </label>
         <Notice error={save.error} />
         <button type="submit" disabled={save.isPending}>
@@ -417,8 +420,8 @@ function Leaving({ project }: { project: ProjectSummary }) {
       )}
       {asking === 'delete' && (
         <Confirm title={`「${project.name}」を削除しますか？`} action="削除" {...shared}>
-          {project.memberCount > 1 && `参加している${project.memberCount}人全員が、`}
-          すぐに開けなくなります。30日以内なら、アカウントの画面から元に戻せます。
+          {project.memberCount > 1 && `参加者${project.memberCount}人全員が、`}
+          すぐに開けなくなります。30日以内であれば、プロジェクトの一覧から元に戻せます。
         </Confirm>
       )}
     </section>

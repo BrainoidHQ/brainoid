@@ -27,7 +27,7 @@ export const slugSchema = z
   .string()
   .regex(
     /^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$/,
-    'URLの名前は、半角の英小文字、数字、ハイフンで3〜32文字にしてください',
+    'URL用の名前は、半角の英小文字、数字、ハイフンで3〜32文字にしてください',
   );
 
 export const createProjectSchema = z.strictObject({ name: projectNameSchema });
@@ -35,9 +35,9 @@ export const updateProjectSchema = z
   .strictObject({
     name: projectNameSchema.optional(),
     slug: slugSchema.optional(),
-    /** このプロジェクトで、AIに聞けるようにするか。オフなら、外のAIからも読めない。 */
+    /** このプロジェクトで、AIに聞けるようにするか。オフなら、外部のAIからも読めない。 */
     ai: z.boolean().optional(),
-    /** 所有者でない参加者も、外のAIにつないでよいか。 */
+    /** 所有者でない参加者も、外部のAIにつないでよいか。 */
     membersConnect: z.boolean().optional(),
     /** 書いたノートを、AIが自動で整えるか。オンにした人の分から、費用を引く。 */
     tidies: z.boolean().optional(),
@@ -79,9 +79,9 @@ export const usernameSchema = z
   .refine(
     (name) =>
       !(/\p{Script=Latin}/u.test(name) && /[\p{Script=Cyrillic}\p{Script=Greek}]/u.test(name)),
-    'ユーザー名に、見分けにくい別の文字が混ざっています',
+    'ユーザー名に、見た目が似た別の文字が混ざっています',
   )
-  .refine((name) => !isAiName(name), 'この名前は、AIへのメンションに使っています');
+  .refine((name) => !isAiName(name), 'この名前は、AIへのメンションに使われています');
 export const updateAccountSchema = z.strictObject({ username: usernameSchema });
 
 /** 参加者の一覧や履歴に出る名前。ほかの人と重なってもよい。 */
@@ -92,11 +92,11 @@ export const updateProfileSchema: z.ZodType<ProfileUpdate> = z.strictObject({
     .min(1, '名前を入力してください')
     .max(50, '名前は50文字までです')
     // 並びを逆にする文字があると、隣の文字まで読めなくなる。
-    .regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u, '名前に、使えない文字が入っています')
-    .regex(/[\p{L}\p{N}\p{S}]/u, '名前には、文字か数字を入れてください')
+    .regex(/^[^\p{Cc}\p{Bidi_Control}]+$/u, '名前に使えない文字が含まれています')
+    .regex(/[\p{L}\p{N}\p{S}]/u, '名前には文字か数字を含めてください')
     .refine(
       (name) => ![AI_NAME, WITHDRAWN_NAME, NAMELESS].map(noteKey).includes(noteKey(name)),
-      'この名前は、履歴などで別の意味に使っています',
+      'この名前は、履歴などで別の意味に使われています',
     ),
   /** falseにすると、名前の1文字目を出す。 */
   usesPhoto: z.boolean(),
@@ -111,7 +111,7 @@ export interface ProjectSummary {
   memberCount: number;
   /** AIに聞けるようにしているか。所有者が切り替える。 */
   ai: boolean;
-  /** 所有者でない参加者も、外のAIにつないでよいか。 */
+  /** 所有者でない参加者も、外部のAIにつないでよいか。 */
   membersConnect: boolean;
   /** 書いたノートをAIが自動で整えるなら、費用を引かれる所有者。オフならnull。 */
   tidyBy: string | null;
@@ -131,7 +131,7 @@ export interface Member {
   joinedAt: string;
 }
 
-/** プロジェクトのノートを読める、外のアプリ。だれが何につないでいるかを、参加者みんなに見せる。 */
+/** プロジェクトのノートを読める、外部のアプリ。だれが何につないでいるかを、参加者みんなに見せる。 */
 export interface ProjectConnection {
   id: string;
   /** つないだ人。 */
@@ -204,7 +204,7 @@ export const STOP_REASON_MAX = 500;
 const stopReasonSchema = z
   .string()
   .trim()
-  .min(1, '止める理由を入力してください')
+  .min(1, '停止する理由を入力してください')
   .max(STOP_REASON_MAX, `理由は${STOP_REASON_MAX}文字までです`);
 /** 止められた本人に見せる。 */
 export const stopPersonSchema = z.strictObject({ reason: stopReasonSchema });
@@ -263,11 +263,11 @@ export const noteTitleSchema = z
       .regex(/^[^[\]]*$/, 'タイトルに [ と ] は使えません')
       .refine(
         (title) => !title.startsWith('/'),
-        'タイトルを「/」で始めることはできません。ほかのプロジェクトへのリンクと、見分けられなくなります',
+        'タイトルを「/」で始めることはできません。ほかのプロジェクトへのリンクと区別できなくなるためです',
       )
       .refine(
         (title) => title === ICON_SUFFIX || !title.endsWith(ICON_SUFFIX),
-        `タイトルを「${ICON_SUFFIX}」で終えることはできません。人のアイコンと、見分けられなくなります`,
+        `タイトルを「${ICON_SUFFIX}」で終えることはできません。ユーザーのアイコンと区別できなくなるためです`,
       )
       .refine((title) => !/^\.{1,2}$/.test(title), 'このタイトルは使えません'),
   );
@@ -555,7 +555,7 @@ export const rewriteOrderSchema = z.discriminatedUnion('action', [
   /** 自分の言葉で頼む。 */
   z.strictObject({
     action: z.literal('custom'),
-    request: z.string().trim().min(1, 'どう直すかを書いてください').max(REWRITE_REQUEST_MAX),
+    request: z.string().trim().min(1, '変更内容を入力してください').max(REWRITE_REQUEST_MAX),
   }),
 ]);
 export type RewriteOrder = z.infer<typeof rewriteOrderSchema>;
@@ -564,8 +564,8 @@ export const requestRewriteSchema = z.strictObject({
   order: rewriteOrderSchema,
   text: z
     .string()
-    .max(REWRITE_TEXT_MAX, '選んだ文章が長すぎます。短く分けて選んでください')
-    .refine((text) => text.trim() !== '', '直す文章を選んでください'),
+    .max(REWRITE_TEXT_MAX, '選択した文章が長すぎます。短く分けて選択してください')
+    .refine((text) => text.trim() !== '', '変更する文章を選択してください'),
   /** 1行の途中だけを選んだか。直した文章も、1行につなげて入れることになる。 */
   isPart: z.boolean(),
 });
@@ -590,7 +590,7 @@ export const chatQuestionSchema = z.strictObject({
   question: z
     .string()
     .trim()
-    .min(1, '聞きたいことを書いてください')
+    .min(1, '質問を入力してください')
     .max(CHAT_QUESTION_MAX, `質問は${CHAT_QUESTION_MAX}文字までです`),
 });
 
@@ -679,10 +679,10 @@ export interface Agent {
 
 /** 承認する人が見た文章を、そのまま送る。違う文章を承認してしまわないようにするため。 */
 export const approveAgentSchema = z.strictObject({
-  text: z.string().min(1, '頼みたいことを、本文に書いてください').max(200_000),
+  text: z.string().min(1, '依頼したい内容を本文に書いてください').max(200_000),
   webSearch: z.boolean(),
   fillsProperties: z.boolean(),
-  timeZone: z.string().max(64).refine(isTimeZone, '時刻の地域を読み取れません'),
+  timeZone: z.string().max(64).refine(isTimeZone, 'タイムゾーンを読み取れません'),
 });
 
 /** 承認するときに、エージェントに許すこと。 */

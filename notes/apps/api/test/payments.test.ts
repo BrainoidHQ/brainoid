@@ -149,9 +149,9 @@ describe('会費を申し込む', () => {
     // 特定商取引法が、最後の画面に求めるもの。
     const promised = params?.get('custom_text[submit][message]') ?? '';
     for (const part of [
-      '今日、680円（税込）',
+      '本日680円（税込）',
       '1か月ごと',
-      '目安で8,160円',
+      '目安は8,160円',
       '1GBから30GB',
       'いつでも解約',
       '返金はありません',
@@ -511,7 +511,12 @@ describe('AIの残高を買う', () => {
       cancel_url: `${PAGE}#balance`,
     });
     const promised = params?.get('custom_text[submit][message]') ?? '';
-    for (const part of ['1,000円を足します', '1回だけ', '期限はありません', 'カードに返します']) {
+    for (const part of [
+      '1,000円を追加します',
+      '今回限り',
+      '期限はありません',
+      'カードに返金します',
+    ]) {
       expect(promised).toContain(part);
     }
     expect((await balanceOf(alice)).bought).toBe(0);
@@ -761,7 +766,7 @@ describe('買った残高を返す', () => {
 });
 
 describe('Stripeからの知らせ', () => {
-  it('署名の合わないもの、古いものは、受け取らない。Notesの住所では答えない', async () => {
+  it('署名の合わないもの、古いものは、受け取らない。Notesのアドレスでは答えない', async () => {
     const subscription = await subscribe();
     const body = eventBody('v1.customer.subscription.updated', subscription.id);
     stripe.calls.length = 0;

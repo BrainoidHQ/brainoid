@@ -7,32 +7,33 @@ import { accountApi, noticeKey } from './api.ts';
 const NOTICES: Record<Kind, { message: string; to: string; action: string }> = {
   plusFailing: {
     message:
-      'Brainoid Plusの会費を、カードから引き落とせませんでした。このままだと、無料に戻ります。',
+      'Brainoid Plusの料金をカードから引き落とせませんでした。このままでは無料プランに戻ります。',
     to: PLUS_PATH,
-    action: '支払いを直す',
+    action: '支払い方法を確認',
   },
   low: {
     message:
-      'AIの残高が少なくなりました。自動で動くAIは休んでいます。ノートは、このまま書き続けられます。',
+      'AIの残高が少なくなったため、AIの自動実行を停止しています。ノートはこのまま書き続けられます。',
     to: BALANCE_PATH,
     action: '残高を見る',
   },
   auto: {
     message:
-      '自動で動くAIが、今月の上限に達したので、来月まで休みます。自分で頼むAIは、このまま使えます。',
+      'AIの自動実行が今月の上限に達したため、来月まで停止します。自分で使うAIは引き続き利用できます。',
     to: BALANCE_PATH,
     action: '上限を見る',
   },
   plusEnding: {
     message:
-      'Brainoid Plusが、もうすぐ終わります。終わると無料に戻り、新しく料金がかかることはありません。',
+      'Brainoid Plusの利用期間がまもなく終了します。終了後は無料プランに戻り、新たに料金がかかることはありません。',
     to: PLUS_PATH,
-    action: '終わる日を見る',
+    action: '終了日を見る',
   },
   plusEnded: {
-    message: 'Brainoid Plusが終わり、無料に戻りました。入れたファイルは、そのまま残っています。',
+    message:
+      'Brainoid Plusの利用期間が終了し、無料プランに戻りました。保存したファイルはそのまま残っています。',
     to: PLUS_PATH,
-    action: 'くわしく見る',
+    action: '詳しく見る',
   },
 };
 

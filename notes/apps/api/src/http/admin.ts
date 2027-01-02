@@ -80,14 +80,14 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
   const operating = createMiddleware<Env>(async (c, next) => {
     // 入口のログインはcookieなので、ほかのサイトの画面が呼んでも付いてくる。
     if (!isOwnPage(c, home)) {
-      throw new Suspicious('foreign-page', 'forbidden', 'この画面からは、この操作はできません');
+      throw new Suspicious('foreign-page', 'forbidden', 'この画面からこの操作はできません');
     }
     const email = c.get('email');
     if (!isAdmin({ email }, env)) {
       throw new Suspicious(
         'not-operator',
         'forbidden',
-        `${email}は、運営する人として登録されていません`,
+        `${email}は、運営者として登録されていません`,
       );
     }
     c.set('operatorId', (await findOperator(db, email)).id);
@@ -179,7 +179,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
   app.route('/api', api);
 
   if (env.WEB_DIST) {
-    // 決めていない住所で開くと、操作を断ることになる。決めた住所へ送る。
+    // 決めていないアドレスで開くと、操作を断ることになる。決めたアドレスへ送る。
     serveWeb(app, env.WEB_DIST, (c) =>
       new URL(c.req.url).host === home.host ? 'admin.html' : new URL(home.origin + c.req.path),
     );
@@ -189,6 +189,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
 
 function readPausable(c: Context): Pausable {
   const what = pausableSchema.safeParse(c.req.param('what'));
-  if (!what.success) throw new AppError('not_found', '止められるものの中に、これはありません');
+  if (!what.success)
+    throw new AppError('not_found', '停止できる機能の中に、指定されたものがありません');
   return what.data;
 }

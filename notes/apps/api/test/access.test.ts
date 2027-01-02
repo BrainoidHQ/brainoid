@@ -239,7 +239,7 @@ describe('所有者でなくされている途中に届いた、所有者だけ�
   const approval = { text: '働く', timeZone: 'Asia/Tokyo', ...permission };
   const acts: [string, Act][] = [
     ['一般公開する', ({ id }) => call(bob, 'PUT', `${root}/notes/${id}/publication`)],
-    ['公開をやめる', ({ id }) => call(bob, 'DELETE', `${root}/notes/${id}/publication`)],
+    ['公開を終了', ({ id }) => call(bob, 'DELETE', `${root}/notes/${id}/publication`)],
     ['招待を作る', () => call(bob, 'POST', `${root}/invites`)],
     ['プロジェクトの名前を変える', () => call(bob, 'PATCH', root, { name: '別の名前' })],
     ['プロジェクトを削除する', () => call(bob, 'DELETE', root)],

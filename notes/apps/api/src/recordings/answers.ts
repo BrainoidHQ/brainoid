@@ -41,7 +41,7 @@ export async function answerQuestion(
   else if (question.kind === 'title') {
     const title = noteTitleSchema.safeParse(answer);
     if (!title.success) {
-      throw new AppError('bad_request', title.error.issues[0]?.message ?? '名前を確かめてください');
+      throw new AppError('bad_request', title.error.issues[0]?.message ?? '名前を確認してください');
     }
     await renameNote(db, project, userId, noteId, title.data);
     await withAccess(db, project, userId, settle);
@@ -73,7 +73,7 @@ export async function nameSpeaker(
   await getNote(db, project, noteId);
   const person = readPerson(answer, await listPeople(db, project.id));
   if (!person) {
-    throw new AppError('bad_request', 'この人は、プロジェクトに参加していないようです');
+    throw new AppError('bad_request', 'この人はプロジェクトに参加していません');
   }
   await withAccess(db, project, userId, async (tx) => {
     const before = await findRecording(tx, noteId, recordingId);

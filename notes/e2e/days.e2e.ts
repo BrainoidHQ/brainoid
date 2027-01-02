@@ -23,7 +23,7 @@ test.afterEach(async () => {
   sync = null;
 });
 
-const menu = (page: Page) => page.getByRole('listbox', { name: '入れるもの' });
+const menu = (page: Page) => page.getByRole('listbox', { name: '挿入するもの' });
 
 test('今日のノートは、書くまで作られない', async ({ browser }) => {
   const { page, problems } = await start(browser);

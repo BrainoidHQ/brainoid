@@ -11,12 +11,12 @@ export const BROKEN_IMAGE = '画像を表示できません';
 export function describeImage(shown: Shown): string | null {
   switch (shown.state) {
     case 'sending':
-      if (shown.isFailed) return '画像を送れませんでした';
-      return `画像を送っています ${Math.floor(shown.progress * 100)}%`;
+      if (shown.isFailed) return '画像を送信できませんでした';
+      return `画像を送信しています ${Math.floor(shown.progress * 100)}%`;
     case 'uploading':
-      return '画像を送っている途中です';
+      return '画像の送信中です';
     case 'late':
-      return '画像が、まだ届いていません';
+      return '画像がまだ届いていません';
     case 'trashed':
       return 'ごみ箱に入っている画像です';
     case 'missing':

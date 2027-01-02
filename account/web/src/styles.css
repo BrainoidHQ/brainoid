@@ -32,7 +32,7 @@
   flex-basis: 100%;
 }
 
-/* 外のアプリに見せるプロジェクト。 */
+/* 外部のアプリに見せるプロジェクト。 */
 .choice {
   display: grid;
   gap: calc(var(--line) / 4);

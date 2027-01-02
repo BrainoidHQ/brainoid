@@ -115,7 +115,7 @@ async function changeMembership(
 
     const where = and(eq(projectMembers.projectId, id), eq(projectMembers.userId, targetId));
     const [target] = await tx.select().from(projectMembers).where(where);
-    if (!target) throw new AppError('not_found', 'この人は、プロジェクトに参加していません');
+    if (!target) throw new AppError('not_found', 'この人はプロジェクトに参加していません');
 
     await change(tx, where, project);
     await stopTidyingBy(tx, id, targetId);
@@ -127,7 +127,7 @@ async function changeMembership(
     if (!owners?.count) {
       throw new AppError(
         'last_owner',
-        '所有者が1人もいなくなります。先に、ほかの人を所有者にしてください',
+        '所有者が1人もいなくなります。先にほかの人を所有者にしてください',
       );
     }
     await publish(tx, { type: 'access', projectId: id });

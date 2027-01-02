@@ -92,10 +92,10 @@ export async function agentStatus(
 }
 
 const NOT_READY: Record<Exclude<AgentStatus, 'active'>, string> = {
-  new: 'は、まだ承認されていません。プロジェクトの所有者が承認すると、頼めるようになります',
-  changed: 'の指示が、承認されたあとに変わりました。プロジェクトの所有者が承認し直すと、頼めます',
-  orphaned: 'を承認した人が、もう所有者ではありません。いまの所有者が承認し直すと、頼めます',
-  stopped: 'は、止められています。プロジェクトの所有者が承認し直すと、頼めます',
+  new: 'は、まだ承認されていません。プロジェクトの所有者が承認すると、依頼できるようになります',
+  changed: 'の指示が、承認後に変更されました。プロジェクトの所有者が再度承認すると、依頼できます',
+  orphaned: 'を承認した人は、現在所有者ではありません。現在の所有者が再度承認すると、依頼できます',
+  stopped: 'は停止されています。プロジェクトの所有者が再度承認すると、依頼できます',
 };
 
 /** メンションで頼まれたエージェント。いま動かしてはいけないなら、その理由を例外で返す。 */
@@ -257,7 +257,7 @@ export async function approveAgent(
   if (note?.text !== input.text) {
     throw new AppError(
       'agent_changed',
-      '確かめている間に、指示が変わりました。もう一度読んでから、承認してください',
+      '確認している間に指示が変更されました。もう一度読んでから承認してください',
     );
   }
   const trigger = note.when === null ? null : parseTrigger(note.when);
@@ -342,7 +342,7 @@ export async function runAgentNow(
   const agent = await findAgent(deps.db, noteId);
   const status = await agentStatus(deps.db, agent, await readAgentNote(deps.db, noteId));
   if (!agent?.approvedBy || status !== 'active') {
-    throw new AppError('agent_changed', 'いまの指示は、まだ承認されていません');
+    throw new AppError('agent_changed', '現在の指示は、まだ承認されていません');
   }
   const run = await withAccess(deps.db, project, userId, async (tx, current) => {
     requireOwner(current);

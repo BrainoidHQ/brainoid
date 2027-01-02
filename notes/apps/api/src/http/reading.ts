@@ -29,7 +29,10 @@ export const readQuery = <T extends z.ZodType>(c: Context, schema: T): z.output<
 function check<T extends z.ZodType>(schema: T, value: unknown): z.output<T> {
   const result = schema.safeParse(value);
   if (result.success) return result.data;
-  throw new AppError('bad_request', result.error.issues[0]?.message ?? '入力を確かめてください');
+  throw new AppError(
+    'bad_request',
+    result.error.issues[0]?.message ?? '入力内容を確認してください',
+  );
 }
 
 export function readId(value: string): string {

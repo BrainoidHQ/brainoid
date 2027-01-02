@@ -58,7 +58,7 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
   await expect(page.locator('.asking')).toHaveCount(0);
   await expect(bar(page)).toContainText('AIに聞いています');
   await expect(bar(page)).toContainText('AIが書いています');
-  await expect(page.getByRole('list', { name: 'いま開いている人' })).toContainText('AI');
+  await expect(page.getByRole('list', { name: '閲覧中の人' })).toContainText('AI');
 
   // 返事を待たずに、そのまま次を書ける。
   await page.keyboard.type('返事を待つ間のメモ');
@@ -74,7 +74,7 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
   ]);
   await expect(lines(page).nth(3).locator('.bold')).toHaveText('2つ');
   await expect(bar(page)).toHaveCount(0);
-  await expect(page.getByRole('list', { name: 'いま開いている人' })).not.toContainText('AI');
+  await expect(page.getByRole('list', { name: '閲覧中の人' })).not.toContainText('AI');
 
   // アイコンや「参考」が入っても、行の高さは罫線からずれない。
   for (const n of [1, 2]) expect((await lines(page).nth(n).boundingBox())?.height).toBe(28);
@@ -82,7 +82,7 @@ test('「@AI」と書いてEnterを押すと、下に返事が来て、読んだ
   const icon = lines(page).nth(2).locator('.ref-icon');
   await expect(icon).toContainText('参考1件');
   await icon.click();
-  await expect(panel(page)).toContainText('この返事のために読んだノート');
+  await expect(panel(page)).toContainText('この返事の作成時に読んだノート');
   await expect(panel(page).getByRole('link')).toHaveText(['宮沢賢治']);
   await expectAccessible(page);
   await page.keyboard.press('Escape');
@@ -216,25 +216,25 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await typeQuestion(page, '長く教えて');
   await page.keyboard.press('Enter');
   await expect(lines(page).nth(1)).toContainText('代役');
-  await bar(page).getByRole('button', { name: '止める' }).click();
+  await bar(page).getByRole('button', { name: '停止' }).click();
   await expect(bar(page)).toHaveCount(0);
   const count = await lines(page).count();
   expect(count).toBeLessThan(20);
   await page.waitForTimeout(800);
   expect(await lines(page).count()).toBe(count);
   await lines(page).nth(1).locator('.ref-icon').click();
-  await expect(panel(page)).toContainText('途中で止めた返事です');
+  await expect(panel(page)).toContainText('途中で停止した返事です');
   await page.keyboard.press('Escape');
 
   await openNote(page, '失敗するノート');
   await typeQuestion(page, '失敗する？');
   await page.keyboard.press('Enter');
-  await expect(bar(page)).toContainText('混み合っていて');
+  await expect(bar(page)).toContainText('混み合っているため');
   await expectAccessible(page);
   await expect(lines(page)).toHaveCount(2);
   await bar(page).getByRole('button', { name: 'もう一度聞く' }).click();
   await expect(bar(page)).toContainText('AIに聞いています');
-  await expect(bar(page)).toContainText('混み合っていて');
+  await expect(bar(page)).toContainText('混み合っているため');
   await bar(page).getByRole('button', { name: '閉じる' }).click();
   await expect(bar(page)).toHaveCount(0);
 
@@ -246,7 +246,7 @@ test('止める、うまくいかない、もう一度聞く', async ({ browser 
   await page.goto('/projects/notes/settings');
   await page.getByRole('link', { name: '自分の残高を見る' }).click();
   await expect(page.locator('.amount')).toHaveText('0円');
-  await expect(page.getByText('残りは、自分で頼むAIに使えます')).toBeVisible();
+  await expect(page.getByText('残りの残高は、自分でAIを使うときに利用できます')).toBeVisible();
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });
@@ -277,7 +277,7 @@ test('続けて2つ聞いても、切れている間に聞いてやめても、�
   await page.keyboard.type('@AI切れている間の質問');
   await page.keyboard.press('Enter');
   await expect(bar(page)).toContainText('AIに聞いています');
-  await bar(page).getByRole('button', { name: '止める' }).click();
+  await bar(page).getByRole('button', { name: '停止' }).click();
   await expect(bar(page)).toHaveCount(0);
   await page.keyboard.type('別のことを書く');
   await context.setOffline(false);
@@ -346,7 +346,7 @@ test('AIを切ったプロジェクトでは、AIに関わるものが何も出�
   const { page, problems } = await start(browser);
   await page.goto('/projects/notes/settings');
   await expect(page.getByRole('link', { name: '自分の残高を見る' })).toBeVisible();
-  await page.getByRole('button', { name: 'AIを使わないようにする' }).click();
+  await page.getByRole('button', { name: 'AIを無効にする' }).click();
   await expect(page.getByText('AIを使わない設定になっています')).toBeVisible();
 
   await openNote(page, '問い');

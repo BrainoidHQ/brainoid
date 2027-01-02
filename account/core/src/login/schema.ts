@@ -40,7 +40,7 @@ const ofLogin = () =>
     .notNull()
     .references(() => logins.id, { onDelete: 'cascade' });
 
-/** 製品ごとのログイン。渡した製品の住所でしか使えない。 */
+/** 製品ごとのログイン。渡した製品のアドレスでしか使えない。 */
 export const sessions = account.table(
   'sessions',
   {

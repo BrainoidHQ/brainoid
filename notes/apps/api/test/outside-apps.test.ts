@@ -95,7 +95,7 @@ describe('つなぎ方の説明', () => {
     });
   });
 
-  it('ほかの製品の住所では答えない。知らない場所を聞かれても、画面は返さない', async () => {
+  it('ほかの製品のアドレスでは答えない。知らない場所を聞かれても、画面は返さない', async () => {
     for (const url of [
       `${URLS.account}/mcp`,
       `${URLS.account}/.well-known/oauth-protected-resource`,
@@ -448,7 +448,7 @@ describe('プロジェクトの画面', () => {
 });
 
 describe('使いすぎ', () => {
-  it('外のAIの分は、本人の画面とは別に数える', async () => {
+  it('外部のAIの分は、本人の画面とは別に数える', async () => {
     const api = startApi({ request: { burst: 3, perSecond: 0.001 } });
     const { access_token } = await connect(alice, [notes]);
     const ask = async () =>
@@ -470,7 +470,7 @@ describe('使いすぎ', () => {
 });
 
 describe('公式のMCPクライアント', () => {
-  it('住所を登録するだけで、許可をもらって、道具を使えるところまで進む', async () => {
+  it('アドレスを登録するだけで、許可をもらって、道具を使えるところまで進む', async () => {
     let asked: URL | null = null;
     const memory: Record<string, unknown> = {};
     const provider: OAuthClientProvider = {

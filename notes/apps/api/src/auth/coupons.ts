@@ -34,7 +34,7 @@ const unusable = () =>
   new Suspicious(
     'guessed-link',
     'coupon_invalid',
-    'このクーポンは使えません。期限が過ぎたか、もう使われています。コードが合っているかを確かめて、だめなら、くれた人に新しいものを頼んでください',
+    'このクーポンは利用できません。有効期限が切れているか、すでに使われています。コードが正しいか確認し、それでも利用できない場合は、渡してくれた人に新しいクーポンを依頼してください',
   );
 
 export async function showCoupon(db: Queryable, token: string): Promise<CouponPreview> {
@@ -67,13 +67,13 @@ export async function applyCoupon(
     if (used === 'tooLong') {
       throw new AppError(
         'coupon_too_long',
-        `Brainoid Plusを重ねられるのは、先の${PLUS_MONTHS_MAX}か月分までです。このクーポンは、まだ使っていません`,
+        `Brainoid Plusを延長できるのは、${PLUS_MONTHS_MAX}か月先までです。このクーポンは未使用のままです`,
       );
     }
     if (used === 'failing') {
       throw new AppError(
         'bad_request',
-        'Brainoid Plusの会費を、カードから引き落とせていません。先に、アカウントの画面で支払いの方法を直してください。このクーポンは、まだ使っていません',
+        'Brainoid Plusの料金をカードから引き落とせていません。先に、アカウントの画面で支払い方法を更新してください。このクーポンは未使用のままです',
       );
     }
     return used;
@@ -89,10 +89,10 @@ export async function makeCoupon(
   input: CreateCoupon,
 ): Promise<CreatedCoupon> {
   if (input.yen && !hasBalance(policyOf(env))) {
-    throw new AppError('bad_request', 'このサーバーは、AIの残高を使わないので、渡せません');
+    throw new AppError('bad_request', 'このサーバーではAIの残高を使わないため、付与できません');
   }
   if (input.months && env.STORAGE_GB_WITH_PLUS === undefined) {
-    throw new AppError('bad_request', 'このサーバーには、Brainoid Plusがないので、渡せません');
+    throw new AppError('bad_request', 'このサーバーにはBrainoid Plusがないため、付与できません');
   }
   return { ...(await createCoupon(db, userId, input)), usedBy: [] };
 }
@@ -119,5 +119,5 @@ export async function showCoupons(db: Queryable): Promise<Coupon[]> {
 
 export async function withdrawCoupon(db: Queryable, couponId: string): Promise<void> {
   if (await revokeCoupon(db, couponId)) return;
-  throw new AppError('not_found', 'このクーポンは、もう取り消されています');
+  throw new AppError('not_found', 'このクーポンは、すでに取り消されています');
 }

@@ -1,8 +1,8 @@
 import { z } from 'zod';
 
-/** 外のアプリ（ClaudeやChatGPTなど）につなぐことについて、APIと画面が共有する約束。 */
+/** 外部のアプリ（ClaudeやChatGPTなど）につなぐことについて、APIと画面が共有する約束。 */
 
-/** 外のアプリに渡せる権限。いまは、ノートを読むことだけ。 */
+/** 外部のアプリに渡せる権限。いまは、ノートを読むことだけ。 */
 export const READ_NOTES = 'notes:read';
 /** 1人がつないでおけるアプリの数。 */
 export const CONNECTIONS_MAX = 50;
@@ -14,7 +14,7 @@ export const CLIENT_ID_MAX = 4_000;
 const parameter = z.string().max(2_000).optional();
 
 /**
- * 外のアプリが、許可の画面を開くときに付けてくる頼み。だれでも作れるURLなので、
+ * 外部のアプリが、許可の画面を開くときに付けてくる頼み。だれでも作れるURLなので、
  * 画面はそのまま送り返すだけにして、正しいかどうかは、見せるときも許可するときも、サーバーが確かめる。
  */
 export const connectionRequestSchema = z.object({
@@ -30,8 +30,11 @@ export type ConnectionRequest = z.infer<typeof connectionRequestSchema>;
 
 const projectIdsSchema = z
   .array(z.uuid())
-  .min(1, '見せるプロジェクトを、1つは選んでください')
-  .max(CONNECTED_PROJECTS_MAX, `1つのアプリに見せられるのは、${CONNECTED_PROJECTS_MAX}個までです`);
+  .min(1, 'アクセスを許可するプロジェクトを1つ以上選んでください')
+  .max(
+    CONNECTED_PROJECTS_MAX,
+    `1つのアプリにアクセスを許可できるプロジェクトは${CONNECTED_PROJECTS_MAX}個までです`,
+  );
 export const askConnectionSchema = z.strictObject({ request: connectionRequestSchema });
 export const allowConnectionSchema = askConnectionSchema.extend({ projectIds: projectIdsSchema });
 export const changeConnectionSchema = z.strictObject({ projectIds: projectIdsSchema });
@@ -46,7 +49,7 @@ export interface ConnectingApp {
   company: string | null;
 }
 
-/** 外のアプリに見せるかを選ぶプロジェクト。 */
+/** 外部のアプリに見せるかを選ぶプロジェクト。 */
 export interface ConnectableProject {
   id: string;
   name: string;
@@ -81,6 +84,6 @@ export interface ConnectionList {
   connections: Connection[];
   /** 見せるかを選べるプロジェクト。 */
   projects: ConnectableProject[];
-  /** アプリに登録してもらう、入口の住所。 */
+  /** アプリに登録してもらう、入口のアドレス。 */
   address: string;
 }

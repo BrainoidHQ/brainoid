@@ -1,10 +1,10 @@
 import { LOGIN_FAILED } from '@brainoid/account/contract';
 
-/** ログインを選んだページ。ほかの住所へ行って戻るまで、このタブに覚えておく。 */
+/** ログインを選んだページ。ほかのアドレスへ行って戻るまで、このタブに覚えておく。 */
 const STORED = 'brainoid-signing-in';
 
 /**
- * ログインの前に呼ぶ。placeは、URLの住所より後ろ。
+ * ログインの前に呼ぶ。placeは、URLのアドレスより後ろ。
  * #より後ろはサーバーに送らないので、招待の合い言葉も、サーバーの記録に残らない。
  */
 export function rememberSigningIn(place: string): void {

@@ -28,7 +28,7 @@ export function Questions({ slug, noteId, recording, members }: QuestionsProps) 
   if (!questions.length) return null;
   return (
     <div className="questions">
-      <h2>わからなかったことがあります</h2>
+      <h2>確認したいことがあります</h2>
       <ul>
         {questions.map((question) => (
           <li key={question.id}>
@@ -70,12 +70,12 @@ function Ask({ slug, noteId, recordingId, question, members }: AskProps) {
       {question.kind === 'speaker' && (
         <>
           <legend>
-            「{question.quote}」と話したのは、だれですか？
+            「{question.quote}」と話したのはだれですか？
             <small>議事録の「{speakerLabel(question.speaker)}」</small>
           </legend>
           <PersonForm members={members} guess={question.guess} onChoose={give}>
             <button type="button" className="quiet" onClick={() => give(null)}>
-              決めない
+              指定しない
             </button>
           </PersonForm>
         </>
@@ -88,7 +88,7 @@ function Ask({ slug, noteId, recordingId, question, members }: AskProps) {
               この名前にする
             </button>
             <button type="button" className="quiet" onClick={() => give(null)}>
-              いまのままにする
+              今のままにする
             </button>
           </div>
         </>
@@ -104,7 +104,7 @@ function AskDay({ text, onAnswer }: { text: string; onAnswer(day: string | null)
   const [picked, setPicked] = useState(today);
   return (
     <>
-      <legend>「{plain(text)}」は、いつまでですか？</legend>
+      <legend>「{plain(text)}」の期限はいつですか？</legend>
       <div className="choices">
         {namedDays(today).map(({ name, day }) => (
           <button key={name} type="button" title={dayLabel(day)} onClick={() => onAnswer(day)}>
@@ -117,7 +117,7 @@ function AskDay({ text, onAnswer }: { text: string; onAnswer(day: string | null)
           </button>
         )}
         <button type="button" className="quiet" onClick={() => onAnswer(null)}>
-          決めない
+          指定しない
         </button>
       </div>
       {isPicking && (

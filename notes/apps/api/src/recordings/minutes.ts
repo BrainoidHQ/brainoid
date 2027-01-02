@@ -103,7 +103,9 @@ export async function makeMinutes(
         isStopped = true;
         abort.abort();
       })
-      .catch((err: unknown) => log.warn({ err, runId: run.id }, '生きていると知らせられません'));
+      .catch((err: unknown) =>
+        log.warn({ err, runId: run.id }, '処理中であることを通知できませんでした'),
+      );
   }, RENEW_INTERVAL_MS);
   const timeout = setTimeout(() => abort.abort(new TooLong()), TIME_LIMIT_MS);
   try {
@@ -167,7 +169,7 @@ export async function makeMinutes(
       return result({ status: 'failed' });
     }
     if (error instanceof ModelError) {
-      log.error({ err: error, runId: run.id }, '録音から議事録を作れませんでした');
+      log.error({ err: error, runId: run.id }, '録音から議事録を作成できませんでした');
       return result({ status: 'failed', problem: error.problem });
     }
     if (abort.signal.reason instanceof TooLong) {

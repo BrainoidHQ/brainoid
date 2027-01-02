@@ -64,7 +64,7 @@ test('「@」で人の名前を選ぶと、色のついた文字になる。名�
   await page.reload();
   const first = page.locator('.to-person').first();
   await expect(first.locator(':scope > :first-child')).toHaveText('@robert');
-  await expect(first).toHaveAttribute('title', '前の名前は@bob');
+  await expect(first).toHaveAttribute('title', '以前の名前は@bob');
   expect(await stored('会議')).toContain('@bob が調べる');
   expect([...problems, ...guest.problems]).toEqual([]);
 });
@@ -73,7 +73,9 @@ test('エージェントのノートの名前を変えると、メンション�
   const { page, problems } = await start(browser);
   await openNote(page, '調べもの係');
   await page.getByLabel('種類').selectOption('エージェント');
-  await expect(page.getByRole('region', { name: 'エージェント' })).toContainText('頼みたいことを');
+  await expect(page.getByRole('region', { name: 'エージェント' })).toContainText(
+    '依頼したい内容を',
+  );
   await body(page).click();
   await page.keyboard.type('本を探す');
   await expect.poll(() => stored('調べもの係')).toContain('本を探す');

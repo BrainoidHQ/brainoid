@@ -25,7 +25,7 @@ export async function viewAccount(
   personId: string,
 ): Promise<AiAccount> {
   const [person] = await db.select().from(accounts).where(eq(accounts.personId, personId));
-  if (!person) throw new Error('残高の持ち主がいません。先に openAccount を呼んでください');
+  if (!person) throw new Error('残高の所有者が見つかりません。先に openAccount を呼んでください');
   if (!hasBalance(policy)) {
     const { limit, used } = await allowanceOf(db, policy, person.marks);
     const { rows } = await db.execute<{ at: Date }>(sql`select ${nextMonth} as at`);

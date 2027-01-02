@@ -532,7 +532,7 @@ export class SyncServer {
 
   private tell(message: BusMessage): void {
     const told = publish(this.database.db, message)
-      .catch((err: unknown) => log.warn({ err }, 'ほかのサーバーに知らせられませんでした'))
+      .catch((err: unknown) => log.warn({ err }, 'ほかのサーバーに通知できませんでした'))
       .finally(() => this.telling.delete(told));
     this.telling.add(told);
   }
@@ -610,7 +610,7 @@ export class SyncServer {
         );
       for (const { id } of rows) this.rooms.get(id)?.broadcast({ type: 'related-changed' });
     } catch (err) {
-      log.warn({ err }, '関連ノートが変わったことを伝えられませんでした');
+      log.warn({ err }, '関連ノートの変更を通知できませんでした');
     }
   }
 
@@ -648,7 +648,7 @@ export class SyncServer {
           else if (isClosed) ws.close(CLOSE.tryAgain);
           else if (!allowed) ws.close(CLOSE.gone);
         } catch (err) {
-          log.error({ err, noteId }, '権限を確かめられないので、つなぎ直してもらいます');
+          log.error({ err, noteId }, '権限を確認できないため、再接続を求めます');
           ws.close(CLOSE.tryAgain);
         }
       }),
@@ -690,7 +690,7 @@ export class SyncServer {
         void room.catchUp(lastSeq);
       }
     } catch (err) {
-      log.error({ err }, 'ほかのサーバーの更新を確かめられませんでした');
+      log.error({ err }, 'ほかのサーバーの更新を確認できませんでした');
     }
   }
 
@@ -722,7 +722,7 @@ export class SyncServer {
     }
     await this.catchingUp
       .run(new Date(Date.now() - SWEEP_INTERVAL_MS))
-      .catch((err: unknown) => log.error({ err }, '反映の遅れを調べられませんでした'));
+      .catch((err: unknown) => log.error({ err }, '未反映の更新を確認できませんでした'));
     await this.rewriteLinks();
   }
 
@@ -739,12 +739,12 @@ export class SyncServer {
           if (this.stopping) return;
           await indexNote(db, noteId).catch((err: unknown) => {
             failed.add(noteId);
-            log.error({ err, noteId }, '検索の写しを作り直せませんでした');
+            log.error({ err, noteId }, '検索用のデータを再作成できませんでした');
           });
         }
       }
     } catch (err) {
-      log.error({ err }, '検索の写しを作り直す途中で止まりました');
+      log.error({ err }, '検索用のデータの再作成が途中で止まりました');
     }
   }
 

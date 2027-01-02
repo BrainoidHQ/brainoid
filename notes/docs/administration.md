@@ -47,7 +47,7 @@ If you receive a report, for example about a copyright violation, open "Public n
 
 - **The page becomes unreadable right away, and owners cannot publish it again.** Members can still read and edit the note in the project. This does not prevent someone from copying the text to another note and publishing that. If you find such a copy, stop it too.
 - **Administrators see only what is public.** For a private note, the answer is the same as for a missing one, so a note that its owner has already unpublished cannot be stopped. While a publication is stopped, only the owners' contact details and the URL from the time of the stop are shown, so that you can hear their side.
-- **A reason is required.** Every member can read it from the notice above the note (`公開を止められています`).
+- **A reason is required.** Every member can read it from the notice above the note (`公開が停止されています`).
 - **Lifting the stop does not publish the note again.** The owners decide that.
 - **The record outlives the note and the project.** `publication_stops` keeps the reason, when and by whom the publication was stopped, and when the stop was lifted. The URL contains the title, so it is kept in `stopped_urls` and deleted together with the note.
 
@@ -67,9 +67,9 @@ If `TERMS` contains a list of versions, people must accept your terms of service
 
 People sign in at Brainoid Account, which has its own address and is shared by Brainoid products. [Products and signing in](architecture.md#products-and-signing-in) explains how it works. They sign in with Google. You can also offer GitHub, as described in [Add GitHub sign-in](setup-google-cloud.md#add-github-sign-in). `SIGN_IN_PROVIDERS` lists the services in use, and the server refuses all others (`apps/api/src/auth/verify.ts`).
 
-- **Only verified email addresses count.** Google confirms that an address belongs to the person. Identity Platform treats addresses from GitHub as unverified, so Notes does not store them. They never match `ALLOWED_EMAILS` or `ADMIN_EMAILS`, and the screens for owners and administrators say that there is no verified address (`確かめられたメールアドレスなし`).
+- **Only verified email addresses count.** Google confirms that an address belongs to the person. Identity Platform treats addresses from GitHub as unverified, so Notes does not store them. They never match `ALLOWED_EMAILS` or `ADMIN_EMAILS`, and the screens for owners and administrators say that there is no verified address (`確認済みのメールアドレスなし`).
 - **Accounts are never merged silently.** If the address of a GitHub account already belongs to someone who signed in with Google, the person is asked to sign in with Google first. After that, both ways open the same account.
-- **People choose their own ways to sign in.** On the account page, under "Ways to sign in" (`ログインの方法`), they can add a service or remove one. The last one cannot be removed. Adding Google also gives an account that started with GitHub a verified address.
+- **People choose their own ways to sign in.** On the account page, under "Ways to sign in" (`ログイン方法`), they can add a service or remove one. The last one cannot be removed. Adding Google also gives an account that started with GitHub a verified address.
 - **The name and photo start with those of the service, and people can change them.** They are copied once, when the person registers. After that, the person edits the name and decides whether to show the photo under "Name and photo" (`名前と写真`) on the account page. Changes made at the service are not copied.
 - **People can see where they are signed in.** The account page lists the browsers under "Signed-in devices" (`ログインしている端末`) and can sign any of them out. Open pages there close at once. Signing out in one product signs that browser out of every product.
 - **Two registered accounts cannot be combined.** A person who signed up twice has to choose one, share its projects with an invitation, and delete the other.
@@ -199,15 +199,15 @@ If someone causes trouble by using too much even within the limits, people in `A
 - **Administrators see only the name, verified email address, balance, and amounts used.** What the person wrote and which projects they are in are not shown. Search terms can be email addresses, so they are kept out of the URL and therefore out of access logs.
 - **An administrator cannot be suspended.** Remove them from `ADMIN_EMAILS` first. Who suspended whom, who lifted it, and when are logged by ID only.
 
-**Someone who keeps hitting the limits is suspended automatically.** After being refused in 60 different minutes of one day, in Japan time, a person is suspended for 24 hours (`apps/api/src/guard/suspending.ts`). You get an alert, and "People" shows when it ends. Select `元に戻す` to end it now, or `止め続ける` to keep it. At most three people a day are suspended this way, because more than that usually means that the refusals are our own fault. Calls from [other AI apps](outside-ai.md) do not count, because the person cannot see what an app does. Card payments continue unless you select `止め続ける`. Administrators are never suspended.
+**Someone who keeps hitting the limits is suspended automatically.** After being refused in 60 different minutes of one day, in Japan time, a person is suspended for 24 hours (`apps/api/src/guard/suspending.ts`). You get an alert, and "People" shows when it ends. Select `再開` to end it now, or `停止し続ける` to keep it. At most three people a day are suspended this way, because more than that usually means that the refusals are our own fault. Calls from [other AI apps](outside-ai.md) do not count, because the person cannot see what an app does. Card payments continue unless you select `停止し続ける`. Administrators are never suspended.
 
 If a suspended person asks for what they wrote, lift the suspension, let them export it from the project settings, and suspend them again. Do the same if they ask to delete their account.
 
 ## Emergency
 
-"Emergency" (`緊急を開く`) on the [admin site](#admin-site) stops one part of every product at a time: AI, [other AI apps](outside-ai.md), new sign-ups, card payments, adding files, public notes, or the whole service. It can also sign everyone out, which disconnects other AI apps too. It needs no deployment and takes effect in a few seconds (`apps/api/src/guard/`).
+"Emergency" (`緊急ページを開く`) on the [admin site](#admin-site) stops one part of every product at a time: AI, [other AI apps](outside-ai.md), new sign-ups, card payments, adding files, public notes, or the whole service. It can also sign everyone out, which disconnects other AI apps too. It needs no deployment and takes effect in a few seconds (`apps/api/src/guard/`).
 
-- **Nothing is deleted.** Select `元に戻す` to undo a stop. Only signing everyone out cannot be undone, and people can sign in again right away.
+- **Nothing is deleted.** Select `再開` to undo a stop. Only signing everyone out cannot be undone, and people can sign in again right away.
 - **Text being written is not lost.** It stays in each browser and is sent after the stop ends.
 - **Every action sends an alert.** If you did not do it, someone else is using an administrator account.
 

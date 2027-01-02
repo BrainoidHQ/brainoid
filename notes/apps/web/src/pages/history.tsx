@@ -91,8 +91,8 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
 function describeOrigin({ createdAt, ...origin }: NoteOrigin): string {
   const day = formatDay(createdAt);
   if (origin.by === 'import') return `${origin.name}が取り込みました（作成日：${day}）`;
-  if (origin.by === 'person') return `${day}に、${origin.name}が作りました`;
+  if (origin.by === 'person') return `${day}に、${origin.name}が作成しました`;
   return origin.name
-    ? `${day}に、エージェントの「${origin.name}」が作りました`
-    : `${day}に、エージェントが作りました`;
+    ? `${day}に、エージェントの「${origin.name}」が作成しました`
+    : `${day}に、エージェントが作成しました`;
 }

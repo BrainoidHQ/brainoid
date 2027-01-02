@@ -75,7 +75,7 @@ export function respondWithError(c: Context, error: unknown, who?: string): Resp
     ? error
     : new AppError(
         'internal',
-        'サーバーで問題が起きました。少し待ってから、もう一度試してください',
+        'サーバーで問題が発生しました。しばらく待ってから、もう一度試してください',
       );
   const body: ErrorBody = { error: { code: shown.code, message: shown.message } };
   if (shown.retryAfterMs !== undefined) {
@@ -89,7 +89,7 @@ export const projectNotFound = () =>
   new Suspicious(
     'prowling',
     'not_found',
-    'プロジェクトが見つかりません。URLか、参加しているかを確かめてください',
+    'プロジェクトが見つかりません。URLが正しいか、プロジェクトに参加しているかを確認してください',
   );
 
 export const noteNotFound = () =>

@@ -185,7 +185,7 @@ export async function exportProject(
     onEnd();
     throw new AppError(
       'too_large',
-      '画像が多すぎて、1つのzipにできません。いらない画像をごみ箱に入れてから、もう一度試してください',
+      '画像が多すぎるため、1つのzipにまとめられません。不要な画像をごみ箱に入れてから、もう一度試してください',
     );
   }
   const pathOf = new Map(images.map(({ file, path }) => [file.id, path]));

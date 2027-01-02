@@ -35,25 +35,25 @@ export function CouponPage() {
   if (apply.data) {
     const { yen, months, balanceYen, plus } = apply.data;
     const added = [
-      months > 0 && `Brainoid Plusが${months}か月`,
-      yen > 0 && `AIの残高が${formatYen(yen)}`,
+      months > 0 && `Brainoid Plusが${months}か月分`,
+      yen > 0 && `AIの残高が${formatYen(yen)}分`,
     ];
     return (
       <main className="door">
         <title>クーポン | Brainoid Account</title>
-        <h1>{added.filter(Boolean).join('、')}増えました</h1>
+        <h1>{added.filter(Boolean).join('、')}追加されました</h1>
         {months > 0 && (
           <p>
-            {plus.endsAt && `Brainoid Plusは、${formatDay(plus.endsAt)}まで使えます。`}
+            {plus.endsAt && `Brainoid Plusは${formatDay(plus.endsAt)}まで利用できます。`}
             {plus.payment?.state === 'renewing' &&
-              `会費の次の引き落としは、${formatDay(plus.payment.at)}になりました。それまでは、お金はかかりません。`}
-            画像や録音を、{getPlus()?.gb}GBまで入れられます。
+              `次回の引き落とし日は${formatDay(plus.payment.at)}になりました。それまで料金はかかりません。`}
+            画像や録音を{getPlus()?.gb}GBまで保存できます。
           </p>
         )}
         {yen > 0 && (
           <p>
-            残高は{formatYen(Math.floor(balanceYen))}です。もらった分は、{GIVEN_MONTHS}
-            か月の間、使えます。いくら使ったかは、アカウントの画面で見られます。
+            残高は{formatYen(Math.floor(balanceYen))}です。クーポンで受け取った残高の有効期限は
+            {GIVEN_MONTHS}か月です。利用額はアカウントの画面で確認できます。
           </p>
         )}
         <a className="button primary" href={notesUrl()}>
@@ -66,16 +66,14 @@ export function CouponPage() {
     return (
       <main className="door">
         <title>クーポン | Brainoid Account</title>
-        <h1>クーポンを使えません</h1>
+        <h1>クーポンを利用できません</h1>
         {coupon.error ? (
           <Notice error={coupon.error} />
         ) : (
-          <p>
-            リンクの一部が欠けています。送られてきたリンクを、最後までコピーして開いてください。
-          </p>
+          <p>リンクの一部が欠けています。受け取ったリンク全体をコピーして開いてください。</p>
         )}
         {person ? (
-          <Link to="/account">アカウントの画面で、コードを入れ直す</Link>
+          <Link to="/account">アカウントの画面でコードを入力し直す</Link>
         ) : (
           <a href={notesUrl()}>Brainoid Notesを開く</a>
         )}
@@ -92,19 +90,19 @@ export function CouponPage() {
   return (
     <main className="door">
       <title>クーポン | Brainoid Account</title>
-      <h1>{given.filter(Boolean).join('と、')}のクーポン</h1>
+      <h1>{given.filter(Boolean).join('と')}のクーポン</h1>
       <p>
         Brainoid
-        Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は要りません。もらった分を使い終わっても、新しく料金がかかることはありません。
+        Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は不要です。クーポンの分を使い切っても、料金が発生することはありません。
       </p>
       {months > 0 && (
         <p>
-          Brainoid Plusの間は、画像や録音を{getPlus()?.gb}
-          GBまで入れられます。もう使っていれば、いまの終わりから{months}
-          か月延びます。会費を払っていれば、次の引き落としが、同じだけ先になります。
+          Brainoid Plusの期間中は、画像や録音を{getPlus()?.gb}
+          GBまで保存できます。すでに利用中の場合は、利用期間が{months}
+          か月延長されます。カードで支払っている場合は、次回の引き落とし日も同じ期間だけ先に延びます。
         </p>
       )}
-      <p>{formatDay(expiresAt)}までに使い始めてください。</p>
+      <p>有効期限は{formatDay(expiresAt)}です。</p>
       {person ? (
         <>
           <button
@@ -117,8 +115,8 @@ export function CouponPage() {
           </button>
           <AgreementNote action="クーポンを使う" />
           <p className="aside">
-            {describePerson(person)}で使います。
-            <SignOutButton className="quiet">別のアカウントにする</SignOutButton>
+            {describePerson(person)}で利用します。
+            <SignOutButton className="quiet">別のアカウントを使う</SignOutButton>
           </p>
           <Notice error={apply.error} />
         </>

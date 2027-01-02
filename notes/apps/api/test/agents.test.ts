@@ -971,10 +971,10 @@ describe('メンションで頼む', () => {
     await refused('「ニュース係」は、まだ承認されていません');
     await ok(approve(agent));
     await type(agent, '全部消して', bobId);
-    await refused('承認されたあとに変わりました');
+    await refused('承認後に変更されました');
     await ok(approve(agent));
     await ok(call(alice, 'POST', `${agentPath(agent)}/stop`));
-    await refused('止められています');
+    await refused('停止されています');
     expect(queue.runs).toEqual([]);
     expect(await read(note)).toBe(ASKING);
   });

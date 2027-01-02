@@ -181,7 +181,7 @@ export async function openNote(page: Page, title: string): Promise<void> {
 /** 友達を招待して、同じプロジェクトに入ってもらう。 */
 export async function invite(browser: Browser, host: Page): Promise<Visitor> {
   await host.goto('/projects/notes/settings');
-  await host.getByRole('button', { name: '招待リンクを作る' }).click();
+  await host.getByRole('button', { name: '招待リンクを作成' }).click();
   const link = await host.getByLabel('このリンクを送ってください').inputValue();
   const guest = await openAs(browser);
   await guest.page.goto(link);

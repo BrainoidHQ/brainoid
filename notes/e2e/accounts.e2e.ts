@@ -47,7 +47,7 @@ test('ほかのタブで別の人に入れ替わったら、前の人が頼ん�
     });
   });
   await page.goto('/projects/notes/settings');
-  await page.getByLabel('ファイルを選んで取り込む').setInputFiles({
+  await page.getByLabel('ファイルを選択して取り込む').setInputFiles({
     name: '前の人のメモ.md',
     mimeType: 'text/markdown',
     buffer: Buffer.from('前の人だけのもの'),

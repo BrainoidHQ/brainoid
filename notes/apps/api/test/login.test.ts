@@ -33,7 +33,7 @@ const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1';
 const seconds = (ago: number) => Math.floor(Date.now() / 1000) - ago;
 
-/** cookieを住所ごとに分けて持ち、送られた先へ進む、本物のブラウザの代わり。 */
+/** cookieをアドレスごとに分けて持ち、送られた先へ進む、本物のブラウザの代わり。 */
 class Browser {
   readonly cookies = new Map<string, Map<string, string>>();
   /** いま見ている画面が、だれのものか。 */
@@ -150,7 +150,7 @@ describe('1つのログインで、どの製品にも入る', () => {
     expect((await browser.post('account', '/session')).status).toBe(200);
   });
 
-  it('cookieは、画面のプログラムから読めず、その住所だけで使われる', async () => {
+  it('cookieは、画面のプログラムから読めず、そのアドレスだけで使われる', async () => {
     const browser = new Browser();
     await browser.signIn(alice);
     const { headers } = await browser.signIn(alice);
@@ -267,7 +267,7 @@ describe('ログインの途中を、横から使わせない', () => {
     }
   });
 
-  it('ほかの住所の画面からは呼べない。ほかの製品の画面からも呼べない', async () => {
+  it('ほかのアドレスの画面からは呼べない。ほかの製品の画面からも呼べない', async () => {
     const browser = new Browser();
     await browser.enter(alice);
     await browser.post('notes', '/session');
@@ -338,7 +338,7 @@ describe('ログインの途中を、横から使わせない', () => {
     }
   });
 
-  it('決めていない住所では、動いているかだけを答える', async () => {
+  it('決めていないアドレスでは、動いているかだけを答える', async () => {
     const ask = async (path: string) => (await rawRequest(`https://x.run.app/api${path}`)).status;
     expect([await ask('/health'), await ask('/ready'), await ask('/config')]).toEqual([
       200, 200, 404,

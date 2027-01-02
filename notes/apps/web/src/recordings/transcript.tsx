@@ -58,14 +58,14 @@ export function TranscriptDialog(props: TranscriptDialogProps) {
   return (
     <dialog ref={dialog} className="transcript" aria-labelledby={titleId} onClose={onClose}>
       <header>
-        <h2 id={titleId}>元の会話</h2>
+        <h2 id={titleId}>文字起こし</h2>
         <button type="button" onClick={() => dialog.current?.close()}>
           閉じる
         </button>
       </header>
       <p className="about">
         {formatTime(recording.startedAt)}、{formatLength(recording.seconds)}
-        。AIが文字にしたもので、聞き違いがあります。
+        。AIによる文字起こしのため、聞き間違いが含まれることがあります。
       </p>
       {hasAudio && (
         // biome-ignore lint/a11y/useMediaCaption: 話している言葉は、すぐ下に並べている
@@ -97,7 +97,7 @@ export function TranscriptDialog(props: TranscriptDialogProps) {
                 <button
                   type="button"
                   className="quiet at"
-                  aria-label={`${formatPosition(at)}から聞く`}
+                  aria-label={`${formatPosition(at)}から再生`}
                   onClick={() => listenFrom(at)}
                 >
                   {formatPosition(at)}
@@ -117,14 +117,14 @@ export function TranscriptDialog(props: TranscriptDialogProps) {
                 </button>
                 {naming === utterance && (
                   <fieldset disabled={name.isPending}>
-                    <legend>「{label}」は、だれですか？</legend>
+                    <legend>「{label}」はだれですか？</legend>
                     <PersonForm
                       members={members}
                       guess={null}
                       onChoose={(who) => name.mutate({ speaker, who })}
                     >
                       <button type="button" className="quiet" onClick={() => setNaming(null)}>
-                        やめる
+                        キャンセル
                       </button>
                     </PersonForm>
                   </fieldset>

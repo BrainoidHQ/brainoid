@@ -15,19 +15,19 @@ export function HomePage({ usesBalance }: { usesBalance: boolean }) {
       <section>
         <h2>緊急</h2>
         <p>
-          問題が起きたときに、機能を1つずつ止めたり、全員をログアウトさせたりできます。
-          <Link to={EMERGENCY_PATH}>緊急を開く</Link>
+          問題が起きたときに、機能を個別に停止したり、全員をログアウトさせたりできます。
+          <Link to={EMERGENCY_PATH}>緊急ページを開く</Link>
         </p>
       </section>
       <section>
         <h2>Brainoid Account</h2>
         <p>
-          多く使っている人を確かめて、利用を止められます。
+          利用の多い人を確認し、利用を停止できます。
           <Link to={PEOPLE_PATH}>利用者を開く</Link>
         </p>
         {(usesBalance || getPlus()) && (
           <p>
-            AIの残高や、Brainoid Plusの無料期間をもらえるクーポンを作って、人に渡せます。
+            AIの残高やBrainoid Plusの無料期間を付与するクーポンを作成できます。
             <Link to={COUPONS_PATH}>クーポンを開く</Link>
           </p>
         )}
@@ -36,7 +36,7 @@ export function HomePage({ usesBalance }: { usesBalance: boolean }) {
       <section>
         <h2>Brainoid Notes</h2>
         <p>
-          問題のあるノートの一般公開を止められます。
+          問題のあるノートの一般公開を停止できます。
           <Link to={PUBLICATIONS_PATH}>公開ノートを開く</Link>
         </p>
       </section>
@@ -51,8 +51,8 @@ function Unused() {
     <>
       {unused.data && unused.data.yen > 0 && (
         <p>
-          買って、まだ使われていないAIの残高は、全員で{formatYen(unused.data.yen)}
-          です。3月末か9月末に1,000万円を超えていたら、2か月以内に、財務局への届け出が要ります。
+          購入されたAIの残高のうち、未使用分は全員で{formatYen(unused.data.yen)}
+          です。3月末または9月末に1,000万円を超えている場合は、2か月以内に財務局への届け出が必要です。
         </p>
       )}
       <Notice error={unused.error} onRetry={() => unused.refetch()} />

@@ -6,7 +6,7 @@ import { createToken, hashToken } from '../tokens.ts';
 import { accessTokens, connectionCodes, connections, refreshTokens } from './schema.ts';
 
 /**
- * 本人が許可した、外のアプリとのつながり。決まりはOAuth 2.1に合わせてある。
+ * 本人が許可した、外部のアプリとの連携。決まりはOAuth 2.1に合わせてある。
  *
  * アプリに渡すのは、中身のない、推測できない文字だけ。使うたびにここを見るので、
  * 本人が切れば、次に呼ばれたときから効く。ログインとは別のもので、ログアウトしても、つながりは残る。
@@ -80,7 +80,7 @@ export async function allowApp(
       .insert(connections)
       .values(facts)
       .returning({ id: connections.id });
-    if (!connection) throw new Error('アプリをつなげませんでした');
+    if (!connection) throw new Error('アプリと連携できませんでした');
     const code = createToken();
     await tx.insert(connectionCodes).values({
       codeHash: hashToken(code),

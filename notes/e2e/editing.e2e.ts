@@ -23,9 +23,9 @@ test.afterEach(async () => {
   sync = null;
 });
 
-const bar = (page: Page) => page.getByRole('toolbar', { name: '選んだ文字' });
+const bar = (page: Page) => page.getByRole('toolbar', { name: '選択した文字' });
 const press = (page: Page, name: string) => bar(page).getByRole('button', { name }).click();
-const menu = (page: Page) => page.getByRole('listbox', { name: '入れるもの' });
+const menu = (page: Page) => page.getByRole('listbox', { name: '挿入するもの' });
 
 test('文字を選ぶとボタンが出て、書式と行の形を変えられる', async ({ browser }) => {
   const { page, problems } = await start(browser);
@@ -87,7 +87,7 @@ test('「/」の一覧から、行の形やリンクを入れる', async ({ brow
   await openNote(page, '一覧');
   await body(page).click();
   await page.keyboard.type('/');
-  await expect(menu(page).getByRole('option').first()).toHaveText('箇条書き- と空白');
+  await expect(menu(page).getByRole('option').first()).toHaveText('箇条書き- とスペース');
   await expectAccessible(page);
   await page.keyboard.type('いんよう');
   await expect(menu(page).getByRole('option')).toHaveCount(1);
@@ -123,7 +123,7 @@ test('「/」の一覧から、行の形やリンクを入れる', async ({ brow
 test('空の行の「＋」からも、同じ一覧が開く', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await openNote(page, '案内');
-  const add = page.getByRole('button', { name: '見出しや表などを入れる' });
+  const add = page.getByRole('button', { name: '見出しや表などを挿入' });
   await expect(page.getByText('入力するか、「/」で見出しや表を追加')).toBeVisible();
   await expectAccessible(page);
   await add.click();
@@ -144,7 +144,7 @@ test('最初のプロジェクトに、書き換えて試せる使い方のノ�
   await page.getByLabel('新しいプロジェクトの名前').fill('Notes');
   await page.keyboard.press('Enter');
   await page.getByRole('link', { name: /はじめに/ }).click();
-  await expect(page.locator('.text h2').first()).toHaveText('まず、書いてみる');
+  await expect(page.locator('.text h2').first()).toHaveText('まずは書いてみる');
   await expectAccessible(page);
   await page.locator('.text > p:not(:has(span))').first().click();
   await page.keyboard.type('/');

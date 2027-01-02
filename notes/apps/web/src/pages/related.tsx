@@ -110,7 +110,7 @@ function Shared({ slug, group }: { slug: string; group: SharedTarget }) {
       <NoteLines slug={slug} notes={group.notes} />
       {rest > 0 && (
         <Link className="rest" to={notePath(slug, group.title)}>
-          「{group.title}」で、残りの{rest}件も見る
+          「{group.title}」で残りの{rest}件も見る
         </Link>
       )}
     </section>
@@ -146,7 +146,7 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
       </h2>
       <div className="views">
         {relations.length > 0 && (
-          <Choices label="まとめ方">
+          <Choices label="表示方法">
             <Choice isChosen={!by} onChoose={() => groupBy('')}>
               新しい順
             </Choice>
@@ -173,7 +173,7 @@ function Collection({ slug, title, isDraft }: RelatedProps) {
       ) : (
         <NoteLines slug={slug} notes={notes} />
       )}
-      {shown < total && <p>新しく書かれた{shown}件を並べています。</p>}
+      {shown < total && <p>新しい順に{shown}件を表示しています。</p>}
     </section>
   );
 }

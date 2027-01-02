@@ -62,11 +62,11 @@ test('共有したページは、ログインのあとも内容が残り、「�
 
   // 同じページを、もう一度共有する。題名が届かなくてもよい。
   await page.goto(savePath({ text: '見て https://www.example.com/a/' }));
-  await expect(page.getByText('もう保存してあります')).toBeVisible();
+  await expect(page.getByText('保存済みです')).toBeVisible();
   await expect(page.getByLabel('タイトル')).toBeHidden();
   await page.getByLabel('ひとこと').fill('読んだ');
-  await page.getByRole('button', { name: 'ひとことを足す' }).click();
-  await expect(done(page)).toContainText('に、ひとことを足しました。');
+  await page.getByRole('button', { name: 'ひとことを追加' }).click();
+  await expect(done(page)).toContainText('に、ひとことを追加しました。');
   expect(await titles()).toEqual(['Web記事', '（速報） 新しい本']);
   await done(page).getByRole('link').click();
   await ready(page);
@@ -102,12 +102,12 @@ test('保存先は、初めは選んでもらい、次からは前に保存し�
   await expect(done(page)).toContainText('「Reading」の手で書いた題名に保存しました。');
 
   await page.goto(savePath({ url: 'https://example.com/a', title: '題名' }));
-  await expect(page.getByText('もう保存してあります')).toBeVisible();
+  await expect(page.getByText('保存済みです')).toBeVisible();
   await expect(page.getByLabel('保存先').locator('option:checked')).toHaveText('Reading');
   // ほかのプロジェクトには、まだない。
   await page.getByLabel('保存先').selectOption('Notes');
   await expect(page.getByLabel('タイトル')).toHaveValue('題名');
-  await expect(page.getByText('もう保存してあります')).toBeHidden();
+  await expect(page.getByText('保存済みです')).toBeHidden();
 
   // サーバーが断ったときは、書いたものを残して、理由を見せる。
   await page.getByLabel('タイトル').fill('題名.icon');
@@ -142,7 +142,7 @@ test('Androidの共有ボタンに出すための設定を、ブラウザが読�
 test('何も届かずに開くと、共有ボタンとブックマークから開く方法を見せる', async ({ browser }) => {
   const { context, page, problems } = await start(browser);
   await page.goto('/');
-  await page.getByRole('link', { name: '使い始める方法' }).click();
+  await page.getByRole('link', { name: '設定方法' }).click();
   await expect(page).toHaveURL(/\/save$/);
   await expect(page.getByRole('heading', { name: 'iPhoneの共有ボタンから開く' })).toBeVisible();
   await expectAccessible(page);

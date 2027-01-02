@@ -53,7 +53,7 @@ export async function createCoupon(
       expiresAt: sql`now() + make_interval(days => ${COUPON_VALID_DAYS})`,
     })
     .returning();
-  if (!row) throw new Error('クーポンを作れませんでした');
+  if (!row) throw new Error('クーポンを作成できませんでした');
   return { ...toCoupon(row, []), token };
 }
 

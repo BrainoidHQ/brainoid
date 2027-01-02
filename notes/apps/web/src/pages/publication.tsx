@@ -30,7 +30,7 @@ export function PublicMark(props: PublicationProps) {
           className={isPublicationStopped ? 'public-mark danger' : 'public-mark'}
           onClick={() => setOpen(true)}
         >
-          {isPublicationStopped ? '公開を止められています' : '公開中'}
+          {isPublicationStopped ? '公開が停止されています' : '公開中'}
         </button>
       )}
       {isOpen && <PublicationDialog {...props} onClose={() => setOpen(false)} />}
@@ -66,7 +66,7 @@ export function PublicationDialog({
     <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose}>
       <h2 id={titleId}>
         {isPublicationStopped
-          ? `「${note.title}」の一般公開は、運営者が止めています`
+          ? `「${note.title}」の一般公開は、運営者によって停止されています`
           : isPublic
             ? `「${note.title}」を一般公開しています`
             : `「${note.title}」を一般公開しますか？`}
@@ -88,11 +88,11 @@ export function PublicationDialog({
             disabled={change.isPending}
             onClick={() => change.mutate(false)}
           >
-            公開をやめる
+            公開を終了
           </button>
         )}
         <button type="button" onClick={() => dialog.current?.close()}>
-          {canPublish ? 'やめる' : '閉じる'}
+          {canPublish ? 'キャンセル' : '閉じる'}
         </button>
         {canPublish && (
           <button
@@ -113,19 +113,19 @@ function Unpublished({ projectName }: { projectName: string }) {
   return (
     <div className="about">
       <p>
-        だれでも、ログインしなくても、同じURLで読めるようになります。書き換えることはできません。
+        ログインしていない人も含め、だれでも同じURLで閲覧できるようになります。編集はできません。
       </p>
       <p>
-        プロジェクトの名前「{projectName}
-        」と、公開中のノートの一覧も見えます。このノートは一覧に載るので、URLを知らない人も開けます。
+        プロジェクト名「{projectName}
+        」と、公開中のノートの一覧も表示されます。このノートも一覧に載るため、URLを知らない人も開けます。
       </p>
       <p>
-        タイトル、型とプロパティ、本文が見えます。このあとに書いたことや、AIの返事も、そのまま見えます。
+        タイトル、型とプロパティ、本文が表示されます。今後書き加えた内容やAIの返事も、そのまま表示されます。
       </p>
       <p>
-        参加者、履歴、関連ノートは見えません。メンションとアイコンの名前は「メンバー」になります。
+        参加者、履歴、関連ノートは表示されません。メンションとアイコンの名前は「メンバー」と表示されます。
       </p>
-      <p>公開していないノートへのリンクは、押せなくなりますが、リンクの文字は残ります。</p>
+      <p>公開していないノートへのリンクは開けなくなりますが、リンクの文字は表示されます。</p>
     </div>
   );
 }
@@ -143,17 +143,15 @@ function Stopped({ slug, noteId }: { slug: string; noteId: string }) {
       <div className="about">
         {stop.data && (
           <p className="reason">
-            {formatDate(stop.data.stoppedAt)}に止めました。理由：{stop.data.reason}
+            {formatDate(stop.data.stoppedAt)}に停止しました。理由：{stop.data.reason}
           </p>
         )}
-        <p>
-          所有者も、公開し直すことはできません。プロジェクトの中では、これまでどおり読み書きできます。
-        </p>
+        <p>所有者も再公開できません。プロジェクト内では、これまでどおり読み書きできます。</p>
         {contactEmail && (
           <p>
-            聞きたいことや、納得できないことは、
-            <ContactLink email={contactEmail} about="一般公開が止められたノート" />
-            に送ってください。
+            ご質問や異議がある場合は、
+            <ContactLink email={contactEmail} about="一般公開の停止について" />
+            までご連絡ください。
           </p>
         )}
       </div>
@@ -170,7 +168,7 @@ function Published({ path, isOwner }: { path: string; isOwner: boolean }) {
     <>
       <div className="about">
         <p>
-          だれでも、このURLで、ログインしなくても、いまの内容を読めます。参加している人には、いつもの書ける画面が開きます。
+          ログインしていない人も含め、だれでもこのURLで現在の内容を閲覧できます。プロジェクトの参加者には、通常の編集画面が表示されます。
         </p>
       </div>
       <div className="fresh">
@@ -186,11 +184,11 @@ function Published({ path, isOwner }: { path: string; isOwner: boolean }) {
         <CopyButton text={url} />
       </div>
       <a href={previewPath(path)} target="_blank" rel="noreferrer">
-        ほかの人からの見え方を確かめる
+        ほかの人にどう見えるかを確認
       </a>
       {isOwner && (
         <div className="about">
-          <p>公開をやめると、参加している人だけが読めるように戻ります。</p>
+          <p>公開を終了すると、プロジェクトの参加者だけが読めるようになります。</p>
         </div>
       )}
     </>
@@ -210,11 +208,11 @@ export function PublishedNotes({ project }: { project: ProjectSummary }) {
       <h2>一般公開しているノート</h2>
       {published.data.some(({ isPublic }) => isPublic) && (
         <p>
-          だれでも、ログインしなくても読めます。プロジェクトのURLを開いた人には、
+          ログインしていない人も含め、だれでも閲覧できます。プロジェクトのURLを開いた人には、
           <a href={previewPath(projectPath(project.slug))} target="_blank" rel="noreferrer">
             公開中のノートの一覧
           </a>
-          が見えます。
+          が表示されます。
         </p>
       )}
       <ul className="lines">
@@ -238,22 +236,22 @@ function PublishedLine({ project, note }: { project: ProjectSummary; note: NoteS
       <div className="line">
         <span className="body">
           <Link to={notePath(slug, note.title)}>{note.title}</Link>
-          {note.isPublicationStopped && <small>運営者が、一般公開を止めています。</small>}
+          {note.isPublicationStopped && <small>運営者が一般公開を停止しています。</small>}
         </span>
         {note.isPublic && (
           <a href={previewPath(notePath(slug, note.title))} target="_blank" rel="noreferrer">
-            見え方を確かめる
+            表示を確認
           </a>
         )}
         {note.isPublic && project.role === 'owner' && (
           <button
             type="button"
             className="quiet"
-            aria-label={`「${note.title}」の公開をやめる`}
+            aria-label={`「${note.title}」の公開を終了`}
             disabled={unpublish.isPending}
             onClick={() => unpublish.mutate()}
           >
-            公開をやめる
+            公開を終了
           </button>
         )}
       </div>

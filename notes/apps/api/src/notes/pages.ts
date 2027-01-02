@@ -82,7 +82,7 @@ export async function savePage(
 ): Promise<SavedPage> {
   const url = readPageUrl(address);
   if (!url) {
-    throw new AppError('bad_request', 'URLは「https://」か「http://」で始まるものを入れてください');
+    throw new AppError('bad_request', '「https://」か「http://」で始まるURLを入力してください');
   }
   const lines = memo ? timed(() => parseMarkdown(memo)) : [];
   const known = await findPage(db, project, url);

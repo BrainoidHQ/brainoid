@@ -7,7 +7,7 @@ import type { HttpLimits } from './limiting.ts';
 import type { Places } from './places.ts';
 
 /**
- * 外のアプリ（ClaudeやChatGPTなど）に、本人の許可を渡す入口。決まりはOAuth 2.1と、MCPの「Authorization」に合わせる。
+ * 外部のアプリ（ClaudeやChatGPTなど）に、本人の許可を渡す入口。決まりはOAuth 2.1と、MCPの「Authorization」に合わせる。
  *
  *   アプリ → Notes /mcp（断られて、許可をもらう場所を知る）→ Account /connect（本人が許可する画面）
  *     → アプリへ戻る → Account /api/oauth/token（引換券を、鍵に替える）→ Notes /mcp

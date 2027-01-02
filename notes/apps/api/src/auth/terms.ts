@@ -36,8 +36,8 @@ export function requireAgreement(policy: TermsPolicy, agreed: string | undefined
   throw new AppError(
     'terms_required',
     agreed
-      ? '利用規約が新しくなっています。画面を読み込み直して、もう一度確かめてください'
-      : '利用規約とプライバシーポリシーに、同意してください',
+      ? '利用規約が更新されています。画面を再読み込みして、もう一度確認してください'
+      : '利用規約とプライバシーポリシーに同意してください',
   );
 }
 

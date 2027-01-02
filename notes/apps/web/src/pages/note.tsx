@@ -304,7 +304,7 @@ function OpenedNote({
 function Peers({ peers }: { peers: readonly Peer[] }) {
   const people = new Map(peers.map(({ user }) => [user.id, user]));
   return (
-    <ul className="peers" aria-label="いま開いている人">
+    <ul className="peers" aria-label="閲覧中の人">
       {[...people.values()].map((user) => (
         <li key={user.id} title={user.name}>
           <Avatar name={user.name} photoUrl={user.photoUrl} />
@@ -387,12 +387,12 @@ function NoteMenu({ project, note, onRecord, onImages, onChanged }: NoteMenuProp
       <Menu label="ノートの操作">
         {onImages && (
           <button type="button" onClick={() => chooseImages(onImages)}>
-            画像を入れる
+            画像を追加
           </button>
         )}
         {onRecord && (
           <button type="button" onClick={onRecord}>
-            録音から議事録を作る
+            録音から議事録を作成
           </button>
         )}
         <button type="button" onClick={() => navigate(historyPath(slug, note.id))}>
@@ -423,7 +423,7 @@ function NoteMenu({ project, note, onRecord, onImages, onChanged }: NoteMenuProp
           onConfirm={() => remove.mutate()}
           onClose={close}
         >
-          30日以内なら、プロジェクトの設定から元に戻せます。
+          30日以内であれば、プロジェクトの設定から元に戻せます。
         </Confirm>
       )}
     </>

@@ -24,7 +24,7 @@ function tooMany(waitMs: number): AppError {
   const wait = minutes <= 1 ? '少し' : `${minutes}分ほど`;
   return new AppError(
     'too_many_requests',
-    `短い間に多くの操作がありました。${wait}待ってから、もう一度試してください`,
+    `短時間に多くの操作がありました。${wait}待ってから、もう一度試してください`,
     waitMs,
   );
 }
@@ -115,7 +115,7 @@ export class HttpLimits {
   }
 
   /**
-   * 外のAIが、この人の代わりに呼んだもの。本人の画面とは別に数えるので、
+   * 外部のAIが、この人の代わりに呼んだもの。本人の画面とは別に数えるので、
    * AIが続けて読んでも、本人の画面が待たされたり、利用が止まったりすることはない。働かせすぎていれば、読む前に断る。
    */
   async inOutsideTurn<T>(uid: string, work: () => Promise<T>): Promise<T> {
@@ -181,7 +181,7 @@ export class HttpLimits {
     this.refusals.add({ uid: authUid });
     throw new AppError(
       'too_many_requests',
-      '今日書ける量を使い切りました。明日になると、また書けます',
+      '今日書き込める量の上限に達しました。明日になると、再び書き込めます',
       HOUR_MS,
     );
   }
@@ -206,7 +206,7 @@ export class HttpLimits {
     }
     throw new AppError(
       'too_many_requests',
-      '前の書き出しが終わってから、もう一度試してください',
+      '実行中の書き出しが終わってから、もう一度試してください',
       IMPORT_WAIT_MS,
     );
   }

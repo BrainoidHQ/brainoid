@@ -92,11 +92,11 @@ export function describeTrigger(trigger: NoteTrigger): string {
     case 'added':
       return `${notes}が追加されると${start}`;
     case 'edited':
-      return `${notes}を人が書き換えると${start}`;
+      return `${notes}を人が編集すると${start}`;
     case 'changed':
-      return `${notes}で、人が「${trigger.property}」を変えると${start}`;
+      return `${notes}で、人が「${trigger.property}」を変更すると${start}`;
     case 'filled':
-      return `${notes}で、人が空の「${trigger.property}」に値を入れると${start}`;
+      return `${notes}で、人が空の「${trigger.property}」に値を入力すると${start}`;
     case 'became':
       return `${notes}で、人が「${trigger.property}」を「${trigger.value}」にすると${start}`;
   }

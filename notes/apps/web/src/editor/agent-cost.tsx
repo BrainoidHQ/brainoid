@@ -29,11 +29,11 @@ export function AgentCost({ schedule, averageYen, webSearch }: AgentCostProps) {
   if (data?.kind !== 'balance') return null;
   const { limitYen } = data.auto;
   const each = averageYen ?? (webSearch ? TYPICAL_YEN.web : TYPICAL_YEN.notes);
-  const limit = `自動で動くAIの上限（月${formatYen(limitYen)}）`;
+  const limit = `AIの自動実行の上限（月${formatYen(limitYen)}）`;
   if (!schedule) {
     return (
       <p>
-        費用の目安は、1回{formatYen(each)}です。{limit}に達すると、来月まで休みます。
+        費用の目安は、1回{formatYen(each)}です。{limit}に達すると、来月まで停止します。
       </p>
     );
   }
@@ -44,7 +44,7 @@ export function AgentCost({ schedule, averageYen, webSearch }: AgentCostProps) {
     <>
       <p>
         費用の目安は、1回{formatYen(each)}で、月に{times}回なら{formatYen(total)}です。
-        {total > limitYen && `${limit}を超えるので、月の途中で休みます。`}
+        {total > limitYen && `${limit}を超えるため、月の途中で停止します。`}
       </p>
       {total > limitYen && enough > limitYen && (
         <button type="button" disabled={raise.isPending} onClick={() => raise.mutate(enough)}>

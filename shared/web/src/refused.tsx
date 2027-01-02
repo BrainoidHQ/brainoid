@@ -9,9 +9,9 @@ export function InviteRequired() {
       <h1>招待が必要です</h1>
       <p>
         {person && describePerson(person)}
-        は、まだ招待されていません。いまは招待された人だけが使えます。使っている人から招待かクーポンのリンクを送ってもらい、開いてください。
+        は、まだ招待されていません。現在は、招待された方だけが利用できます。利用中の方から、招待かクーポンのリンクを受け取ってください。
       </p>
-      <p>もう使っている人は、前と同じ方法でログインし直してください。</p>
+      <p>すでに利用している方は、以前と同じ方法でログインし直してください。</p>
       <SignOutButton>別のアカウントでログイン</SignOutButton>
     </main>
   );
@@ -22,15 +22,15 @@ export function Stopped({ message }: { message: string }) {
   const contact = getContactEmail();
   return (
     <main className="door">
-      <h1>利用が止められています</h1>
+      <h1>利用が停止されています</h1>
       <p className="reason">{message}</p>
       <p>
-        これまでに書いたものは、消えずに残っています。
+        これまでに書いたノートは残っています。
         {contact && (
           <>
-            心当たりがないときや、書いたものを取り出したいときは、
-            <ContactLink email={contact} about="Brainoidの利用が止められたことについて" />
-            へ連絡してください。
+            心当たりがない場合や、書いたノートを取り出したい場合は、
+            <ContactLink email={contact} about="Brainoidの利用停止について" />
+            までご連絡ください。
           </>
         )}
       </p>

@@ -85,7 +85,7 @@ export function loginRoutes({
 
   return (
     routes
-      // ---- どの住所にもあるもの ----
+      // ---- どのアドレスにもあるもの ----
       .get('/', visiting, async (c) => {
         const login = await places.findHere(db, c);
         if (!login) return c.json({ person: null } satisfies LoginState);
@@ -100,7 +100,7 @@ export function loginRoutes({
         return c.body(null, 204);
       })
 
-      // ---- 製品の住所にあるもの ----
+      // ---- 製品のアドレスにあるもの ----
       .get('/start', atService, visiting, async (c) => {
         const product = places.productAt(c) as Service;
         const to = places.urlOf(product, c.req.query('to'));
@@ -136,7 +136,7 @@ export function loginRoutes({
         return c.redirect(String(to), 303);
       })
 
-      // ---- Accountの住所にあるもの ----
+      // ---- Accountのアドレスにあるもの ----
       .get('/authorize', atAccount, visiting, async (c) => {
         const { product, state, challenge } = readRequest(c);
         const callback = places.urlOf(product, '/api/login/callback');
@@ -178,7 +178,7 @@ export function loginRoutes({
         if (identity.uid !== uid) {
           throw new AppError(
             'forbidden',
-            '別のアカウントが選ばれました。いまログインしているアカウントを選んでください',
+            '別のアカウントが選ばれました。現在ログイン中のアカウントを選択してください',
           );
         }
         await renewLogin(db, loginId, identity);
@@ -218,14 +218,14 @@ const fromText = (text: string) => Buffer.from(text, 'base64url').toString();
 const verifierOf = (door: string, state: string) =>
   createHmac('sha256', door).update(state).digest('base64url');
 
-/** 製品からの頼みを読む。戻り先は、決まった住所だけ。URLで渡された場所へは、絶対に送らない。 */
+/** 製品からの頼みを読む。戻り先は、決まったアドレスだけ。URLで渡された場所へは、絶対に送らない。 */
 function readRequest(c: Context) {
   const { product: name, state = '', challenge = '' } = c.req.query();
   const product = SERVICES.find((one) => one === name);
   const isSound =
     /^[\w-]+\.[\w-]*$/.test(state) && state.length <= STATE_MAX && /^[\w-]{43}$/.test(challenge);
   if (!product || !isSound) {
-    throw new AppError('bad_request', 'ログインを始められません。元の画面からやり直してください');
+    throw new AppError('bad_request', 'ログインを開始できません。元の画面からやり直してください');
   }
   return { product, state, challenge };
 }

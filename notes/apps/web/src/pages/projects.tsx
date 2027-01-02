@@ -36,8 +36,8 @@ export function ProjectsPage() {
       <section>
         <h2>Web記事の保存</h2>
         <p>
-          スマホの共有ボタンや、パソコンのブックマークから、読んでいるページをノートにできます。
-          <Link to={SAVE_PATH}>使い始める方法</Link>
+          スマホの共有ボタンやパソコンのブックマークから、閲覧中のページをノートに保存できます。
+          <Link to={SAVE_PATH}>設定方法</Link>
         </p>
       </section>
     </>
@@ -76,7 +76,7 @@ function NewProjectLine({ isFirst }: { isFirst: boolean }) {
           autoFocus={isFirst}
         />
         <button type="submit" disabled={create.isPending}>
-          作る
+          作成
         </button>
       </div>
       <Notice error={create.error} />
@@ -122,7 +122,7 @@ function DeletedLine({ project, onRestored }: DeletedLineProps) {
       <div className="line">
         <span className="body">
           {project.name}
-          <small>{formatDate(project.purgeAt ?? '')}に完全に消えます</small>
+          <small>{formatDate(project.purgeAt ?? '')}に完全に削除されます</small>
         </span>
         <button type="button" disabled={restore.isPending} onClick={() => restore.mutate()}>
           元に戻す

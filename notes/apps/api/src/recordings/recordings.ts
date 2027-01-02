@@ -56,10 +56,11 @@ type Row = typeof recordings.$inferSelect;
 
 function requireDrive({ drive }: RecordingDependencies): Drive {
   if (drive?.holds('recordings')) return drive;
-  throw new AppError('not_found', 'このサーバーでは、録音を預かれません');
+  throw new AppError('not_found', 'このサーバーには録音を保存できません');
 }
 
-const notFound = () => new AppError('not_found', 'この録音は見つかりません。消されたようです');
+const notFound = () =>
+  new AppError('not_found', 'この録音は見つかりません。削除された可能性があります');
 
 const inNote = (noteId: string, recordingId: string) =>
   and(eq(recordings.id, recordingId), eq(recordings.noteId, noteId));
@@ -157,8 +158,8 @@ async function requireWhole(
   throw new AppError(
     'ai_limit',
     minutes > 0
-      ? `AIの残りでは、あと約${minutes}分の録音までしか、議事録にできません`
-      : 'AIの残りが、この録音には足りません',
+      ? `AIの残量が足りません。議事録を作成できるのは、あと約${minutes}分の録音までです`
+      : 'この録音の議事録を作成するには、AIの残量が足りません',
   );
 }
 
@@ -175,7 +176,7 @@ export async function startRecording(
   requireAi(deps, project);
   const note = await getNote(db, project, noteId);
   if (note.kind !== 'note') {
-    throw new AppError('bad_request', '録音は、ふつうのノートにだけ入れられます');
+    throw new AppError('bad_request', '録音を追加できるのは、通常のノートだけです');
   }
   const { name, type, size } = input;
   const started = await withAccess(db, project, userId, async (tx) => {
@@ -218,7 +219,7 @@ export async function requestMinutes(
   if (!before.transcript && !(before.fileId && (await drive.finish(db, before.fileId)))) {
     throw new AppError(
       'bad_request',
-      '録音が、まだ届いていません。もう一度、ファイルを選んでください',
+      '録音がまだ届いていません。もう一度ファイルを選択してください',
     );
   }
   if (before.seconds > RECORDING_SECONDS_MAX) {
@@ -262,7 +263,7 @@ export async function requestMinutes(
     await handOver(db, enqueue, run);
     await describeMeeting(db, project, userId, noteId, before.startedAt).catch((err: unknown) => {
       // 型と開催日は、あとからでも書ける。議事録は、そのまま作る。
-      log.warn({ err, noteId }, '会議の欄を書けませんでした');
+      log.warn({ err, noteId }, '会議のプロパティを入力できませんでした');
     });
   }
   return findOne(db, project, userId, noteId, recordingId);
@@ -322,7 +323,7 @@ export async function getTranscript(
 ): Promise<Transcript> {
   await getNote(db, project, noteId);
   const { transcript } = await findRecording(db, noteId, recordingId);
-  if (!transcript) throw new AppError('not_found', 'この録音は、まだ文字になっていません');
+  if (!transcript) throw new AppError('not_found', 'この録音は、まだ文字起こしされていません');
   return transcript;
 }
 
@@ -337,7 +338,7 @@ export async function getAudio(
   await getNote(deps.db, project, noteId);
   const { fileId } = await findRecording(deps.db, noteId, recordingId);
   const url = fileId && (await drive.linkTo(deps.db, fileId));
-  if (!url) throw new AppError('not_found', 'この録音は、もう消されています');
+  if (!url) throw new AppError('not_found', 'この録音は、すでに削除されています');
   return { url };
 }
 
@@ -358,12 +359,15 @@ export async function eraseRecording(
   await withAccess(db, project, userId, async (tx, held) => {
     const row = await findRecording(tx, noteId, recordingId);
     if (!mayErase(row, held, userId)) {
-      throw new AppError('forbidden', '録音を消せるのは、入れた人と、プロジェクトの所有者だけです');
+      throw new AppError(
+        'forbidden',
+        '録音を削除できるのは、追加した人とプロジェクトの所有者だけです',
+      );
     }
     if (only === 'audio' && !row.transcript) {
       throw new AppError(
         'bad_request',
-        'まだ文字になっていないので、録音だけを消すことはできません',
+        '文字起こしが終わっていないため、音声だけを削除することはできません',
       );
     }
     if (only === 'all') {

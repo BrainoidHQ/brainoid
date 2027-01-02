@@ -16,10 +16,10 @@ export const startRecordingSchema = z.strictObject({
   /** 会議アプリは、音声だけでも動画のファイルで残すことがある。 */
   type: z
     .string()
-    .regex(/^(?:audio|video)\/[\w.+-]{1,60}$/, '音声か動画のファイルを選んでください'),
+    .regex(/^(?:audio|video)\/[\w.+-]{1,60}$/, '音声か動画のファイルを選択してください'),
   size: z
     .int()
-    .positive('中身のないファイルです')
+    .positive('空のファイルです')
     .max(FILE_BYTES_MAX, 'ファイルが大きすぎます。200MBまでです'),
   /** 画面が読んだ長さ。費用の枠を取るのに使い、文字にする前に、サーバーが測り直す。 */
   seconds: z.number().positive().max(RECORDING_SECONDS_MAX, '録音が長すぎます。4時間までです'),

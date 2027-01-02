@@ -39,7 +39,7 @@ export interface Purged {
   updates: number;
   rewrites: number;
   logins: number;
-  /** 長く使っていない、外のアプリとのつながり。 */
+  /** 長く使っていない、外部のアプリとの連携。 */
   connections: number;
 }
 
@@ -131,7 +131,7 @@ export async function purgeExpired(db: Database, now = new Date()): Promise<Purg
   if (mismatches > 0) {
     alarm(
       'balance',
-      `AIの残高が、増減の記録と合わないものが${mismatches}件あります。データベースを直接書き換えられたか、計算の不具合です。手順書の「The balances do not add up」のとおりに調べてください`,
+      `AIの残高が増減の記録と一致しないアカウントが${mismatches}件あります。データベースが直接書き換えられたか、計算に不具合があります。手順書の「The balances do not add up」に従って調べてください`,
       { mismatches },
     );
   }

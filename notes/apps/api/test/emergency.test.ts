@@ -90,11 +90,11 @@ describe('止めて、元に戻す', () => {
     expect(alarms.mock.calls).toEqual([
       [
         { operatorId: expect.any(String), alarm: 'emergency' },
-        expect.stringContaining('AIを止めました'),
+        expect.stringContaining('AIを停止しました'),
       ],
       [
         { operatorId: expect.any(String), alarm: 'emergency' },
-        expect.stringContaining('AIを元に戻しました'),
+        expect.stringContaining('AIを再開しました'),
       ],
     ]);
   });
@@ -195,7 +195,7 @@ describe('止めて、元に戻す', () => {
     await expectError(pay('plus'), 503, 'payment_unavailable');
   });
 
-  it('公開ノートを止めると、外の人には読めない。公開の設定は変わらない', async () => {
+  it('公開ノートを止めると、外部の人には読めない。公開の設定は変わらない', async () => {
     await ok(readPublic());
     await pause('public');
     await expectError(readPublic(), 503, 'paused');

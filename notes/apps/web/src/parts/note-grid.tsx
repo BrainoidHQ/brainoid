@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { KindMark, ProvisionalMark, PublishedMark } from './note-lines.tsx';
 import { Cover } from './picture.tsx';
 
-/** カードに見せるもの。外の人に見せる一覧では、印になるものは届かない。 */
+/** カードに見せるもの。外部の人に見せる一覧では、印になるものは届かない。 */
 type CardNote = Pick<ListedNote, 'title' | 'excerpt' | 'cover'> & Partial<ListedNote>;
 
 interface NoteGridProps {

@@ -58,7 +58,7 @@ export async function changeUsername(
   if (!isAdmin && isReserved(name)) {
     throw new AppError(
       'bad_request',
-      `「${name}」は、このサービスを運営する人と間違えやすいので使えません。別の名前を書いてください`,
+      `「${name}」は、運営者と間違えられやすいため使えません。別の名前を入力してください`,
     );
   }
   const nameKey = noteKey(name);
@@ -77,7 +77,7 @@ export async function changeUsername(
     if (!saved || (await findRetired(tx, [nameKey])).length) {
       throw new AppError(
         'username_taken',
-        `「${name}」は、すでに使われています。別の名前を書いてください`,
+        `「${name}」は、すでに使われています。別の名前を入力してください`,
       );
     }
   });

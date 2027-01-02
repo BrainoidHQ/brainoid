@@ -47,7 +47,7 @@ export async function runDueAgents(
   for (const { noteId } of due) {
     const run = await takeTurn(db, env, noteId, now).catch(async (err: unknown) => {
       // 1つの失敗で、ほかのエージェントまで止めない。毎分つまずき続けないように、間も空ける。
-      log.error({ err, noteId }, 'エージェントを動かせませんでした。1時間後に、もう一度試します');
+      log.error({ err, noteId }, 'エージェントを実行できませんでした。1時間後に再試行します');
       const later = new Date(now.getTime() + HOUR);
       await db.update(agents).set({ nextRunAt: later }).where(eq(agents.noteId, noteId));
       return null;
@@ -74,7 +74,7 @@ export async function runDueAgents(
     await enqueue(run).catch((err: unknown) =>
       log.error(
         { err, runId: run.id },
-        'エージェントの仕事を渡せませんでした。次の回に渡し直します',
+        'エージェントの処理を登録できませんでした。次回に再試行します',
       ),
     );
   }
@@ -180,7 +180,10 @@ async function startArrivals(db: Database, env: AskingDependencies['env']): Prom
         await announce(db, run);
       }
     } catch (err) {
-      log.error({ err, noteId: agentId }, 'ノートに起きたことで、エージェントを動かせませんでした');
+      log.error(
+        { err, noteId: agentId },
+        'ノートの変更をきっかけにしたエージェントを実行できませんでした',
+      );
     }
   }
   return started;

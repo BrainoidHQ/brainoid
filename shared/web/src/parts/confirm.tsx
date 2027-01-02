@@ -33,7 +33,7 @@ export function Confirm({
       <div className="actions">
         {/* 開いたときの焦点は先頭のボタンに来る。間違えて押しても困らないほうを先に置く。 */}
         <button type="button" onClick={() => dialog.current?.close()}>
-          やめる
+          キャンセル
         </button>
         <button type="button" className="danger" disabled={pending} onClick={onConfirm}>
           {action}

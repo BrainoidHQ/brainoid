@@ -174,7 +174,7 @@ describe('設定と入口', () => {
     ).toBeDefined();
   });
 
-  it('本番では、製品ごとに別々の、httpsの住所が要る', () => {
+  it('本番では、製品ごとに別々の、httpsのアドレスが要る', () => {
     const read = (urls: Record<string, string>, NODE_ENV = 'production') =>
       parseServerEnv({ ...base, NODE_ENV, ...urls });
     const real = {
@@ -188,9 +188,11 @@ describe('設定と入口', () => {
     for (const name of Object.keys(real)) {
       expect(() => read({ ...real, [name]: 'http://x.example.com' }), name).toThrow('https');
     }
-    expect(() => read({ ...real, DRIVE_URL: `${real.APP_URL}/drive` })).toThrow('別々');
+    expect(() => read({ ...real, DRIVE_URL: `${real.APP_URL}/drive` })).toThrow(
+      'それぞれ異なるURL',
+    );
     const one = { APP_URL: 'http://localhost:1', ACCOUNT_URL: 'http://localhost:1' };
-    expect(() => read(one, 'development')).toThrow('別々');
+    expect(() => read(one, 'development')).toThrow('それぞれ異なるURL');
   });
 
   it('ログインに使えるサービスは、何も書かなければGoogleだけ。知らない名前では起動しない', () => {

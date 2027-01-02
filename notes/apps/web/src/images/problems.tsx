@@ -17,7 +17,8 @@ export function ImageProblems() {
   return (
     <div className="reply-bar" role="alert">
       <span>
-        {name}を{canRetry ? '送れませんでした' : '入れられませんでした'}。{!isStorageFull && reason}
+        {name}を{canRetry ? '送信できませんでした' : '追加できませんでした'}。
+        {!isStorageFull && reason}
       </span>
       {isStorageFull && <Notice error={first.error} />}
       {canRetry && (
@@ -27,7 +28,7 @@ export function ImageProblems() {
             for (const { retry } of same) retry?.();
           }}
         >
-          もう一度送る
+          再送信
         </button>
       )}
       <button
@@ -37,7 +38,7 @@ export function ImageProblems() {
           for (const { close } of same) close();
         }}
       >
-        {canRetry ? 'やめる' : '閉じる'}
+        {canRetry ? 'キャンセル' : '閉じる'}
       </button>
     </div>
   );

@@ -148,7 +148,7 @@ export function Facts(props: FactsProps) {
       </div>
       {kind === 'class' && !rows.length && (
         <p className="fact-help">
-          この型のノートに出すプロパティを決めます。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
+          この型のノートに表示するプロパティを設定します。例：「著者」に「人物」、「読んだ日」に「日付」、「表紙」に「画像」
         </p>
       )}
       {preset && facts && isEditable && (
@@ -160,13 +160,13 @@ export function Facts(props: FactsProps) {
             })
           }
         >
-          {preset.properties.map(({ name }) => `「${name}」`).join('')}を入れる
+          {preset.properties.map(({ name }) => `「${name}」`).join('')}を追加
         </button>
       )}
       {type !== null && typeClass === null && !rows.length && (
         <p className="fact-help">
           <Link to={notePath(slug, type)}>「{type}」のノート</Link>
-          の種類を「クラス」にすると、ここに出すプロパティを決められます
+          の種類を「クラス」にすると、ここに表示するプロパティを設定できます
         </p>
       )}
       <Notice error={addPreset.error} />
@@ -480,7 +480,7 @@ function Property(props: PropertyProps) {
         )}
         {isEditable && !definition && !values.length && (
           <Remove
-            label={`「${name}」の欄を消す`}
+            label={`「${name}」の欄を削除`}
             onRemove={() => facts.edit(() => facts.removeProperty(name))}
           />
         )}
@@ -509,7 +509,7 @@ function Value({ slug, value, mark, isEditable, onEdit, onRemove }: ValueProps) 
         <button
           type="button"
           className="fact-text"
-          aria-label={`「${name}」を直す`}
+          aria-label={`「${name}」を編集`}
           onClick={onEdit}
         >
           {value}
@@ -521,11 +521,11 @@ function Value({ slug, value, mark, isEditable, onEdit, onRemove }: ValueProps) 
       )}
       {mark}
       {isEditable && !isText && !isLink && (
-        <button type="button" className="quiet" aria-label={`「${name}」を直す`} onClick={onEdit}>
-          直す
+        <button type="button" className="quiet" aria-label={`「${name}」を編集`} onClick={onEdit}>
+          編集
         </button>
       )}
-      {isEditable && <Remove label={`「${name}」を消す`} onRemove={onRemove} />}
+      {isEditable && <Remove label={`「${name}」を削除`} onRemove={onRemove} />}
     </span>
   );
 }

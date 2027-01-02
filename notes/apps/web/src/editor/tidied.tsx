@@ -92,7 +92,7 @@ export function TidiedMark({ value, quote, isEditable, onConfirm, onRemove }: Ti
     <span ref={place} className="tidied-mark">
       <button
         type="button"
-        aria-label={`「${value}」はAIが入れました。理由を見る`}
+        aria-label={`「${value}」はAIが入力しました。理由を見る`}
         aria-expanded={isOpen}
         aria-controls={id}
         onClick={() => setOpen(!isOpen)}
@@ -101,7 +101,7 @@ export function TidiedMark({ value, quote, isEditable, onConfirm, onRemove }: Ti
       </button>
       {isOpen && (
         <span id={id} className="tidied-reason">
-          <span>AIが、本文のここから入れました</span>
+          <span>AIが本文のこの部分をもとに入力しました</span>
           <q>{quote}</q>
           {isEditable && (
             <span className="tidied-choices">
@@ -112,7 +112,7 @@ export function TidiedMark({ value, quote, isEditable, onConfirm, onRemove }: Ti
                   onConfirm();
                 }}
               >
-                合っている
+                正しい
               </button>
               <button
                 type="button"
@@ -121,7 +121,7 @@ export function TidiedMark({ value, quote, isEditable, onConfirm, onRemove }: Ti
                   onRemove();
                 }}
               >
-                消す
+                削除
               </button>
             </span>
           )}
@@ -135,7 +135,7 @@ export function TidiedMark({ value, quote, isEditable, onConfirm, onRemove }: Ti
 export function TidiedNote({ tidied, isEditable }: { tidied: Tidied; isEditable: boolean }) {
   return (
     <p className="tidied">
-      <span>✦は、AIが自動で入れた値です</span>
+      <span>✦は、AIが自動で入力した値です</span>
       {isEditable && (
         <button type="button" disabled={tidied.isPending} onClick={tidied.undo}>
           すべて元に戻す

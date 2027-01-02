@@ -135,7 +135,7 @@ export async function requestCheck(
   if ((await readAgentNote(deps.db, noteId))?.text !== text) {
     throw new AppError(
       'agent_changed',
-      '確かめている間に、指示が変わりました。もう一度読んでから、承認してください',
+      '確認している間に指示が変更されました。もう一度読んでから承認してください',
     );
   }
   const question = markOf(text, permission);
@@ -203,7 +203,7 @@ export async function checkInstructions(
   } catch (error) {
     if (error instanceof ModelError) {
       problem = error.problem;
-      log.warn({ err: error, runId: run.id }, '指示を確かめるAIを、呼び出せませんでした');
+      log.warn({ err: error, runId: run.id }, '指示を確認するAIを呼び出せませんでした');
     } else if (signal.aborted) problem = 'too_long';
     else throw error;
   }

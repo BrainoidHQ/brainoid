@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { CLIENT_ID_MAX, type ConnectingApp } from './contract.ts';
 
 /**
- * つなごうとしている外のアプリが、だれなのかを確かめる。
+ * つなごうとしている外部のアプリが、だれなのかを確かめる。
  *
  * 前もって登録したアプリだけに限らず、どのアプリでもつなげる。だから、名前は何とでも名乗れる。
  * 信じてよいのは、許可したあとに戻る場所（リダイレクト先）だけなので、画面には、必ずそれを見せる。
@@ -98,7 +98,7 @@ const readDescription: ReadDescription = async (url) => {
   const response = await getPublic(url, headers, AbortSignal.timeout(TIME_LIMIT_MS));
   if (response.statusCode !== 200) {
     response.destroy();
-    throw new Error('アプリの説明を読めません');
+    throw new Error('アプリの情報を取得できません');
   }
   return JSON.parse((await readBytes(response, DESCRIPTION_BYTES_MAX)).toString());
 };

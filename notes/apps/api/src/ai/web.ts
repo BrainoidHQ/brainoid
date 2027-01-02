@@ -110,7 +110,7 @@ const urlsIn = (text: string) =>
     target.kind === 'url' || target.kind === 'image' ? [target.url] : [],
   );
 
-/** 題名は外のサイトが決めた文字なので、リンクやメンションとして読まれる記号は落とす。 */
+/** 題名は外部のサイトが決めた文字なので、リンクやメンションとして読まれる記号は落とす。 */
 function linkTo({ url, title }: WebSource): string {
   const words = (title ?? '').replace(/[[\]()*_`~\\@＠\s]+/g, ' ').trim();
   const name = [...words].slice(0, TITLE_MAX).join('') || new URL(url).hostname;

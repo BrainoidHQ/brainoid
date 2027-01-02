@@ -55,7 +55,7 @@ export function PublicationsPage() {
       </nav>
       <h1>公開ノート</h1>
       <p>
-        問題があると知らせを受けたノートの一般公開を、止められます。止めると、すぐに読めなくなり、所有者も公開し直せません。プロジェクトの中では、これまでどおり読み書きできます。
+        問題の報告があったノートの一般公開を停止できます。停止するとすぐに閲覧できなくなり、所有者も再公開できません。プロジェクト内では、これまでどおり読み書きできます。
       </p>
       <form className="fields" onSubmit={submit}>
         <label>
@@ -70,12 +70,12 @@ export function PublicationsPage() {
         </label>
         {isUnreadable && (
           <p className="notice" role="alert">
-            ノートのURLではないようです。「/{EXAMPLE}」の形のURLを、すべて貼ってください
+            ノートのURLではないようです。「/{EXAMPLE}」の形式のURL全体を貼り付けてください
           </p>
         )}
         <Notice error={find.error} />
         <button type="submit" disabled={find.isPending}>
-          ノートを確かめる
+          ノートを確認
         </button>
       </form>
       {found && (
@@ -92,7 +92,7 @@ export function PublicationsPage() {
       <Notice error={lift.error} />
       {stops.data && stops.data.length > 0 && (
         <section>
-          <h2>止めた記録</h2>
+          <h2>停止の履歴</h2>
           <ul className="lines">
             {stops.data.map((stop) => (
               <StopLine
@@ -128,7 +128,7 @@ function Found({ publication, onStopped }: FoundProps) {
 
   return (
     <section>
-      <h2>{url ? `「${url.title}」` : '公開を止めたノート'}</h2>
+      <h2>{url ? `「${url.title}」` : '公開を停止したノート'}</h2>
       {url && (
         <p>
           <a
@@ -136,7 +136,7 @@ function Found({ publication, onStopped }: FoundProps) {
             target="_blank"
             rel="noreferrer"
           >
-            公開しているノートを開く
+            公開中のノートを開く
           </a>
         </p>
       )}
@@ -153,18 +153,18 @@ function Found({ publication, onStopped }: FoundProps) {
                   （<a href={`mailto:${email}`}>{email}</a>）
                 </>
               ) : (
-                '（確かめられたメールアドレスなし）'
+                '（確認済みのメールアドレスなし）'
               )}
             </Fragment>
           ))}
         </p>
       )}
       {stop ? (
-        <p role="status">{formatDate(stop.stoppedAt)}に止めました。所有者も、公開し直せません。</p>
+        <p role="status">{formatDate(stop.stoppedAt)}に停止しました。所有者も再公開できません。</p>
       ) : (
         <form className="fields" onSubmit={submit}>
           <label>
-            止める理由
+            停止する理由
             <textarea
               name="reason"
               rows={3}
@@ -173,12 +173,12 @@ function Found({ publication, onStopped }: FoundProps) {
               aria-describedby="reason-help"
             />
             <small id="reason-help">
-              プロジェクトの参加者にも見えます。知らせてくれた人の名前や連絡先は、書かないでください。
+              プロジェクトの参加者にも表示されます。報告した人の名前や連絡先は書かないでください。
             </small>
           </label>
           <Notice error={halt.error} />
           <button type="submit" className="danger" disabled={halt.isPending}>
-            公開を止める
+            公開を停止
           </button>
         </form>
       )}
@@ -201,22 +201,22 @@ function StopLine({ stop, isPending, onLift }: StopLineProps) {
           <small>
             {stop.url
               ? `/projects/${stop.url.slug}/notes/${stop.url.title}`
-              : 'ノートのURLは、もう残っていません。'}
+              : 'ノートのURLは残っていません。'}
           </small>
           <small>
-            {formatDate(stop.stoppedAt)}に止めました。
-            {stop.liftedAt && `${formatDate(stop.liftedAt)}に、公開してよいことにしました。`}
+            {formatDate(stop.stoppedAt)}に停止しました。
+            {stop.liftedAt && `${formatDate(stop.liftedAt)}に再公開を許可しました。`}
           </small>
         </span>
         {!stop.liftedAt && (
           <button
             type="button"
             className="quiet"
-            aria-label={`「${stop.reason}」で止めたノートを、公開してよいことにする`}
+            aria-label={`「${stop.reason}」で停止したノートの再公開を許可`}
             disabled={isPending}
             onClick={onLift}
           >
-            公開してよいことにする
+            再公開を許可
           </button>
         )}
       </div>

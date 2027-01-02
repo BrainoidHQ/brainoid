@@ -59,11 +59,11 @@ const SCANS = 5;
 const notFound = () =>
   new AppError(
     'not_found',
-    'ファイルが見つかりません。消されたか、見られないプロジェクトのものです',
+    'ファイルが見つかりません。削除されたか、アクセスできないプロジェクトのファイルです',
   );
 
 export const reportUnerased = (err: unknown, fileId: string) =>
-  log.error({ err, fileId }, 'ファイルの中身を消せませんでした。あとで、もう一度消します');
+  log.error({ err, fileId }, 'ファイルの本体を削除できませんでした。あとで再試行します');
 
 // ---- 入れる ----
 
@@ -82,7 +82,7 @@ export async function startImage(
     });
   } catch (error) {
     if (!(error instanceof FileExists)) throw error;
-    throw new AppError('bad_request', 'この画像は、もう入れ始めています');
+    throw new AppError('bad_request', 'この画像は、すでに追加の処理が始まっています');
   }
 }
 
@@ -98,7 +98,7 @@ export async function finishImage(
   const isHere = file && isImageOf(project ?? { id: file.projectId }, file);
   if (!isHere || file.userId !== userId) throw notFound();
   if (await drive.finish(db, fileId)) return;
-  throw new AppError('bad_request', '画像が、まだ届いていません。もう一度試してください');
+  throw new AppError('bad_request', '画像がまだ届いていません。もう一度試してください');
 }
 
 /** Driveの画面から、画像を直接入れる。どのノートにも、まだつながっていない。 */
@@ -274,7 +274,7 @@ function readCursor(cursor: string | undefined): { at: Date; id: string } | null
   const [time = '', id = ''] = cursor.split('_');
   const at = new Date(time);
   if (Number.isNaN(at.getTime()) || !/^[0-9a-f-]{36}$/.test(id)) {
-    throw new AppError('bad_request', '一覧の続きを読めません。画面を読み込み直してください');
+    throw new AppError('bad_request', '一覧の続きを読み込めません。画面を再読み込みしてください');
   }
   return { at, id };
 }
@@ -383,8 +383,8 @@ async function moveFile(
     throw new AppError(
       'forbidden',
       file.shelf === 'images'
-        ? '画像を片付けられるのは、入れた人と、プロジェクトの所有者だけです'
-        : '録音は、入れてあるノートで消してください',
+        ? '画像を整理できるのは、追加した人とプロジェクトの所有者だけです'
+        : '録音は、追加先のノートで削除してください',
     );
   }
   await (to === 'trash' ? trashFile : restoreFile)(tx, fileId);

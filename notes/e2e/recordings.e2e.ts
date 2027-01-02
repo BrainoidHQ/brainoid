@@ -53,36 +53,36 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const ask = (page: Page, name: RegExp) => recordings(page).getByRole('group', { name });
 
 async function choose(page: Page): Promise<void> {
-  await dialog(page).getByLabel('録音のファイル').setInputFiles(makeRecording(90));
+  await dialog(page).getByLabel('録音ファイル').setInputFiles(makeRecording(90));
   await expect(dialog(page)).toContainText('長さは1分です');
-  await dialog(page).getByLabel('会議が始まった日時').fill('2027-01-05T14:00');
+  await dialog(page).getByLabel('会議の開始日時').fill('2027-01-05T14:00');
 }
 
 async function make(page: Page): Promise<void> {
   await choose(page);
-  await dialog(page).getByRole('button', { name: '議事録を作る' }).click();
+  await dialog(page).getByRole('button', { name: '議事録を作成' }).click();
   await expect(dialog(page)).toBeHidden();
 }
 
 test('録音から議事録ができ、やることが今日のノートに出る', async ({ browser }) => {
   const { page, problems } = await start(browser);
   await shortcuts(page).getByRole('button', { name: '録音から議事録' }).click();
-  await expect(dialog(page)).toContainText('会議の相手に伝えておいてください');
-  await expect(dialog(page)).toContainText('の録音から作れます');
+  await expect(dialog(page)).toContainText('会議の相手へ伝えておいてください');
+  await expect(dialog(page)).toContainText('の録音までです');
   await choose(page);
   await expectAccessible(page);
-  await dialog(page).getByRole('button', { name: '議事録を作る' }).click();
+  await dialog(page).getByRole('button', { name: '議事録を作成' }).click();
 
   // まだ会議のノートがないので、日時の名前でできる。
   await expect(page.getByRole('textbox', { name: 'タイトル' })).toHaveValue(MEETING);
   await expect(recordings(page)).toContainText('画面を閉じても');
   await expect(body(page)).toContainText('公開は[[2027年1月20日]]にする', { timeout: 15_000 });
-  await expect(ask(page, /いつまで/)).toBeVisible();
+  await expect(ask(page, /期限/)).toBeVisible();
   await expectAccessible(page, '.recordings');
 
   // わからなかったことに答えると、本文に入る。
   const today = await dayTitle(page);
-  await ask(page, /トップの写真を3枚選ぶ.*いつまで/)
+  await ask(page, /トップの写真を3枚選ぶ.*期限/)
     .getByRole('button', { name: '今日', exact: true })
     .click();
   await expect.poll(() => stored(MEETING)).toMatch(new RegExp(`3枚選ぶ.*\\[\\[${today}\\]\\]`));
@@ -102,10 +102,10 @@ test('録音から議事録ができ、やることが今日のノートに出�
   await expect(ask(page, /？$/)).toHaveCount(0);
 
   // 元の会話を、その場所から聞ける。名前は、ここでも付けられる。
-  await recordings(page).getByRole('button', { name: '元の会話' }).click();
+  await recordings(page).getByRole('button', { name: '文字起こし' }).click();
   await expect(dialog(page).getByRole('listitem')).toHaveCount(6);
   await expect(dialog(page).getByRole('listitem').nth(1)).toContainText('alice');
-  await dialog(page).getByRole('button', { name: '0:45から聞く' }).click();
+  await dialog(page).getByRole('button', { name: '0:45から再生' }).click();
   await expect
     .poll(() =>
       dialog(page)
@@ -146,35 +146,35 @@ test('書いてあるメモの下に足し、送れなければ送り直せて�
   await page.keyboard.press('Enter');
   await page.route('**/api/local-files/**', (route) => route.abort());
   await make(page);
-  await expect(recordings(page)).toContainText('送れませんでした');
+  await expect(recordings(page)).toContainText('送信できませんでした');
   await page.unroute('**/api/local-files/**');
-  await recordings(page).getByRole('button', { name: 'もう一度送る' }).click();
+  await recordings(page).getByRole('button', { name: '再送信' }).click();
 
-  await recordings(page).getByRole('button', { name: 'やめる' }).click();
-  await expect(recordings(page)).toContainText('途中でやめました');
-  await recordings(page).getByRole('button', { name: 'もう一度作る' }).click();
+  await recordings(page).getByRole('button', { name: 'キャンセル' }).click();
+  await expect(recordings(page)).toContainText('キャンセルしました');
+  await recordings(page).getByRole('button', { name: 'もう一度作成' }).click();
   await expect.poll(() => stored('定例'), { timeout: 15_000 }).toContain('決まったこと');
   expect(await stored('定例')).toMatch(/^自分のメモ\n/);
 
   // 参加者は聞けるが、消せるのは、録音した人とプロジェクトの所有者だけ。
   const guest = await invite(browser, page);
   await openNote(guest.page, '定例');
-  await expect(recordings(guest.page).getByRole('button', { name: '元の会話' })).toBeVisible();
+  await expect(recordings(guest.page).getByRole('button', { name: '文字起こし' })).toBeVisible();
   await expect(recordings(guest.page).getByLabel('録音の操作')).toHaveCount(0);
 
   await openNote(page, '定例');
   const erase = async (name: string) => {
     await recordings(page).getByLabel('録音の操作').click();
     await recordings(page).getByRole('button', { name }).click();
-    await dialog(page).getByRole('button', { name: '消す' }).click();
+    await dialog(page).getByRole('button', { name: '削除' }).click();
   };
-  await erase('音声だけを消す');
-  await expect(recordings(page)).toContainText('音声は消しました');
-  await recordings(page).getByRole('button', { name: '元の会話' }).click();
+  await erase('音声だけを削除');
+  await expect(recordings(page)).toContainText('音声は削除済み');
+  await recordings(page).getByRole('button', { name: '文字起こし' }).click();
   await expect(dialog(page)).toContainText('公開は20日にします');
   await expect(dialog(page).locator('audio')).toHaveCount(0);
   await dialog(page).getByRole('button', { name: '閉じる' }).click();
-  await erase('録音と元の会話を消す');
+  await erase('録音と文字起こしを削除');
   await expect(recordings(page)).toHaveCount(0);
   await expect(body(page)).toContainText('決まったこと');
   expect([...problems, ...guest.problems]).toEqual([]);

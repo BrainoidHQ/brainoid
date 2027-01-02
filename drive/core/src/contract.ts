@@ -33,7 +33,7 @@ export const SMALL_BYTES_MAX = 5 * 1024 * 1024;
 export const THUMB_SIDE = 400;
 export const THUMB_BYTES_MAX = 512 * 1024;
 
-const sizeSchema = z.int().positive('中身のないファイルです');
+const sizeSchema = z.int().positive('空のファイルです');
 
 export const startImageSchema = z
   .strictObject({
@@ -41,7 +41,7 @@ export const startImageSchema = z
     id: z.uuid().toLowerCase(),
     name: z.string().trim().min(1).max(255),
     type: z.enum(IMAGE_TYPES, 'JPEG、PNG、GIF、WebP、AVIF、HEICの画像を選んでください'),
-    size: sizeSchema.max(FILE_BYTES_MAX, '画像が大きすぎます。1つ200MBまでです'),
+    size: sizeSchema.max(FILE_BYTES_MAX, '画像が大きすぎます。1ファイル200MBまでです'),
     /** 動くGIFだけは、縮小版を作らず、そのまま見せる。 */
     small: z
       .strictObject({ type: z.enum(SMALL_TYPES), size: sizeSchema.max(SMALL_BYTES_MAX) })
@@ -90,7 +90,7 @@ export const listFilesSchema = z.object({
 });
 export type ListFiles = z.input<typeof listFilesSchema>;
 
-/** ファイルを出しているノート。pathは、Notesの画面のURLの、住所より後ろ。 */
+/** ファイルを出しているノート。pathは、Notesの画面のURLの、アドレスより後ろ。 */
 export interface FileLink {
   title: string;
   path: string;

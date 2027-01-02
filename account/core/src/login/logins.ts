@@ -68,7 +68,7 @@ export async function openLogin(
       .insert(logins)
       .values({ uid, provider, email, displayName, photoUrl, signedInAt, device })
       .returning({ loginId: logins.id });
-    if (!login) throw new Error('ログインを始められませんでした');
+    if (!login) throw new Error('ログインを開始できませんでした');
     return { ...login, token: await startSession(tx, login.loginId, 'account') };
   });
 }
@@ -89,7 +89,7 @@ export async function renewLogin(
   });
 }
 
-/** 製品のログインを始める。返した文字を、その製品の住所のcookieに入れる。 */
+/** 製品のログインを始める。返した文字を、その製品のアドレスのcookieに入れる。 */
 export async function startSession(
   db: Queryable,
   loginId: string,

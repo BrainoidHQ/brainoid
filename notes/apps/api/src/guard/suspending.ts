@@ -19,7 +19,7 @@ const SUSPENDED_HOURS = 24;
 const SUSPENDED_PER_DAY = 3;
 const LOCK = 727_003;
 
-const REASON = `とても多くの操作が、長い間続きました。止めてから${SUSPENDED_HOURS}時間で、自動で元に戻ります。心当たりがなければ、問い合わせてください`;
+const REASON = `非常に多くの操作が長時間続いたため、停止しました。${SUSPENDED_HOURS}時間後に自動で再開されます。心当たりがない場合は、お問い合わせください`;
 const told = new Meter({ burst: 1, perSecond: 1 / (24 * 3600) });
 
 export async function suspend(db: Database, policy: Administration, userId: string): Promise<void> {
@@ -39,14 +39,14 @@ export async function suspend(db: Database, policy: Administration, userId: stri
   if (result === 'suspended') {
     alarm(
       'suspended',
-      `上限に届き続けた人の利用を、自動で${SUSPENDED_HOURS}時間止めました。何もしなくて大丈夫です。間違いなら、管理画面の「利用者」の「止めている人」で、元に戻してください（番号：${userId}）`,
+      `上限に達し続けた人の利用を、自動で${SUSPENDED_HOURS}時間停止しました。対応は不要です。誤って停止された場合は、管理画面の「利用者」の「停止中の利用者」から再開してください（番号：${userId}）`,
       { userId },
     );
   }
   if (result === 'too-many' && told.take('') === 0) {
     alarm(
       'suspended',
-      `上限に届き続ける人が、1日に${SUSPENDED_PER_DAY}人を超えたので、自動で止めるのをやめています。こちらの不具合で、ふつうの人が断られているかもしれません。管理画面の「利用者」を「上限に届いた時間」の順に並べて、確かめてください`,
+      `上限に達し続ける人が1日に${SUSPENDED_PER_DAY}人を超えたため、自動停止を中断しています。サービス側の不具合で、通常の利用者が拒否されている可能性があります。管理画面の「利用者」を「上限に達した時間」の順に並べて確認してください`,
       { userId },
     );
   }

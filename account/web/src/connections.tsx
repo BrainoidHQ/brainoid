@@ -10,28 +10,28 @@ import { ProjectChoice } from './project-choice.tsx';
 
 const KEY = ['connections'];
 
-/** ノートを読ませている、外のアプリ。見せるプロジェクトを変えるのも、切るのも、ここでする。 */
+/** ノートを読ませている、外部のアプリ。見せるプロジェクトを変えるのも、切るのも、ここでする。 */
 export function Connections() {
   const list = useQuery({ queryKey: KEY, queryFn: accountApi.listConnections });
   const section = useArrival('#connections', list.isSuccess);
   return (
     <section ref={section}>
-      <h2>外のAIにつなぐ</h2>
+      <h2>外部のAIとの連携</h2>
       <p>
-        ClaudeやChatGPTなどが、あなたの選んだプロジェクトのノートを探して読み、元のノートへのリンクを付けて答えられるようになります。読むだけで、書き換えはできません。読まれた文章は、そのAIの会社に送られます。
+        ClaudeやChatGPTなどの外部のAIが、あなたの選んだプロジェクトのノートを検索して読み、元のノートへのリンクを付けて回答できるようになります。読み取り専用のため、ノートが書き換えられることはありません。読み取られた内容は、そのAIの提供会社に送信されます。
       </p>
       <Notice error={list.error} onRetry={() => list.refetch()} />
       {list.data && (
         <>
           <p>
-            次の住所を、つなぎたいアプリの、コネクタ（MCPサーバー）を追加する画面に入れてください。
+            連携したいアプリの、コネクタ（MCPサーバー）を追加する画面に、次のURLを入力してください。
           </p>
           <div className="to-copy">
             <code>{list.data.address}</code>
             <CopyButton text={list.data.address} />
           </div>
           {list.data.connections.length > 0 && (
-            <ul className="lines" aria-label="つないでいるアプリ">
+            <ul className="lines" aria-label="連携中のアプリ">
               {list.data.connections.map((connection) => (
                 <ConnectionLine
                   key={connection.id}
@@ -68,32 +68,32 @@ function ConnectionLine({ connection, projects }: ConnectionLineProps) {
         <span className="body">
           {app.name}
           <small>
-            {app.host ?? 'コンピューターのアプリ'}。最後に使ったのは{formatTime(seenAt)}ごろ
+            {app.host ?? 'パソコンのアプリ'}。最終利用：{formatTime(seenAt)}ごろ
           </small>
           <small>
             {readable.length
-              ? `見せているもの：${readable.map(({ name }) => name).join('、')}`
-              : '見せているプロジェクトはありません'}
+              ? `アクセスを許可中：${readable.map(({ name }) => name).join('、')}`
+              : 'アクセスを許可しているプロジェクトはありません'}
           </small>
         </span>
         <span className="pair">
           <button
             type="button"
             className="quiet"
-            aria-label={`${app.name}に見せるプロジェクトを変える`}
+            aria-label={`${app.name}にアクセスを許可するプロジェクトを変更`}
             aria-expanded={isChanging}
             onClick={() => setIsChanging(!isChanging)}
           >
-            変える
+            変更
           </button>
           <button
             type="button"
             className="quiet"
-            aria-label={`${app.name}を切る`}
+            aria-label={`${app.name}との連携を解除`}
             disabled={end.isPending}
             onClick={() => end.mutate()}
           >
-            切る
+            連携を解除
           </button>
         </span>
       </div>
@@ -148,7 +148,7 @@ function Changing({ id, projects, before, onClose }: ChangingProps) {
           変更を保存
         </button>
         <button type="button" className="quiet" onClick={onClose}>
-          やめる
+          キャンセル
         </button>
       </div>
     </form>

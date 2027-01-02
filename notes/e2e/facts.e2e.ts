@@ -131,7 +131,7 @@ test('本文に「著者:: 〇〇」と打つと欄に移り、1回で元に戻�
   await openNote(page, '銀河鉄道の夜');
   await body(page).click();
   await page.keyboard.type('著者:: [[宮沢賢治]]');
-  await expect(page.getByText('Enterで欄に移す')).toBeVisible();
+  await expect(page.getByText('Enterでプロパティの欄に移動')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page)).toContainText('著者宮沢賢治');
@@ -206,8 +206,8 @@ test('用意してあるクラスは、型に選ぶとノートになり、す�
   await expect(page.getByLabel('種類')).toHaveValue('class');
   await expect(body(page)).toContainText('型に「本」を選んだノート');
   await expectAccessible(page);
-  await facts(page).getByRole('button', { name: '「数」を消す' }).click();
-  await facts(page).getByRole('button', { name: '「評価」の欄を消す' }).click();
+  await facts(page).getByRole('button', { name: '「数」を削除' }).click();
+  await facts(page).getByRole('button', { name: '「評価」の欄を削除' }).click();
   await expect
     .poll(() => storedFacts('本'))
     .toEqual(['著者: [[人物]]', '読んだ日: 日付', '表紙: 画像']);
@@ -236,7 +236,7 @@ test('自分で作った同じ名前のノートは変えず、クラスにし�
   await ready(page);
   await page.getByLabel('種類').selectOption('クラス');
   await expectAccessible(page);
-  await facts(page).getByRole('button', { name: '「開催日」「参加者」「場所」を入れる' }).click();
+  await facts(page).getByRole('button', { name: '「開催日」「参加者」「場所」を追加' }).click();
   await expect
     .poll(() => storedFacts('会議'))
     .toEqual(['開催日: 日付', '参加者: [[人物]]', '場所: 文字']);
@@ -256,7 +256,7 @@ test('値を直す、消す、欄を消す', async ({ browser }) => {
   await addProperty(page, '感想');
   await page.keyboard.type('よかった');
   await options(page).filter({ hasText: '文字のまま' }).click();
-  await facts(page).getByRole('button', { name: '「よかった」を直す' }).click();
+  await facts(page).getByRole('button', { name: '「よかった」を編集' }).click();
   await page.keyboard.type('。また読む');
   // 書きかけのまま離れても、なくならない。
   await body(page).click();
@@ -267,8 +267,8 @@ test('値を直す、消す、欄を消す', async ({ browser }) => {
   await page.keyboard.type('やめた');
   await page.keyboard.press('Escape');
   await expect(rows(page)).not.toContainText('やめた');
-  await facts(page).getByRole('button', { name: '「よかった。また読む」を消す' }).click();
-  await facts(page).getByRole('button', { name: '「感想」の欄を消す' }).click();
+  await facts(page).getByRole('button', { name: '「よかった。また読む」を削除' }).click();
+  await facts(page).getByRole('button', { name: '「感想」の欄を削除' }).click();
   await expect(rows(page)).toHaveCount(0);
   await facts(page).getByRole('button', { name: '型「絵本」を外す' }).click();
   await expect(facts(page).getByRole('button')).toHaveText(['型を付ける']);

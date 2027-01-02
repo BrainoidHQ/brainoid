@@ -31,7 +31,7 @@ export function insertImages(
     }
   };
   const refuse = () => {
-    for (const { file } of sent) refuseImage(file, 'コードの中には、画像を入れられません');
+    for (const { file } of sent) refuseImage(file, 'コードの中に画像は追加できません');
   };
   editor.update(() => $onUpdate($insertImages(sent.map(({ id }) => fileUrl(id))) ? send : refuse), {
     discrete: true,

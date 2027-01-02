@@ -19,7 +19,7 @@ import { getTerms } from '@brainoid/shared-web/terms.ts';
 
 /** Accountの問い合わせ。ノートやプロジェクトのことは、何も読み込まない。 */
 export const accountApi = {
-  // ログインと端末、本人のこと、退会は、Accountの住所でだけ答える。tokenは、サービスでログインした証拠。
+  // ログインと端末、本人のこと、退会は、Accountのアドレスでだけ答える。tokenは、サービスでログインした証拠。
   getSignInServices: () => request<SignInServices>('GET', '/login/services'),
   signIn: (token: string) => request<void>('POST', '/login', { token }),
   signInAgain: (token: string) => request<void>('POST', '/login/again', { token }),
@@ -31,7 +31,7 @@ export const accountApi = {
   previewWithdrawal: () => request<Withdrawal>('GET', '/account/withdrawal'),
   withdraw: () => request<void>('DELETE', '/account'),
 
-  // 外のアプリにつなぐこと。requestは、アプリがURLに付けてきた頼みを、そのまま送り返すもの。
+  // 外部のアプリと連携すること。requestは、アプリがURLに付けてきた頼みを、そのまま送り返すもの。
   listConnections: () => request<ConnectionList>('GET', '/account/connections'),
   previewConnection: (asked: ConnectionRequest) =>
     request<ConnectionPreview>('POST', '/account/connections/preview', { request: asked }),

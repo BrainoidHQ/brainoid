@@ -42,7 +42,7 @@ export const log = pino({
 /** 起動やジョブの失敗を、1件のログにまとめて終わる。 */
 export function run(main: () => Promise<void>): void {
   main().catch((err: unknown) => {
-    log.fatal({ err }, '続けられないので終わります');
+    log.fatal({ err }, '続行できないため終了します');
     process.exitCode = 1;
     // 開いたままの接続が残っていても、確実に終わらせる。
     setTimeout(() => process.exit(1), 1_000).unref();

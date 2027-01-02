@@ -25,7 +25,7 @@ export function Withdrawal() {
       if (person) await getServices().signInAgain(person);
       await accountApi.withdraw();
     },
-    // 送らないまま残っていた文章は、Notesの住所にあるので、そちらで消す。
+    // 送らないまま残っていた文章は、Notesのアドレスにあるので、そちらで消す。
     onSuccess: () => location.replace(openNotesUrl(`${WITHDRAWN_PATH}#${me.id}`)),
   });
   const close = () => {
@@ -60,7 +60,7 @@ export function Withdrawal() {
                 「<a href={notesUrl(settingsPath(slug))}>{name}</a>」
               </span>
             ))}
-            の所有者が、あなただけです。退会する前に、ほかの人を所有者にするか、プロジェクトを削除してください。
+            の所有者はあなただけです。退会する前に、ほかの人を所有者にするか、プロジェクトを削除してください。
           </span>
         </p>
       )}
@@ -74,32 +74,32 @@ export function Withdrawal() {
           onClose={close}
         >
           <p>
-            Brainoidのアカウントと、AIとの会話
-            {balanceYen >= 1 && `と、AIの残高（${formatYen(Math.floor(balanceYen))}）`}
-            {plusUntil && `と、${formatDay(plusUntil)}までのBrainoid Plus`}
-            は、すぐに消えます。どの端末からもログアウトします。元には戻せません。
+            Brainoidのアカウント、AIとの会話
+            {balanceYen >= 1 && `、AIの残高（${formatYen(Math.floor(balanceYen))}）`}
+            {plusUntil && `、${formatDay(plusUntil)}までのBrainoid Plus`}
+            はすぐに削除され、元に戻せません。すべての端末からログアウトされます。
           </p>
           {returnedYen > 0 && (
             <p>
-              残高のうち、買って使わなかった{formatYen(returnedYen)}
-              は、払ったカードに返します。カードに戻るまで、ふつう5〜10営業日かかります。
+              購入した残高の未使用分{formatYen(returnedYen)}
+              は、支払いに使ったカードに返金します。返金には通常5〜10営業日かかります。
             </p>
           )}
           {isPaying && (
             <p>
               Brainoid
-              Plusと、カードでの会費の支払いも、すぐに終わります。残りの日数分の返金はありません。
+              Plusもすぐに終了し、カードからの引き落としは停止します。残りの日数分の返金はありません。
             </p>
           )}
           {vanishing.length > 0 && (
             <p>
               あなただけのプロジェクト（{vanishing.map(({ name }) => `「${name}」`).join('')}
-              ）も、ノートと履歴ごと消えます。残したいものは、先に、プロジェクトの設定から書き出してください。
+              ）も、ノートや履歴ごと削除されます。残しておきたいものは、事前にプロジェクトの設定から書き出してください。
             </p>
           )}
           <p>
-            ほかの人と使っているプロジェクトに書いた文章は残り、履歴の名前は「{WITHDRAWN_NAME}
-            」に変わります。
+            ほかの人と共有しているプロジェクトに書いた文章は残り、履歴に表示される名前は「
+            {WITHDRAWN_NAME}」に変わります。
           </p>
         </Confirm>
       )}

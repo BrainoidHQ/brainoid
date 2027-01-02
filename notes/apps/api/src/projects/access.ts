@@ -68,5 +68,5 @@ export const withAccess = <T>(
 /** AIが書き換える前に呼ぶ。 */
 export async function holdRun(tx: Queryable, runId: string): Promise<void> {
   const { rows } = await tx.execute(heldByRun(runId));
-  if (!rows.length) throw new AppError('not_found', 'この仕事は、もう終わっています');
+  if (!rows.length) throw new AppError('not_found', 'この処理は、すでに終了しています');
 }

@@ -46,7 +46,7 @@ export class StorageFull extends Error {
   readonly left: number;
 
   constructor(left: number) {
-    super('容量の枠が足りません');
+    super('空き容量が足りません');
     this.left = left;
   }
 }
@@ -74,7 +74,7 @@ export class Drive {
   private at({ shelf }: { shelf: Shelf }): FileStorage {
     const storage = this.shelves[shelf];
     if (storage) return storage;
-    throw new Error(`${shelf} の置き場が、設定されていません`);
+    throw new Error(`${shelf} の保存先が設定されていません`);
   }
 
   /**

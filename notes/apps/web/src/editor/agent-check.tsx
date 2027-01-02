@@ -105,7 +105,7 @@ export function Impossible({ impossible, isUnknown }: InstructionCheck) {
   if (isUnknown) {
     return (
       <p className="notice" role="alert">
-        エージェントにできないことが書かれていないかを、確かめられませんでした。このまま動かすこともできます。
+        エージェントにできないことが指示に含まれていないか、確認できませんでした。このまま実行を許可することもできます。
       </p>
     );
   }
@@ -114,7 +114,7 @@ export function Impossible({ impossible, isUnknown }: InstructionCheck) {
     return <p>この指示に、エージェントにできないことは見つかりませんでした。</p>;
   return (
     <div className="impossible" role="alert">
-      <p className="notice">この指示には、エージェントにできないことがあります。</p>
+      <p className="notice">この指示には、エージェントにできないことが含まれています。</p>
       <ul>
         {impossible.map(({ quote, reason }, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 同じ文字の指摘がありうる
@@ -124,7 +124,9 @@ export function Impossible({ impossible, isUnknown }: InstructionCheck) {
           </li>
         ))}
       </ul>
-      <p>指示を直してから動かすのが確実です。このまま動かすと、できないところは行われません。</p>
+      <p>
+        指示を修正してから実行することをおすすめします。このまま実行すると、できない部分は行われません。
+      </p>
     </div>
   );
 }

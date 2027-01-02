@@ -48,7 +48,7 @@ export async function work(
     }
     await finishRun(db, run, { model: model.name, ...result });
     const { status, problem, cost, usage } = result;
-    log.info({ runId, status, problem, cost, ...usage }, 'AIが仕事を終えました');
+    log.info({ runId, status, problem, cost, ...usage }, 'AIの処理が完了しました');
   } catch (error) {
     if (!(error instanceof AppError)) {
       await releaseRun(db, run.id).catch(() => {});

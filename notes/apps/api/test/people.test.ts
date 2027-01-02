@@ -208,7 +208,7 @@ describe('利用を止める', () => {
     const refused = await call(bob, 'POST', '/session');
     expect(refused).toMatchObject({ status: 403, body: { error: { code: 'account_disabled' } } });
     expect(refused.body.error.message).toBe(
-      'このアカウントの利用は、運営者が止めています。\n理由：AIを使いすぎています',
+      'このアカウントの利用は、運営者が停止しています。\n理由：AIを使いすぎています',
     );
     await expectError(call(bob, 'GET', '/projects'), 403, 'account_disabled');
     await expectError(call(bob, 'DELETE', '/account'), 403, 'account_disabled');

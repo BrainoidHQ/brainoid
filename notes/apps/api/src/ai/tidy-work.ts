@@ -61,7 +61,7 @@ export async function startTidying(db: Database, env: AskingEnv, now: Date): Pro
       const run = await takeNote(db, env, noteId, now);
       if (run) started.push(run);
     } catch (err) {
-      log.error({ err, noteId }, 'ノートを自動で整え始められませんでした');
+      log.error({ err, noteId }, 'ノートの自動整理を開始できませんでした');
       await postpone(db, noteId);
     }
   }
@@ -240,7 +240,7 @@ async function read(db: Database, model: Model, effort: Effort, run: Run, source
   const renewing = setInterval(() => {
     renewRun(db, run.id).then(
       ({ stopRequested }) => stopRequested && stopping.abort(),
-      (err: unknown) => log.warn({ err, runId: run.id }, '働いていると知らせられませんでした'),
+      (err: unknown) => log.warn({ err, runId: run.id }, '処理中であることを通知できませんでした'),
     );
   }, RENEW_MS);
   const timeout = AbortSignal.timeout(TIME_LIMIT_MS);

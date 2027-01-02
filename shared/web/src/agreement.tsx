@@ -35,9 +35,9 @@ export function Agreement({ leaving, onAgreed }: AgreementProps) {
           <p>
             Brainoidを{isMember ? '使い続ける' : '使う'}には、
             <TermsLinks terms={terms} />
-            への同意が必要です。{formatDay(terms.version)}の版です。
+            への同意が必要です（{formatDay(terms.version)}版）。
           </p>
-          {isMember && terms.changes && <p>変わったこと：{terms.changes}</p>}
+          {isMember && terms.changes && <p>変更点：{terms.changes}</p>}
           <TermsPoints terms={terms} />
           <button
             type="button"
@@ -51,12 +51,13 @@ export function Agreement({ leaving, onAgreed }: AgreementProps) {
         </>
       ) : (
         // 開いている間に、サーバーが規約を持つようになった。
-        <p>画面を読み込み直して、利用規約を確かめてください。</p>
+        <p>画面を再読み込みして、利用規約を確認してください。</p>
       )}
       {leaving}
       <p className="aside">
         {person && describePerson(person)}でログインしています。
-        {!isMember && 'もう使っている人は、ログアウトして、前と同じ方法でログインしてください。'}
+        {!isMember &&
+          'すでに利用している方は、ログアウトして、以前と同じ方法でログインしてください。'}
         <SignOutButton className="quiet" />
       </p>
     </main>

@@ -71,7 +71,7 @@ export interface UsePage {
 
 export const autoLimitSchema = z.strictObject({
   yen: z
-    .int('上限は、整数で入力してください')
+    .int('上限は整数で入力してください')
     .min(0, '上限は0円からです')
     .max(AUTO_LIMIT_MAX, `上限は${AUTO_LIMIT_MAX.toLocaleString('ja-JP')}円までです`),
 });
@@ -93,11 +93,11 @@ export const createCouponSchema = z
     yen: z.literal([0, ...COUPON_YEN]),
     months: z.literal([0, ...PLUS_MONTHS]),
     people: z
-      .int('人数は、整数で入力してください')
+      .int('人数は整数で入力してください')
       .min(1, '人数は1人からです')
       .max(COUPON_PEOPLE_MAX, `人数は${COUPON_PEOPLE_MAX}人までです`),
   })
-  .refine(({ yen, months }) => yen + months > 0, 'AIの残高か、Plusの無料期間を選んでください');
+  .refine(({ yen, months }) => yen + months > 0, 'AIの残高かPlusの無料期間を選択してください');
 export type CreateCoupon = z.infer<typeof createCouponSchema>;
 
 export interface Coupon {
@@ -142,7 +142,7 @@ export interface UsedCoupon {
 export const GIFT_MAX = 10_000;
 export const giveSchema = z.strictObject({
   yen: z
-    .int('金額は、整数で入力してください')
+    .int('金額は整数で入力してください')
     .min(1, '金額は1円からです')
-    .max(GIFT_MAX, `一度に足せるのは${GIFT_MAX.toLocaleString('ja-JP')}円までです`),
+    .max(GIFT_MAX, `一度に追加できるのは${GIFT_MAX.toLocaleString('ja-JP')}円までです`),
 });

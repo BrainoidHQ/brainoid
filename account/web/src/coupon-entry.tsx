@@ -18,7 +18,7 @@ export function CouponEntry() {
       <h2>クーポン</h2>
       <form className="fields" onSubmit={submit}>
         <label>
-          クーポンのコード
+          クーポンコード
           <input
             name="code"
             required
@@ -27,9 +27,9 @@ export function CouponEntry() {
             spellCheck={false}
             aria-describedby="code-help"
           />
-          <small id="code-help">何をもらえるかを、使う前に確かめられます。</small>
+          <small id="code-help">クーポンの内容は、使う前に確認できます。</small>
         </label>
-        <button type="submit">中身を見る</button>
+        <button type="submit">内容を確認</button>
       </form>
     </section>
   );

@@ -7,7 +7,7 @@ import type {
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { call, descriptions, ok, type Person, rawRequest, URLS } from './setup.ts';
 
-/** 外のアプリ（ClaudeやChatGPTなど）の代わりに、つないで、許可をもらい、ノートを読む。 */
+/** 外部のアプリ（ClaudeやChatGPTなど）の代わりに、つないで、許可をもらい、ノートを読む。 */
 
 export const MCP = `${URLS.notes}/mcp`;
 export const CLAUDE = 'https://claude.ai/oauth/test-client';

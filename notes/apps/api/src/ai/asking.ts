@@ -40,7 +40,10 @@ export async function askForReply(
   const asked = seq > 0 ? readAsked(document.encode(), question) : null;
   document.destroy();
   if (!asked || asked.question < 0) {
-    throw new AppError('not_found', '頼んだ行が見つかりません。消えていないか確かめてください');
+    throw new AppError(
+      'not_found',
+      '依頼した行が見つかりません。削除されていないか確認してください',
+    );
   }
   const agent = asked.agent === null ? null : await findReadyAgent(db, project, asked.agent);
 

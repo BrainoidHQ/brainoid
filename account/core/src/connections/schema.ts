@@ -4,13 +4,13 @@ import { account } from '../database.ts';
 import type { Service } from '../login/contract.ts';
 
 /**
- * 外のアプリとのつながりの表。アプリに渡した文字は、ログインと同じく、元に戻せない形だけを残す。
+ * 外部のアプリとの連携の表。アプリに渡した文字は、ログインと同じく、元に戻せない形だけを残す。
  * 何を見せるか（プロジェクトなど）は、製品ごとに違うので、製品の側が、つながりの番号と一緒に持つ。
  */
 
 const time = () => timestamp({ withTimezone: true, mode: 'date' });
 
-/** 本人が許可した、外のアプリ1つ分。消すと、渡した文字も一緒に消えて、すぐに使えなくなる。 */
+/** 本人が許可した、外部のアプリ1つ分。消すと、渡した文字も一緒に消えて、すぐに使えなくなる。 */
 export const connections = account.table(
   'connections',
   {

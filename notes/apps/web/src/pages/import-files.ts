@@ -76,7 +76,7 @@ export async function readImportFiles(files: readonly File[]): Promise<ReadFiles
     return {
       notes: [],
       images: [],
-      problem: `ファイルが大きすぎて読み取れません。1回に選べるのは、合わせて${FILES_MAX_BYTES / 1024 / 1024}MBまでです。分けてから、もう一度選んでください`,
+      problem: `ファイルが大きすぎて読み取れません。1回に選択できるのは合計${FILES_MAX_BYTES / 1024 / 1024}MBまでです。ファイルを分けて、もう一度選択してください`,
     };
   }
   const notes: ImportNote[] = [];
@@ -119,9 +119,9 @@ export async function readImportFiles(files: readonly File[]): Promise<ReadFiles
   }
   const problems = [
     failed.length &&
-      `読み取れないファイルがありました：${failed.join('、')}。Brainoid Notesが書き出したzipか、Cosenseの「Export pages」で書き出したJSONか、Markdownのファイルを選んでください`,
+      `読み取れないファイルがありました：${failed.join('、')}。Brainoid Notesが書き出したzip、Cosenseの「Export pages」で書き出したJSON、Markdownのファイルのいずれかを選択してください`,
     long.length &&
-      `長すぎて取り込めないノートがありました：${long.join('、')}。1つのノートは${IMPORT_NOTE_MAX / 10_000}万文字までです。分けてから、もう一度選んでください`,
+      `長すぎて取り込めないノートがありました：${long.join('、')}。1つのノートに取り込めるのは${IMPORT_NOTE_MAX / 10_000}万文字までです。内容を分けて、もう一度選択してください`,
   ].filter(Boolean);
   return {
     notes,
@@ -169,7 +169,7 @@ function findPicture(pictures: readonly Source[], from: string, path: string): S
 /** 長すぎるページは、変換せずに、名前だけを返す。 */
 function readCosense(text: string): { notes: ImportNote[]; tooLong: string[] } {
   const { pages } = JSON.parse(text) as CosenseExport;
-  if (!Array.isArray(pages)) throw new Error('Cosenseの形ではありません');
+  if (!Array.isArray(pages)) throw new Error('Cosenseの形式ではありません');
   const isLong = (page: CosensePage) => sizeOf(page) > IMPORT_NOTE_MAX;
   return {
     notes: pages

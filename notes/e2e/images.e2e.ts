@@ -27,7 +27,7 @@ const HOST = 'https://img.example';
 const PICTURE =
   '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="180"><rect width="120" height="180" fill="#37607f"/></svg>';
 
-/** 外の画像の置き場所の代わり。読まれたURLを返す。missingを含むURLには、画像がない。 */
+/** 外部の画像の置き場所の代わり。読まれたURLを返す。missingを含むURLには、画像がない。 */
 async function serveImages(page: Page): Promise<string[]> {
   const asked: string[] = [];
   await page.route(`${HOST}/**`, (route) => {
@@ -134,7 +134,7 @@ test('クラスで決めた画像の欄が、カバー画像になり、グリ�
   await expectAccessible(page);
 
   // 直すときは、記号を見せずに、URLだけを書き換える。
-  await facts(page).getByRole('button', { name: '「画像」を直す' }).click();
+  await facts(page).getByRole('button', { name: '「画像」を編集' }).click();
   await expect(field(page, '表紙（画像）')).toHaveValue(`${HOST}/cover?id=1`);
   await field(page, '表紙（画像）').fill(`${HOST}/cover?id=2`);
   await page.keyboard.press('Enter');

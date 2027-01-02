@@ -31,7 +31,7 @@ export function InProject({ children }: { children: (project: ProjectSummary) =>
         frame={(shown) => (
           <>
             <p className="notice calm">
-              参加していない人からの見え方です。<Link to={pathname}>いつもの画面に戻る</Link>
+              参加していない人に表示される画面です。<Link to={pathname}>通常の画面に戻る</Link>
             </p>
             {shown}
           </>

@@ -34,7 +34,7 @@ export function BalanceSection({ returned }: { returned: Returned }) {
       <h2>{balance.data?.kind === 'allowance' ? 'AI' : 'AIの残高'}</h2>
       {returned.from === 'deposited' && (
         <>
-          <p role="status">{balance.data && !returned.error && 'AIの残高を足しました。'}</p>
+          <p role="status">{balance.data && !returned.error && 'AIの残高を追加しました。'}</p>
           <Notice error={returned.error} />
         </>
       )}
@@ -52,12 +52,12 @@ export function BalanceSection({ returned }: { returned: Returned }) {
 /** 残高を使わないサーバーで、今月使える残り。 */
 const Allowance = ({ allowance: { used, resetsAt } }: { allowance: AiAllowance }) => (
   <p>
-    今月使えるAIの残りは{Math.round((1 - used) * 100)}%です。{formatDate(resetsAt)}
-    に100%へ戻ります。なくなっても、ノートは書き続けられます。
+    今月のAI利用枠の残りは{Math.round((1 - used) * 100)}%です。{formatDate(resetsAt)}
+    に100%に戻ります。使い切っても、ノートは書き続けられます。
   </p>
 );
 
-const KIND_NAMES = { trial: 'お試しの分', gift: 'もらった分' };
+const KIND_NAMES = { trial: 'お試し分', gift: '受け取った分' };
 
 function Balance({ balance }: { balance: AiBalance }) {
   const { yen, given, bought, month } = balance;
@@ -76,17 +76,17 @@ function Balance({ balance }: { balance: AiBalance }) {
               {credit.expiresAt && `（${formatDay(credit.expiresAt)}まで）`}
             </li>
           ))}
-          {bought > 0 && <li>買った分 {formatYen(bought)}（期限なし）</li>}
+          {bought > 0 && <li>購入した分 {formatYen(bought)}（期限なし）</li>}
         </ul>
       )}
       <p>
-        AIを使った分だけ、残高から引きます。
-        {getPayments() === null && '残高はクーポンで足せます。'}
-        なくなっても、ノートは書き続けられます。
+        AIを使った分だけ残高から差し引きます。
+        {getPayments() === null && '残高はクーポンで追加できます。'}
+        残高がなくなっても、ノートは書き続けられます。
       </p>
       {getPayments() && <Deposit bought={bought} />}
 
-      <h3>今月の使いみち{spent > 0 && ` ${formatYen(spent)}`}</h3>
+      <h3>今月の利用内訳{spent > 0 && ` ${formatYen(spent)}`}</h3>
       {month.length > 0 ? (
         <ul className="lines">
           {month.map((row) => (
@@ -99,17 +99,17 @@ function Balance({ balance }: { balance: AiBalance }) {
           ))}
         </ul>
       ) : (
-        <p>今月は、まだ使っていません。</p>
+        <p>今月はまだ利用していません。</p>
       )}
 
       <AutoLimit balance={balance} />
 
-      <h3>1回ずつの記録</h3>
+      <h3>利用履歴</h3>
       {isOpen ? (
         <Uses />
       ) : (
         <button type="button" onClick={() => setIsOpen(true)}>
-          記録を見る
+          履歴を見る
         </button>
       )}
     </>
@@ -124,20 +124,20 @@ function Deposit({ bought }: { bought: number }) {
   const choices = DEPOSIT_YEN.filter((yen) => Math.floor(bought) + yen <= DEPOSIT_MAX);
   return (
     <>
-      <h3>残高を買う</h3>
+      <h3>残高を購入する</h3>
       <ul className="points">
-        <li>1回だけの支払いです。自動で引き落とされることはありません。</li>
+        <li>支払いは1回限りで、自動で引き落とされることはありません。</li>
         <li>
-          買った分に、期限はありません。退会するときは、使わなかった分を、払ったカードに返します。
+          購入した残高に有効期限はありません。退会するときは、未使用分を支払いに使ったカードに返金します。
         </li>
-        <li>買えるのは、まだ使っていない分と合わせて、{formatYen(DEPOSIT_MAX)}までです。</li>
+        <li>購入できるのは、未使用分と合わせて{formatYen(DEPOSIT_MAX)}までです。</li>
       </ul>
       {choices.length > 0 && (
         <>
           <div className="payments">
             {choices.map((yen) => (
               <PayButton key={yen} open={() => accountApi.startDeposit(yen)}>
-                {`${formatYen(yen)}分を買う`}
+                {`${formatYen(yen)}分を購入`}
               </PayButton>
             ))}
           </div>
@@ -155,11 +155,11 @@ const USE_NAMES: Record<string, string> = {
   'notes ask': '@AI への質問',
   'notes chat': 'チャット',
   'notes rewrite': '文章の書き直し',
-  'notes mention': 'エージェントへの頼みごと',
+  'notes mention': 'エージェントへの依頼',
   'notes agent': 'エージェントの自動実行',
-  'notes check': 'エージェントの指示の確かめ',
-  'notes minutes': '録音からの議事録',
-  'notes tidy': 'ノートを自動で整える',
+  'notes check': 'エージェントの指示の確認',
+  'notes minutes': '録音からの議事録作成',
+  'notes tidy': 'ノートの自動整理',
 };
 const nameOfUse = ({ product, use }: { product: string; use: string }) =>
   USE_NAMES[`${product} ${use}`] ?? 'AI';
@@ -176,7 +176,7 @@ function Uses() {
   const lines = uses.data?.pages.flatMap((page) => page.lines) ?? [];
   return (
     <>
-      {uses.isSuccess && lines.length === 0 && <p>まだ、ありません。</p>}
+      {uses.isSuccess && lines.length === 0 && <p>まだ履歴がありません。</p>}
       <ul className="lines">
         {gather(lines).map((line) => (
           <li key={line.id}>
@@ -207,7 +207,7 @@ function Uses() {
           disabled={uses.isFetchingNextPage}
           onClick={() => uses.fetchNextPage()}
         >
-          前の分も見る
+          以前の履歴も見る
         </button>
       )}
     </>
@@ -263,17 +263,17 @@ function AutoLimit({ balance: { yen, auto } }: { balance: AiBalance }) {
 
   return (
     <>
-      <h3>自動で動くAI</h3>
+      <h3>AIの自動実行</h3>
       <p>
         {auto.limitYen === 0
-          ? '上限が0円なので、自動では動きません。'
-          : `月${formatYen(auto.limitYen)}まで使います。今月は${formatYen(auto.usedYen)}です。${
+          ? '上限が0円のため、自動実行は行われません。'
+          : `月${formatYen(auto.limitYen)}まで利用します。今月の利用額は${formatYen(auto.usedYen)}です。${
               auto.usedYen >= auto.limitYen
-                ? '上限に達したので、来月まで休んでいます。'
-                : '超えると、来月まで休みます。'
+                ? '上限に達したため、来月まで停止しています。'
+                : '上限に達すると、来月まで停止します。'
             }`}
         {yen < AUTO_RESERVE_YEN &&
-          `いまは、残高が${formatYen(AUTO_RESERVE_YEN)}より少ないので休んでいます。残りは、自分で頼むAIに使えます。`}
+          `残高が${formatYen(AUTO_RESERVE_YEN)}を下回ったため、現在は停止しています。残りの残高は、自分でAIを使うときに利用できます。`}
       </p>
       {isChanging ? (
         <form className="fields" onSubmit={submit}>
@@ -290,7 +290,7 @@ function AutoLimit({ balance: { yen, auto } }: { balance: AiBalance }) {
               required
               aria-describedby="limit-help"
             />
-            <small id="limit-help">0円にすると、自動では動かなくなります。</small>
+            <small id="limit-help">0円にすると、自動実行は行われなくなります。</small>
           </label>
           <Notice error={change.error} />
           <div className="pair">
@@ -298,16 +298,16 @@ function AutoLimit({ balance: { yen, auto } }: { balance: AiBalance }) {
               上限を保存
             </button>
             <button type="button" className="quiet" onClick={() => setIsChanging(false)}>
-              やめる
+              キャンセル
             </button>
           </div>
         </form>
       ) : (
         <button type="button" onClick={() => setIsChanging(true)}>
-          上限を変える
+          上限を変更
         </button>
       )}
-      <p role="status">{change.isSuccess && !isChanging && '上限を変えました'}</p>
+      <p role="status">{change.isSuccess && !isChanging && '上限を変更しました'}</p>
     </>
   );
 }

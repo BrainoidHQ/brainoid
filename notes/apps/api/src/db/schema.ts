@@ -102,7 +102,7 @@ export const projects = pgTable(
     slug: text().notNull(),
     name: text().notNull(),
     aiEnabled: boolean().notNull().default(true),
-    /** 所有者でない参加者も、外のAIにつないでよいか。ほかの人が書いた文章も、外へ送られる。 */
+    /** 所有者でない参加者も、外部のAIにつないでよいか。ほかの人が書いた文章も、外へ送られる。 */
     membersConnect: boolean().notNull().default(false),
     /** 書いたノートを自動で整えるなら、オンにした所有者。費用は、この人から引く。 */
     tidyBy: uuid().references(() => users.id, { onDelete: 'set null' }),
@@ -157,7 +157,7 @@ export const projectMembers = pgTable(
 );
 
 /**
- * 外のアプリに見せるプロジェクト。つながりそのものは、Accountにある（@brainoid/accountのconnections）。
+ * 外部のアプリに見せるプロジェクト。つながりそのものは、Accountにある（@brainoid/accountのconnections）。
  * プロジェクトから抜けるか、外されると、一緒に消える。また参加しても、もう一度許可するまでは見えない。
  */
 export const connectedProjects = pgTable(

@@ -16,14 +16,14 @@ import { alarm } from './alarms.ts';
 const NAMES: Record<Pausable, string> = {
   ai: 'AI',
   outside: '外部のAIとの連携',
-  signup: '新しい登録',
+  signup: '新規登録',
   payments: 'カードでの支払い',
   files: 'ファイルの追加',
   public: '公開ノート',
   service: 'サービス全体',
 };
 const NOT_YOU =
-  '心当たりがなければ、管理画面を使えるGoogleアカウントが乗っ取られています。手順書の「An administrator account is taken over」を開いてください';
+  '心当たりがない場合は、管理画面を使えるGoogleアカウントが乗っ取られている可能性があります。手順書の「An administrator account is taken over」を開いてください';
 
 /** 止める。動いているAIの仕事は、続けてよいかを確かめるたびに（projects/access.ts）、これを見て止まる。 */
 export async function pause(db: Database, operatorId: string, what: Pausable): Promise<void> {
@@ -38,14 +38,16 @@ export async function pause(db: Database, operatorId: string, what: Pausable): P
     return true;
   });
   if (isNew) {
-    alarm('emergency', `緊急のページから、${NAMES[what]}を止めました。${NOT_YOU}`, { operatorId });
+    alarm('emergency', `「緊急」のページから、${NAMES[what]}を停止しました。${NOT_YOU}`, {
+      operatorId,
+    });
   }
 }
 
 export async function resume(db: Database, operatorId: string, what: Pausable): Promise<void> {
   const removed = await db.delete(pauses).where(eq(pauses.what, what)).returning();
   if (removed.length) {
-    alarm('emergency', `緊急のページから、${NAMES[what]}を元に戻しました。${NOT_YOU}`, {
+    alarm('emergency', `「緊急」のページから、${NAMES[what]}を再開しました。${NOT_YOU}`, {
       operatorId,
     });
   }
@@ -64,7 +66,7 @@ export async function signEveryoneOut(db: Database, operatorId: string): Promise
   });
   alarm(
     'emergency',
-    `緊急のページから、全員をログアウトさせ、外部のAIとの連携も解除しました。${NOT_YOU}`,
+    `「緊急」のページから全員をログアウトさせ、外部のAIとの連携も解除しました。${NOT_YOU}`,
     {
       operatorId,
       count,

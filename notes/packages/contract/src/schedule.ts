@@ -128,7 +128,7 @@ export function nextRunAt({ days, times }: Schedule, after: Date, timeZone: stri
       if (at > after) return at;
     }
   }
-  throw new Error('次に働く時刻が見つかりません');
+  throw new Error('次に実行する時刻が見つかりません');
 }
 
 function isOn(days: Schedule['days'], date: Date): boolean {

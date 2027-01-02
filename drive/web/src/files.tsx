@@ -23,21 +23,21 @@ const VIEWS: View[] = [
   {
     name: 'すべて',
     where: {},
-    empty: 'まだ何もありません。ノートに入れた画像と録音が、ここに並びます。',
+    empty: 'まだ何もありません。ノートに追加した画像と録音がここに表示されます。',
     isInviting: true,
   },
   { name: '画像', where: { kind: 'image' }, empty: 'まだ画像はありません。', isInviting: true },
   { name: '録音', where: { kind: 'recording' }, empty: 'まだ録音はありません。' },
   {
-    name: 'つながっていない',
+    name: '未使用',
     where: { in: 'unlinked' },
-    about: 'どのノートにも出ていないものです。',
-    empty: 'どのノートにも出ていないものは、ありません。',
+    about: 'どのノートでも使われていないファイルです。',
+    empty: '使われていないファイルはありません。',
   },
   {
     name: 'ごみ箱',
     where: { in: 'trash' },
-    about: '入れてから30日で、完全に消えます。',
+    about: 'ごみ箱に入れてから30日後に、完全に削除されます。',
     empty: 'ごみ箱は空です。',
   },
 ];
@@ -100,7 +100,7 @@ function Files({ view, month, mayAdd }: FilesProps) {
       <h1 className="unseen">画像と録音</h1>
       {isFull && <StorageBar />}
       <div className="filters">
-        <nav className="choices" aria-label="見るもの">
+        <nav className="choices" aria-label="表示するファイル">
           {VIEWS.map((one) => (
             <Link
               key={one.name}
@@ -115,7 +115,7 @@ function Files({ view, month, mayAdd }: FilesProps) {
         {isTrash(view) ? <EmptyTrash /> : <MonthField view={view} month={month} />}
         {(chosen || movable.length > 0) && (
           <button type="button" onClick={() => setChosen(chosen ? null : new Map())}>
-            {chosen ? 'やめる' : '選ぶ'}
+            {chosen ? 'キャンセル' : '選択'}
           </button>
         )}
         {mayAdd && !isTrash(view) && !chosen && <AddButton />}
@@ -141,11 +141,8 @@ function Files({ view, month, mayAdd }: FilesProps) {
       ))}
       {isEmpty && (
         <p className="empty">
-          {month ? '当てはまるものは、ありません。' : view.empty}
-          {mayAdd &&
-            !month &&
-            view.isInviting &&
-            '「画像を入れる」から、直接入れることもできます。'}
+          {month ? '該当するファイルはありません。' : view.empty}
+          {mayAdd && !month && view.isInviting && '「画像を追加」から直接追加することもできます。'}
         </p>
       )}
       <More list={list} />
@@ -153,7 +150,7 @@ function Files({ view, month, mayAdd }: FilesProps) {
       {chosen ? (
         <div className="tray">
           <span role="status">
-            {chosen.size ? `${chosen.size}件を選んでいます` : '片付けるものを選んでください'}
+            {chosen.size ? `${chosen.size}件を選択中` : '整理するファイルを選択してください'}
           </span>
           {chosen.size < movable.length && (
             <button
@@ -161,7 +158,7 @@ function Files({ view, month, mayAdd }: FilesProps) {
               className="quiet"
               onClick={() => setChosen(new Map(movable.map((file) => [file.id, file])))}
             >
-              すべて選ぶ
+              すべて選択
             </button>
           )}
           <MoveButton

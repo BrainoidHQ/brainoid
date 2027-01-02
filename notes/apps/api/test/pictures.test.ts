@@ -4,7 +4,7 @@ import { isOpenable, isPublicAddress } from '@brainoid/shared-server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { decode, findPicture, readPicture } from '../src/ai/pictures.ts';
 
-/** 外のサイトの代わりに、手元のサーバーが答える。宛先の番号の確かめは、別に試す。 */
+/** 外部のサイトの代わりに、手元のサーバーが答える。宛先の番号の確かめは、別に試す。 */
 let server: Server;
 const asked: string[] = [];
 let isReal = false;

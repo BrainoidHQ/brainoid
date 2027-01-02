@@ -41,30 +41,30 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
   await expect(alice.getByText('残しておきたい文章')).toHaveCount(0);
   await expectAccessible(alice);
 
-  await alice.getByRole('button', { name: '書いた量' }).click();
-  await alice.getByLabel('人を探す').fill('BOB@');
-  await alice.getByRole('button', { name: '探す' }).click();
+  await alice.getByRole('button', { name: '書き込み量' }).click();
+  await alice.getByLabel('利用者を検索').fill('BOB@');
+  await alice.getByRole('button', { name: '検索' }).click();
   await expect(people).toHaveCount(1);
   await expect(people).toContainText('0.1MB未満');
   // 探した言葉はメールアドレスのこともあるので、URLには出さない。
   await expect(alice).toHaveURL(`${ADMIN_URL}/people`);
 
-  await alice.getByRole('button', { name: 'bobさんの利用を止める' }).click();
-  const dialog = alice.getByRole('dialog', { name: 'bobさんの利用を止めますか？' });
-  await expect(dialog.getByLabel('止める理由')).toBeFocused();
-  await dialog.getByRole('button', { name: '利用を止める' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('止める理由を入力してください');
+  await alice.getByRole('button', { name: 'bobさんの利用を停止' }).click();
+  const dialog = alice.getByRole('dialog', { name: 'bobさんの利用を停止しますか？' });
+  await expect(dialog.getByLabel('停止する理由')).toBeFocused();
+  await dialog.getByRole('button', { name: '利用を停止' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('停止する理由を入力してください');
   await expectAccessible(alice);
-  await dialog.getByLabel('止める理由').fill('自動で大量に書き込んでいるため');
-  await dialog.getByRole('button', { name: '利用を止める' }).click();
+  await dialog.getByLabel('停止する理由').fill('自動で大量に書き込んでいるため');
+  await dialog.getByRole('button', { name: '利用を停止' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(
-    alice.getByRole('status').filter({ hasText: 'bobさんの利用を止めました' }),
+    alice.getByRole('status').filter({ hasText: 'bobさんの利用を停止しました' }),
   ).toBeVisible();
   await expect(people).toContainText('理由：自動で大量に書き込んでいるため');
 
   // 読み込み直さなくても、書いている途中の画面が切り替わる。
-  await expect(bob.getByRole('heading', { level: 1 })).toHaveText('利用が止められています');
+  await expect(bob.getByRole('heading', { level: 1 })).toHaveText('利用が停止されています');
   await expect(bob.getByText('理由：自動で大量に書き込んでいるため')).toBeVisible();
   await expect(bob.getByRole('link', { name: 'support@example.com' })).toHaveAttribute(
     'href',
@@ -72,14 +72,14 @@ test('使いすぎる人の利用を止めると、開いていた画面に理�
   );
   await expectAccessible(bob);
   await bob.goto('/account');
-  await expect(bob.getByRole('heading', { level: 1 })).toHaveText('利用が止められています');
+  await expect(bob.getByRole('heading', { level: 1 })).toHaveText('利用が停止されています');
 
-  await alice.getByLabel('人を探す').fill('');
-  await alice.getByRole('button', { name: '探す' }).click();
-  await alice.getByRole('button', { name: '止めている人' }).click();
+  await alice.getByLabel('利用者を検索').fill('');
+  await alice.getByRole('button', { name: '検索' }).click();
+  await alice.getByRole('button', { name: '停止中の利用者' }).click();
   await expect(people).toHaveCount(1);
-  await alice.getByRole('button', { name: 'bobさんの利用を元に戻す' }).click();
-  await expect(alice.getByText('利用を止めている人はいません')).toBeVisible();
+  await alice.getByRole('button', { name: 'bobさんの利用を再開' }).click();
+  await expect(alice.getByText('利用を停止している人はいません')).toBeVisible();
   await expectAccessible(alice);
 
   await openNote(bob, '感想');
@@ -100,14 +100,14 @@ test('自動で止めた人は、戻る時刻がわかり、止め続けるこ�
   );
   await alice.goto(`${ADMIN_URL}/people`);
   const bob = alice.getByRole('listitem').filter({ hasText: 'bob@example.com' });
-  await expect(bob).toContainText(/自動で止めました。.+に、元に戻ります。理由：多すぎる操作/);
+  await expect(bob).toContainText(/自動で停止しました。.+に再開されます。理由：多すぎる操作/);
   await expectAccessible(alice);
-  await alice.getByRole('button', { name: 'bobさんの利用を止め続ける' }).click();
-  await alice.getByLabel('止める理由').fill('攻撃のため');
-  await alice.getByRole('button', { name: '利用を止める' }).click();
+  await alice.getByRole('button', { name: 'bobさんの利用を停止し続ける' }).click();
+  await alice.getByLabel('停止する理由').fill('攻撃のため');
+  await alice.getByRole('button', { name: '利用を停止', exact: true }).click();
   await expect(bob).toContainText('理由：攻撃のため');
-  await expect(bob).not.toContainText('自動で止めました');
-  await expect(alice.getByRole('button', { name: 'bobさんの利用を元に戻す' })).toBeVisible();
+  await expect(bob).not.toContainText('自動で停止しました');
+  await expect(alice.getByRole('button', { name: 'bobさんの利用を再開' })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -116,12 +116,12 @@ test('問い合わせの窓口を決めていなければ、止める前に知�
   await invite(browser, alice);
   await changeConfig(alice, { contactEmail: null }, ADMIN_SERVER);
   await alice.goto(`${ADMIN_URL}/people`);
-  await alice.getByRole('button', { name: 'bobさんの利用を止める' }).click();
+  await alice.getByRole('button', { name: 'bobさんの利用を停止' }).click();
   await expect(alice.getByRole('dialog')).toContainText('CONTACT_EMAIL');
   await expectAccessible(alice);
-  await alice.getByRole('button', { name: 'やめる' }).click();
+  await alice.getByRole('button', { name: 'キャンセル' }).click();
   await expect(alice.getByRole('dialog')).toHaveCount(0);
-  await expect(alice.getByRole('button', { name: 'bobさんの利用を止める' })).toBeVisible();
+  await expect(alice.getByRole('button', { name: 'bobさんの利用を停止' })).toBeVisible();
   expect(problems).toEqual([]);
 });
 
@@ -132,7 +132,7 @@ test('管理画面は、ほかの画面からはつながない。Brainoidにロ
   // 入口は通れても、だれがしたかを残せないので、先に使い始めてもらう。
   await operator.goto(`${ADMIN_URL}/people`);
   await expect(operator.getByRole('alert')).toContainText(
-    '先に、alice@example.comで、Brainoid Notesを使い始めてください',
+    '先に、alice@example.comでBrainoid Notesに登録してください',
   );
   await expectAccessible(operator);
 
@@ -160,15 +160,15 @@ test('入口のログインが切れたら、読み込み直すように伝え�
 }) => {
   const { page, problems } = await start(browser);
   await page.goto(`${ADMIN_URL}/coupons`);
-  await page.getByLabel('渡す人のメモ').fill('書きかけ');
+  await page.getByLabel('渡す相手のメモ').fill('書きかけ');
   // 入口は、画面のプログラムが呼んだときは、JSONではない401を返す。
   await page.route('**/api/coupons', async (route) => {
     expect(route.request().headers()['x-requested-with']).toBe('XMLHttpRequest');
     await route.fulfill({ status: 401, contentType: 'text/html', body: 'Invalid IAP credentials' });
   });
-  await page.getByRole('button', { name: 'クーポンを作る' }).click();
-  await expect(page.getByRole('alert')).toContainText('ログインの期限が切れました');
-  await expect(page.getByLabel('渡す人のメモ')).toHaveValue('書きかけ');
+  await page.getByRole('button', { name: 'クーポンを作成' }).click();
+  await expect(page.getByRole('alert')).toContainText('ログインの有効期限が切れました');
+  await expect(page.getByLabel('渡す相手のメモ')).toHaveValue('書きかけ');
   await expectAccessible(page);
   expect(problems).toEqual([]);
 });

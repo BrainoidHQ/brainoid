@@ -31,38 +31,38 @@ interface Watch {
 
 const HOUR = 3600;
 const perHour = (count: number): Allowance => ({ burst: count, perSecond: count / HOUR });
-const REFUSED = 'すべて断っています。';
+const REFUSED = 'すべて拒否しています。';
 
 const WATCHES: Record<Sign, Watch> = {
   'around-entrance': {
     usual: null,
     message:
-      '管理画面に、入口を通らない接続が来ました。断りましたが、ふだんは起きません。手順書の「Someone reached the admin site」を開いて、入口の設定を確かめてください',
+      '正規の入口を通らない管理画面への接続がありました。拒否しましたが、通常は起こらないことです。手順書の「Someone reached the admin site」を開いて、入口の設定を確認してください',
   },
   'not-operator': {
     usual: null,
     message:
-      '運営する人ではないGoogleアカウントが、管理画面の入口を通りました。断りましたが、入口を通れる人の設定が、変えられているかもしれません。手順書の「Someone reached the admin site」を開いてください',
+      '運営者ではないGoogleアカウントが、管理画面の入口を通過しました。アクセスは拒否しましたが、入口を通れる人の設定が変更されている可能性があります。手順書の「Someone reached the admin site」を開いてください',
   },
   'forged-login': {
     usual: perHour(60),
-    message: `おかしな通行証でのログインが、増えています。${REFUSED}続くようなら、管理画面の「緊急」で、全員をログアウトさせるかを決めてください`,
+    message: `不正な認証情報によるログインの試みが増えています。${REFUSED}続く場合は、管理画面の「緊急」で全員をログアウトさせるか判断してください`,
   },
   'foreign-page': {
     usual: perHour(120),
-    message: `ほかのサイトから、利用者のふりをして呼ぶ操作が、増えています。${REFUSED}何もしなくて大丈夫です`,
+    message: `ほかのサイトから利用者になりすました操作が増えています。${REFUSED}対応は不要です`,
   },
   'guessed-link': {
     usual: perHour(120),
-    message: `招待やクーポンの、ないリンクを試す操作が、増えています。${REFUSED}推測では当たらない長さなので、何もしなくて大丈夫です`,
+    message: `存在しない招待やクーポンのリンクを試す操作が増えています。${REFUSED}リンクは推測できない長さなので、対応は不要です`,
   },
   prowling: {
     usual: perHour(100),
-    message: `1人が、参加していないプロジェクトを、次々に開こうとしています。${REFUSED}管理画面の「利用者」で、最後の番号の人を探し、利用を止めるかを決めてください`,
+    message: `1人の利用者が、参加していないプロジェクトを次々に開こうとしています。${REFUSED}管理画面の「利用者」で末尾の番号の人を検索し、利用を停止するか判断してください`,
   },
   'inner-address': {
     usual: perHour(20),
-    message: `ノートや外部のアプリのURLから、社内のサーバーを読ませようとする操作が、増えています。${REFUSED}何もしなくて大丈夫です`,
+    message: `ノートや外部のアプリのURLを使って、内部のサーバーを読み取らせようとする操作が増えています。${REFUSED}対応は不要です`,
   },
 };
 

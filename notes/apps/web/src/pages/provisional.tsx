@@ -32,8 +32,8 @@ function ProvisionalList({ project }: { project: ProjectSummary }) {
         <>
           <p className="empty">
             {list.data.length
-              ? 'エージェントが書いて、まだだれも手を付けていないノートです。編集するか、ほかのノートからリンクすると、通常のノートになります。'
-              : '仮のノートは、もうありません。'}
+              ? 'エージェントが書いて、まだだれも編集していないノートです。編集するか、ほかのノートからリンクすると、通常のノートになります。'
+              : '仮のノートはありません。'}
           </p>
           <NoteLines slug={slug} notes={list.data.map(withoutMark)} />
         </>
@@ -104,10 +104,10 @@ function ProvisionalNotice({ slug, note, onKept }: ProvisionalProps) {
         <span>
           {agent ? (
             <>
-              <Link to={notePath(slug, agent)}>{agent}</Link>が書いた、仮のノートです
+              <Link to={notePath(slug, agent)}>{agent}</Link>が書いた仮のノートです
             </>
           ) : (
-            'エージェントが書いた、仮のノートです'
+            'エージェントが書いた仮のノートです'
           )}
         </span>
         <span className="pair">

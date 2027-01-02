@@ -207,7 +207,9 @@ export async function workAsAgent(
         isStopped = true;
         abort.abort();
       })
-      .catch((err: unknown) => log.warn({ err, runId: run.id }, '生きていると知らせられません'));
+      .catch((err: unknown) =>
+        log.warn({ err, runId: run.id }, '処理中であることを通知できませんでした'),
+      );
   }, CHECK_INTERVAL_MS);
   const timeout = setTimeout(() => abort.abort(new TooLong()), AGENT_TIME_LIMIT_MS);
   let problem: ReplyProblem | null = null;

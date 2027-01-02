@@ -16,7 +16,7 @@ import { SignInButtons } from './sign-in-buttons.tsx';
 
 /**
  * Brainoid Account。どの製品でも同じ、ログインと、本人のこと、AIの残高を扱う。
- * ノートなど、製品の中身は読み込まない。APIも、この住所からは渡さない。
+ * ノートなど、製品の中身は読み込まない。APIも、このアドレスからは渡さない。
  */
 export function AccountApp() {
   return (
@@ -26,14 +26,14 @@ export function AccountApp() {
       <Route
         path="/connect"
         element={
-          <Members guest={<Door>ログインすると、外のアプリにつなぐ画面に進みます。</Door>}>
+          <Members guest={<Door>ログインすると、アプリとの連携を許可する画面に進みます。</Door>}>
             {() => <ConnectPage />}
           </Members>
         }
       />
       <Route
         element={
-          <Members guest={<Door>このアカウントで、Brainoidの製品を使えます。</Door>}>
+          <Members guest={<Door>1つのアカウントで、Brainoidのすべての製品を利用できます。</Door>}>
             {frame}
           </Members>
         }
@@ -100,7 +100,7 @@ function SignInPage() {
     <Door>
       {isAsked
         ? `ログインすると、${service}に戻ります。`
-        : 'このアカウントで、Brainoidの製品を使えます。'}
+        : '1つのアカウントで、Brainoidのすべての製品を利用できます。'}
     </Door>
   );
 }

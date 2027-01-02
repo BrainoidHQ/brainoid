@@ -78,7 +78,7 @@ describe('管理画面を使える人', () => {
       expect(await refusal(await ask(assertion, path))).toEqual([
         403,
         'forbidden',
-        'bob@example.comは、運営する人として登録されていません',
+        'bob@example.comは、運営者として登録されていません',
       ]);
     }
   });
@@ -88,7 +88,7 @@ describe('管理画面を使える人', () => {
     expect(await refusal(await ask(assertion))).toEqual([
       403,
       'forbidden',
-      '先に、alice@example.comで、Brainoid Notesを使い始めてください',
+      '先に、alice@example.comでBrainoid Notesに登録してください',
     ]);
     await ok(call(alice, 'POST', '/session'));
     expect((await ask(assertion)).status).toBe(200);
@@ -142,7 +142,7 @@ describe('管理画面を使える人', () => {
     expect((await refusal(response)).slice(0, 2)).toEqual([500, 'internal']);
   });
 
-  it('Notesの住所には、もう何もない', async () => {
+  it('Notesのアドレスには、もう何もない', async () => {
     await ok(call(alice, 'POST', '/session'));
     await expectError(call(alice, 'GET', '/admin/coupons'), 404, 'not_found');
   });
@@ -175,7 +175,7 @@ it('画面のファイルも、入口を通った人にだけ渡す。動いて�
     expect((await open(`${ADMIN_URL}/people`)).status).toBe(403);
     expect((await open(`${ADMIN_URL}/assets/app.js`)).status).toBe(403);
     expect(await (await open(`${ADMIN_URL}/people`, passed)).text()).toBe('admin');
-    // Cloud Runの別の名前で開いたら、決めた住所へ送る。ほかのサイトへは送らない。
+    // Cloud Runの別の名前で開いたら、決めたアドレスへ送る。ほかのサイトへは送らない。
     for (const path of ['/people', '//evil.example/']) {
       const moved = await open(`https://x.run.app${path}`, passed);
       expect([moved.status, moved.headers.get('Location')]).toEqual([302, ADMIN_URL + path]);

@@ -9,7 +9,7 @@ import { accountApi } from './api.ts';
 import { ProjectChoice } from './project-choice.tsx';
 
 /**
- * 外のアプリ（ClaudeやChatGPTなど）に、ノートを読む許可を出す画面。アプリが、ここを開く。
+ * 外部のアプリ（ClaudeやChatGPTなど）に、ノートを読む許可を出す画面。アプリが、ここを開く。
  *
  * このURLは、だれでも作れて、人に踏ませられる。だから、何も選んでいない状態から始め、
  * だれに、何を渡すのかを読んでから、自分で選んで押してもらう。
@@ -38,17 +38,17 @@ export function ConnectPage() {
   if (preview.error) {
     return (
       <main className="door">
-        <title>つなげません | Brainoid Account</title>
-        <h1>つなげませんでした</h1>
+        <title>連携できません | Brainoid Account</title>
+        <h1>連携できませんでした</h1>
         <Notice error={preview.error} />
-        <a href={accountUrl('/#connections')}>つなぎ方を見る</a>
+        <a href={accountUrl('/#connections')}>連携の方法を見る</a>
       </main>
     );
   }
   if (!preview.data) return null;
 
   const { app, projects } = preview.data;
-  const title = app.company ? `${app.name}につなぐ` : `「${app.name}」と名乗るアプリにつなぐ`;
+  const title = app.company ? `${app.name}と連携` : `「${app.name}」という名前のアプリと連携`;
   // アプリへ戻るまでの間に、もう一度押せないようにする。
   const isBusy = answer.isPending || answer.isSuccess;
 
@@ -63,14 +63,12 @@ export function ConnectPage() {
       <h1>{title}</h1>
       <Identity app={app} />
       <ul className="points">
+        <li>選択したプロジェクトのノートを検索して読めるようになります。編集や削除はできません</li>
         <li>
-          選んだプロジェクトのノートを、探して、読めるようになります。書き換えや削除はできません
+          読み取られた内容は、{app.company ?? 'このアプリと、アプリが使うAIの提供会社'}
+          に送信されます。送信後のデータの取り扱いは、そのサービスの規約に従います
         </li>
-        <li>
-          読まれた文章は、{app.company ?? 'このアプリと、その先のAIの会社'}
-          に送られます。送られたあとの扱いは、そのサービスの決まりに従います
-        </li>
-        <li>つないだアプリは、アカウントの画面で、いつでも切れます</li>
+        <li>アプリとの連携は、アカウントの画面でいつでも解除できます</li>
       </ul>
       {projects.length ? (
         <form className="fields" onSubmit={submit}>
@@ -83,22 +81,22 @@ export function ConnectPage() {
           <Notice error={answer.error} />
           <div className="pair">
             <button type="submit" className="primary" disabled={isBusy || !chosen.size}>
-              許可してつなぐ
+              許可して連携
             </button>
             <button type="button" disabled={isBusy} onClick={() => answer.mutate(false)}>
-              つながない
+              キャンセル
             </button>
           </div>
         </form>
       ) : (
         <p>
-          見せられるプロジェクトが、まだありません。
-          <a href={notesUrl()}>Brainoid Notesを開いて作る</a>
+          アクセスを許可できるプロジェクトがまだありません。
+          <a href={notesUrl()}>Brainoid Notesを開いて作成</a>
         </p>
       )}
       <p className="aside">
-        {person && describePerson(person)}のノートにつなぎます。
-        <SignOutButton className="quiet">別のアカウントにする</SignOutButton>
+        {person && describePerson(person)}のノートと連携します。
+        <SignOutButton className="quiet">別のアカウントを使う</SignOutButton>
       </p>
     </main>
   );
@@ -117,13 +115,13 @@ function Identity({ app: { host, company } }: { app: ConnectingApp }) {
     return (
       <p>
         許可すると、<strong>{host}</strong>
-        に戻ります。アプリの名前は、Brainoidでは確かめていません。この住所に心当たりがなければ、つながないでください。
+        に戻ります。Brainoidは、このアプリの名前が本物かどうかを確認していません。このアドレスに心当たりがない場合は、連携しないでください。
       </p>
     );
   }
   return (
     <p>
-      いま使っているコンピューターで動いているアプリです。アプリの名前は、Brainoidでは確かめていません。自分でつなごうとしたのでなければ、つながないでください。
+      このコンピューターで動作しているアプリです。Brainoidは、このアプリの名前が本物かどうかを確認していません。自分で連携を始めた覚えがない場合は、連携しないでください。
     </p>
   );
 }

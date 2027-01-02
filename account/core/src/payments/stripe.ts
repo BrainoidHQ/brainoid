@@ -16,7 +16,7 @@ export type Report = (details: object, message: string) => void;
 /** Stripeに頼むのに要るもの。支払いを止めるだけなら、これで足りる。 */
 export interface Cashier {
   stripe: Stripe;
-  /** Accountの住所。Stripeの画面から、ここに戻る。同じStripeを使うほかのサービスとの、見分けにも使う。 */
+  /** Accountのアドレス。Stripeの画面から、ここに戻る。同じStripeを使うほかのサービスとの、見分けにも使う。 */
   accountUrl: string;
   report: Report;
 }
@@ -72,7 +72,7 @@ export async function ask<T>(
   } catch (error) {
     if (!(error instanceof Stripe.errors.StripeError)) throw error;
     const { type, code, param, statusCode, requestId } = error;
-    report({ type, code, param, statusCode, requestId }, 'Stripeとのやり取りに失敗しました');
+    report({ type, code, param, statusCode, requestId }, 'Stripeとの通信に失敗しました');
     throw new PaymentError('unavailable', message);
   }
 }

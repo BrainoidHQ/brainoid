@@ -92,7 +92,7 @@ export const plusRoutes = ({ db, card, members }: PaymentDependencies) =>
 export function paymentRoutes({ db, env, card, limited, members, open }: PaymentDependencies) {
   const needCard = () => {
     if (card) return card;
-    throw new AppError('payment_unavailable', 'いまは、カードでの支払いを受け付けていません');
+    throw new AppError('payment_unavailable', '現在、カードでの支払いを受け付けていません');
   };
   /** 払う人。支払いの記録は、残高の持ち主に付く。 */
   const payerOf = async (c: Context<AppEnv>) => {
@@ -109,7 +109,7 @@ export function paymentRoutes({ db, env, card, limited, members, open }: Payment
     .post('/deposit', open, limited.changing(10), async (c) => {
       const { yen } = await readJson(c, depositSchema);
       if (!env.AI_YEN_PER_USD) {
-        throw new AppError('bad_request', 'このサーバーは、残高を使わない設定になっています');
+        throw new AppError('bad_request', 'このサーバーは残高を使わない設定になっています');
       }
       return c.json(
         (await startDeposit(db, needCard(), await payerOf(c), yen)) satisfies PaymentPage,

@@ -15,9 +15,9 @@ The user interface is in Japanese. Where it helps, this document gives the label
 
 ## Connecting an app
 
-1. Open the account page and copy the address under "Connect other AI" (`外のAIにつなぐ`). It is `/mcp` at the address of Notes, such as `https://notes.example.com/mcp`.
+1. Open the account page and copy the address under "Connect with external AI" (`外部のAIとの連携`). It is `/mcp` at the address of Notes, such as `https://notes.example.com/mcp`.
 2. In the app, add a connector (a remote MCP server) with that address. The app needs no key and no client ID.
-3. The app opens a page of Brainoid Account. Choose the projects it may read, and allow it (`許可してつなぐ`).
+3. The app opens a page of Brainoid Account. Choose the projects it may read, and allow it (`許可して連携`).
 
 The page shows who is asking, and that the text the app reads is sent to the company behind it. No project is selected at first.
 
@@ -42,7 +42,7 @@ The tools are in `apps/api/src/outside/server.ts`. Their descriptions are instru
 ## Who may connect which project
 
 - **Owners can connect their projects.** In a shared project, an app also reads what other members wrote and sends it to another company, so the decision belongs to the owners.
-- **Owners can let members connect too**, with "Let members connect" (`参加者もつなげるようにする`) in the project settings. It is off at first.
+- **Owners can let members connect too**, with "Allow all members" (`参加者全員に許可する`) in the project settings. It is off at first.
 - **Every member can see which apps read the project**, and who connected them, in the project settings.
 - **Turning AI off in a project also stops other AI apps** from reading it.
 
@@ -50,7 +50,7 @@ These rules are checked again each time an app calls, not only when it is connec
 
 ## When access ends
 
-- **The person disconnects the app** with "Disconnect" (`切る`) on the account page. Its next call is refused. Which projects it may read can be changed there too.
+- **The person disconnects the app** with "Disconnect" (`連携を解除`) on the account page. Its next call is refused. Which projects it may read can be changed there too.
 - **The person leaves the project or is removed from it.** The permission is deleted, and it does not come back if they join again.
 - **The person is suspended, or deletes their account.**
 - **Nobody uses the connection for 90 days**, or a year has passed since it was allowed. The app then asks again.
@@ -99,14 +99,14 @@ Then enter `/mcp` in Claude Code and sign in. The page for the permission opens 
 
 ## Troubleshooting
 
-**The page says `アプリに登録した住所が違います` ("the address registered in the app is wrong").**
+**The page says `アプリに登録したURLが違います` ("the URL registered in the app is wrong").**
 The app must have exactly the address shown on the account page, without a slash at the end.
 
-**The page says `つなごうとしているアプリを、確かめられませんでした` ("could not check the app").**
+**The page says `連携しようとしているアプリを確認できませんでした` ("could not check the app").**
 The server could not read the page that describes the app. Check that the server can reach the internet, and try again from the app.
 
 **The app says that it can read no projects.**
-Look at the connection on the account page. If it shows `見せているプロジェクトはありません` ("no projects shown"), the person is no longer an owner, or AI was turned off in the project.
+Look at the connection on the account page. If it shows `アクセスを許可しているプロジェクトはありません` ("no projects allowed"), the person is no longer an owner, or AI was turned off in the project.
 
 **The app stops with 429.**
 It called too often. Calls from apps have [limits](administration.md#usage-limits) of their own for each person, so the person's own pages are not affected.

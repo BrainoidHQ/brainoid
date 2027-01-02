@@ -123,7 +123,7 @@ export function FormatBar({ editor, collab, onRewrite }: FormatBarProps) {
       ref={bar}
       className="format-bar"
       role="toolbar"
-      aria-label="選んだ文字"
+      aria-label="選択した文字"
       onMouseDown={(event) => event.preventDefault()}
     >
       {BUTTONS.map(({ format, label }) => (

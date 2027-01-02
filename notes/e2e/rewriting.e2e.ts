@@ -32,7 +32,7 @@ async function openPanel(page: Page, rows: number): Promise<void> {
   for (let row = 1; row < rows; row++) await page.keyboard.press('Shift+ArrowUp');
   await page.keyboard.press('Shift+Home');
   await page
-    .getByRole('toolbar', { name: '選んだ文字' })
+    .getByRole('toolbar', { name: '選択した文字' })
     .getByRole('button', { name: 'AIで直す' })
     .click();
   await expect(panel(page)).toBeVisible();
@@ -55,7 +55,7 @@ test('選んだ文章の変更案を見てから、置き換える。1回で元�
   await expect(panel(page).getByRole('button', { name: 'わかりやすく書き直す' })).toBeFocused();
   await expectAccessible(page);
   await press(page, 'わかりやすく書き直す');
-  await expect(panel(page).getByRole('status')).toHaveText(/AIに頼んでいます|AIが書いています/);
+  await expect(panel(page).getByRole('status')).toHaveText(/AIに依頼しています|AIが書いています/);
   await expect(panel(page).getByRole('status')).toHaveText(/AIの変更案です/);
   await expect(panel(page).locator('.markdown > p')).toHaveText([
     '本を読む（書き直し）',
@@ -90,11 +90,11 @@ test('翻訳を下に入れても、もとの文章は残る。やめれば、�
   await page.keyboard.type('良い本です');
   await openPanel(page, 1);
   await press(page, '英語に翻訳する');
-  await press(page, '下に入れる');
+  await press(page, '下に挿入');
   await expect(lines(page)).toHaveText(['良い本です', '良い本です（English）']);
 
   await openPanel(page, 1);
-  await panel(page).getByLabel('ほかの直し方を頼む').fill('敬語にする');
+  await panel(page).getByLabel('変更内容を入力').fill('敬語にする');
   await page.keyboard.press('Enter');
   await expect(panel(page)).toContainText('（敬語にする）');
   await page.keyboard.press('Escape');
@@ -104,11 +104,11 @@ test('翻訳を下に入れても、もとの文章は残る。やめれば、�
 
   // 失敗しても、同じ頼みをやり直せる。
   await openPanel(page, 1);
-  await panel(page).getByLabel('ほかの直し方を頼む').fill('失敗');
-  await press(page, '頼む');
-  await expect(panel(page).getByRole('alert')).toContainText('混み合っていて');
-  await press(page, 'もう一度');
-  await expect(panel(page).getByRole('alert')).toContainText('混み合っていて');
+  await panel(page).getByLabel('変更内容を入力').fill('失敗');
+  await press(page, '依頼');
+  await expect(panel(page).getByRole('alert')).toContainText('混み合っているため');
+  await press(page, '再試行');
+  await expect(panel(page).getByRole('alert')).toContainText('混み合っているため');
   await press(page, '閉じる');
   expect(problems).toEqual([]);
 });
@@ -145,7 +145,7 @@ test('待っている間に、ほかの人が直していたら、置き換え�
   await guest.page.keyboard.type('ね');
   await expect(panel(host.page).getByRole('alert')).toContainText('置き換えられません');
   await expect(panel(host.page).getByRole('button', { name: '置き換える' })).toBeDisabled();
-  await press(host.page, '下に入れる');
+  await press(host.page, '下に挿入');
   await expect(lines(guest.page)).toHaveText(['良い本ですね', '良い本です（要約）']);
   expect([...host.problems, ...guest.problems]).toEqual([]);
 });

@@ -13,7 +13,7 @@ import {
   type Visitor,
 } from './tools.ts';
 
-/** Stripeからの知らせは、Accountの住所に届く。Nodeからは、その名前ではつなげないので、名乗るだけにする。 */
+/** Stripeからの知らせは、Accountのアドレスに届く。Nodeからは、その名前ではつなげないので、名乗るだけにする。 */
 const stripe = new StripeStandIn(
   (body, signature) =>
     new Promise<void>((resolve, reject) => {
@@ -56,7 +56,7 @@ test.beforeEach(async () => {
 
 const PAGE = `${ACCOUNT_URL}/account`;
 const next = ({ page }: Visitor) =>
-  page.getByText(/^次は\d{4}年\d+月\d+日に、カードから680円を引き落とします/);
+  page.getByText(/^次回は\d{4}年\d+月\d+日に、カードから680円が引き落とされます/);
 
 async function openAccount({ page }: Visitor) {
   await page.goto('/');
@@ -74,8 +74,10 @@ test('会費を申し込み、解約して、取り消す', async ({ browser }) 
   await entrance(page).click();
   await page.getByRole('link', { name: 'Brainoid Plusなら30GBまで' }).click();
   await expect(page).toHaveURL(`${PAGE}#plus`);
-  await expect(page.getByText('1GBから30GBになる、月680円（税込）の会費です')).toBeVisible();
-  await expect(page.getByText('途中で解約した分の返金はありません')).toBeVisible();
+  await expect(
+    page.getByText('月額680円（税込）で、画像や録音の保存容量が1GBから30GBに増えます'),
+  ).toBeVisible();
+  await expect(page.getByText('期間の途中で解約しても、返金はありません')).toBeVisible();
   await expect(page.getByRole('link', { name: '特定商取引法に基づく表記' }).first()).toBeVisible();
   await expectAccessible(page);
 
@@ -85,21 +87,23 @@ test('会費を申し込み、解約して、取り消す', async ({ browser }) 
   await page.getByRole('link', { name: '戻る' }).click();
   await page.getByRole('button', { name: 'カードで申し込む' }).click();
   await page.getByRole('button', { name: '払う' }).click();
-  await expect(page.getByRole('status').filter({ hasText: '申し込みが済みました' })).toBeVisible();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'お申し込みが完了しました' }),
+  ).toBeVisible();
   await expect(page).toHaveURL(`${PAGE}#plus`);
   await expect(next(alice)).toBeVisible();
-  await expect(page.getByText('使っています。画像や録音を、合わせて30GBまで')).toBeVisible();
+  await expect(page.getByText('利用中です。画像や録音を合計30GBまで')).toBeVisible();
   await expect(page.getByRole('button', { name: 'カードで申し込む' })).toHaveCount(0);
   await expectAccessible(page);
   await page.goto(DRIVE_URL);
-  await expect(page.getByText('30GBのうち')).toBeVisible();
+  await expect(page.getByText('30GB中')).toBeVisible();
   await expect(page.getByRole('link', { name: /Brainoid Plusなら/ })).toHaveCount(0);
 
   await page.goto(`${PAGE}#plus`);
   await page.getByRole('button', { name: '解約する' }).click();
   await page.getByRole('button', { name: '契約を解約する' }).click();
-  await expect(page.getByText('これからは引き落とされません')).toBeVisible();
-  await expect(page.getByText(/^\d{4}年\d+月\d+日まで使えます。/)).toBeVisible();
+  await expect(page.getByText('今後の引き落としはありません')).toBeVisible();
+  await expect(page.getByText(/^\d{4}年\d+月\d+日まで利用できます。/)).toBeVisible();
   await expectAccessible(page);
 
   await page.getByRole('button', { name: '解約の取り消し・領収書' }).click();
@@ -112,7 +116,7 @@ test('AIの残高を買う', async ({ browser }) => {
   const alice = await openAs(browser);
   const { page, problems } = alice;
   await openAccount(alice);
-  const buying = page.getByRole('button', { name: '1,000円分を買う' });
+  const buying = page.getByRole('button', { name: '1,000円分を購入' });
   await expect(buying).toBeVisible();
   await page.setViewportSize({ width: 375, height: 700 });
   const wide = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
@@ -120,13 +124,13 @@ test('AIの残高を買う', async ({ browser }) => {
   await buying.click();
   await expect(page.getByRole('heading', { name: '1000円' })).toBeVisible();
   await page.getByRole('button', { name: '払う' }).click();
-  await expect(page.getByRole('status').filter({ hasText: '残高を足しました' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: '残高を追加しました' })).toBeVisible();
   await expect(page).toHaveURL(`${PAGE}#balance`);
   await expect(page.locator('.amount')).toHaveText('2,250円');
-  await expect(page.getByText('買った分 1,000円（期限なし）')).toBeVisible();
+  await expect(page.getByText('購入した分 1,000円（期限なし）')).toBeVisible();
   await expectAccessible(page);
   await page.goto(ADMIN_URL);
-  await expect(page.getByText('まだ使われていないAIの残高は、全員で1,000円です')).toBeVisible();
+  await expect(page.getByText('未使用分は全員で1,000円です')).toBeVisible();
   await expectAccessible(page);
 
   // まだ使っていない分と合わせて、1万円までしか買えない。
@@ -134,8 +138,8 @@ test('AIの残高を買う', async ({ browser }) => {
     "update account.credits set amount = 7500000000, remaining = 7500000000 where kind = 'deposit'",
   );
   await page.goto(`${PAGE}#balance`);
-  await expect(page.getByRole('button', { name: '1,000円分を買う' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '3,000円分を買う' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '1,000円分を購入' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '3,000円分を購入' })).toHaveCount(0);
   await query(
     "update account.credits set amount = 1000000000, remaining = 1000000000 where kind = 'deposit'",
   );
@@ -144,7 +148,7 @@ test('AIの残高を買う', async ({ browser }) => {
   // 退会すると、使わなかった分がカードに戻る。
   await page.getByRole('button', { name: '退会する' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('買って使わなかった1,000円は、払ったカードに返します');
+  await expect(dialog).toContainText('未使用分1,000円は、支払いに使ったカードに返金します');
   await expectAccessible(page);
   await dialog.getByRole('button', { name: 'ログインし直して退会' }).click();
   await expect(page.getByText('退会しました')).toBeVisible();
@@ -163,13 +167,13 @@ test('会費を払っている人がクーポンを使うと、次の引き落�
   const before = await next(alice).innerText();
 
   await page.goto(`${ADMIN_URL}/coupons`);
-  await page.getByLabel('渡す人のメモ').fill('自分');
-  await page.getByLabel('渡すPlusの期間（1人分）').selectOption('3か月');
-  await page.getByLabel('渡す残高（1人分）').selectOption('渡さない');
-  await page.getByRole('button', { name: 'クーポンを作る' }).click();
+  await page.getByLabel('渡す相手のメモ').fill('自分');
+  await page.getByLabel('Plusの期間（1人あたり）').selectOption('3か月');
+  await page.getByLabel('残高（1人あたり）').selectOption('なし');
+  await page.getByRole('button', { name: 'クーポンを作成' }).click();
   await page.goto(await page.getByLabel('このリンクを送ってください').inputValue());
   await page.getByRole('button', { name: 'クーポンを使う' }).click();
-  const told = page.getByText(/会費の次の引き落としは、\d{4}年\d+月\d+日になりました/);
+  const told = page.getByText(/次回の引き落とし日は\d{4}年\d+月\d+日になりました/);
   await expect(told).toBeVisible();
   await expectAccessible(page);
 
@@ -195,9 +199,9 @@ test('引き落とせないと伝え、払えると元に戻る。退会する�
   await page.goto('/');
   const notice = page.getByLabel('アカウントからのお知らせ');
   await expect(notice).toContainText('カードから引き落とせませんでした');
-  await notice.getByRole('link', { name: '支払いを直す' }).click();
+  await notice.getByRole('link', { name: '支払い方法を確認' }).click();
   const alert = page.getByRole('alert');
-  await expect(alert).toContainText('会費の680円を、カードから引き落とせませんでした');
+  await expect(alert).toContainText('料金の680円をカードから引き落とせませんでした');
   await expectAccessible(page);
   await stripe.change(subscription, { status: 'active' });
   await page.reload();
@@ -205,7 +209,7 @@ test('引き落とせないと伝え、払えると元に戻る。退会する�
 
   await page.getByRole('button', { name: '退会する' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('カードでの会費の支払いも、すぐに終わります');
+  await expect(dialog).toContainText('カードからの引き落としは停止します');
   await dialog.getByRole('button', { name: 'ログインし直して退会' }).click();
   await expect(page.getByText('退会しました')).toBeVisible();
   expect(subscription.status).toBe('canceled');

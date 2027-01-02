@@ -23,7 +23,7 @@ test.afterEach(async () => {
   sync = null;
 });
 
-const menu = (page: Page) => page.getByRole('listbox', { name: '入れるもの' });
+const menu = (page: Page) => page.getByRole('listbox', { name: '挿入するもの' });
 const cells = (page: Page) => page.locator('.text .table-cell');
 const table = (page: Page) =>
   page
@@ -107,25 +107,25 @@ test('「/」とボタンで、表の行と列を足したり消したりでき�
   const button = page.getByRole('button', { name: '行と列の操作' });
   await button.click();
   await expectAccessible(page);
-  await page.getByRole('menuitem', { name: '右に列を足す' }).click();
+  await page.getByRole('menuitem', { name: '右に列を追加' }).click();
   await expect(cells(page)).toHaveCount(12);
   await page.keyboard.type('値段');
   await expect(cells(page).nth(1)).toHaveText('値段');
   await button.click();
-  await page.getByRole('menuitem', { name: '列を右に寄せる' }).click();
+  await page.getByRole('menuitem', { name: '列を右揃えにする' }).click();
   await expect(cells(page).nth(5)).toHaveCSS('text-align', 'end');
 
   // 表の中の「/」には、行の形の代わりに、表の操作が出る。
   await page.keyboard.press('Tab');
   await page.keyboard.type('/けす');
-  await expect(menu(page).getByRole('option')).toHaveText(['行を消す', '列を消す', '表を消す']);
+  await expect(menu(page).getByRole('option')).toHaveText(['行を削除', '列を削除', '表を削除']);
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await expect(cells(page)).toHaveCount(9);
   await page.keyboard.press('Control+z');
   await expect(cells(page)).toHaveCount(12);
   await button.click();
-  await page.getByRole('menuitem', { name: '表を消す' }).click();
+  await page.getByRole('menuitem', { name: '表を削除' }).click();
   await expect(cells(page)).toHaveCount(0);
   await expect(button).toHaveCount(0);
   await page.keyboard.type('表の跡');

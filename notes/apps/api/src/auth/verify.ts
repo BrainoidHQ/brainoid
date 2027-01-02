@@ -92,7 +92,7 @@ function toIdentity(claims: JWTPayload, allowed: ReadonlyMap<unknown, SignInProv
   if (!provider) {
     throw new AppError(
       'provider_unavailable',
-      'このログインの方法は、使えなくなりました。ログアウトして、別の方法でログインしてください',
+      'このログイン方法は使えなくなりました。ログアウトして、別の方法でログインしてください',
     );
   }
   const { name, picture, auth_time: signedInAt } = claims;

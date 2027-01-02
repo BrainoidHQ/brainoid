@@ -16,7 +16,7 @@ export function Devices() {
   return (
     <section>
       <h2>ログインしている端末</h2>
-      <p>ログアウトさせると、その端末では、どの製品もすぐに使えなくなります。</p>
+      <p>ログアウトさせると、その端末ではすべての製品がすぐに使えなくなります。</p>
       <Notice error={devices.error} onRetry={() => devices.refetch()} />
       <ul className="lines">
         {devices.data?.map((device) => (
@@ -30,7 +30,7 @@ export function Devices() {
           disabled={signOutOthers.isPending}
           onClick={() => signOutOthers.mutate()}
         >
-          ほかの端末を、すべてログアウト
+          ほかの端末をすべてログアウト
         </button>
       )}
       <Notice error={signOutOthers.error} />
@@ -51,9 +51,7 @@ function DeviceLine({ device, onSuccess }: DeviceLineProps) {
       <div className="line">
         <span className="body">
           {name}
-          <small>
-            {isCurrent ? 'いま使っている端末' : `最後に使ったのは${formatTime(seenAt)}ごろ`}
-          </small>
+          <small>{isCurrent ? '現在使用中の端末' : `最終利用：${formatTime(seenAt)}ごろ`}</small>
         </span>
         {!isCurrent && (
           <button

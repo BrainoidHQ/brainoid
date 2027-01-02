@@ -6,7 +6,7 @@ let urls: PublicConfig['urls'] = {
   drive: location.origin,
 };
 
-/** 製品ごとの住所は、起動したときに受け取る。 */
+/** 製品ごとのアドレスは、起動したときに受け取る。 */
 export function prepareUrls(value: PublicConfig['urls']): void {
   urls = value;
 }

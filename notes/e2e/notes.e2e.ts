@@ -45,7 +45,9 @@ test('タイトルを書いて開き、すぐに本文を書ける', async ({ br
   await expect(page.getByLabel('タイトル')).toBeFocused();
   await expectAccessible(page);
   // タイトルがないうちは、本文のところを押してもタイトルに戻る。
-  await page.getByRole('button', { name: 'タイトルを入力すると、本文を書けます' }).click();
+  await page
+    .getByRole('button', { name: 'タイトルを入力すると、本文を書けるようになります' })
+    .click();
   await expect(page.getByLabel('タイトル')).toBeFocused();
   // リンクできなくなるタイトルは、作る前に、理由を添えて断る。
   await page.keyboard.type('/etc/hosts');
@@ -152,7 +154,7 @@ test('リンクを押して新しいノートを書き、改名してもつな�
   await expect(body(page)).toHaveText('別の本文');
   await page.getByLabel('タイトル').fill('もと');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('alert')).toContainText('「もと」というノートが、すでにあります');
+  await expect(page.getByRole('alert')).toContainText('「もと」というノートがすでにあります');
   expect(problems).toEqual([]);
 });
 
@@ -259,7 +261,7 @@ test('2人で同時に書き、途中で同期サーバーが入れ替わって�
   await expect.poll(() => stored('会議')).toBe('議事録');
   await openNote(bob.page, '会議');
   await expect(body(bob.page)).toHaveText('議事録');
-  await expect(alice.page.getByRole('list', { name: 'いま開いている人' })).toContainText('bob');
+  await expect(alice.page.getByRole('list', { name: '閲覧中の人' })).toContainText('bob');
 
   // 2人とも同じ行の終わりから書き始める。
   await body(bob.page).click();
@@ -379,7 +381,7 @@ test('変換中に、相手が行を分けても、消しても、サーバー�
       await sync?.stop();
       sync = await startSync();
     },
-    行を消す: async () => {
+    行を削除: async () => {
       await keyboard.press('Control+End');
       await keyboard.press('Shift+Home');
       await keyboard.press('Delete');
@@ -395,11 +397,11 @@ test('変換中に、相手が行を分けても、消しても、サーバー�
     await compose('かんじ');
     await commit(name);
     await alice.page.keyboard.type('。');
-    expected = name === '行を消す' ? `${name}。` : `${expected}${name}。`;
+    expected = name === '行を削除' ? `${name}。` : `${expected}${name}。`;
     for (const { page } of [alice, bob]) await expect(body(page)).toContainText(expected);
   }
-  await expect(lines(alice.page)).toHaveText(['い', '行を消す。']);
-  await expect(lines(bob.page)).toHaveText(['い', '行を消す。']);
+  await expect(lines(alice.page)).toHaveText(['い', '行を削除。']);
+  await expect(lines(bob.page)).toHaveText(['い', '行を削除。']);
   expect([...alice.problems, ...bob.problems]).toEqual([]);
 });
 
@@ -459,7 +461,7 @@ test('切れている間に書いて閉じても、次に開いたときに保�
   await sync?.stop();
   sync = null;
   await page.keyboard.type('トンネルで書いた。');
-  await expect(page.getByText('オフラインです。変更はこの端末に残り、')).toBeVisible();
+  await expect(page.getByText('オフラインです。変更はこの端末に保存され、')).toBeVisible();
   await expectAccessible(page);
   await page.close();
   expect(await stored('電車')).toBe('駅で書いた。');
@@ -527,7 +529,7 @@ test('本文の形式が変わる前の画面には、開き直すように伝�
   isOld = true;
   sync = await startSync();
   // 画面がまだ入れ替わっていなければ、開き直しても古いままなので、案内しない。
-  await expect(page.getByText('オフラインです。変更はこの端末に残り、')).toBeVisible();
+  await expect(page.getByText('オフラインです。変更はこの端末に保存され、')).toBeVisible();
   await page.route(
     (url) => url.pathname === '/',
     async (route) => {
@@ -535,12 +537,12 @@ test('本文の形式が変わる前の画面には、開き直すように伝�
       return route.fulfill({ body: '<script type="module" src="/assets/new.js"></script>' });
     },
   );
-  await expect(page.getByRole('alert')).toContainText('Brainoid Notesが新しくなりました');
+  await expect(page.getByRole('alert')).toContainText('Brainoid Notesが更新されました');
   await expect(body(page)).toHaveAttribute('contenteditable', 'false');
   await expectAccessible(page);
   expect(await stored('電車')).toBe('前の画面で書いた。');
   isOld = false;
-  await page.getByRole('button', { name: '開き直す' }).click();
+  await page.getByRole('button', { name: '再読み込み' }).click();
   await expect.poll(() => stored('電車')).toBe('前の画面で書いた。入れ替わる間に書いた。');
   await expect(lines(page)).toHaveText(['前の画面で書いた。入れ替わる間に書いた。']);
   expect(problems).toEqual([]);
@@ -554,9 +556,9 @@ test('参加者から外れた人の画面は、その場で止まる', async ({
   await bob.page.keyboard.type('bobの文');
   await expect.poll(() => stored('共有')).toBe('bobの文');
   await alice.page.goto('/projects/notes/settings');
-  await alice.page.getByRole('button', { name: 'bobを外す' }).click();
+  await alice.page.getByRole('button', { name: 'bobさんを外す' }).click();
   await alice.page.getByRole('dialog').getByRole('button', { name: '外す' }).click();
-  await expect(bob.page.getByRole('alert')).toContainText('もう開けません');
+  await expect(bob.page.getByRole('alert')).toContainText('開けなくなりました');
   await expect(body(bob.page)).toHaveAttribute('contenteditable', 'false');
   expect([...alice.problems, ...bob.problems]).toEqual([]);
 });
@@ -575,7 +577,7 @@ test('履歴から戻し、削除して、元に戻す', async ({ browser }) => 
   const menu = page.getByLabel('ノートの操作');
   await menu.click();
   await page.getByRole('button', { name: '履歴' }).click();
-  await expect(page.getByText(/^\d+年\d+月\d+日に、aliceが作りました$/)).toBeVisible();
+  await expect(page.getByText(/^\d+年\d+月\d+日に、aliceが作成しました$/)).toBeVisible();
   await expect(page.locator('pre')).toHaveText('書き直した内容');
   await page.getByRole('button', { name: /alice/ }).nth(1).click();
   await expect(page.locator('pre')).toHaveText('最初の内容');
@@ -611,7 +613,7 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
       { title: 'ロゴ.icon', lines: ['ロゴ.icon', '使い方'] },
     ],
   };
-  await page.getByLabel('ファイルを選んで取り込む').setInputFiles([
+  await page.getByLabel('ファイルを選択して取り込む').setInputFiles([
     {
       name: 'mine.json',
       mimeType: 'application/json',
@@ -670,7 +672,7 @@ test('Cosenseから取り込み、Markdownで書き出す', async ({ browser }) 
     buffer: Buffer.from(text),
   });
   await page
-    .getByLabel('ファイルを選んで取り込む')
+    .getByLabel('ファイルを選択して取り込む')
     .setInputFiles([
       markdown('index.md', '---\nokf_version: "0.3"\n---\n\n# 本\n\n- [こころ](こころ.md)\n'),
       markdown('名前.md', file.replace('title: こころ', 'title: 写し')),
@@ -699,7 +701,7 @@ test('ユーザー名は重ならず、変えても、前に書いたアイコ�
   await page.getByLabel('ユーザー名').fill('Mei');
   await page.getByRole('button', { name: '変更を保存' }).click();
   await expect(page.getByRole('alert')).toContainText(
-    '「Mei」は、すでに使われています。別の名前を書いてください',
+    '「Mei」は、すでに使われています。別の名前を入力してください',
   );
   await expectAccessible(page);
   await page.getByLabel('ユーザー名').fill('ありす');

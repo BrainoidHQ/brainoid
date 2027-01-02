@@ -350,7 +350,7 @@ describe('書ける量', () => {
     expect((await importing(request, slug, '1つ目', 'あ'.repeat(3_000))).status).toBe(200);
     const refused = await importing(request, slug, '2つ目', '短い');
     expect(refused.status).toBe(429);
-    expect(JSON.stringify(await refused.json())).toContain('明日になると、また書けます');
+    expect(JSON.stringify(await refused.json())).toContain('明日になると、再び書き込めます');
     const root = `/projects/${slug}/notes`;
     expect((await request(alice, 'POST', root, { json: { title: '3つ目' } })).status).toBe(429);
     const list = (await (await request(alice, 'GET', root)).json()) as { notes: NoteSummary[] };

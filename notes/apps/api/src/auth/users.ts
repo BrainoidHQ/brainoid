@@ -72,7 +72,7 @@ export async function findOperator(db: Queryable, email: string): Promise<User> 
     .orderBy(desc(users.createdAt))
     .limit(1);
   if (!user) {
-    throw new AppError('forbidden', `先に、${email}で、Brainoid Notesを使い始めてください`);
+    throw new AppError('forbidden', `先に、${email}でBrainoid Notesに登録してください`);
   }
   refuseSuspended(user);
   return user;
@@ -82,8 +82,8 @@ function refuseSuspended({ disabledAt, disabledReason, disabledUntil }: User): v
   if (!disabledAt) return;
   const reason = disabledReason ? `。\n理由：${disabledReason}` : '';
   const what = disabledUntil
-    ? 'このアカウントの利用を、しばらくの間、自動で止めています'
-    : 'このアカウントの利用は、運営者が止めています';
+    ? 'このアカウントの利用を、一時的に自動で停止しています'
+    : 'このアカウントの利用は、運営者が停止しています';
   throw new AppError('account_disabled', what + reason);
 }
 
@@ -179,7 +179,7 @@ export async function openSession(
   if (!isKnown && policy.SIGNUP_MODE !== 'open') {
     throw new AppError(
       'invite_required',
-      'いまは招待された人だけが使えます。招待かクーポンのリンクを開いてください',
+      '現在は、招待された方だけが利用できます。招待かクーポンのリンクを開いてください',
     );
   }
   // 退会した人のほかの端末は、まだログインしたまま。開いただけで、また登録してしまわないようにする。

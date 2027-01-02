@@ -39,7 +39,7 @@ export class AudioError extends Error {
   readonly seconds: number | null;
 
   constructor(problem: AudioProblem, seconds: number | null = null, cause?: unknown) {
-    super('録音を文字にできません', { cause });
+    super('録音の文字起こしができません', { cause });
     this.name = 'AudioError';
     this.problem = problem;
     this.seconds = seconds;

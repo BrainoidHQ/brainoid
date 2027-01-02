@@ -45,7 +45,7 @@ async function signOut(page: Page): Promise<void> {
 /** aliceのプロジェクトに、GitHubでログインした友達が入る。 */
 async function joinWithGitHub(browser: Browser, host: Page): Promise<Visitor> {
   await host.goto('/projects/notes/settings');
-  await host.getByRole('button', { name: '招待リンクを作る' }).click();
+  await host.getByRole('button', { name: '招待リンクを作成' }).click();
   const link = await host.getByLabel('このリンクを送ってください').inputValue();
   const guest = await openAs(browser);
   await guest.page.goto(link);
@@ -82,7 +82,7 @@ test('GitHubでログインした人も、招待を受けて使い始め、退�
   // 所有者には、確かめられていないことがわかる。
   await alice.reload();
   const line = alice.getByRole('listitem').filter({ hasText: 'hana' });
-  await expect(line).toContainText('確かめられたメールアドレスなし');
+  await expect(line).toContainText('確認済みのメールアドレスなし');
   await expectAccessible(alice);
 
   // 名前は、ログインに使ったサービスのものから変えられる。
@@ -108,7 +108,7 @@ test('同じメールアドレスの別のサービスは、前の方法でロ�
   await signOut(page);
   await page.goto('/');
   await signInWith(page, 'github', 'alice@example.com');
-  await expect(page.getByRole('alert')).toContainText('前に別の方法でログインしています');
+  await expect(page.getByRole('alert')).toContainText('以前に別の方法でログインしたことがあります');
   await expectAccessible(page);
   await signInWith(page, 'google', 'alice@example.com');
   await expect(page.getByRole('link', { name: /^Notes/ })).toBeVisible();
@@ -123,12 +123,12 @@ test('同じメールアドレスの別のサービスは、前の方法でロ�
   await page.getByRole('link', { name: 'アカウント' }).click();
   await expectAccessible(page);
   // 置きっぱなしの画面からは、変えられない。
-  await page.getByRole('button', { name: 'ログインし直して変える' }).click();
-  await page.getByRole('button', { name: 'GitHubを外す' }).click();
-  await expect(page.getByText('GitHubでは、ログインできなくなりました')).toBeVisible();
+  await page.getByRole('button', { name: 'ログインし直して変更' }).click();
+  await page.getByRole('button', { name: 'GitHubを解除' }).click();
+  await expect(page.getByText('GitHubでのログインを解除しました')).toBeVisible();
   // 最後の1つは、外せない。
   await expect(page.getByRole('button', { name: 'を外す' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'GitHubを足す' }).click();
+  await page.getByRole('button', { name: 'GitHubを追加' }).click();
   await expect(page.getByText('GitHubでもログインできます')).toBeVisible();
   expect(problems).toEqual([]);
 });
@@ -148,7 +148,7 @@ test('Accountで端末をログアウトさせると、開いているノート�
   const account = await context.newPage();
   await account.goto('/account');
   await expect(account).toHaveURL(new RegExp(`^${ACCOUNT_URL}/`));
-  await expect(account.getByText('いま使っている端末')).toBeVisible();
+  await expect(account.getByText('現在使用中の端末')).toBeVisible();
   await expectAccessible(account);
   await account.getByRole('button', { name: /をログアウト$/ }).click();
   await expect(account.getByRole('button', { name: /をログアウト$/ })).toHaveCount(0);

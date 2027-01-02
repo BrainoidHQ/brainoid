@@ -196,7 +196,7 @@ export class ReferenceView {
     const figure = element.firstElementChild as HTMLElement;
     figure.textContent = isRenamed ? mention(current) : '';
     delete figure.dataset.shown;
-    element.title = isRenamed ? `前の名前は${mention(target.name)}` : (person?.displayName ?? '');
+    element.title = isRenamed ? `以前の名前は${mention(target.name)}` : (person?.displayName ?? '');
   }
 
   /** AIのアイコン。返事のものなら、何ノートを読んだかも添える。押すと、ノートは開かずに説明が出る。 */

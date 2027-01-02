@@ -108,7 +108,7 @@ export async function tickTask(
     if (!isFound) {
       throw new AppError(
         'not_found',
-        'この行は、ほかの画面で書き換えられたか、消されました。元のノートで確かめてください',
+        'この項目は、別の画面で変更または削除されました。元のノートで確認してください',
       );
     }
   });

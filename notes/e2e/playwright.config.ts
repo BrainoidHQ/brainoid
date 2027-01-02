@@ -12,7 +12,7 @@ export const SYNC_PORT = 8181;
 export const WORKER_URL = 'http://127.0.0.1:8182';
 const ADMIN_PORT = 8183;
 export const STRIPE_PORT = 8184;
-/** 製品ごとの住所。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
+/** 製品ごとのアドレス。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
 export const APP_URL = `http://localhost:${PORT}`;
 export const ACCOUNT_URL = `http://account.localhost:${PORT}`;
 export const DRIVE_URL = `http://drive.localhost:${PORT}`;

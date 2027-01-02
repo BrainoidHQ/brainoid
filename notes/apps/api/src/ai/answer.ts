@@ -49,7 +49,9 @@ export async function answer(
     const answering = new Answering(db, model, run, place, participant, agent, urls, findPicture);
     return await answering.complete();
   } finally {
-    await participant.leave().catch((err: unknown) => log.warn({ err }, '退出を知らせられません'));
+    await participant
+      .leave()
+      .catch((err: unknown) => log.warn({ err }, '退出を通知できませんでした'));
     await indexNote(db, run.noteId).catch((err: unknown) =>
       log.error({ err, noteId: run.noteId }, '一覧やリンクに反映できませんでした'),
     );

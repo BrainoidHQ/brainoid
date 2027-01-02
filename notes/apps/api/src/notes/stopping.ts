@@ -41,7 +41,7 @@ const stoppedUrl = { slug: stoppedUrls.slug, title: stoppedUrls.title };
 const nothingPublic = () =>
   new AppError(
     'not_found',
-    'このURLで公開しているノートはありません。URLが間違っているか、所有者が公開をやめています',
+    'このURLで公開されているノートはありません。URLが間違っているか、所有者が公開を終了しています',
   );
 
 /** 公開しているか、公開を止めてあるノート。 */
@@ -130,7 +130,7 @@ export async function stopPublication(
       .insert(publicationStops)
       .values({ reason, stoppedBy: userId })
       .returning({ id: publicationStops.id });
-    if (!stop) throw new Error('止めた記録を残せませんでした');
+    if (!stop) throw new Error('停止の履歴を保存できませんでした');
     await tx.insert(stoppedUrls).values({ stopId: stop.id, noteId, slug, title });
     await tx
       .update(notes)
@@ -149,7 +149,7 @@ export async function liftStop(db: Database, stopId: string): Promise<void> {
       .set({ liftedAt: new Date() })
       .where(and(eq(publicationStops.id, stopId), isNull(publicationStops.liftedAt)))
       .returning({ id: publicationStops.id });
-    if (!lifted.length) throw new AppError('not_found', 'もう、止めるのをやめています');
+    if (!lifted.length) throw new AppError('not_found', 'すでに停止は解除されています');
     const [note] = await tx
       .update(notes)
       .set({ publicationStopId: null })

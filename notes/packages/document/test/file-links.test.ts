@@ -152,7 +152,7 @@ describe('一緒に書き出した画像', () => {
     }
   });
 
-  it('ほかの道具の書き方も読み、外のURLは、ファイルを探さない', () => {
+  it('ほかの道具の書き方も読み、外部のURLは、ファイルを探さない', () => {
     const asked: string[] = [];
     const find = (one: string) => {
       asked.push(one);

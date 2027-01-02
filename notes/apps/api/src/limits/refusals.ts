@@ -33,14 +33,14 @@ export class Refusals {
   /** ログインしていない相手なら、whoはnull。どこから来たかは残さない。 */
   add(who: Who | null): void {
     if (who && this.recorded.take(JSON.stringify(who)) === 0) {
-      log.warn(who, '使いすぎている人を断りました');
+      log.warn(who, '利用上限を超えた操作を拒否しました');
       // 外部のAIが働きすぎても、本人の利用は止めない。断るだけで、ほかの人は守れる。
       if (!('outside' in who)) this.count(who);
     }
     if (this.all.take('') > 0 && this.alarms.take('') === 0) {
       alarm(
         'attack',
-        '断る数が、急に増えています。大量のアクセスを受けているかもしれません。人と回線ごとに断っているので、サイトが開けるなら、何もしなくて大丈夫です',
+        '拒否した操作の数が急増しています。大量のアクセスを受けている可能性があります。利用者と回線ごとに制限しているため、サイトが開ける場合は対応不要です',
         { sign: 'flood' },
       );
     }
@@ -49,7 +49,7 @@ export class Refusals {
   /** 断る返事を、数え終わるまで待たせない。 */
   private count(who: Who): void {
     this.record('uid' in who ? eq(users.authUid, who.uid) : eq(users.id, who.userId)).catch(
-      (err: unknown) => log.warn({ err }, '断った時間を数えられませんでした'),
+      (err: unknown) => log.warn({ err }, '拒否した時間を記録できませんでした'),
     );
   }
 

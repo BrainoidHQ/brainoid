@@ -62,7 +62,7 @@ const TopBar = ({ me }: { me: Me }) => (
 
 const Leaving = () => (
   <p className="aside">
-    同意しないときは、<a href={accountUrl()}>アカウントの画面</a>から退会できます。
+    同意しない場合は、<a href={accountUrl()}>アカウントの画面</a>から退会できます。
   </p>
 );
 
@@ -79,7 +79,7 @@ function Door() {
       <h1>
         <Logo product="drive" />
       </h1>
-      <p>ノートに入れた画像と録音を、まとめて見られる場所。</p>
+      <p>ノートに追加した画像と録音を、まとめて管理できます。</p>
       <a
         className="button primary"
         href={signInUrl(params.size ? `${pathname}?${params}` : pathname)}
@@ -88,7 +88,7 @@ function Door() {
       </a>
       {hasFailed && (
         <p className="notice" role="alert">
-          ログインを終えられませんでした。もう一度試してください
+          ログインを完了できませんでした。もう一度試してください
         </p>
       )}
       {terms && (

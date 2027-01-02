@@ -55,7 +55,7 @@ export async function getVersion(
     .select({ ...columns, facts: noteSnapshots.facts, markdown: noteSnapshots.markdown })
     .from(noteSnapshots)
     .where(and(eq(noteSnapshots.noteId, noteId), eq(noteSnapshots.id, versionId)));
-  if (!row) throw new AppError('not_found', 'この版は、もう残っていません');
+  if (!row) throw new AppError('not_found', 'この版は、すでに削除されています');
   const [version] = await withNames(db, [row]);
   return { ...(version as NoteVersion), facts: row.facts, markdown: row.markdown };
 }

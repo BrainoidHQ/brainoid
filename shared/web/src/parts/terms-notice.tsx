@@ -46,10 +46,10 @@ export function NextTerms({ terms }: { terms: Terms }) {
       <p>
         {formatDay(terms.version)}から、
         <TermsLinks terms={terms} />
-        が変わります。同意しないときは、それまでに、
+        が変わります。同意しない場合は、それまでに
         <a href={accountUrl()}>アカウントの画面</a>から退会できます。
       </p>
-      <p>変わること：{terms.changes}</p>
+      <p>変更点：{terms.changes}</p>
     </div>
   );
 }

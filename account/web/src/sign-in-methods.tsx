@@ -11,8 +11,8 @@ export function SignInMethods() {
   if (!person || getServices().providers.length < 2) return null;
   return (
     <section>
-      <h2>ログインの方法</h2>
-      <p>足しておくと、どの方法でログインしても、このアカウントに入れます。</p>
+      <h2>ログイン方法</h2>
+      <p>追加しておくと、どの方法でもこのアカウントにログインできます。</p>
       <Methods person={person} />
     </section>
   );
@@ -41,9 +41,9 @@ function Methods({ person }: { person: Person }) {
   if (!methods) {
     return (
       <>
-        <p>いまは{PROVIDER_NAMES[person.provider]}でログインしています。</p>
+        <p>現在は{PROVIDER_NAMES[person.provider]}でログインしています。</p>
         <button type="button" disabled={open.isPending} onClick={() => open.mutate()}>
-          ログインし直して変える
+          ログインし直して変更
         </button>
         <Notice error={open.error} />
       </>
@@ -69,27 +69,27 @@ function Methods({ person }: { person: Person }) {
               <div className="line">
                 <span className="body">
                   {name}
-                  <small>{method ? method.account : 'まだ足していません'}</small>
+                  <small>{method ? method.account : '追加されていません'}</small>
                 </span>
                 {!method && (
                   <button
                     type="button"
-                    aria-label={`${name}を足す`}
+                    aria-label={`${name}を追加`}
                     disabled={isPending}
                     onClick={() => change(add, provider)}
                   >
-                    足す
+                    追加
                   </button>
                 )}
                 {method && methods.length > 1 && (
                   <button
                     type="button"
                     className="quiet"
-                    aria-label={`${name}を外す`}
+                    aria-label={`${name}を解除`}
                     disabled={isPending}
                     onClick={() => change(remove, provider)}
                   >
-                    外す
+                    解除
                   </button>
                 )}
               </div>
@@ -99,7 +99,7 @@ function Methods({ person }: { person: Person }) {
       </ul>
       <p role="status">
         {add.isSuccess && `${PROVIDER_NAMES[add.variables]}でもログインできます`}
-        {remove.isSuccess && `${PROVIDER_NAMES[remove.variables]}では、ログインできなくなりました`}
+        {remove.isSuccess && `${PROVIDER_NAMES[remove.variables]}でのログインを解除しました`}
       </p>
       <Notice error={add.error ?? remove.error} />
     </>

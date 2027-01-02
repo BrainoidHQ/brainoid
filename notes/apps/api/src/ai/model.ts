@@ -18,7 +18,7 @@ export interface StartOptions {
   prompt: string;
   tools: readonly Tool[];
   /**
-   * 入れると、モデルの側の機能でWebを検索できる。検索では、こちらのサーバーは外のサイトにつながない。
+   * 入れると、モデルの側の機能でWebを検索できる。検索では、こちらのサーバーは外部のサイトにつながない。
    * 止められている環境では、Webなしで続ける。
    */
   webSearch?: WebSearch;

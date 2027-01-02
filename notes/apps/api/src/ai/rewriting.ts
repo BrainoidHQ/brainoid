@@ -101,7 +101,7 @@ export async function getRewrite(
     .from(agentRuns)
     .innerJoin(rewrites, eq(rewrites.runId, agentRuns.id))
     .where(isOwn(project, userId, noteId, rewriteId));
-  if (!found) throw new AppError('not_found', 'この変更案は、もうありません');
+  if (!found) throw new AppError('not_found', 'この変更案は、すでに削除されています');
   return toRewrite(found.run, found.text);
 }
 

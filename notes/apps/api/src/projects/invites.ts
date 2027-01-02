@@ -34,7 +34,7 @@ export async function createInvite(
       .values({ projectId: project.id, tokenHash: hashToken(token), createdBy: user.id, expiresAt })
       .returning();
   });
-  if (!invite) throw new Error('招待を作れませんでした');
+  if (!invite) throw new Error('招待を作成できませんでした');
   return {
     id: invite.id,
     createdByName: user.displayName,
@@ -93,7 +93,7 @@ export async function revokeInvite(
       )
       .returning({ id: projectInvites.id });
   });
-  if (!revoked.length) throw new AppError('not_found', 'この招待は、すでに使えなくなっています');
+  if (!revoked.length) throw new AppError('not_found', 'この招待は、すでに無効になっています');
 }
 
 /** 外れたか、所有者でなくなった人の招待を、使えなくする。また所有者になっても、前のリンクは戻らない。 */
@@ -118,7 +118,7 @@ const invalid = () =>
   new Suspicious(
     'guessed-link',
     'invite_invalid',
-    'この招待リンクは使えません。新しいリンクを送ってもらってください',
+    'この招待リンクは無効です。招待した人に、新しいリンクを依頼してください',
   );
 
 async function findUsable(db: Queryable, token: string) {

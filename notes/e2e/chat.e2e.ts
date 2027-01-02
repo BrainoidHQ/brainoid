@@ -70,24 +70,24 @@ test('途中で止める、うまくいかない、会話を移る、消す', as
   await field(page).fill('長く話して');
   await page.keyboard.press('Enter');
   await expect(answers(page)).toContainText('5行目');
-  await page.getByRole('button', { name: '止める' }).click();
-  await expect(answers(page)).toContainText('途中で止めた答えです');
+  await page.getByRole('button', { name: '停止' }).click();
+  await expect(answers(page)).toContainText('途中で停止した回答です');
   await expect(answers(page)).not.toContainText('以上です。');
 
   await page.getByRole('link', { name: '新しい会話' }).click();
   await expect(answers(page)).toHaveCount(0);
   await field(page).fill('失敗して');
   await page.keyboard.press('Enter');
-  await expect(answers(page).getByRole('alert')).toContainText('混み合っていて');
+  await expect(answers(page).getByRole('alert')).toContainText('混み合っているため');
 
   const others = page.getByRole('complementary', { name: '前の会話' });
   await expect(others.getByRole('listitem')).toHaveText(['長く話して']);
   await others.getByRole('link', { name: '長く話して' }).click();
-  await expect(answers(page)).toContainText('途中で止めた答えです');
+  await expect(answers(page)).toContainText('途中で停止した回答です');
   await expect(others.getByRole('listitem')).toHaveText(['失敗して']);
 
-  await page.getByRole('button', { name: 'この会話を消す' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '消す', exact: true }).click();
+  await page.getByRole('button', { name: 'この会話を削除' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: '削除', exact: true }).click();
   await expect(page).toHaveURL(/\/projects\/notes\/chat$/);
   await expect(others.getByRole('listitem')).toHaveText(['失敗して']);
   expect(await query('select question from chat_turns')).toEqual([{ question: '失敗して' }]);
@@ -110,7 +110,7 @@ test('会話は、ほかの参加者には見えない。AIを切ると、入口
   await expect(guest.page.getByRole('listitem')).toHaveCount(0);
 
   await host.page.goto('/projects/notes/settings');
-  await host.page.getByRole('button', { name: 'AIを使わないようにする' }).click();
+  await host.page.getByRole('button', { name: 'AIを無効にする' }).click();
   await expect(host.page.getByRole('link', { name: 'AIに聞く' })).toHaveCount(0);
   await host.page.goto('/projects/notes/chat');
   await expect(host.page.getByText('AIを使わない設定になっています')).toBeVisible();

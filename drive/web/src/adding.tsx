@@ -27,7 +27,7 @@ import { imagesIn } from './shrink.ts';
 
 export const AddButton = () => (
   <button type="button" className="primary" onClick={() => chooseImages(choose)}>
-    画像を入れる
+    画像を追加
   </button>
 );
 
@@ -87,7 +87,7 @@ function DropPlace() {
     window.addEventListener('paste', paste, { signal });
     return () => listeners.abort();
   }, []);
-  return isOver ? <p className="drop-place">ここで離すと、Driveに入ります</p> : null;
+  return isOver ? <p className="drop-place">ここにドロップすると、Driveに追加されます</p> : null;
 }
 
 const LAST_HOME = 'brainoid-drive-home';
@@ -121,12 +121,12 @@ function HomeDialog({ count, homes, error }: HomeDialogProps) {
   useEffect(() => dialog.current?.showModal(), []);
   return (
     <dialog ref={dialog} aria-labelledby={titleId} onClose={() => choose([])}>
-      <h2 id={titleId}>{count}件の画像を入れる</h2>
+      <h2 id={titleId}>{count}件の画像を追加</h2>
       <Notice error={error} />
       {home ? (
         <div className="fields">
           <label>
-            入れるプロジェクト
+            追加先のプロジェクト
             <select value={home.slug} onChange={(event) => setSlug(event.currentTarget.value)}>
               {homes.map((one) => (
                 <option key={one.slug} value={one.slug}>
@@ -137,15 +137,15 @@ function HomeDialog({ count, homes, error }: HomeDialogProps) {
           </label>
           <small role="status">
             {home.memberCount > 1
-              ? `参加している${home.memberCount}人が見られます`
-              : '自分だけが見られます'}
+              ? `参加者${home.memberCount}人が閲覧できます`
+              : '自分だけが閲覧できます'}
           </small>
         </div>
       ) : (
         !error && (
           <p className="about">
-            画像は、プロジェクトに入れます。先に、<a href={notesUrl()}>Notes</a>
-            で、プロジェクトを作ってください。
+            画像はプロジェクトに追加されます。先に<a href={notesUrl()}>Notes</a>
+            でプロジェクトを作成してください。
           </p>
         )
       )}
@@ -158,7 +158,7 @@ function HomeDialog({ count, homes, error }: HomeDialogProps) {
             choose([]);
           }}
         >
-          やめる
+          キャンセル
         </button>
         {home && (
           <button
@@ -169,7 +169,7 @@ function HomeDialog({ count, homes, error }: HomeDialogProps) {
               addTo(home);
             }}
           >
-            入れる
+            追加
           </button>
         )}
       </div>
@@ -186,11 +186,11 @@ export function Arriving() {
   const names = [...new Set(moving.map(({ home }) => `「${home.name}」`))].join('と');
   if (!arrivals.length) return null;
   return (
-    <section className="arriving" aria-label="入れている画像">
+    <section className="arriving" aria-label="追加中の画像">
       {moving.length > 0 && (
         <>
           <p role="status">
-            {names}に入れています（{done}/{moving.length}）
+            {names}に追加しています（{done}/{moving.length}）
           </p>
           <ul className="tiles">
             {moving.map((arrival) => (
@@ -209,7 +209,7 @@ export function Arriving() {
 const Arriver = ({ file, url, progress, isDone }: Arrival) => (
   <div className="tile image arriver">
     {url && <img src={url} alt={file.name} />}
-    {!isDone && <progress value={progress} aria-label={`「${file.name}」を送っています`} />}
+    {!isDone && <progress value={progress} aria-label={`「${file.name}」を送信しています`} />}
   </div>
 );
 
@@ -224,13 +224,13 @@ function Failed({ arrivals }: { arrivals: readonly Arrival[] }) {
         {[...byReason].map(([reason, [first, ...others]]) => (
           <li key={reason}>
             「{first?.file.name}」{others.length > 0 && `など${others.length + 1}枚`}
-            を、入れられませんでした。{reason}
+            を追加できませんでした。{reason}
           </li>
         ))}
       </ul>
       {arrivals.some(({ error }) => !isFinal(error)) && (
         <button type="button" onClick={retry}>
-          もう一度送る
+          再送信
         </button>
       )}
       <button type="button" onClick={giveUp}>

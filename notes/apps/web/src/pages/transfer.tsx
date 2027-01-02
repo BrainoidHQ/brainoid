@@ -30,7 +30,7 @@ async function requireRoom(images: readonly ImportImage[]) {
   const room = formatMegabytes(Math.max(0, limit - used));
   throw new ApiError(
     'storage_full',
-    `画像を入れる容量が足りません。画像は合わせて${formatMegabytes(needed)}、空いているのは${room}です`,
+    `画像を保存する容量が足りません。画像は合計${formatMegabytes(needed)}で、空き容量は${room}です`,
   );
 }
 
@@ -123,19 +123,19 @@ export function Transfer({ project }: { project: ProjectSummary }) {
     <section>
       <h2>取り込みと書き出し</h2>
       <p>
-        {'ここで書き出したzipと、Cosense（Scrapbox）が書き出したJSONと、Markdownのファイルを取り込めます。' +
-          '同じタイトルのノートがあれば、そのノートは変えません。'}
+        {'Brainoid Notesから書き出したzip、Cosense（Scrapbox）から書き出したJSON、Markdownのファイルを取り込めます。' +
+          '同じタイトルのノートがすでにある場合、そのノートは変更されません。'}
         {canAddImages() &&
-          'ノートで使っている画像も、zipに入っているか、一緒に選べば、取り込みます。'}
+          'ノートで使っている画像も、zipに含まれているか、一緒に選択すれば取り込まれます。'}
       </p>
       <p>
-        {`書き出すと、すべてのノートのMarkdown${canAddImages() ? 'と、ノートに入れた画像' : ''}が、1つのzipになります。` +
-          'AIやほかの道具に渡しやすい、Open Knowledge Format（OKF）の形です。' +
-          '書いた人のユーザー名も入ります。'}
+        {`書き出すと、すべてのノートのMarkdown${canAddImages() ? 'とノートの画像' : ''}が1つのzipにまとまります。` +
+          'AIやほかのツールで扱いやすい、Open Knowledge Format（OKF）形式です。' +
+          '書いた人のユーザー名も含まれます。'}
       </p>
       <div className="transfer">
         <label className="button">
-          ファイルを選んで取り込む
+          ファイルを選択して取り込む
           <input
             type="file"
             multiple
@@ -145,7 +145,7 @@ export function Transfer({ project }: { project: ProjectSummary }) {
           />
         </label>
         <button type="button" disabled={save.isPending} onClick={() => save.mutate()}>
-          {save.isPending ? '用意しています' : 'すべてのノートをMarkdownで書き出す'}
+          {save.isPending ? '準備しています' : 'すべてのノートをMarkdownで書き出す'}
         </button>
       </div>
       {problem && (
@@ -174,29 +174,29 @@ export function Transfer({ project }: { project: ProjectSummary }) {
         <p role="status">
           {load.data.created}件のノートを取り込みました。
           {load.data.skipped.length > 0 &&
-            `${load.data.skipped.length}件は、同じタイトルのノートがあるので、そのままにしました。`}
+            `${load.data.skipped.length}件は、同じタイトルのノートがあるため取り込みませんでした。`}
           {load.data.tooLong.length > 0 &&
-            `長すぎて取り込めなかったノートがあります：${load.data.tooLong.join('、')}。分けてから、もう一度選んでください。`}
+            `長すぎて取り込めなかったノートがあります：${load.data.tooLong.join('、')}。内容を分けて、もう一度選択してください。`}
         </p>
       )}
       {send.isPending && (
         <p role="status">
           {send.variables.length}枚の画像のうち、{sent}
-          枚まで送りました。終わるまで、この画面を開いておいてください。
+          枚を送信しました。完了するまで、この画面を開いたままにしてください。
         </p>
       )}
       {send.data && (
         <p role="status">
-          {send.data.sent}枚の画像を入れました。
+          {send.data.sent}枚の画像を追加しました。
           {send.data.unusable.length > 0 &&
-            `このブラウザーでは開けない画像がありました：${send.data.unusable.join('、')}。`}
+            `このブラウザでは開けない画像がありました：${send.data.unusable.join('、')}。`}
         </p>
       )}
       {send.data && images.length > 0 && (
         <div className="ready">
-          <span role="alert">{images.length}枚の画像を送れませんでした</span>
+          <span role="alert">{images.length}枚の画像を送信できませんでした</span>
           <button type="button" onClick={() => send.mutate(images)}>
-            もう一度送る
+            再送信
           </button>
         </div>
       )}
@@ -239,7 +239,7 @@ function DeletedNoteLine({ slug, note }: { slug: string; note: DeletedNote }) {
       <div className="line">
         <span className="body">
           {note.title}
-          <small>{formatDate(note.purgeAt)}に完全に消えます</small>
+          <small>{formatDate(note.purgeAt)}に完全に削除されます</small>
         </span>
         <button type="button" disabled={restore.isPending} onClick={() => restore.mutate()}>
           元に戻す

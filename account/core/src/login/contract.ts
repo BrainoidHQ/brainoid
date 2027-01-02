@@ -6,7 +6,7 @@ import { z } from 'zod';
 export const SIGN_IN_PROVIDERS = ['google', 'github'] as const;
 export type SignInProvider = (typeof SIGN_IN_PROVIDERS)[number];
 
-/** ログインを分けて持つ場所。住所ごとに1つ。足したら、その住所も決める（apps/api の http/places.ts）。 */
+/** ログインを分けて持つ場所。アドレスごとに1つ。足したら、そのアドレスも決める（apps/api の http/places.ts）。 */
 export const PRODUCTS = ['account', 'notes', 'drive'] as const;
 export type Product = (typeof PRODUCTS)[number];
 /** Accountにログインを頼む製品。 */

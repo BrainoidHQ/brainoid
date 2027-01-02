@@ -86,9 +86,9 @@ const Caret = ({ hue, name }: { hue: number; name: string }) => (
 );
 
 const COMMANDS = [
-  ['箇条書き', '- と空白'],
-  ['引用', '> と空白'],
-  ['大見出し', '# と空白'],
+  ['箇条書き', '- とスペース'],
+  ['引用', '> とスペース'],
+  ['大見出し', '# とスペース'],
   ['画像', 'URLを貼り付け'],
 ];
 
@@ -263,14 +263,14 @@ export const RewritingSample = () => (
       </p>
     </div>
     <div className="rewrite-panel">
-      <p className="message">AIの変更案です。本文は、まだ変わっていません</p>
+      <p className="message">AIの変更案です。本文はまだ変わっていません</p>
       <div className="markdown">
         <p>読書会は、いつも時間が足りなくなる。次は、話すことを最初に決めておく。</p>
       </div>
       <div className="buttons">
         <span className="button">置き換える</span>
-        <span className="button">下に入れる</span>
-        <span className="button">やめる</span>
+        <span className="button">下に挿入</span>
+        <span className="button">キャンセル</span>
       </div>
     </div>
   </figure>

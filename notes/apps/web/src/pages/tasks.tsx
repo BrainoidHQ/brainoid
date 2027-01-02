@@ -84,7 +84,7 @@ function AllTasks({ slug, noteId }: { slug: string; noteId: string | null }) {
       {list.rest > 0 && <p>ほかに{list.rest}件あります。</p>}
       {rows.length === 0 && (
         <p className="empty">
-          どのノートに書いたものでも、終わっていないチェックリストの行が、ここに集まります。行の頭で「[]」と空白を打つと、チェックリストになります。
+          すべてのノートから、完了していないチェックリストの項目がここに集まります。行の先頭で「[]」とスペースを入力すると、チェックリストになります。
         </p>
       )}
     </aside>
@@ -169,7 +169,7 @@ function DayTasks({ slug, noteId, day, children }: DayTasksProps) {
             {rest > 0 && <p>ほかに{rest}件あります。</p>}
             <div className="views">
               <Link className="rest" to={notePath(slug, TASKS_TITLE)}>
-                「{TASKS_TITLE}」で、ほかも見る
+                「{TASKS_TITLE}」でほかの項目も見る
               </Link>
               <Everyone list={list} />
             </div>

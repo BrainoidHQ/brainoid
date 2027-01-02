@@ -145,7 +145,7 @@ export async function sendRecording(
       if (!isSent) {
         await put(upload, file, (loaded) => show(loaded / file.size), {
           signal,
-          expired: '時間がたったので、送れません。録音を選び直してください',
+          expired: '時間が経過したため、送信できません。録音を選択し直してください',
         });
       }
       isSent = true;

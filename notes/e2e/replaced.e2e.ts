@@ -50,7 +50,7 @@ test('開き直しても直らない失敗では、真っ白にせず、案内�
   const { page } = await start(browser);
   const state = await loseSettings(page);
   await page.getByRole('link', { name: '設定' }).click();
-  await expect(page.getByRole('alert')).toContainText('問題が起きました');
+  await expect(page.getByRole('alert')).toContainText('問題が発生しました');
   await expectAccessible(page);
   expect(state.visits).toBe(0);
   await page.goBack();
@@ -78,9 +78,9 @@ test('電波が切れて読み込めないときは、つながるまで、い�
   const state = await loseSettings(page);
   await context.setOffline(true);
   await page.getByRole('link', { name: '設定' }).click();
-  await expect(page.getByRole('alert')).toContainText('つながりません');
+  await expect(page.getByRole('alert')).toContainText('接続できません');
   await page.getByRole('button', { name: 'もう一度試す' }).click();
-  await expect(page.getByRole('alert')).toContainText('つながりません');
+  await expect(page.getByRole('alert')).toContainText('接続できません');
   expect(state.visits).toBe(0);
   state.isLost = false;
   await context.setOffline(false);

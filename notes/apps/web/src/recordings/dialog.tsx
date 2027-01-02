@@ -79,15 +79,15 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
   }
   return (
     <dialog ref={dialog} className="recording-dialog" aria-labelledby={titleId} onClose={onClose}>
-      <h2 id={titleId}>録音から議事録を作る</h2>
+      <h2 id={titleId}>録音から議事録を作成</h2>
       <form onSubmit={submit}>
         <div className="about">
           <p>
-            会議の録音を文字にして、決まったことと、やることを、ノートに書き足します。ボイスメモや、会議アプリの録画のファイルを使えます。
+            会議の録音を文字に起こし、決まったことややることをノートに追記します。ボイスメモや会議アプリの録画ファイルを使えます。
           </p>
         </div>
         <label className="file-field">
-          録音のファイル
+          録音ファイル
           <input
             type="file"
             accept={ACCEPTED}
@@ -101,7 +101,7 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
             }}
           />
         </label>
-        {choose.isPending && <p role="status">長さを調べています…</p>}
+        {choose.isPending && <p role="status">長さを確認しています…</p>}
         {chosen && (
           <>
             {chosen.seconds === null ? (
@@ -117,37 +117,37 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
                   onChange={(event) => setMinutes(event.currentTarget.value)}
                 />
                 <small>
-                  このブラウザーでは、長さを読めませんでした。だいたいでよいので、長めに書いてください。
+                  このブラウザでは長さを読み取れませんでした。おおよその長さを、少し長めに入力してください。
                 </small>
               </label>
             ) : (
               <p>長さは{formatLength(chosen.seconds)}です。</p>
             )}
             <label>
-              会議が始まった日時
+              会議の開始日時
               <input
                 type="datetime-local"
                 required
                 value={startedAt}
                 onChange={(event) => setStartedAt(event.currentTarget.value)}
               />
-              <small>「来週の水曜」などを、この日から数えて日付にします。</small>
+              <small>「来週の水曜」などの言葉を、この日を基準に日付へ変換します。</small>
             </label>
           </>
         )}
         {left !== undefined && (
           <p className="remaining">
             {left < 60
-              ? '使えるAIの残りが、ありません。'
-              : `いまの残りで、あと約${formatLength(roundDown(left))}の録音から作れます。`}
+              ? 'AIの残量がありません。'
+              : `現在の残量で作成できるのは、あと約${formatLength(roundDown(left))}の録音までです。`}
             {problem === SHORT && (
-              <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りを見る'}</Link>
+              <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りの利用枠を見る'}</Link>
             )}
           </p>
         )}
         <div className="about">
           <p>
-            録音は、あなたが消すまで残り、プロジェクトの参加者が聞けます。録音して文字にすることを、会議の相手に伝えておいてください。
+            録音は、あなたが削除するまで保存され、プロジェクトの参加者が再生できます。録音と文字起こしをすることを、事前に会議の相手へ伝えておいてください。
           </p>
         </div>
         {problem && (
@@ -158,14 +158,14 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
         <Notice error={choose.error ?? send.error} />
         <div className="actions">
           <button type="button" onClick={() => dialog.current?.close()}>
-            やめる
+            キャンセル
           </button>
           <button
             type="submit"
             className="primary"
             disabled={!chosen || problem !== null || send.isPending}
           >
-            議事録を作る
+            議事録を作成
           </button>
         </div>
       </form>
@@ -173,12 +173,12 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
   );
 }
 
-const SHORT = 'この録音の長さには、AIの残りが足りません。';
+const SHORT = 'この長さの録音には、AIの残量が足りません。';
 
 /** 送ってから断られないように、先に確かめる。サーバーも、同じことを確かめる。 */
 function problemOf({ file, type }: Chosen, seconds: number, left = Infinity): string | null {
-  if (!type) return '音声か動画のファイルを選んでください。';
-  if (!file.size) return '中身のないファイルです。';
+  if (!type) return '音声か動画のファイルを選択してください。';
+  if (!file.size) return '空のファイルです。';
   if (file.size > FILE_BYTES_MAX) {
     return `ファイルが大きすぎます（${formatMegabytes(file.size)}）。${formatMegabytes(FILE_BYTES_MAX)}までです。`;
   }

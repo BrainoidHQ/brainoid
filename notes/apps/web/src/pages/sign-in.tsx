@@ -16,12 +16,12 @@ export function SignIn() {
         <Logo />
       </h1>
       {pathname === WITHDRAWN_PATH ? (
-        <p role="status">退会しました。使っていただき、ありがとうございました。</p>
+        <p role="status">退会しました。ご利用ありがとうございました。</p>
       ) : pathname.startsWith('/projects/') ? (
         // 非公開なのか、もとからないのかは、画面も知らない。
-        <p>このURLは、公開されていません。参加している人は、ログインすると開けます。</p>
+        <p>このノートは公開されていません。プロジェクトの参加者は、ログインすると開けます。</p>
       ) : pathname === SAVE_PATH ? (
-        <p>ログインすると、このまま、Web記事の保存を続けられます。</p>
+        <p>ログインすると、そのままWeb記事の保存を続けられます。</p>
       ) : (
         <p>書いて、つなげて、話せるノート。</p>
       )}
@@ -56,7 +56,7 @@ export function SignInLink({ className, hash = '' }: SignInLinkProps) {
       </a>
       {hasLoginFailed && (
         <p className="notice" role="alert">
-          ログインを終えられませんでした。もう一度試してください
+          ログインを完了できませんでした。もう一度試してください
         </p>
       )}
     </>

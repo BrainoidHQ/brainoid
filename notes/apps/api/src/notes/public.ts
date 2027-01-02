@@ -48,13 +48,16 @@ const HEAD_LENGTH = 2_000;
  * 公開中のノートがないプロジェクトも、公開をやめたノートも、削除したものも、間違ったURLも、すべて同じ答えにする。
  */
 const notPublic = () =>
-  new AppError('not_found', '公開されていません。公開が終わったか、URLが間違っています');
+  new AppError(
+    'not_found',
+    'このノートは公開されていません。公開が終了したか、URLが間違っています',
+  );
 
 /** 公開中のノート。プロジェクトも削除されていないことは、別に確かめる。 */
 export const isPublic = and(isNotNull(notes.publishedAt), isNull(notes.deletedAt));
 const publicProject = { slug: projects.slug, name: projects.name };
 
-/** 外の人が開けるURLの名前。前の名前は、公開中のノートがある間に使っていたものだけ。 */
+/** 外部の人が開けるURLの名前。前の名前は、公開中のノートがある間に使っていたものだけ。 */
 const hasSlug = (slug: string) =>
   and(
     eq(projectSlugs.slug, slug),
@@ -69,7 +72,7 @@ interface FoundNote {
   title: string;
 }
 
-/** 外の人が開いたURLから、公開中のノートを探す。公開している間に使っていた前のタイトルでも見つかる。 */
+/** 外部の人が開いたURLから、公開中のノートを探す。公開している間に使っていた前のタイトルでも見つかる。 */
 export async function findPublicNote(
   db: Queryable,
   slug: string,

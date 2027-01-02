@@ -125,7 +125,7 @@ export async function decideSuggestion(
       )
       .returning({ id: linkSuggestions.id });
     if (!decided)
-      throw new AppError('not_found', 'この提案は、ほかの人がもう決めたか、取り消されています');
+      throw new AppError('not_found', 'この提案は、ほかの人がすでに対応したか、取り消されています');
     await publish(tx, { type: 'replies', noteId });
   });
 }

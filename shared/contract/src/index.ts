@@ -49,7 +49,7 @@ export interface Terms {
 }
 
 export interface PublicConfig {
-  /** 製品ごとの住所。ログインの画面とアカウントの画面は、accountにだけある。 */
+  /** 製品ごとのアドレス。ログインの画面とアカウントの画面は、accountにだけある。 */
   urls: { notes: string; account: string; drive: string };
   /** 同期サーバーのWebSocketのURL。 */
   syncUrl: string;
@@ -63,7 +63,7 @@ export interface PublicConfig {
   tidying: boolean;
   /** 招待かクーポンがないと、登録できないか。 */
   inviteOnly: boolean;
-  /** 公開ノートなどの問題を、外の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
+  /** 公開ノートなどの問題を、外部の人が知らせる窓口。決めていなければ、画面に何も出さない。 */
   contactEmail: string | null;
   /** いまの版。決めていなければ、同意を求めない。 */
   terms: Terms | null;

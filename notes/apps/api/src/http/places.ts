@@ -7,10 +7,10 @@ import { type ServerEnv, urlsOf } from '../env.ts';
 import { AppError, Suspicious } from './errors.ts';
 
 /**
- * 製品ごとの住所と、そこで使うcookie。1つのサーバーが、住所を見て、どの製品として答えるかを決める。
+ * 製品ごとのアドレスと、そこで使うcookie。1つのサーバーが、アドレスを見て、どの製品として答えるかを決める。
  *
- * cookieは、その住所にだけ送られる。Notesの画面に弱いところがあっても、Accountのログインは使えない。
- * ただ、同じ brainoid.dev の下にある住所は、ブラウザから見ると同じサイトなので、SameSiteだけでは守れない。
+ * cookieは、そのアドレスにだけ送られる。Notesの画面に弱いところがあっても、Accountのログインは使えない。
+ * ただ、同じ brainoid.dev の下にあるアドレスは、ブラウザから見ると同じサイトなので、SameSiteだけでは守れない。
  * どの画面から来たかも、毎回ここで確かめる。
  */
 
@@ -21,7 +21,7 @@ const DAY_SECONDS = 24 * 60 * 60;
 
 export type Places = ReturnType<typeof createPlaces>;
 
-/** この住所の画面から呼ばれたか。ほかのサイトの画面や、ほかの製品の画面なら、ブラウザがそう書いてくる。 */
+/** このアドレスの画面から呼ばれたか。ほかのサイトの画面や、ほかの製品の画面なら、ブラウザがそう書いてくる。 */
 export function isOwnPage(c: Context, home: URL): boolean {
   const origin = c.req.header('Origin');
   const site = c.req.header('Sec-Fetch-Site');
@@ -51,14 +51,14 @@ export function createPlaces(
       maxAge,
     });
 
-  /** どの製品の住所に来たか。どれでもなければundefined。 */
+  /** どの製品のアドレスに来たか。どれでもなければundefined。 */
   const productAt = (c: Context) => products.get(new URL(c.req.url).host);
 
-  /** その住所の画面から呼ばれたかを確かめる。ほかのサイトも、ほかの製品の画面も断る。 */
+  /** そのアドレスの画面から呼ばれたかを確かめる。ほかのサイトも、ほかの製品の画面も断る。 */
   function requireOwnPage(c: Context): void {
     const product = productAt(c);
     if (product && isOwnPage(c, urls[product])) return;
-    throw new Suspicious('foreign-page', 'forbidden', 'この画面からは、この操作はできません');
+    throw new Suspicious('foreign-page', 'forbidden', 'この画面からこの操作はできません');
   }
 
   async function findHere(db: Queryable, c: Context): Promise<Login | null> {
@@ -71,7 +71,7 @@ export function createPlaces(
 
   return {
     productAt,
-    /** その製品の住所でだけ答える。ほかの住所では、あるとも言わない。 */
+    /** その製品のアドレスでだけ答える。ほかのアドレスでは、あるとも言わない。 */
     only:
       (...here: Product[]): MiddlewareHandler =>
       async (c, next) => {
@@ -98,7 +98,7 @@ export function createPlaces(
       if (c.req.header(PERSON_HEADER) !== login.uid) {
         throw new AppError(
           'unauthenticated',
-          'この画面を開いたあとに、ログインが変わりました。画面を読み込み直してください',
+          'この画面を開いたあとに、ログイン中のアカウントが変わりました。画面を再読み込みしてください',
         );
       }
       return login;

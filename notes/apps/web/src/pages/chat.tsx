@@ -82,9 +82,10 @@ function ChatPage({ project }: { project: ProjectSummary }) {
         <section aria-label="会話">
           {!chatId && (
             <p className="about">
-              「{name}」のノートを探して答えます。ノートにないことは、Webも調べます。
+              「{name}
+              」のノートを検索して回答します。ノートに書かれていないことは、Webでも調べます。
               <br />
-              会話は、あなたにだけ見えます。ノートには何も書きません。
+              会話はあなただけに表示されます。ノートには何も書き込まれません。
             </p>
           )}
           <Notice
@@ -116,7 +117,7 @@ function ChatPage({ project }: { project: ProjectSummary }) {
               </Link>
               {chat.data && (
                 <button type="button" className="quiet danger" onClick={() => setRemoving(true)}>
-                  この会話を消す
+                  この会話を削除
                 </button>
               )}
             </div>
@@ -138,14 +139,14 @@ function ChatPage({ project }: { project: ProjectSummary }) {
       </div>
       {isRemoving && (
         <Confirm
-          title="この会話を消しますか？"
-          action="消す"
+          title="この会話を削除しますか？"
+          action="削除"
           pending={remove.isPending}
           error={remove.error}
           onConfirm={() => remove.mutate()}
           onClose={() => setRemoving(false)}
         >
-          質問と答えが消え、元に戻せません。
+          質問と回答が削除されます。元に戻すことはできません。
         </Confirm>
       )}
     </>
@@ -153,12 +154,12 @@ function ChatPage({ project }: { project: ProjectSummary }) {
 }
 
 const PROBLEMS: Record<ReplyProblem, string> = {
-  busy: 'AIが混み合っていて、答えをもらえませんでした。少し待ってから、もう一度聞いてください',
-  unavailable: 'いまはAIにつながりません。続くようなら、運営に知らせてください',
-  refused: 'AIが、この質問には答えられませんでした',
-  too_long: '答えが長くなりすぎたので、途中で終わりました',
-  interrupted: '答えが途中で止まりました。もう一度聞いてください',
-  limit: 'AIの上限に達しました',
+  busy: 'AIが混み合っているため、回答を取得できませんでした。しばらく待ってから、もう一度質問してください',
+  unavailable: '現在、AIに接続できません。この状態が続く場合は、運営者にお知らせください',
+  refused: 'AIはこの質問に回答できませんでした',
+  too_long: '回答が長くなりすぎたため、途中で終了しました',
+  interrupted: '回答が途中で止まりました。もう一度質問してください',
+  limit: 'AIの利用上限に達しました',
 };
 
 function Turns({ slug, turns }: { slug: string; turns: readonly ChatTurn[] }) {
@@ -200,7 +201,7 @@ function Answer({ slug, turn }: { slug: string; turn: ChatTurn }) {
               : 'AIが調べています'}
         </p>
       )}
-      {status === 'stopped' && <p className="message">途中で止めた答えです</p>}
+      {status === 'stopped' && <p className="message">途中で停止した回答です</p>}
       {problem && <p role="alert">{PROBLEMS[problem]}</p>}
       {!isActive && (answer || reads.length > 0) && (
         <footer>
@@ -269,7 +270,7 @@ function QuestionForm(props: QuestionFormProps) {
         />
         {isAnswering ? (
           <button type="button" onClick={onStop}>
-            止める
+            停止
           </button>
         ) : (
           <button type="submit" className="primary" disabled={!canSend}>

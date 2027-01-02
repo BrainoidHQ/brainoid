@@ -25,7 +25,7 @@ function precompress(): Plugin {
 /** 管理画面のサーバーへ回すために、手元でだけ付ける目印。 */
 const ADMIN_API = '/to-admin';
 
-/** 手元の開発でも、本番と同じく、住所ごとの画面を出す。管理画面の住所だけは、別のサーバーが答える。 */
+/** 手元の開発でも、本番と同じく、アドレスごとの画面を出す。管理画面のアドレスだけは、別のサーバーが答える。 */
 function pageByAddress(): Plugin {
   return {
     name: 'page-by-address',
@@ -45,7 +45,7 @@ function pageByAddress(): Plugin {
 
 export default defineConfig({
   plugins: [pageByAddress(), react(), precompress()],
-  // 住所はそのまま渡す。APIは、それを見て、どの製品として答えるかを決める。
+  // アドレスはそのまま渡す。APIは、それを見て、どの製品として答えるかを決める。
   server: {
     proxy: {
       ...Object.fromEntries(

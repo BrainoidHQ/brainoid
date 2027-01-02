@@ -7,7 +7,7 @@ import { list, TYPES } from '../notes/notes.ts';
 import { ofType } from '../notes/related.ts';
 import { type Condition, compareValues, isComparison, matches, readAmount } from './conditions.ts';
 
-/** 型と欄を使った、ノートの集め方。外のAIに、どんな型と欄があるかを教え、条件に合うものを集めて返す。 */
+/** 型と欄を使った、ノートの集め方。外部のAIに、どんな型と欄があるかを教え、条件に合うものを集めて返す。 */
 
 /** 一度に調べるノートの数。これより多ければ、型や日付で絞ってもらう。 */
 const SCANNED_MAX = 20_000;

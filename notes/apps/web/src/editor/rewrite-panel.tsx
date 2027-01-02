@@ -61,12 +61,12 @@ const ORDERS: readonly { label: string; order: RewriteOrder }[] = [
 ];
 
 const PROBLEMS: Record<ReplyProblem, string> = {
-  busy: 'AIが混み合っていて、直せませんでした。少し待ってから、もう一度試してください',
-  unavailable: 'いまはAIにつながりません。続くようなら、運営に知らせてください',
-  refused: 'AIが、この文章は直せないと答えました',
-  too_long: '時間内に終わりませんでした。短く分けて選んでください',
+  busy: 'AIが混み合っているため、変更案を作成できませんでした。しばらく待ってから、もう一度試してください',
+  unavailable: '現在、AIに接続できません。この状態が続く場合は、運営者にお知らせください',
+  refused: 'AIはこの文章の変更案を作成できませんでした',
+  too_long: '時間内に終わりませんでした。文章を短く分けて選択してください',
   interrupted: '途中で止まりました。もう一度試してください',
-  limit: 'AIの上限に達しました',
+  limit: 'AIの利用上限に達しました',
 };
 
 interface RewritePanelProps {
@@ -156,8 +156,8 @@ export function RewritePanel(props: RewritePanelProps) {
       {step === 'choosing' &&
         (passage.markdown.length > REWRITE_TEXT_MAX ? (
           <p role="alert">
-            選んだ文章が長すぎます。{REWRITE_TEXT_MAX.toLocaleString()}
-            文字までに、分けて選んでください
+            選択した文章が長すぎます。{REWRITE_TEXT_MAX.toLocaleString()}
+            文字以内に分けて選択してください
           </p>
         ) : (
           <Choices onChoose={start} />
@@ -165,12 +165,12 @@ export function RewritePanel(props: RewritePanelProps) {
       {step === 'writing' && (
         <>
           <p className="message" role="status">
-            {text ? 'AIが書いています' : 'AIに頼んでいます'}
+            {text ? 'AIが書いています' : 'AIに依頼しています'}
           </p>
           {text && <MarkdownView slug={slug} markdown={text} hasLinks={false} />}
           <div className="buttons">
             <button type="button" onClick={finish}>
-              やめる
+              キャンセル
             </button>
           </div>
         </>
@@ -180,7 +180,7 @@ export function RewritePanel(props: RewritePanelProps) {
           <p role="alert">{problem}</p>
           <div className="buttons">
             <button type="button" onClick={() => order && void ask(order)}>
-              もう一度
+              再試行
             </button>
             <button type="button" className="quiet" onClick={finish}>
               閉じる
@@ -192,13 +192,13 @@ export function RewritePanel(props: RewritePanelProps) {
         <>
           <p className="message" role="status">
             {isSame
-              ? '直すところは見つかりませんでした'
-              : 'AIの変更案です。本文は、まだ変わっていません'}
+              ? '変更が必要な箇所は見つかりませんでした'
+              : 'AIの変更案です。本文はまだ変わっていません'}
           </p>
           {!isSame && <MarkdownView slug={slug} markdown={text} hasLinks={false} />}
           {!isSame && !isUnchanged && (
             <p role="alert">
-              もとの文章が、頼んだあとに変わったので、置き換えられません。選び直すと、もう一度頼めます
+              依頼したあとに元の文章が変更されたため、置き換えられません。文章を選択し直して、もう一度依頼してください
             </p>
           )}
           <div className="buttons">
@@ -216,18 +216,18 @@ export function RewritePanel(props: RewritePanelProps) {
                   type="button"
                   onClick={() => apply(() => $insertBelowPassage(passage, text))}
                 >
-                  下に入れる
+                  下に挿入
                 </button>
                 <CopyButton text={text} />
               </>
             )}
             {isUnchanged && (
               <button type="button" onClick={() => setOrder(null)}>
-                ほかの直し方
+                別の方法で直す
               </button>
             )}
             <button type="button" className="quiet" onClick={finish}>
-              {isSame ? '閉じる' : 'やめる'}
+              {isSame ? '閉じる' : 'キャンセル'}
             </button>
           </div>
         </>
@@ -253,15 +253,15 @@ function Choices({ onChoose }: { onChoose(order: RewriteOrder): void }) {
       </div>
       <form onSubmit={submit}>
         <input
-          aria-label="ほかの直し方を頼む"
-          placeholder="ほかの頼み方（例：敬語にする）"
+          aria-label="変更内容を入力"
+          placeholder="変更内容を入力（例：敬語にする）"
           autoComplete="off"
           maxLength={REWRITE_REQUEST_MAX}
           value={request}
           onChange={(event) => setRequest(event.currentTarget.value)}
         />
         <button type="submit" disabled={!request.trim()}>
-          頼む
+          依頼
         </button>
       </form>
     </>
@@ -303,7 +303,8 @@ function useRewrite(slug: string, passage: Passage, whenSaved: () => Promise<str
     setError(null);
     try {
       const noteId = await whenSaved();
-      if (!noteId) throw new ApiError('offline', 'ノートを保存できていないので、頼めませんでした');
+      if (!noteId)
+        throw new ApiError('offline', 'ノートが保存されていないため、依頼できませんでした');
       const { markdown: text, part } = passage;
       const { id } = await api.requestRewrite(slug, noteId, { order, text, isPart: part !== null });
       if (latest.current === mine) setAsked({ noteId, id });
@@ -317,7 +318,7 @@ function useRewrite(slug: string, passage: Passage, whenSaved: () => Promise<str
 }
 
 const messageOf = (error: unknown) =>
-  error instanceof ApiError ? error.message : '頼めませんでした。もう一度試してください';
+  error instanceof ApiError ? error.message : '依頼できませんでした。もう一度試してください';
 
 /** 選んだところが、頼んだときのままか。ほかの人が直すこともある。 */
 function useUnchanged(editor: LexicalEditor, passage: Passage): boolean {

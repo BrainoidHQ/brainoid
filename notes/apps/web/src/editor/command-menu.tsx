@@ -51,7 +51,7 @@ export function CommandMenu(props: CommandMenuProps) {
   return (
     <ChoiceList
       editor={editor}
-      label="入れるもの"
+      label="挿入するもの"
       choices={find(
         command.typed,
         isInTable ? [...TABLE_COMMANDS, ...inline] : [...BLOCKS, ...inline],
@@ -74,12 +74,30 @@ const line = (
 
 /** 行の形を変えるもの。表の中では使えない。 */
 const BLOCKS: readonly Command[] = [
-  line('箇条書き', 'bullet', '- と空白', 'かじょうがき', 'kajougaki', 'リスト', 'list', 'bullet'),
-  line('番号付きリスト', 'number', '1. と空白', 'ばんごう', 'bangou', 'リスト', 'list', 'number'),
+  line(
+    '箇条書き',
+    'bullet',
+    '- とスペース',
+    'かじょうがき',
+    'kajougaki',
+    'リスト',
+    'list',
+    'bullet',
+  ),
+  line(
+    '番号付きリスト',
+    'number',
+    '1. とスペース',
+    'ばんごう',
+    'bangou',
+    'リスト',
+    'list',
+    'number',
+  ),
   line(
     'チェックリスト',
     'task',
-    '[] と空白',
+    '[] とスペース',
     'ちぇっく',
     'リスト',
     'check',
@@ -93,10 +111,19 @@ const BLOCKS: readonly Command[] = [
     words: ['ひょう', 'hyou', 'テーブル', 'てーぶる', 'table'],
     $run: $insertTable,
   },
-  line('引用', 'quote', '> と空白', 'いんよう', 'inyou', 'quote'),
-  line('大見出し', 'heading1', '# と空白', 'おおみだし', 'みだし', 'midashi', 'heading', 'h1'),
-  line('中見出し', 'heading2', '## と空白', 'ちゅうみだし', 'みだし', 'midashi', 'heading', 'h2'),
-  line('小見出し', 'heading3', '### と空白', 'こみだし', 'みだし', 'midashi', 'heading', 'h3'),
+  line('引用', 'quote', '> とスペース', 'いんよう', 'inyou', 'quote'),
+  line('大見出し', 'heading1', '# とスペース', 'おおみだし', 'みだし', 'midashi', 'heading', 'h1'),
+  line(
+    '中見出し',
+    'heading2',
+    '## とスペース',
+    'ちゅうみだし',
+    'みだし',
+    'midashi',
+    'heading',
+    'h2',
+  ),
+  line('小見出し', 'heading3', '### とスペース', 'こみだし', 'みだし', 'midashi', 'heading', 'h3'),
   line('コードブロック', 'code', '``` とEnter', 'こーど', 'code'),
   {
     name: '区切り線',
@@ -104,7 +131,7 @@ const BLOCKS: readonly Command[] = [
     words: ['くぎりせん', 'kugirisen', 'せん', '線', 'divider', 'line', 'hr'],
     $run: $insertDivider,
   },
-  line('ふつうの行', 'text', undefined, 'ふつう', 'futsuu', 'text'),
+  line('通常の行', 'text', undefined, 'ふつう', 'futsuu', 'text'),
 ];
 
 /** 文字の途中にも入れられるもの。 */

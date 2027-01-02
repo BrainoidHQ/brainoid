@@ -54,7 +54,9 @@ function NewNote({ project: { slug, name } }: { project: ProjectSummary }) {
           onNext={start}
         />
         <button type="button" className="blank" onClick={start}>
-          {draft.trim() ? 'Enterキーで本文へ進みます' : 'タイトルを入力すると、本文を書けます'}
+          {draft.trim()
+            ? 'Enterキーで本文に移動します'
+            : 'タイトルを入力すると、本文を書けるようになります'}
         </button>
       </div>
     </>

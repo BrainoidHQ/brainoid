@@ -175,7 +175,7 @@ export function createClaude(options: ClaudeOptions): Model {
               if (!canDropWeb(error)) throw error;
               isWebOffered = false;
               yield* send(turn);
-              log.warn({ err: error }, 'Webの道具を断られたので、Webなしで続けました');
+              log.warn({ err: error }, 'Web検索を拒否されたため、Webなしで続行しました');
             }
           } catch (error) {
             throw signal.aborted || error instanceof APIUserAbortError ? error : toProblem(error);

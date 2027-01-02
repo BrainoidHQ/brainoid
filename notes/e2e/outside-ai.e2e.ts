@@ -30,7 +30,7 @@ test.beforeEach(resetDatabase);
 
 const MCP = `${APP_URL}/mcp`;
 
-/** Nodeは、localhostの下の名前（Accountの住所）を引けないことがある。ブラウザと同じく、自分につなぐ。 */
+/** Nodeは、localhostの下の名前（Accountのアドレス）を引けないことがある。ブラウザと同じく、自分につなぐ。 */
 const fetchHere = async (url: string | URL, init?: RequestInit): Promise<Response> => {
   const sent = new Request(url, init);
   const text = await sent.text();
@@ -55,7 +55,7 @@ const fetchHere = async (url: string | URL, init?: RequestInit): Promise<Respons
   });
 };
 
-/** 外のAIのアプリの代わり。公式のMCPクライアントが、入口の住所だけを頼りに、許可の画面までたどり着く。 */
+/** 外部のAIのアプリの代わり。公式のMCPクライアントが、入口のアドレスだけを頼りに、許可の画面までたどり着く。 */
 class OutsideAi implements OAuthClientProvider {
   readonly redirectUrl: string;
   private readonly name: string;
@@ -100,7 +100,7 @@ class OutsideAi implements OAuthClientProvider {
     });
   }
 
-  /** 入口の住所を登録する。許可の画面を開くように言われる。 */
+  /** 入口のアドレスを登録する。許可の画面を開くように言われる。 */
   async register(): Promise<void> {
     await expect(this.connect()).rejects.toThrow();
     expect(this.asking).toContain(`${ACCOUNT_URL}/connect?`);
@@ -134,7 +134,7 @@ const catchReturn = (page: Page, callback: string) =>
   );
 
 const projectBox = (page: Page) => page.getByRole('checkbox', { name: 'Notes' });
-const allow = (page: Page) => page.getByRole('button', { name: '許可してつなぐ' });
+const allow = (page: Page) => page.getByRole('button', { name: '許可して連携' });
 
 async function startWithNote(browser: Browser) {
   const visitor = await start(browser);
@@ -146,20 +146,20 @@ async function startWithNote(browser: Browser) {
   return visitor;
 }
 
-test('入口の住所を登録し、見せるプロジェクトを選ぶと、ノートを読めて、切るとすぐに読めなくなる', async ({
+test('入口のアドレスを登録し、見せるプロジェクトを選ぶと、ノートを読めて、切るとすぐに読めなくなる', async ({
   browser,
 }) => {
   const { page, problems } = await startWithNote(browser);
   await page.goto('/projects/notes/settings');
-  await page.getByRole('link', { name: 'つなぎ方を見る' }).click();
+  await page.getByRole('link', { name: '連携の方法を見る' }).click();
   await expect(page.getByText(MCP, { exact: true })).toBeInViewport();
 
   const claude = new OutsideAi('Claude', CLAUDE_CALLBACK);
   await claude.register();
   await catchReturn(page, CLAUDE_CALLBACK);
   await page.goto(claude.asking);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Claudeにつなぐ');
-  await expect(page.getByText('Anthropicに送られます')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Claudeと連携');
+  await expect(page.getByText('Anthropicに送信されます')).toBeVisible();
   await expectAccessible(page);
   // 何も選んでいないうちは、許可できない。
   await expect(allow(page)).toBeDisabled();
@@ -178,15 +178,15 @@ test('入口の住所を登録し、見せるプロジェクトを選ぶと、�
 
   // どのアプリが読んでいるかは、プロジェクトの設定でも見える。
   await page.goto('/projects/notes/settings');
-  await expect(page.getByRole('list', { name: 'つないでいるアプリ' })).toContainText(
-    'aliceのClaude',
+  await expect(page.getByRole('list', { name: '連携中のアプリ' })).toContainText(
+    'aliceさんのClaude',
   );
 
   await page.goto(`${ACCOUNT_URL}/#connections`);
-  const line = page.getByRole('list', { name: 'つないでいるアプリ' }).getByRole('listitem');
-  await expect(line).toContainText('見せているもの：Notes');
+  const line = page.getByRole('list', { name: '連携中のアプリ' }).getByRole('listitem');
+  await expect(line).toContainText('アクセスを許可中：Notes');
   await expectAccessible(page);
-  await page.getByRole('button', { name: 'Claudeを切る' }).click();
+  await page.getByRole('button', { name: 'Claudeとの連携を解除' }).click();
   await expect(line).toHaveCount(0);
   await expect(claude.use('search', { query: 'カムパネルラ' })).rejects.toThrow();
   expect(problems).toEqual([]);
@@ -207,10 +207,10 @@ test('知らないアプリには、名前を確かめていないことと、�
   await page.goto(unknown.asking);
   await signIn(page, 'alice@example.com');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-    '「Claude」と名乗るアプリにつなぐ',
+    '「Claude」という名前のアプリと連携',
   );
   await expect(page.getByText('ai.example.com')).toBeVisible();
-  await page.getByRole('button', { name: 'つながない' }).click();
+  await page.getByRole('button', { name: 'キャンセル' }).click();
   await expect(page).toHaveTitle('戻りました');
   const returned = new URL(page.url()).searchParams;
   expect(returned.get('error')).toBe('access_denied');
@@ -220,8 +220,8 @@ test('知らないアプリには、名前を確かめていないことと、�
   const wrong = new URL(unknown.asking);
   wrong.searchParams.set('redirect_uri', 'https://evil.example.com/callback');
   await page.goto(wrong.href);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('つなげませんでした');
-  await expect(page.getByRole('alert')).toContainText('違う場所へ戻ろうとしています');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('連携できませんでした');
+  await expect(page.getByRole('alert')).toContainText('異なるURLへ戻ろうとしています');
 });
 
 test('所有者が許すまで、参加者はつなげない', async ({ browser }) => {
@@ -234,10 +234,10 @@ test('所有者が許すまで、参加者はつなげない', async ({ browser 
   await expect(bob.page.getByText('所有者だけです')).toBeVisible();
 
   await alice.page.goto('/projects/notes/settings');
-  await alice.page.getByRole('button', { name: '参加者もつなげるようにする' }).click();
-  await expect(alice.page.getByText('参加している人なら、だれでもつなげます')).toBeVisible();
+  await alice.page.getByRole('button', { name: '参加者全員に許可する' }).click();
+  await expect(alice.page.getByText('参加者全員が連携できます')).toBeVisible();
   await bob.page.reload();
   await expect(projectBox(bob.page)).toBeEnabled();
   // 人の文章も送られることを、選ぶところで伝える。
-  await expect(bob.page.getByText('ほかの参加者が書いた文章も送られます')).toBeVisible();
+  await expect(bob.page.getByText('ほかの参加者が書いた文章も送信されます')).toBeVisible();
 });

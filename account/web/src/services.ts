@@ -210,14 +210,14 @@ function describe({ code }: FirebaseError): string {
     case 'auth/user-cancelled':
       return '';
     case 'auth/popup-blocked':
-      return 'ログインの小窓がブラウザに止められました。このサイトのポップアップを許可してください';
+      return 'ログイン用のウィンドウがブラウザにブロックされました。このサイトのポップアップを許可してください';
     case 'auth/account-exists-with-different-credential':
-      return 'このメールアドレスでは、前に別の方法でログインしています。その方法でログインしてください。次からは、どちらでも入れます';
+      return 'このメールアドレスは、以前に別の方法でログインしたことがあります。その方法でログインしてください。次回からは、どちらの方法でもログインできます';
     case 'auth/credential-already-in-use':
     case 'auth/email-already-in-use':
-      return 'このアカウントか、同じメールアドレスで、別に登録した人がいます。2人分を1つにまとめることはできません';
+      return 'このアカウント、または同じメールアドレスが、すでに別のBrainoidアカウントとして登録されています。2つのアカウントを1つにまとめることはできません';
     case 'auth/network-request-failed':
-      return 'つながりません。通信の状態を確かめて、もう一度試してください';
+      return '接続できません。通信状態を確認して、もう一度試してください';
     default:
       return 'ログインできませんでした。もう一度試してください';
   }

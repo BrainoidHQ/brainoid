@@ -103,7 +103,7 @@ export const verify = createVerifier({
 
 // ---- ログイン ----
 
-/** 製品ごとの住所。設定を省いたときの値（src/env.ts）。 */
+/** 製品ごとのアドレス。設定を省いたときの値（src/env.ts）。 */
 export const URLS: Record<Product, string> = {
   notes: 'http://localhost:5173',
   account: 'http://account.localhost:5173',
@@ -245,7 +245,7 @@ let app: ReturnType<typeof createApp>;
 /** ファイルの置き場。試験のあいだだけの、このPCの中のフォルダ。 */
 export let files: OpenedDrive;
 export let folder: string;
-/** 外のアプリが、自分のサイトに置いている説明。試験では、外にはつながない。 */
+/** 外部のアプリが、自分のサイトに置いている説明。試験では、外にはつながない。 */
 export const descriptions = new Map<string, unknown>();
 const findClient = createClientFinder(async ({ href }) => descriptions.get(href));
 /** APIと同じ設定。時刻の見回りや、AIのサーバーを、試験から直接動かすときに使う。 */

@@ -93,7 +93,7 @@ test('やることは「やること」に集まり、その場で付けた印�
   await query(`update note_tasks set mark = 'old' where text like '議事録%'`);
   await page.reload();
   await box(page, '議事録').click();
-  await expect(tasks(page).getByRole('alert')).toContainText('書き換えられたか、消されました');
+  await expect(tasks(page).getByRole('alert')).toContainText('変更または削除されました');
   await expect(box(page, '議事録')).not.toBeChecked();
   expect(problems).toEqual([]);
 });
@@ -135,7 +135,7 @@ test('今日のノートには、今日の分と、過ぎて残っている分�
   await openNote(page, tomorrow);
   await expect(items).toHaveText([/^洗車/]);
   await expect(tasks(page).getByRole('heading')).toHaveText('この日のやること');
-  await tasks(page).getByRole('link', { name: '「やること」で、ほかも見る' }).click();
+  await tasks(page).getByRole('link', { name: '「やること」でほかの項目も見る' }).click();
   await expect(box(page, 'いつか')).toBeVisible();
   await expect(box(page, '掃除')).toBeVisible();
   expect(problems).toEqual([]);

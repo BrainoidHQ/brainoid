@@ -49,7 +49,7 @@ export async function runInPrivate(
     }
   };
   const showing = show().catch((err: unknown) => {
-    log.warn({ err, runId: run.id }, '書きかけの文章を見せられませんでした');
+    log.warn({ err, runId: run.id }, '途中までの文章を表示できませんでした');
   });
 
   let problem: ReplyProblem | null = null;

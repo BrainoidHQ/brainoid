@@ -97,16 +97,16 @@ export interface AskingDependencies {
   enqueue: Enqueue | null;
 }
 
-const NEXT_MONTH = '来月の1日から、また使えます';
+const NEXT_MONTH = '来月1日から再び利用できます';
 
 const REFUSED: Record<Exclude<Refusal, 'wait' | 'empty'>, string> = {
-  trial: `お試しの残高で使えるAIの分は、全員の分を合わせて、今月はもうなくなりました。${NEXT_MONTH}`,
-  total: `全員の分を合わせた今月の上限に達したので、いまはAIを使えません。${NEXT_MONTH}`,
-  frozen: 'このアカウントの利用は、運営者が止めています',
+  trial: `お試し残高で利用できるAIは、全員の利用量の合計が今月の上限に達しました。${NEXT_MONTH}`,
+  total: `全員の利用量の合計が今月の上限に達したため、現在AIを利用できません。${NEXT_MONTH}`,
+  frozen: 'このアカウントの利用は、運営者が停止しています',
   // 人が頼んだときには起きない。
-  auto: '自動で動くAIの、今月の上限に達しました',
-  day: '自動で動くAIの、今日の上限に達しました',
-  reserve: '残高が少ないので、自動で動くAIは休んでいます',
+  auto: 'AIの自動実行が、今月の上限に達しました',
+  day: 'AIの自動実行が、今日の上限に達しました',
+  reserve: '残高が少ないため、AIの自動実行を停止しています',
 };
 
 /** いま新しく頼む仕事に使える、この人の残り。100万分の1ドル。働いているものが先に取っている分は、入らない。 */
@@ -128,14 +128,14 @@ export async function requireBudget(
   if (budget.state === 'open') return budget.reserved;
   if (budget.state === 'paused') throw pausedError('ai');
   if (budget.state === 'wait') {
-    throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
+    throw new AppError('ai_busy', '実行中のAIの処理が終わってから、もう一度試してください');
   }
   if (budget.state === 'empty') {
     throw new AppError(
       'ai_limit',
       env.AI_YEN_PER_USD
-        ? 'AIの残高が足りません。ノートは、このまま書き続けられます'
-        : `今月使えるAIの分を、使い切りました。${NEXT_MONTH}`,
+        ? 'AIの残高が足りません。ノートはこのまま書き続けられます'
+        : `今月のAI利用枠を使い切りました。${NEXT_MONTH}`,
     );
   }
   throw new AppError('ai_limit', REFUSED[budget.state]);
@@ -160,7 +160,7 @@ export const listActive = (tx: Queryable, projectId: string): Promise<Run[]> =>
 
 export function requireRoom(current: readonly Run[]): void {
   if (current.length < ACTIVE_MAX) return;
-  throw new AppError('ai_busy', 'AIがいま書いているものが終わってから、もう一度試してください');
+  throw new AppError('ai_busy', '実行中のAIの処理が終わってから、もう一度試してください');
 }
 
 /** 作った仕事を、働く側に渡す。渡せなければ、費用をかけずに終わったことにする。 */
@@ -168,11 +168,11 @@ export async function handOver(db: Database, enqueue: Enqueue, run: Run): Promis
   try {
     await enqueue(run);
   } catch (err) {
-    log.error({ err, runId: run.id }, 'AIの仕事を渡せませんでした');
+    log.error({ err, runId: run.id }, 'AIの処理を登録できませんでした');
     await finishRun(db, run, { status: 'failed', problem: 'unavailable', cost: 0 });
     throw new AppError(
       'ai_unavailable',
-      'AIにつながりません。少し待ってから、もう一度試してください',
+      'AIに接続できません。しばらく待ってから、もう一度試してください',
     );
   }
 }

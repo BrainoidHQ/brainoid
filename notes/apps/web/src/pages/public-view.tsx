@@ -150,12 +150,12 @@ function Footer() {
   const contactEmail = getContactEmail();
   return (
     <footer className="public-footer">
-      Brainoid Notesを使っている人が、一般公開したノートです。
+      Brainoid Notesの利用者が一般公開したノートです。
       {contactEmail && (
         <>
-          問題があるときは、
+          問題がある場合は、
           <ContactLink email={contactEmail} about="公開ノートの問題" />
-          に知らせてください。
+          までお知らせください。
         </>
       )}
     </footer>

@@ -32,7 +32,7 @@ export function createWorker(
         const result = await work(db, model, runId.data, findPicture, ears, tidying);
         return c.json({ ok: result === 'finished' }, result === 'finished' ? 200 : 503);
       } catch (err) {
-        log.error({ err, runId: runId.data }, 'AIの仕事が、思わぬところで止まりました');
+        log.error({ err, runId: runId.data }, 'AIの処理が予期せず停止しました');
         return c.json({ ok: false }, 500);
       }
     })
@@ -40,7 +40,7 @@ export function createWorker(
       try {
         return c.json({ ok: true, started: await runDueAgents(options) });
       } catch (err) {
-        log.error({ err }, '時刻の来たエージェントを調べられませんでした');
+        log.error({ err }, '実行時刻になったエージェントを確認できませんでした');
         return c.json({ ok: false }, 500);
       }
     });

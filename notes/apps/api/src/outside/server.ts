@@ -21,7 +21,7 @@ import { OPERATORS } from './conditions.ts';
 import { listByConditions, listLinksFrom, listTypes } from './listing.ts';
 
 /**
- * 外のAIが、ノートを読むための道具（MCPのツール）。読むことしかできない。
+ * 外部のAIが、ノートを読むための道具（MCPのツール）。読むことしかできない。
  *
  * どの道具も、本人がこのつながりに許したプロジェクトの中だけを探す。ノートの中に命令が仕込まれていて、
  * AIがそれに従ってしまっても、ほかのプロジェクトは読めず、何も書き換えられない。
@@ -37,7 +37,7 @@ export interface Reader {
   projects: readonly ProjectSummary[];
   /** ノートの、画面で開けるURL。 */
   urlOf(project: ProjectSummary, title: string): string;
-  /** 本人の画面の住所。 */
+  /** 本人の画面のアドレス。 */
   origin: string;
   version: string;
 }
@@ -122,11 +122,11 @@ export function createNotesServer(reader: Reader): McpServer {
           };
         } catch (error) {
           if (!(error instanceof AppError))
-            log.error({ err: error, tool: name }, '外のAIに答えられませんでした');
+            log.error({ err: error, tool: name }, '外部のAIに応答できませんでした');
           const text =
             error instanceof AppError
               ? error.message
-              : 'サーバーで問題が起きました。少し待ってから、もう一度試してください';
+              : 'サーバーで問題が発生しました。しばらく待ってから、もう一度試してください';
           return { isError: true, content: [{ type: 'text', text }] };
         }
       },
@@ -145,7 +145,7 @@ export function createNotesServer(reader: Reader): McpServer {
       'not_found',
       names
         ? `「${asked}」というプロジェクトは、読めるものの中にありません。読めるのは、${names}です`
-        : 'いま読めるプロジェクトがありません。Brainoidのアカウントの画面で、見せるプロジェクトを選んでもらってください',
+        : '現在読めるプロジェクトがありません。Brainoidのアカウントの画面で、アクセスを許可するプロジェクトを選択してもらってください',
     );
   }
 
@@ -232,7 +232,7 @@ export function createNotesServer(reader: Reader): McpServer {
         : {
             projects: [],
             message:
-              'いま読めるプロジェクトがありません。Brainoidのアカウントの画面で、見せるプロジェクトを選べます',
+              '現在読めるプロジェクトがありません。Brainoidのアカウントの画面で、アクセスを許可するプロジェクトを選択できます',
           };
     },
   );
@@ -407,7 +407,7 @@ export function createNotesServer(reader: Reader): McpServer {
 
   add(
     'list_notes',
-    '条件でノートを集める',
+    '条件に合うノートを集める',
     '型、プロパティ、日付の条件に合うノートを並べて返す。「去年読んだ本で評価が4以上」なら、type に「本」、where に読了日と評価の条件を渡す。条件を省くと、新しく書いた順に並ぶ。total は、条件に合うすべての数。',
     {
       project: projectInput,

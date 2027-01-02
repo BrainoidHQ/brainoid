@@ -243,9 +243,9 @@ export function NoteBody(props: NoteBodyProps) {
       <SaveState editor={editor} status={status} schema={schema} />
       {repeated !== null && (
         <div className="notice calm" role="status">
-          <span>2人が同時に動かしたので、「{shorten(repeated)}」の行が2つになりました</span>
+          <span>2人が同時に移動したため、「{shorten(repeated)}」の行が2つになりました</span>
           <button type="button" onClick={() => opened.current?.repeats.removeOne()}>
-            片方を消す
+            片方を削除
           </button>
           <button type="button" onClick={() => opened.current?.repeats.keepBoth()}>
             このままにする

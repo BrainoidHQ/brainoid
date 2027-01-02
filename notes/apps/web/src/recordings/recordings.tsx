@@ -91,13 +91,13 @@ function Strip({ slug, noteId, recording, members, onChooseAgain }: StripProps) 
         <div>
           <p className="recording-name">
             {formatTime(recording.startedAt)}の録音（{formatLength(recording.seconds)}）
-            {!hasAudio && <small>音声は消しました</small>}
+            {!hasAudio && <small>音声は削除済み</small>}
           </p>
           <State recording={recording} sending={sending} />
         </div>
         {Boolean(sending?.error) && (
           <button type="button" onClick={sending?.retry}>
-            もう一度送る
+            再送信
           </button>
         )}
         {step === 'uploading' &&
@@ -109,33 +109,33 @@ function Strip({ slug, noteId, recording, members, onChooseAgain }: StripProps) 
               disabled={chooseAgain.isPending}
               onClick={() => chooseAgain.mutate()}
             >
-              選び直す
+              選択し直す
             </button>
           )}
         {isMakingMinutes(recording) && (
           <button type="button" disabled={stop.isPending} onClick={() => stop.mutate()}>
-            やめる
+            キャンセル
           </button>
         )}
         {canRetry && (
           <button type="button" disabled={retry.isPending} onClick={() => retry.mutate()}>
-            もう一度作る
+            もう一度作成
           </button>
         )}
         {hasTranscript && (
           <button type="button" onClick={() => setOpen('transcript')}>
-            元の会話
+            文字起こし
           </button>
         )}
         {mayErase && (
           <Menu label="録音の操作">
             {hasAudio && hasTranscript && (
               <button type="button" className="danger" onClick={() => setOpen('audio')}>
-                音声だけを消す
+                音声だけを削除
               </button>
             )}
             <button type="button" className="danger" onClick={() => setOpen('all')}>
-              {hasTranscript ? '録音と元の会話を消す' : '録音を消す'}
+              {hasTranscript ? '録音と文字起こしを削除' : '録音を削除'}
             </button>
           </Menu>
         )}
@@ -157,16 +157,16 @@ function Strip({ slug, noteId, recording, members, onChooseAgain }: StripProps) 
       )}
       {(open === 'audio' || open === 'all') && (
         <Confirm
-          title={open === 'audio' ? '音声だけを消しますか？' : '録音を消しますか？'}
-          action="消す"
+          title={open === 'audio' ? '音声だけを削除しますか？' : '録音を削除しますか？'}
+          action="削除"
           pending={erase.isPending}
           error={erase.error}
           onConfirm={() => erase.mutate(open)}
           onClose={close}
         >
           {open === 'audio'
-            ? '元の会話の文字は残ります。音声はすぐに消え、元に戻せません。'
-            : `${hasTranscript ? '音声と、元の会話の文字' : '音声'}がすぐに消え、元に戻せません。ノートに書いた議事録は、そのまま残ります。`}
+            ? '文字起こしは残ります。音声はすぐに削除され、元に戻せません。'
+            : `${hasTranscript ? '音声と文字起こし' : '音声'}はすぐに削除され、元に戻せません。ノートに追記された議事録はそのまま残ります。`}
         </Confirm>
       )}
     </div>
@@ -183,21 +183,21 @@ function State({ recording, sending }: StateProps) {
   const describe = (): ReactNode => {
     switch (recording.step) {
       case 'uploading':
-        if (sending?.error) return '送れませんでした。';
+        if (sending?.error) return '送信できませんでした。';
         if (sending) {
-          return `送っています… ${Math.floor(sending.progress * 100)}%。送り終わるまで、この画面を閉じないでください。`;
+          return `送信しています… ${Math.floor(sending.progress * 100)}%。完了するまで、この画面を閉じないでください。`;
         }
         return recording.mayErase
-          ? '送っている途中で止まったようです。'
-          : `${recording.by ?? 'ほかの人'}が送っている途中です。`;
+          ? '送信が途中で止まりました。'
+          : `${recording.by ?? 'ほかの人'}が送信しています。`;
       case 'waiting':
-        return '順番を待っています。画面を閉じても、議事録はできあがります。';
+        return '順番を待っています。画面を閉じても、議事録は作成されます。';
       case 'transcribing':
-        return '文字にしています。画面を閉じても、議事録はできあがります。';
+        return '文字起こしをしています。画面を閉じても、議事録は作成されます。';
       case 'writing':
-        return '議事録を書いています。画面を閉じても、できあがります。';
+        return '議事録を作成しています。画面を閉じても、作成は続きます。';
       case 'stopped':
-        return '途中でやめました。';
+        return 'キャンセルしました。';
       case 'failed':
         return describeProblem(recording.problem);
       case 'done':
@@ -211,18 +211,18 @@ function State({ recording, sending }: StateProps) {
 function describeProblem(problem: Recording['problem']): string {
   switch (problem) {
     case 'unreadable':
-      return 'このファイルから、音声を読み取れませんでした。別の形で保存して、入れ直してください。';
+      return 'このファイルから音声を読み取れませんでした。別の形式で保存して、追加し直してください。';
     case 'silent':
-      return '話している声が見つかりませんでした。別の録音か、確かめてください。';
+      return '話し声を検出できませんでした。正しい録音ファイルか確認してください。';
     case 'longer':
-      return '録音が、はじめに読み取った長さより長いものでした。もう一度作ると、正しい長さで始めます。';
+      return '録音が、最初に読み取った長さよりも長いことがわかりました。もう一度作成すると、正しい長さで処理します。';
     case 'busy':
-      return 'AIが混み合っていて、作れませんでした。少し待って、もう一度試してください。';
+      return 'AIが混み合っているため、作成できませんでした。しばらく待ってから、もう一度試してください。';
     case 'too_long':
-      return '時間がかかりすぎて、作れませんでした。録音を分けると、作れることがあります。';
+      return '時間がかかりすぎたため、作成できませんでした。録音を分けると、作成できることがあります。';
     case 'refused':
-      return 'AIが、この会議の議事録を書くのを断りました。';
+      return 'AIはこの会議の議事録を作成できませんでした。';
     default:
-      return '議事録を作れませんでした。少し待って、もう一度試してください。';
+      return '議事録を作成できませんでした。しばらく待ってから、もう一度試してください。';
   }
 }

@@ -33,7 +33,9 @@ test.afterEach(async () => {
 const tiles = (page: Page) => page.locator('.month .tile');
 /** 見るものを切り替える。並ぶものが前と同じでも、前の一覧が消えてから先へ進む。 */
 async function show(page: Page, name: string): Promise<void> {
-  const link = page.getByRole('navigation', { name: '見るもの' }).getByRole('link', { name });
+  const link = page
+    .getByRole('navigation', { name: '表示するファイル' })
+    .getByRole('link', { name });
   await link.click();
   await expect(link).toHaveAttribute('aria-current', 'page');
 }
@@ -52,10 +54,10 @@ async function expectTiles(page: Page, names: string[]): Promise<void> {
 async function enter(page: Page): Promise<void> {
   await page.goto(DRIVE_URL);
   await entrance(page).click();
-  await expect(page.getByRole('navigation', { name: '見るもの' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: '表示するファイル' })).toBeVisible();
 }
 const add = (page: Page, pictures: Parameters<typeof choose>[2]) =>
-  choose(page, () => page.getByRole('button', { name: '画像を入れる' }).click(), pictures);
+  choose(page, () => page.getByRole('button', { name: '画像を追加' }).click(), pictures);
 
 test('ノートに入れた画像を、Driveで見つけて、ノートをたどり、片付けられる', async ({ browser }) => {
   const { page, problems } = await start(browser);
@@ -84,17 +86,17 @@ test('ノートに入れた画像を、Driveで見つけて、ノートをたど
   await expect(page.getByRole('dialog').getByRole('listitem')).toHaveText(['旅']);
   await expectAccessible(page);
   await page.getByRole('dialog').getByRole('button', { name: 'ごみ箱に入れる' }).click();
-  await expect(page.getByText(/ごみ箱に入っています。.+に完全に消えます。/)).toBeVisible();
+  await expect(page.getByText(/ごみ箱に入っています。.+に完全に削除されます。/)).toBeVisible();
   await page.getByRole('link', { name: '旅' }).click();
   await expect(body(page).getByText('ごみ箱に入っている画像です')).toBeVisible();
 
   // 前のURLで開いても、Driveの同じ場所へ移る。
   await page.goto('/files?in=trash');
   await expect(page).toHaveURL(`${DRIVE_URL}/?in=trash`);
-  await expect(page.getByText(/^1GBのうち、.+を使っています（ごみ箱の.+を含む）$/)).toBeVisible();
+  await expect(page.getByText(/^1GB中.+を使用中（ごみ箱の.+を含む）$/)).toBeVisible();
   await expectTiles(page, ['海.jpg']);
   await expectAccessible(page);
-  await page.getByRole('button', { name: '選ぶ', exact: true }).click();
+  await page.getByRole('button', { name: '選択', exact: true }).click();
   await tiles(page).click();
   await page.getByRole('button', { name: '元に戻す' }).click();
   await expect(page.getByText('ごみ箱は空です。')).toBeVisible();
@@ -114,9 +116,9 @@ test('ノートに入れた画像を、Driveで見つけて、ノートをたど
   await show(page, 'ごみ箱');
   await page.getByRole('button', { name: 'ごみ箱を空にする' }).click();
   await expectAccessible(page);
-  await page.getByRole('button', { name: '完全に消す' }).click();
+  await page.getByRole('button', { name: '完全に削除' }).click();
   await expect(page.getByText('ごみ箱は空です。')).toBeVisible();
-  await expect(page.getByText('1GBのうち、0MBを使っています')).toBeVisible();
+  await expect(page.getByText('1GB中0MBを使用中')).toBeVisible();
   const left = await readdir(FILES_DIR, { recursive: true, withFileTypes: true });
   expect(left.filter((one) => one.isFile())).toEqual([]);
   await openNote(page, '旅');
@@ -137,7 +139,7 @@ test('Driveに直接入れた画像を、あとからノートに貼れる', asy
   // プロジェクトが1つなら、どこに入れるかは聞かない。
   await add(page, [sea]);
   await expectTiles(page, ['海.jpg']);
-  await expect(page.getByRole('region', { name: '入れている画像' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: '追加中の画像' })).toHaveCount(0);
 
   // いくつもあれば、1回だけ聞く。前に入れたところを、次も選んでおく。
   await page.goto('/');
@@ -147,32 +149,32 @@ test('Driveに直接入れた画像を、あとからノートに貼れる', asy
   await page.goto(DRIVE_URL);
   await expectTiles(page, ['海.jpg']);
   await give(page, 'drop', [hill], { onto: 'main' });
-  const dialog = page.getByRole('dialog', { name: '1件の画像を入れる' });
-  await expect(dialog.getByText('自分だけが見られます')).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: '1件の画像を追加' });
+  await expect(dialog.getByText('自分だけが閲覧できます')).toBeVisible();
   await expectAccessible(page);
-  await dialog.getByLabel('入れるプロジェクト').selectOption('Trip');
-  await dialog.getByRole('button', { name: '入れる', exact: true }).click();
+  await dialog.getByLabel('追加先のプロジェクト').selectOption('Trip');
+  await dialog.getByRole('button', { name: '追加', exact: true }).click();
   await expectTiles(page, ['丘.jpg', '海.jpg']);
   await give(page, 'paste', [hill], { onto: 'body' });
   await expect(dialog.getByRole('combobox')).toHaveValue('trip');
-  await dialog.getByRole('button', { name: 'やめる' }).click();
+  await dialog.getByRole('button', { name: 'キャンセル' }).click();
   await expect(dialog).toHaveCount(0);
 
   // 入れられないものは、理由を伝える。
   await give(page, 'drop', [{ name: '図.svg', mimeType: 'image/svg+xml', buffer: sea.buffer }], {
     onto: 'main',
   });
-  await dialog.getByRole('button', { name: '入れる', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('「図.svg」を、入れられませんでした。JPEG');
-  await expect(page.getByRole('button', { name: 'もう一度送る' })).toHaveCount(0);
+  await dialog.getByRole('button', { name: '追加', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('「図.svg」を追加できませんでした。JPEG');
+  await expect(page.getByRole('button', { name: '再送信' })).toHaveCount(0);
   await expectAccessible(page);
   await page.getByRole('button', { name: '閉じる' }).click();
 
-  await show(page, 'つながっていない');
+  await show(page, '未使用');
   await expectTiles(page, ['丘.jpg', '海.jpg']);
   await tiles(page).last().click();
-  await expect(page.getByText('どのノートにも出ていません')).toBeVisible();
-  await page.getByRole('button', { name: 'ノートに貼るためにコピー' }).click();
+  await expect(page.getByText('どのノートでも使われていません')).toBeVisible();
+  await page.getByRole('button', { name: 'ノートに貼り付け用にコピー' }).click();
   await expect(page.getByText('コピーしました。「Notes」のノートに')).toBeVisible();
   await openNote(page, '旅');
   await body(page).click();
@@ -212,7 +214,7 @@ test('種類と時期で絞り、まとめて片付けて、すぐに戻せる�
   await expect(month).toHaveValue('2026-12');
   await expectTiles(page, ['海.jpg']);
   await show(page, '録音');
-  await expect(page.getByText('当てはまるものは、ありません。')).toBeVisible();
+  await expect(page.getByText('該当するファイルはありません。')).toBeVisible();
   await month.selectOption('すべての時期');
   await expect(page.getByText('まだ録音はありません。')).toBeVisible();
   await show(page, 'すべて');
@@ -226,11 +228,11 @@ test('種類と時期で絞り、まとめて片付けて、すぐに戻せる�
   await expect(page).toHaveURL(`${DRIVE_URL}/?month=2026-11`);
   await month.selectOption('すべての時期');
 
-  await page.getByRole('button', { name: '選ぶ', exact: true }).click();
+  await page.getByRole('button', { name: '選択', exact: true }).click();
   await tiles(page).first().click();
   await expect(tiles(page).first()).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'すべて選ぶ' }).click();
-  await expect(page.getByText('3件を選んでいます')).toBeVisible();
+  await page.getByRole('button', { name: 'すべて選択' }).click();
+  await expect(page.getByText('3件を選択中')).toBeVisible();
   await tiles(page).last().click();
   await expectAccessible(page);
   expect(await wide()).toBeLessThanOrEqual(0);
@@ -244,7 +246,7 @@ test('種類と時期で絞り、まとめて片付けて、すぐに戻せる�
   const guest = await invite(browser, page);
   await enter(guest.page);
   await expect(tiles(guest.page)).toHaveCount(3);
-  await expect(guest.page.getByRole('button', { name: '選ぶ', exact: true })).toHaveCount(0);
+  await expect(guest.page.getByRole('button', { name: '選択', exact: true })).toHaveCount(0);
   await tiles(guest.page).first().click();
   await expect(guest.page.getByText('alice')).toBeVisible();
   await expect(guest.page.getByRole('button', { name: 'ごみ箱に入れる' })).toHaveCount(0);

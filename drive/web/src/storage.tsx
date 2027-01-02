@@ -24,14 +24,14 @@ export function StorageBar() {
   const plus = getPlus();
   return (
     <div className="storage">
-      <meter min={0} max={limit} value={used} high={limit * 0.9} aria-label="使っている容量" />
+      <meter min={0} max={limit} value={used} high={limit * 0.9} aria-label="使用容量" />
       <p>
-        {formatBytes(limit)}のうち、{formatBytes(used)}を使っています
+        {formatBytes(limit)}中{formatBytes(used)}を使用中
         {trashed > 0 && `（ごみ箱の${formatBytes(trashed)}を含む）`}
       </p>
       {isNearlyFull(use.data) && (
         <p>
-          いっぱいになると、新しい画像と録音を入れられません。入っているものは、そのまま見られます。
+          容量がいっぱいになると、新しい画像や録音を追加できなくなります。保存済みのファイルは引き続き閲覧できます。
         </p>
       )}
       {plus && limit < plus.gb * GB && (
@@ -67,7 +67,7 @@ export function EmptyTrash() {
       {isAsking && (
         <Confirm
           title="ごみ箱を空にしますか？"
-          action="完全に消す"
+          action="完全に削除"
           pending={empty.isPending}
           error={empty.error}
           onConfirm={() => empty.mutate()}
@@ -77,8 +77,8 @@ export function EmptyTrash() {
           }}
         >
           <p>
-            {formatBytes(trashed)}が空きます。消した画像は、元に戻せません。
-            ほかの人が入れたものは、残ります。
+            {formatBytes(trashed)}
+            の空き容量が増えます。削除した画像は元に戻せません。ほかの人が追加したファイルは残ります。
           </p>
         </Confirm>
       )}

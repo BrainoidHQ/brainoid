@@ -19,7 +19,7 @@ export class ApiError extends Explained {
 }
 
 export const offline = () =>
-  new ApiError('offline', 'つながりません。通信の状態を確かめて、もう一度試してください');
+  new ApiError('offline', '接続できません。通信状態を確認して、もう一度試してください');
 
 /** 少し待てば通るはずの断られ方か。長く待つものは、待たずに、そのまま伝える。 */
 export const isBriefWait = (error: unknown, limitMs: number): error is ApiError =>
@@ -73,12 +73,12 @@ export async function send(method: string, path: string, body?: unknown): Promis
   if (!error && response.status === 401) {
     throw new ApiError(
       'unauthenticated',
-      'ログインの期限が切れました。ページを読み込み直してください',
+      'ログインの有効期限が切れました。ページを再読み込みしてください',
     );
   }
   throw new ApiError(
     error?.code ?? 'internal',
-    error?.message ?? 'サーバーが応答しません。少し待ってから、もう一度試してください',
+    error?.message ?? 'サーバーが応答しません。しばらく待ってから、もう一度試してください',
     Number(response.headers.get('Retry-After') ?? 0) * 1000,
   );
 }

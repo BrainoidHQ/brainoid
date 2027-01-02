@@ -172,7 +172,7 @@ const address = z.url({ protocol: /^https?$/ });
 
 const serverSchema = askingSchema.extend(paymentSchema.shape).extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  /** 製品ごとの住所。1つのサーバーが、どの住所に来たかを見て、どの製品として答えるかを決める（http/places.ts）。 */
+  /** 製品ごとのアドレス。1つのサーバーが、どのアドレスに来たかを見て、どの製品として答えるかを決める（http/places.ts）。 */
   APP_URL: address.default('http://localhost:5173'),
   ACCOUNT_URL: address.default('http://account.localhost:5173'),
   DRIVE_URL: address.default('http://drive.localhost:5173'),
@@ -192,7 +192,7 @@ const serverSchema = askingSchema.extend(paymentSchema.shape).extend({
   ALLOWED_EMAILS: emails,
   /** このサービスを運営する人。招待なしで登録でき、管理画面（http/admin.ts）を使える。 */
   ADMIN_EMAILS: emails,
-  /** 公開ノートなどの問題を、外の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
+  /** 公開ノートなどの問題を、外部の人が知らせる窓口。だれにでも見える。空なら、窓口の案内を出さない。 */
   CONTACT_EMAIL: optional(z.email()),
   /** 使う人に同意してもらう文書の、版の一覧（auth/terms.ts）。空なら、同意を求めない。 */
   TERMS: termsSchema,
@@ -289,14 +289,12 @@ export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
 export function parseAdminEnv(source: NodeJS.ProcessEnv): AdminEnv {
   const env = withoutStandIn(adminSchema.parse(source));
   if (env.NODE_ENV === 'production' && !env.IAP_AUDIENCE) {
-    throw new Error(
-      '本番環境では、IAP_AUDIENCE に、入口が守っているサーバーの名前を入れてください',
-    );
+    throw new Error('本番環境では、IAP_AUDIENCE に、IAPで保護するサーバーの名前を設定してください');
   }
   return env;
 }
 
-/** 製品ごとの住所。 */
+/** 製品ごとのアドレス。 */
 export const urlsOf = (
   env: Pick<ServerEnv, 'APP_URL' | 'ACCOUNT_URL' | 'DRIVE_URL'>,
 ): Record<Product, string> => ({
@@ -305,15 +303,15 @@ export const urlsOf = (
   drive: env.DRIVE_URL,
 });
 
-/** cookieは住所ごとに分かれる。住所が同じだと分けられず、httpだと、途中で読まれてしまう。 */
+/** cookieはアドレスごとに分かれる。アドレスが同じだと分けられず、httpだと、途中で読まれてしまう。 */
 function withSafeAddresses(env: ServerEnv): ServerEnv {
   const urls = Object.values(urlsOf(env)).map((value) => new URL(value));
   if (new Set(urls.map(({ host }) => host)).size < urls.length) {
-    throw new Error('APP_URL、ACCOUNT_URL、DRIVE_URL には、別々の住所を入れてください');
+    throw new Error('APP_URL、ACCOUNT_URL、DRIVE_URL には、それぞれ異なるURLを設定してください');
   }
   if (env.NODE_ENV === 'production' && urls.some(({ protocol }) => protocol !== 'https:')) {
     throw new Error(
-      '本番環境では、APP_URL、ACCOUNT_URL、DRIVE_URL に、httpsの住所を入れてください',
+      '本番環境では、APP_URL、ACCOUNT_URL、DRIVE_URL に、httpsのURLを設定してください',
     );
   }
   return env;
@@ -342,16 +340,16 @@ function withWholeQueue<T extends AskingEnv>(env: T): T {
 export function parseWorkerEnv(source: NodeJS.ProcessEnv): WorkerEnv {
   const env = withWholeQueue(withoutLocalFiles(workerSchema.parse(source)));
   if (env.AI_PROVIDER === 'google-cloud' && !env.AI_PROJECT_ID) {
-    throw new Error('AI_PROJECT_ID に、Google CloudのプロジェクトIDを入れてください');
+    throw new Error('AI_PROJECT_ID に、Google CloudのプロジェクトIDを設定してください');
   }
   if (env.AI_PROVIDER === 'anthropic') {
     const missing = ANTHROPIC_IDS.filter((name) => !env[name]);
     if (missing.length) {
-      throw new Error(`${missing.join('、')} に、Claude Consoleで作ったIDを入れてください`);
+      throw new Error(`${missing.join('、')} に、Claude Consoleで作成したIDを設定してください`);
     }
     // 欧州に限る指定がない。黙って外に出さない。
     if (!['global', 'us'].includes(env.AI_LOCATION)) {
-      throw new Error('Anthropicに直接つなぐときは、AI_LOCATION を global か us にしてください');
+      throw new Error('Anthropicに直接接続するときは、AI_LOCATION を global か us にしてください');
     }
   }
   // 代役は、聞かれたことに答えない。気づかずに本番で動かさないようにする。
@@ -371,7 +369,7 @@ function withWholePayment(env: ServerEnv): ServerEnv {
   }
   if (env.STRIPE_SECRET_KEY?.includes('_live_') && !env.DISCLOSURE_URL) {
     throw new Error(
-      'カードで払ってもらうには、DISCLOSURE_URL に、特定商取引法に基づく表記のURLを入れてください',
+      'カードでの支払いを受け付けるには、DISCLOSURE_URL に特定商取引法に基づく表記のURLを設定してください',
     );
   }
   return env;

@@ -76,12 +76,12 @@ export function PaymentNote() {
     <>
       {isTest && (
         <p className="notice calm">
-          テスト用の支払いにつながっています。本物のカードでは払えず、お金もかかりません。
+          テスト用の決済環境に接続しています。実際のカードは使えず、料金もかかりません。
         </p>
       )}
       <p>
         <small>
-          Stripeの画面に移ります。カードの番号は、Brainoidには渡りません。
+          Stripeの画面に移動します。カード番号がBrainoidに送信されることはありません。
           {disclosureUrl && (
             <a href={disclosureUrl} target="_blank" rel="noreferrer">
               特定商取引法に基づく表記

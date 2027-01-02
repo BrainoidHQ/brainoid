@@ -17,5 +17,5 @@ export function describeDevice(userAgent: string | undefined): string {
     [/Chrome\/|CriOS\//, 'Chrome'],
     [/Safari\//, 'Safari'],
   ]);
-  return [machine, browser].filter(Boolean).join('の') || 'わからない端末';
+  return [machine, browser].filter(Boolean).join('の') || '不明な端末';
 }

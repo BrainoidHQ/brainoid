@@ -41,9 +41,9 @@ export const imagesIn = (data: DataTransfer): File[] =>
 /** 読み込む前にわかる、入れられない理由。入れられそうならnull。 */
 export function checkImage(file: File): string | null {
   if (!typeOf(file)) return 'JPEG、PNG、GIF、WebP、AVIF、HEICの画像を選んでください';
-  if (!file.size) return '中身のないファイルです';
+  if (!file.size) return '空のファイルです';
   if (file.size <= FILE_BYTES_MAX) return null;
-  return `大きすぎます。1つ${FILE_BYTES_MAX / 1024 / 1024}MBまでです`;
+  return `ファイルが大きすぎます。1ファイル${FILE_BYTES_MAX / 1024 / 1024}MBまでです`;
 }
 
 /** 送る前に整えた画像。smallがnullなら、元の画像をそのまま見せる。 */
@@ -94,7 +94,7 @@ async function draw(file: File): Promise<HTMLCanvasElement> {
     image.src = url;
     await image.decode().catch(() => {
       throw new UnusableImage(
-        'このブラウザーでは開けない形です。JPEGかPNGにしてから、もう一度選んでください',
+        'このブラウザでは開けない形式です。JPEGかPNGに変換してから、もう一度選択してください',
       );
     });
     const { width, height } = sizeFor(image.naturalWidth, image.naturalHeight);
@@ -102,7 +102,10 @@ async function draw(file: File): Promise<HTMLCanvasElement> {
     canvas.width = width;
     canvas.height = height;
     const context = canvas.getContext('2d');
-    if (!context) throw new UnusableImage('画像を縮められませんでした。ほかの画面を閉じてください');
+    if (!context)
+      throw new UnusableImage(
+        '画像を縮小できませんでした。ほかのタブやアプリを閉じてから、もう一度試してください',
+      );
     context.imageSmoothingQuality = 'high';
     context.drawImage(image, 0, 0, width, height);
     return canvas;
@@ -140,7 +143,9 @@ async function encode(canvas: HTMLCanvasElement, from: ImageType): Promise<Prepa
     const blob = await toBlob(canvas, 'image/jpeg', quality);
     if (fits(blob)) return ready(blob);
   }
-  throw new UnusableImage('画像を縮められませんでした。小さくしてから、もう一度選んでください');
+  throw new UnusableImage(
+    '画像を縮小できませんでした。サイズを小さくしてから、もう一度選択してください',
+  );
 }
 
 const fits = (blob: Blob | null): blob is Blob => blob !== null && blob.size <= SMALL_BYTES_MAX;

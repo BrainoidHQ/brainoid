@@ -12,8 +12,8 @@ export function Leaving() {
   return (
     <div className="aside">
       <p>
-        同意しないときは、<a href={accountUrl()}>アカウントの画面</a>から退会できます。
-        {active.length > 0 && 'ノートは、先に、プロジェクトの設定から書き出せます。'}
+        同意しない場合は、<a href={accountUrl()}>アカウントの画面</a>から退会できます。
+        {active.length > 0 && '退会する前に、プロジェクトの設定からノートを書き出せます。'}
       </p>
       {active.length > 0 && (
         <ul className="points">

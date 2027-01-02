@@ -1,4 +1,4 @@
-/** どの製品でも使う、1つのログイン。住所とcookieのことは、呼ぶ側が受け持つ。 */
+/** どの製品でも使う、1つのログイン。アドレスとcookieのことは、呼ぶ側が受け持つ。 */
 
 export { describeDevice } from './device.ts';
 export {

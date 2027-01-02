@@ -62,9 +62,9 @@ export function AgentPanel({ editor, facts, ...props }: AgentPanelProps) {
   if (agent.text) return <Permission {...props} agent={agent} />;
   return (
     <section className="agent" aria-label="エージェント">
-      <h2>頼みたいことを、このノートに書いてください</h2>
+      <h2>依頼したい内容を、このノートに書いてください</h2>
       <p>
-        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」、「[[本]]にノートが追加されたら」、「[[タスク]]の状態が完了になったら」のように書くと、そのときに実行します。ほかのノートから「@」のメンションで頼むこともできます。書いただけでは動かず、所有者が承認すると動きます。
+        例：[[読書会]]に関わるニュースを3つまでまとめる。上の「いつ」の欄に「毎朝7時」、「[[本]]にノートが追加されたら」、「[[タスク]]の状態が完了になったら」のように書くと、そのときに実行します。ほかのノートから「@」のメンションで依頼することもできます。書いただけでは実行されず、所有者が承認すると有効になります。
       </p>
     </section>
   );
@@ -99,7 +99,7 @@ function Permission({ slug, noteId, agent, isOwner, whenSaved }: PermissionProps
   const change = useMutation({
     mutationFn: async (send: (savedId: string) => Promise<void>) => {
       const savedId = await whenSaved();
-      if (!savedId) throw new ApiError('offline', '本文を保存できていないので、変えられません');
+      if (!savedId) throw new ApiError('offline', '本文が保存されていないため、変更できません');
       await send(savedId);
     },
     onSettled: () => queries.invalidateQueries({ queryKey }),
@@ -118,10 +118,10 @@ function Permission({ slug, noteId, agent, isOwner, whenSaved }: PermissionProps
         <>
           <p>
             {trigger
-              ? `${describeTrigger(trigger)}${data.waiting ? `いまは、${data.waiting}件のノートが順番を待っています。` : ''}`
+              ? `${describeTrigger(trigger)}${data.waiting ? `現在、${data.waiting}件のノートが順番待ちです。` : ''}`
               : data.nextRunAt
-                ? `次は、${formatTime(data.nextRunAt)}に実行します。`
-                : '「今すぐ実行」を押すか、ノートの中で「@」のメンションで頼まれると、実行します。'}
+                ? `次回は${formatTime(data.nextRunAt)}に実行します。`
+                : '「今すぐ実行」を押すか、ノートの中で「@」のメンションを使って依頼すると実行します。'}
             {data.fillsProperties && '空のプロパティを埋めます。'}
             {data.webSearch ? 'Webも調べます。' : 'Webは調べません。'}
           </p>
@@ -138,7 +138,7 @@ function Permission({ slug, noteId, agent, isOwner, whenSaved }: PermissionProps
                 </button>
               )}
               <button type="button" className="quiet" disabled={change.isPending} onClick={stop}>
-                止める
+                停止
               </button>
             </div>
           )}
@@ -154,7 +154,7 @@ function Permission({ slug, noteId, agent, isOwner, whenSaved }: PermissionProps
           onSend={change.mutate}
         />
       ) : (
-        <p>所有者が承認すると、動きます。</p>
+        <p>所有者が承認すると有効になります。</p>
       )}
       <Notice error={change.error} />
       {data.runs.length > 0 && <Runs slug={slug} runs={data.runs} />}
@@ -163,21 +163,21 @@ function Permission({ slug, noteId, agent, isOwner, whenSaved }: PermissionProps
 }
 
 const STATUS: Record<AgentStatus, string> = {
-  new: 'この指示を、エージェントに任せられます',
-  active: 'エージェントが動いています',
-  changed: '指示が変わったので、停止しています',
-  orphaned: '承認した人が所有者でなくなったので、停止しています',
+  new: 'この指示をエージェントに任せられます',
+  active: 'エージェントは有効です',
+  changed: '指示が変更されたため、停止しています',
+  orphaned: '承認した人が所有者ではなくなったため、停止しています',
   stopped: '停止しています',
 };
 
 /** 動かす前に知っておいてほしい、きっかけの決まり。 */
 const TRIGGER_NOTES: Record<NoteTrigger['event'], string> = {
-  added: 'もう型が付いているノートでは、実行しません。',
+  added: 'すでに型が付いているノートでは実行しません。',
   edited:
-    'AIが書いた分では、実行しません。書き換えるたびに実行するので、費用の上限に早く達することがあります。',
-  changed: 'AIが入れた値では、実行しません。',
-  filled: 'AIが入れた値では、実行しません。',
-  became: 'AIが入れた値と、もうその値になっているノートでは、実行しません。',
+    'AIによる変更では実行しません。変更のたびに実行するため、費用の上限に早く達することがあります。',
+  changed: 'AIが入力した値では実行しません。',
+  filled: 'AIが入力した値では実行しません。',
+  became: 'AIが入力した値や、すでにその値になっているノートでは実行しません。',
 };
 
 interface ApprovalProps extends Pick<PermissionProps, 'slug' | 'noteId' | 'agent'> {
@@ -210,9 +210,9 @@ function Approval(props: ApprovalProps) {
   return (
     <form onSubmit={submit}>
       <p>
-        できるのは、このプロジェクトを読むこと、新しいノートを「仮」として作ること、つながりを提案すること
+        エージェントができるのは、このプロジェクトのノートを読むこと、新しいノートを「仮」として作成すること、つながりを提案すること
         {fillsProperties && '、空のプロパティを埋めること'}だけです。
-        {fillsProperties ? '人が書いた値と本文は' : 'いまあるノートは'}書き換えません。
+        {fillsProperties ? '人が入力した値と本文は' : '既存のノートは'}書き換えません。
       </p>
       {isUnreadable ? (
         <p className="notice">
@@ -235,7 +235,7 @@ function Approval(props: ApprovalProps) {
         </p>
       )}
       <p>
-        承認すると、参加者はだれでも、ノートの中で「@」のメンションを使って頼めるようになります。AIの費用は、頼まれた分は頼んだ人から、自動で実行した分は承認した人から引きます。
+        承認すると、参加者全員がノートの中で「@」のメンションを使って依頼できるようになります。AIの料金は、依頼された分は依頼した人、自動で実行した分は承認した人の負担になります。
       </p>
       {(schedule || trigger) && (
         <AgentCost schedule={schedule} averageYen={before.averageYen} webSearch={webSearch} />
@@ -251,7 +251,7 @@ function Approval(props: ApprovalProps) {
           空のプロパティを埋める
           <small>
             {trigger && 'きっかけになったノートと、'}
-            メンションで頼まれたノートだけ。書いてある値は変えません
+            メンションで依頼されたノートだけが対象です。入力済みの値は変更しません
           </small>
         </span>
       </label>
@@ -264,17 +264,17 @@ function Approval(props: ApprovalProps) {
         />
         <span>
           Webも調べる
-          <small>検索の言葉が、外の検索サービスに送られます</small>
+          <small>検索キーワードが外部の検索サービスに送信されます</small>
         </span>
       </label>
       <Impossible {...check} />
       <div className="choices">
         <button type="submit" className="primary" disabled={isPending || isUnreadable}>
           {check.isChecking
-            ? '指示を確かめています'
+            ? '指示を確認しています'
             : check.impossible?.length || check.isUnknown
-              ? 'このまま動かす'
-              : 'この指示で動かす'}
+              ? 'このまま実行を許可'
+              : 'この指示で実行を許可'}
         </button>
         {check.isUnknown && (
           <button
@@ -287,7 +287,7 @@ function Approval(props: ApprovalProps) {
               })
             }
           >
-            もう一度確かめる
+            もう一度確認
           </button>
         )}
       </div>
@@ -325,7 +325,7 @@ function Runs({ slug, runs }: { slug: string; runs: AgentRun[] }) {
       </ul>
       {shown.length < runs.length && (
         <button type="button" className="quiet" onClick={() => setIsAll(true)}>
-          前の分も見る
+          以前の履歴も見る
         </button>
       )}
     </>
@@ -333,24 +333,24 @@ function Runs({ slug, runs }: { slug: string; runs: AgentRun[] }) {
 }
 
 const PROBLEMS: Record<ReplyProblem, string> = {
-  busy: 'AIが混み合っていて、途中で終わりました。',
-  unavailable: 'AIにつながりませんでした。続くようなら、運営に知らせてください。',
-  refused: 'AIが、この指示では実行できませんでした。',
-  too_long: '1回の上限に達したので、途中で終わりました。',
+  busy: 'AIが混み合っているため、途中で終了しました。',
+  unavailable: 'AIに接続できませんでした。この状態が続く場合は、運営者にお知らせください。',
+  refused: 'AIはこの指示を実行できませんでした。',
+  too_long: '1回の上限に達したため、途中で終了しました。',
   interrupted: '途中で止まりました。',
-  limit: '自動で動くAIの上限に達したか、残りが少ないので、実行しませんでした。',
+  limit: 'AIの自動実行の上限に達したか、残量が少ないため、実行しませんでした。',
 };
 
 function describeRun({ status, problem, summary }: AgentRun): string {
   if (status === 'waiting') return '順番を待っています';
   if (status === 'writing') return '実行中です';
-  const ending = problem ? PROBLEMS[problem] : status === 'stopped' ? '途中で止めました。' : '';
-  return `${ending}${summary}` || '終わりました。';
+  const ending = problem ? PROBLEMS[problem] : status === 'stopped' ? '途中で停止しました。' : '';
+  return `${ending}${summary}` || '完了しました。';
 }
 
 function describeChange(change: NoteChange | null): string {
   if (!change) return 'が追加された';
-  if (change.event === 'edited') return 'が書き換えられた';
+  if (change.event === 'edited') return 'が変更された';
   const value = change.after.map((text) => text.replace(/^\[\[(.+)\]\]$/u, '$1')).join('、');
   return value
     ? `の「${change.property}」が「${value}」になった`
@@ -375,13 +375,13 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
         <div className="body">
           {run.askedIn && (
             <small>
-              <Link to={notePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> で頼まれた仕事
+              <Link to={notePath(slug, run.askedIn.title)}>{run.askedIn.title}</Link> での依頼
             </small>
           )}
           {run.triggeredBy && (
             <small>
               <Link to={notePath(slug, run.triggeredBy.title)}>{run.triggeredBy.title}</Link>{' '}
-              {describeChange(run.change)}ときの仕事
+              {describeChange(run.change)}ときの実行
             </small>
           )}
           {describeRun(run)}
@@ -430,5 +430,5 @@ function Run({ slug, run }: { slug: string; run: AgentRun }) {
 
 const describeUndone = (kept: string[]) =>
   kept.length
-    ? `取り消しました。人が使い始めた${kept.map((title) => `「${title}」`).join('')}は残しました`
+    ? `取り消しました。すでに使われている${kept.map((title) => `「${title}」`).join('')}は残しました`
     : '取り消しました';

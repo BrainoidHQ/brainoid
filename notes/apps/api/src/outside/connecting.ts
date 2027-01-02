@@ -18,14 +18,14 @@ import { AppError } from '../http/errors.ts';
 import { listProjects } from '../projects/projects.ts';
 
 /**
- * 外のAI（ClaudeやChatGPTなど）に、どのプロジェクトを見せるか。
+ * 外部のAI（ClaudeやChatGPTなど）に、どのプロジェクトを見せるか。
  *
  * つながりそのものはAccountにあり、ここには、その番号と、本人が選んだプロジェクトだけを置く。
  * 見せてよいかは、選んだときだけでなく、読まれるたびに確かめる。プロジェクトから抜けた、所有者でなくなった、
  * AIをオフにした、のどれでも、次に呼ばれたときから読めなくなる。
  */
 
-/** 外のAIにつなげない理由。つなげるならnull。 */
+/** 外部のAIにつなげない理由。つなげるならnull。 */
 function blockOf(project: ProjectSummary): ConnectableProject['blocked'] {
   if (!project.ai) return 'ai_off';
   // ほかの人が書いた文章も外へ送られるので、所有者が決める。
@@ -66,7 +66,7 @@ export async function showProjects(
       if (!project || (project.blocked && !chosen.has(id))) {
         throw new AppError(
           'forbidden',
-          'つなげないプロジェクトが選ばれています。画面を読み込み直して、選び直してください',
+          '連携できないプロジェクトが選択されています。画面を再読み込みして、選択し直してください',
         );
       }
     }
@@ -76,7 +76,7 @@ export async function showProjects(
   });
 }
 
-/** 外のAIが、いま読んでよいプロジェクト。 */
+/** 外部のAIが、いま読んでよいプロジェクト。 */
 export async function listShown(
   db: Queryable,
   userId: string,
@@ -130,7 +130,7 @@ export async function listOwnConnections(db: Queryable, uid: string): Promise<Co
 export async function requireOwnConnection(db: Queryable, uid: string, id: string): Promise<void> {
   const [connection] = await findConnections(db, [id]);
   if (connection?.uid !== uid) {
-    throw new AppError('not_found', 'このアプリとのつながりは、もう切れています');
+    throw new AppError('not_found', 'このアプリとの連携は、すでに解除されています');
   }
 }
 
@@ -138,7 +138,7 @@ export async function requireRoomForConnection(db: Queryable, uid: string): Prom
   if ((await listConnections(db, uid, 'notes')).length < CONNECTIONS_MAX) return;
   throw new AppError(
     'forbidden',
-    `つないでおけるアプリは${CONNECTIONS_MAX}個までです。使っていないものを、アカウントの画面で切ってください`,
+    `連携できるアプリは${CONNECTIONS_MAX}個までです。使っていないアプリの連携を、アカウントの画面で解除してください`,
   );
 }
 

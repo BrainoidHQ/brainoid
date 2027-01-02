@@ -37,7 +37,7 @@ export function connectNote(
   return connection;
 }
 
-/** 同期サーバーは別の住所にあり、cookieが届かない。つなぐたびに、1回だけ使える引換券をもらって渡す。 */
+/** 同期サーバーは別のアドレスにあり、cookieが届かない。つなぐたびに、1回だけ使える引換券をもらって渡す。 */
 async function getTicket(): Promise<string | null> {
   try {
     return (await api.getSyncTicket()).ticket;

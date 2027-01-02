@@ -30,7 +30,7 @@ import { MCP_PATH } from './oauth.ts';
 import type { Places } from './places.ts';
 import { readId, readJson } from './reading.ts';
 
-/** 本人が、外のアプリに許可を出し、あとから見直して、切る。Accountの画面だけが呼ぶ。 */
+/** 本人が、外部のアプリに許可を出し、あとから見直して、切る。Accountの画面だけが呼ぶ。 */
 export interface ConnectionDependencies {
   db: Database;
   places: Places;
@@ -63,13 +63,13 @@ export function connectionRoutes({
     if (!client) {
       throw new AppError(
         'bad_request',
-        'つなごうとしているアプリを、確かめられませんでした。アプリの画面に戻って、もう一度つなぎ直してください',
+        '連携しようとしているアプリを確認できませんでした。アプリの画面に戻って、もう一度連携してください',
       );
     }
     if (!canReturnTo(client, redirectUri)) {
       throw new AppError(
         'bad_request',
-        'アプリが前もって決めた場所とは、違う場所へ戻ろうとしています。安全のため、つなげません',
+        'アプリが事前に登録したものとは異なるURLへ戻ろうとしています。安全のため、連携できません',
       );
     }
     const { code_challenge: challenge = '', resource = address } = request;
@@ -80,13 +80,13 @@ export function connectionRoutes({
     if (!isSafe) {
       throw new AppError(
         'bad_request',
-        'このアプリは、Brainoidに必要な、安全なつなぎ方（OAuth 2.1のPKCE）に対応していません',
+        'このアプリは、Brainoidとの連携に必要な安全な接続方式（OAuth 2.1のPKCE）に対応していません',
       );
     }
     if (resource !== address) {
       throw new AppError(
         'bad_request',
-        `アプリに登録した住所が違います。「${address}」を登録してください`,
+        `アプリに登録したURLが違います。「${address}」を登録してください`,
       );
     }
     const returnWith = (answer: Record<string, string>): ConnectionReply => {

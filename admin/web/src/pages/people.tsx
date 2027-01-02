@@ -27,9 +27,9 @@ import { adminApi } from '../api.ts';
 const queryKey = ['people'];
 const VIEWS: [PeopleView, string][] = [
   ['ai', 'AIの費用'],
-  ['writing', '書いた量'],
-  ['refusals', '上限に届いた時間'],
-  ['stopped', '止めている人'],
+  ['writing', '書き込み量'],
+  ['refusals', '上限に達した時間'],
+  ['stopped', '停止中の利用者'],
 ];
 
 /** だれが多く使っているかを見て、使いすぎる人の利用を止める。 */
@@ -51,7 +51,7 @@ export function PeoplePage() {
   };
   const restore = useMutation({
     mutationFn: ({ id }: PersonUsage) => adminApi.restorePerson(id),
-    onSuccess: (_, { displayName }) => finish(`${displayName}さんの利用を、元に戻しました`),
+    onSuccess: (_, { displayName }) => finish(`${displayName}さんの利用を再開しました`),
   });
 
   function search(event: FormEvent<HTMLFormElement>) {
@@ -67,12 +67,12 @@ export function PeoplePage() {
       </nav>
       <h1>利用者</h1>
       <p>
-        この{USAGE_DAYS}日に使った量を、多い順に{PEOPLE_MAX}
-        人まで見せます。使いすぎる人の利用を止められます。何を書いたかは、ここでは見えません。
+        直近{USAGE_DAYS}日間の利用量を、多い順に{PEOPLE_MAX}
+        人まで表示します。使いすぎている人の利用を停止できます。書いた内容は、ここには表示されません。
       </p>
       <form className="fields" onSubmit={search}>
         <label>
-          人を探す
+          利用者を検索
           <input
             type="search"
             name="query"
@@ -82,13 +82,13 @@ export function PeoplePage() {
             aria-describedby="query-help"
           />
           <small id="query-help">
-            名前、ユーザー名、メールアドレスの一部か、ログに残った番号で探します。空にすると、全員に戻ります。
+            名前、ユーザー名、メールアドレスの一部、またはログに記録された番号で検索します。空欄にすると、全員を表示します。
           </small>
         </label>
-        <button type="submit">探す</button>
+        <button type="submit">検索</button>
       </form>
       <section>
-        <Choices label="並べ方">
+        <Choices label="並べ替え">
           {VIEWS.map(([key, name]) => (
             <Choice key={key} isChosen={view === key} onChoose={() => setView(key)}>
               {name}
@@ -101,8 +101,8 @@ export function PeoplePage() {
         {people.data?.length === 0 && (
           <p className="empty">
             {query
-              ? `「${query}」に合う人はいません`
-              : view === 'stopped' && '利用を止めている人はいません'}
+              ? `「${query}」に一致する利用者はいません`
+              : view === 'stopped' && '利用を停止している人はいません'}
           </p>
         )}
         <ul className="lines">
@@ -122,7 +122,7 @@ export function PeoplePage() {
         <GiveDialog
           person={giving}
           onGiven={(yen) =>
-            finish(`${giving.displayName}さんの残高を、${formatYen(yen)}足しました`)
+            finish(`${giving.displayName}さんの残高を${formatYen(yen)}追加しました`)
           }
           onClose={() => setGiving(null)}
         />
@@ -130,7 +130,7 @@ export function PeoplePage() {
       {stopping && (
         <StopDialog
           person={stopping}
-          onStopped={() => finish(`${stopping.displayName}さんの利用を止めました`)}
+          onStopped={() => finish(`${stopping.displayName}さんの利用を停止しました`)}
           onClose={() => setStopping(null)}
         />
       )}
@@ -158,18 +158,17 @@ function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLine
             {username && `@${username}　`}
             {email && `${email}　`}
             {balanceYen !== null && `残高 ${formatYen(Math.floor(balanceYen))}　`}
-            {plus &&
-              (plus.endsAt ? `Plusは${formatDay(plus.endsAt)}まで` : 'Plusの会費を払っている')}
+            {plus && (plus.endsAt ? `Plusは${formatDay(plus.endsAt)}まで` : 'Plusの料金を支払い中')}
           </small>
           <small>
-            AIの費用 {formatDollars(person.aiDollars)}、書いた量{' '}
-            {formatMegabytes(person.writtenBytes)}、上限に届いた時間 {person.refusedMinutes}分
+            AIの費用 {formatDollars(person.aiDollars)}、書き込み量{' '}
+            {formatMegabytes(person.writtenBytes)}、上限に達した時間 {person.refusedMinutes}分
           </small>
           {stopped && (
             <small>
               {stopped.until
-                ? `自動で止めました。${formatTime(stopped.until)}に、元に戻ります。`
-                : `${formatDate(stopped.at)}に止めました。`}
+                ? `自動で停止しました。${formatTime(stopped.until)}に再開されます。`
+                : `${formatDate(stopped.at)}に停止しました。`}
               {stopped.reason && `理由：${stopped.reason}`}
             </small>
           )}
@@ -179,31 +178,31 @@ function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLine
           <button
             type="button"
             className="quiet"
-            aria-label={`${displayName}さんの残高を足す`}
+            aria-label={`${displayName}さんの残高を追加`}
             onClick={onGive}
           >
-            残高を足す
+            残高を追加
           </button>
         )}
         {stopped && (
           <button
             type="button"
             className="quiet"
-            aria-label={`${displayName}さんの利用を元に戻す`}
+            aria-label={`${displayName}さんの利用を再開`}
             disabled={isPending}
             onClick={onRestore}
           >
-            元に戻す
+            再開
           </button>
         )}
         {(stopped ? stopped.until : !person.isAdmin) && (
           <button
             type="button"
             className="quiet danger"
-            aria-label={`${displayName}さんの利用を${stopped ? '止め続ける' : '止める'}`}
+            aria-label={`${displayName}さんの利用を${stopped ? '停止し続ける' : '停止'}`}
             onClick={onStop}
           >
-            {stopped ? '止め続ける' : '止める'}
+            {stopped ? '停止し続ける' : '停止'}
           </button>
         )}
       </div>
@@ -229,17 +228,17 @@ function GiveDialog({ person, onGiven, onClose }: GiveDialogProps) {
   });
   return (
     <Confirm
-      title={`${person.displayName}さんの残高を足しますか？`}
-      action="残高を足す"
+      title={`${person.displayName}さんの残高を追加しますか？`}
+      action="残高を追加"
       pending={give.isPending}
       error={give.error}
       onConfirm={() => give.mutate(Number(amount.current?.value))}
       onClose={onClose}
     >
-      <p>もらった残高として足し、{GIVEN_MONTHS}か月の間、使えます。足した分は、取り消せません。</p>
+      <p>追加した残高は{GIVEN_MONTHS}か月間利用できます。追加後に取り消すことはできません。</p>
       <div className="fields">
         <label>
-          足す額（円）
+          追加する額（円）
           <input
             ref={amount}
             type="number"
@@ -272,30 +271,30 @@ function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
   });
   return (
     <Confirm
-      title={`${person.displayName}さんの利用を止めますか？`}
-      action="利用を止める"
+      title={`${person.displayName}さんの利用を停止しますか？`}
+      action="利用を停止"
       pending={stop.isPending}
       error={stop.error}
       onConfirm={() => stop.mutate()}
       onClose={onClose}
     >
       <p>
-        すぐに、読むことも書くこともできなくなり、AIの仕事も止まります。書いたものは消えず、いつでも元に戻せます。
+        すぐにノートの読み書きができなくなり、実行中のAIも停止します。書いたノートは消えず、いつでも利用を再開できます。
       </p>
       <p>
-        一般公開しているノートは、そのまま読めます。止めるときは「公開ノート」の画面から、ノートごとに止めてください。
+        一般公開しているノートは引き続き閲覧できます。停止する場合は「公開ノート」の画面から、ノートごとに停止してください。
       </p>
       {person.plus && !person.plus.endsAt && (
-        <p>Brainoid Plusの会費の、次の引き落としも止めます。払った期間は、そのまま残ります。</p>
+        <p>Brainoid Plusの次回の引き落としも停止します。支払い済みの期間はそのまま残ります。</p>
       )}
       {!getContactEmail() && (
         <p className="notice" role="note">
-          問い合わせの窓口（CONTACT_EMAIL）が決まっていないので、止められた人は、書き出しや退会をどこに頼めばよいかわかりません。先に決めておくことをおすすめします。
+          問い合わせ窓口（CONTACT_EMAIL）が設定されていないため、利用を停止された人は、書き出しや退会の依頼先がわかりません。先に設定しておくことをおすすめします。
         </p>
       )}
       <div className="fields">
         <label>
-          止める理由
+          停止する理由
           <textarea
             ref={reason}
             rows={3}
@@ -303,7 +302,7 @@ function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
             required
             aria-describedby="reason-help"
           />
-          <small id="reason-help">{person.displayName}さんにも、そのまま見えます。</small>
+          <small id="reason-help">{person.displayName}さんにもそのまま表示されます。</small>
         </label>
       </div>
     </Confirm>

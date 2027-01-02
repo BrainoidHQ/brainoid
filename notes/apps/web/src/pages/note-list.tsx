@@ -102,7 +102,7 @@ function Recent({ slug, form }: { slug: string; form: ListForm }) {
     <>
       {provisional > 0 && (
         <Link className="provisional" to={provisionalPath(slug)}>
-          エージェントが書いた仮のノートが{provisional}つあります
+          エージェントが書いた仮のノートが{provisional}件あります
         </Link>
       )}
       {form === 'grid' ? (
@@ -111,7 +111,7 @@ function Recent({ slug, form }: { slug: string; form: ListForm }) {
         <NoteLines slug={slug} notes={notes} />
       )}
       {list.isSuccess && notes.length === 0 && provisional === 0 && (
-        <p className="empty">まだノートがありません。上の「＋」を押すと、書き始められます。</p>
+        <p className="empty">まだノートがありません。上の「＋」を押すと書き始められます。</p>
       )}
       <MoreButton list={list} />
     </>
@@ -160,7 +160,7 @@ function Create({ slug, words, results }: CreateProps) {
   }
   return (
     <Link className="provisional" to={notePath(slug, title.data)} state={WANTS_NEW}>
-      「{title.data}」というノートを作る
+      「{title.data}」というノートを作成
     </Link>
   );
 }

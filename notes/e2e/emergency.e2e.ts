@@ -33,29 +33,29 @@ test('サービスを止めても、書いている途中の文章は残り、�
   await expect.poll(() => stored('感想')).toBe('止める前');
 
   await alice.goto(ADMIN_URL);
-  await alice.getByRole('link', { name: '緊急を開く' }).click();
+  await alice.getByRole('link', { name: '緊急ページを開く' }).click();
   await expect(alice.getByRole('heading', { level: 1 })).toHaveText('緊急');
   await expect(alice.getByRole('listitem')).toHaveCount(7);
   await expectAccessible(alice);
-  await alice.getByRole('button', { name: 'サービス全体を止める' }).click();
-  const dialog = alice.getByRole('dialog', { name: 'サービス全体を止めますか？' });
-  await expect(dialog).toContainText('だれも使えません');
+  await alice.getByRole('button', { name: 'サービス全体を停止' }).click();
+  const dialog = alice.getByRole('dialog', { name: 'サービス全体を停止しますか？' });
+  await expect(dialog).toContainText('だれも利用できなくなります');
   await expectAccessible(alice);
-  await dialog.getByRole('button', { name: '止める' }).click();
-  await expect(alice.getByRole('status')).toHaveText('サービス全体を止めました');
-  await expect(alice.getByText(/から止めています/)).toBeVisible();
+  await dialog.getByRole('button', { name: '停止' }).click();
+  await expect(alice.getByRole('status')).toHaveText('サービス全体を停止しました');
+  await expect(alice.getByText(/から停止中です/)).toBeVisible();
   await expectAccessible(alice);
 
   const late = await bob.context().newPage();
   await late.goto('/projects/notes');
-  await expect(late.getByText(/止めています/)).toBeVisible();
+  await expect(late.getByText(/停止しています/)).toBeVisible();
   await expectAccessible(late);
   await bob.keyboard.type('、止めている間');
   await expect(body(bob)).toHaveText('止める前、止めている間');
   expect(await stored('感想')).toBe('止める前');
 
-  await alice.getByRole('button', { name: 'サービス全体を元に戻す' }).click();
-  await expect(alice.getByRole('status')).toHaveText('サービス全体を元に戻しました');
+  await alice.getByRole('button', { name: 'サービス全体を再開' }).click();
+  await expect(alice.getByRole('status')).toHaveText('サービス全体を再開しました');
   await expect.poll(() => stored('感想'), { timeout: 90_000 }).toBe('止める前、止めている間');
   expect([...aliceProblems, ...bobProblems]).toEqual([]);
 });

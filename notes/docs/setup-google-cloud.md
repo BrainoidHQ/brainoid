@@ -619,15 +619,15 @@ Check that the domain of Brainoid Account is in `authorized_domains`, as in item
 **`オフラインです` ("offline") does not go away.**
 Open `<SYNC_URL>/health` and check that it responds, and look at the logs of `brainoid-notes-sync` in Cloud Run. What people wrote stays in their browsers and is sent once the problem is fixed.
 
-**Many people see `短い間に多くの操作がありました` ("too many actions in a short time").**
-Search the logs of `brainoid-notes` in Cloud Run for `使いすぎている人を断りました` ("refused a heavy user") and check whether the same `uid` appears repeatedly.
+**Many people see `短時間に多くの操作がありました` ("too many actions in a short time").**
+Search the logs of `brainoid-notes` in Cloud Run for `利用上限を超えた操作を拒否しました` ("refused a heavy user") and check whether the same `uid` appears repeatedly.
 
 - If it does, search for that `uid` under "People" (`利用者を開く`) on the admin site. You can see who it is and suspend them.
 - If nobody is using the service heavily, the server cannot tell IP addresses apart and counts everyone together. Check whether another device was added in front of Cloud Run. If so, set `CLIENT_IP_HEADER` to match it.
 
 ### AI and agents
 
-**AI says that it cannot connect (`つながりません`).**
+**AI says that it cannot connect (`接続できません`).**
 Look at the logs of `brainoid-notes-worker` in Cloud Run.
 
 - On 403 or 404, the model is not enabled yet.
@@ -637,24 +637,24 @@ Look at the logs of `brainoid-notes-worker` in Cloud Run.
 AI cannot read articles for members only, sites that refuse automated reading, or sites that load their content after the page opens. Also check that the URL in the note is a link and not inside code.
 
 **`@AI` and agents do not search the web.**
-If the logs of `brainoid-notes-worker` contain `Webの道具を断られたので、Webなしで続けました` ("web tools were refused, continued without them") and `FAILED_PRECONDITION`, an organization policy blocks web search. See item 3 of step 3. If you set `ai_anthropic`, check **Capabilities** in the Claude Console.
+If the logs of `brainoid-notes-worker` contain `Web検索を拒否されたため、Webなしで続行しました` ("web tools were refused, continued without them") and `FAILED_PRECONDITION`, an organization policy blocks web search. See item 3 of step 3. If you set `ai_anthropic`, check **Capabilities** in the Claude Console.
 
 **An agent does not work at its time.**
 Check whether the agent's note shows a reason for the pause below the text. If it shows nothing, check that `brainoid-notes-agents` is running in Cloud Scheduler, and that the logs of `brainoid-notes-worker` contain `/tick`. When many agents are due at the same time, they run four at a time, so some start late.
 
-**An image or a recording cannot be sent (`送れませんでした`).**
+**An image or a recording cannot be sent (`送信できませんでした`).**
 The buckets accept uploads only from the URLs printed by `terraform output app_url` and, for images, `terraform output drive_url`. If the console of the browser shows a CORS error, check that you opened the service at one of those URLs. If the logs of `brainoid-notes` contain `signBlob` and 403, run `terraform apply` again, because the API is not allowed to sign URLs.
 
-**Minutes cannot be made (`議事録を作れませんでした`).**
+**Minutes cannot be made (`議事録を作成できませんでした`).**
 Look for `文字起こしの応答` ("response of the transcription") in the logs of `brainoid-notes-worker`. On 403 or 404, the transcription model cannot be used in this project.
 
-**AI keeps saying that it is busy (`混み合っていて`).**
+**AI keeps saying that it is busy (`混み合っているため`).**
 The quota in Model Garden is used up. Request an increase. If you set `ai_anthropic`, check the current limits under **Limits** in the Claude Console.
 
 ### Card payments
 
-**`いまは、支払いの画面を開けません` ("cannot open the payment page now") appears.**
-Search the logs of `brainoid-notes` in Cloud Run for `Stripeとのやり取りに失敗しました` ("failed to talk to Stripe"). The `requestId` finds the same request in the logs of the Stripe Dashboard. On 401 or 403, the service key was expired or lacks a permission. Run `infra/stripe.sh` again.
+**`現在、支払いの画面を開けません` ("cannot open the payment page now") appears.**
+Search the logs of `brainoid-notes` in Cloud Run for `Stripeとの通信に失敗しました` ("failed to talk to Stripe"). The `requestId` finds the same request in the logs of the Stripe Dashboard. On 401 or 403, the service key was expired or lacks a permission. Run `infra/stripe.sh` again.
 
 **Someone paid, but Brainoid Plus or the balance did not arrive.**
 Ask them to open the account page again, which makes the server ask Stripe about Brainoid Plus. If that helps, or if only the balance is missing, messages from Stripe do not arrive: open [Webhooks](https://dashboard.stripe.com/webhooks) in the Stripe Dashboard, look at the failed deliveries of the destination `Brainoid`, and send them again from there.

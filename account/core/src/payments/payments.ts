@@ -31,7 +31,7 @@ import {
  * いつも、それより後ろにする。無料の期間が残っている人から、お金を取らないため。
  */
 
-const FAILED = 'いまは、支払いの画面を開けません。少し待ってから、もう一度試してください';
+const FAILED = '現在、支払いの画面を開けません。しばらく待ってから、もう一度試してください';
 /** 払う画面を開いておける時間。会費を変えたときに、古い会費の画面が残り続けないようにする。 */
 const CHECKOUT_SECONDS = 60 * 60;
 /** Stripeの申し込みの画面は、48時間より先の日からしか、払い始めにできない。画面を作る間の分を足す。 */
@@ -64,7 +64,7 @@ async function holdPerson(tx: Queryable, personId: string) {
 async function holdPayer(tx: Queryable, personId: string) {
   const person = await holdPerson(tx, personId);
   if (!person || person.frozenAt || person.closedAt) {
-    throw new PaymentError('refused', 'いまは、支払えません。画面を読み込み直してください');
+    throw new PaymentError('refused', '現在、支払いができません。画面を再読み込みしてください');
   }
   return person;
 }
@@ -179,7 +179,7 @@ async function readCustomer(
   if (going.length > 1) {
     report(
       { customerId, subscriptions: going.map(({ id }) => id) },
-      '1人が、カードで2つ以上契約しています。Stripeの画面で、余分な契約を解約して返金してください',
+      '1人の利用者が、カードで2つ以上契約しています。Stripeの画面で、重複した契約を解約して返金してください',
     );
   }
   going.sort((a, b) => b.usableUntil.getTime() - a.usableUntil.getTime());
@@ -215,7 +215,7 @@ async function receiveDeposit(
       if (returned.yen >= ((await returnedFrom(tx, deposit)) ?? yen)) return;
       cashier.report(
         { checkout: id },
-        '退会した人に返すお金が、返っていません。Stripeの画面で、この支払いを確かめて返金してください',
+        '退会した人への返金が完了していません。Stripeの画面でこの支払いを確認し、返金してください',
       );
       return;
     }
@@ -225,7 +225,7 @@ async function receiveDeposit(
     if (unused >= UNUSED_NOTICE && unused - yen < UNUSED_NOTICE) {
       cashier.report(
         { unused },
-        '使われていない残高が、500万円に達しました。3月末か9月末に1,000万円を超えると、財務局への届け出が要ります',
+        '未使用の残高が500万円に達しました。3月末または9月末に1,000万円を超えると、財務局への届け出が必要です',
       );
     }
   });
@@ -309,7 +309,7 @@ export async function receiveEvent(
     .where(eq(cards.customerId, customerId));
   if (payer) return refreshPayment(db, card, payer.personId);
   if (subscription.metadata.app === card.accountUrl && readSubscription(subscription)) {
-    card.report({ customerId }, 'カードで払い続けているのに、利用者が見つかりません');
+    card.report({ customerId }, 'カードでの支払いが続いていますが、利用者が見つかりません');
   }
 }
 
@@ -317,7 +317,7 @@ function readEvent(card: Card, body: string, signature: string): Stripe.V2.Core.
   try {
     return card.stripe.parseEventNotification(body, signature, card.webhookSecret);
   } catch {
-    throw new PaymentError('refused', 'Stripeからの知らせだと、確かめられません');
+    throw new PaymentError('refused', 'Stripeからの通知であることを確認できません');
   }
 }
 
@@ -326,7 +326,7 @@ function readEvent(card: Card, body: string, signature: string): Stripe.V2.Core.
 /** 会費を申し込む画面を開く。払い終えるまでは、何も変わらない。 */
 export async function startPlus(db: Queryable, card: Card, payer: Payer): Promise<PaymentPage> {
   const { plus } = card;
-  if (!plus) throw new PaymentError('refused', 'このサーバーには、Brainoid Plusがありません');
+  if (!plus) throw new PaymentError('refused', 'このサーバーでは、Brainoid Plusを利用できません');
   return openCheckout(db, card, payer, async (tx, customer, plusUntil) => {
     // 2つの画面で払って、二重に契約しないように、開いたままの画面を閉じてから、払い終えていないかを確かめる。
     await closeCheckouts(card, customer, 'subscription');
@@ -334,7 +334,7 @@ export async function startPlus(db: Queryable, card: Card, payer: Payer): Promis
     if ((await findCard(tx, payer.personId))?.state) {
       throw new PaymentError(
         'refused',
-        'もう、カードで申し込んでいます。画面を読み込み直してください',
+        'すでにカードで申し込み済みです。画面を再読み込みしてください',
       );
     }
     const freeUntil =
@@ -381,7 +381,7 @@ export const startDeposit = (
     if (left.reduce((sum, one) => sum + one.yen, yen) > DEPOSIT_MAX) {
       throw new PaymentError(
         'refused',
-        `買った残高は、まだ使っていない分と合わせて、${yenText(DEPOSIT_MAX)}までです`,
+        `購入できる残高は、未使用分と合わせて${yenText(DEPOSIT_MAX)}までです`,
       );
     }
     return {
@@ -432,7 +432,7 @@ async function openCheckout(
         metadata: aboutOf(card, payer),
         expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_SECONDS,
       });
-      if (!url) throw new Error('払う画面のURLがありません');
+      if (!url) throw new Error('支払い画面のURLがありません');
       return { url };
     });
   });
@@ -461,18 +461,18 @@ const plusConditions = (
   [
     `${
       freeUntil
-        ? `${dayText(freeUntil)}までは無料です。その日に、${yenText(yen)}（税込）`
-        : `今日、${yenText(yen)}（税込）`
-    }を払い、そのあとも解約するまで、1か月ごとに同じ金額が自動で引き落とされます。1年続けると、目安で${yenText(yen * 12)}です。`,
-    `画像や録音を入れられる大きさが、${freeGb}GBから${gb}GBになります。申し込むと、すぐに使えます。`,
-    `Brainoidのアカウントの画面から、いつでも解約できます。解約しても、${freeUntil ? '無料の期間と、' : ''}払った月の終わりまで使えます。途中で解約した分の返金はありません。`,
+        ? `${dayText(freeUntil)}までは無料です。その日に${yenText(yen)}（税込）`
+        : `本日${yenText(yen)}（税込）`
+    }をお支払いいただき、その後は解約するまで、1か月ごとに同じ金額が自動で引き落とされます。1年間利用した場合の目安は${yenText(yen * 12)}です。`,
+    `画像や録音の保存容量が${freeGb}GBから${gb}GBに増えます。お申し込み後、すぐに利用できます。`,
+    `Brainoidのアカウントの画面から、いつでも解約できます。解約後も、${freeUntil ? '無料期間と' : ''}支払い済みの期間が終わるまで利用できます。期間の途中で解約しても、返金はありません。`,
     ...disclosure(disclosureUrl),
   ].join('\n\n');
 
 const depositConditions = ({ disclosureUrl }: Card, yen: number) =>
   [
-    `AIの残高に、${yenText(yen)}を足します。今日1回だけの支払いで、自動で引き落とされることはありません。払うと、すぐに使えます。`,
-    '買った残高に、期限はありません。退会するときは、使わなかった分を、払ったカードに返します。ほかに返金するのは、まちがえて買い、まだ使っていないときだけです。',
+    `AIの残高に${yenText(yen)}を追加します。お支払いは今回限りで、自動で引き落とされることはありません。お支払い後、すぐに利用できます。`,
+    '購入した残高に有効期限はありません。退会するときは、未使用分を支払いに使ったカードに返金します。それ以外の返金は、誤って購入し、まだ使っていない場合に限ります。',
     ...disclosure(disclosureUrl),
   ].join('\n\n');
 
@@ -526,7 +526,7 @@ export async function openPayment(
   if (!row?.subscriptionId) {
     throw new PaymentError(
       'refused',
-      'カードで会費を払ったことがありません。画面を読み込み直してください',
+      'カードでの支払い履歴がありません。画面を再読み込みしてください',
     );
   }
   const { customerId, subscriptionId, state } = row;
@@ -562,7 +562,7 @@ export async function extendPlus(
   months: number,
 ): Promise<'added' | 'tooLong' | 'failing'> {
   const message =
-    'いまは、クーポンを使えません。まだ使っていないので、少し待ってから試してください';
+    '現在、クーポンを利用できません。クーポンは未使用のままなので、しばらく待ってから試してください';
   await holdPerson(tx, personId);
   const known = await findCard(tx, personId);
   if (known && cashier) {
@@ -591,7 +591,7 @@ export async function stopRenewing(
   const row = await findCard(db, personId);
   if (!row) return;
   const message =
-    '利用は止めましたが、カードの支払いを止められませんでした。もう一度押してもだめなら、Stripeの画面で、この人の契約を解約してください';
+    '利用は停止しましたが、カードの支払いを停止できませんでした。もう一度操作しても停止できない場合は、Stripeの画面でこの人の契約を解約してください';
   if (!cashier) {
     if (row.state) throw new PaymentError('unavailable', message);
     return;
@@ -623,7 +623,7 @@ export async function endPayment(
   await holdPerson(tx, personId);
   const row = await findCard(tx, personId);
   const message =
-    'カードの支払いを終わらせられなかったので、退会していません。少し待ってから、もう一度試してください';
+    'カードの支払いを停止できなかったため、退会は完了していません。しばらく待ってから、もう一度試してください';
   if (!cashier) {
     if (row?.state || (await depositsOf(tx, personId)).length) {
       throw new PaymentError('unavailable', message);
@@ -662,7 +662,7 @@ async function returnDeposits(tx: Queryable, cashier: Cashier, personId: string)
     const giveUp = () =>
       report(
         { checkout },
-        '退会した人に、残高を返せませんでした。Stripeの画面で、この支払いを確かめて返金してください',
+        '退会した人に残高を返金できませんでした。Stripeの画面でこの支払いを確認し、返金してください',
       );
     try {
       const session = await stripe.checkout.sessions.retrieve(checkout);

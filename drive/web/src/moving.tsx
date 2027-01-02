@@ -62,7 +62,7 @@ export function MoveButton({ files, isTrashed, onMoved }: MoveButtonProps) {
         >
           <p>
             {files.length > 1 && `このうち${linked.length}件は、`}
-            ノートに出ています。入れると、ノートの中でも見えなくなります。30日の間は、元に戻せます。
+            ノートで使われています。ごみ箱に入れると、ノートにも表示されなくなります。30日以内であれば元に戻せます。
           </p>
           <ul className="points">
             {titles.slice(0, NAMED).map((title) => (

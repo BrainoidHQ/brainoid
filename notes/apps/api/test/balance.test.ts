@@ -188,7 +188,7 @@ describe('足りないとき', () => {
 
     await give(aliceId, 500);
     const refused = await ask(alice, api);
-    expect(JSON.stringify(refused.body)).toContain('全員の分を合わせた');
+    expect(JSON.stringify(refused.body)).toContain('全員の利用量の合計');
     await give(aliceId, 500, 'deposit');
     await ok(ask(alice, api));
     await work(database.db, scripted(['はい']), lastRun());
@@ -259,7 +259,7 @@ describe('取り置きと精算', () => {
     await Promise.all([finish(key, 400_000), finish(key, 400_000)]);
     await finish(key, 400_000);
     expect((await balanceOf(alice)).yen).toBe(1_150);
-    await expect(start({ jobId: key.jobId })).rejects.toThrow('もう精算してあります');
+    await expect(start({ jobId: key.jobId })).rejects.toThrow('すでに精算済みです');
   });
 
   it('取り置いた額より多くは引かない。かかった額がわからなければ、取り置いた額を引く', async () => {

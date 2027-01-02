@@ -101,7 +101,7 @@ test('ほかの人が書いたつながりも、開いたままの画面に出�
   await writeNote(bob.page, '雨ニモマケズ', ['著者:: [[宮沢賢治]]', '']);
   await expect(related(alice.page).getByRole('listitem')).toHaveCount(2, { timeout: 10_000 });
   // 著者を消すと、一覧からも消える。
-  await facts(bob.page).getByRole('button', { name: '「宮沢賢治」を消す' }).click();
+  await facts(bob.page).getByRole('button', { name: '「宮沢賢治」を削除' }).click();
   await expect(related(alice.page).getByRole('listitem')).toHaveCount(1, { timeout: 10_000 });
   await expect(related(alice.page).getByRole('listitem')).toContainText('銀河鉄道の夜');
   expect([...alice.problems, ...bob.problems]).toEqual([]);
@@ -134,12 +134,12 @@ test('上の帯から、本文まで探せる', async ({ browser }) => {
   await expect(field).toHaveValue('猫');
   await expect(page.getByRole('listitem')).toHaveCount(2);
   // 同じタイトルのノートがもうあるので、作る行は出ない。
-  await expect(page.getByRole('link', { name: 'というノートを作る' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'というノートを作成' })).toHaveCount(0);
 
   // 一覧では、書いている間に結果が変わる。
   await field.fill('の猫');
   await expect(page.getByRole('listitem')).toHaveText([/^日記/]);
-  await expect(page.getByRole('link', { name: '「の猫」というノートを作る' })).toBeVisible();
+  await expect(page.getByRole('link', { name: '「の猫」というノートを作成' })).toBeVisible();
   await expectAccessible(page);
   await field.fill('');
   await expect(page).toHaveURL(/\/projects\/notes$/);
@@ -147,7 +147,7 @@ test('上の帯から、本文まで探せる', async ({ browser }) => {
 
   await field.fill('どこにもない言葉');
   await expect(page.getByText('「どこにもない言葉」を含むノートはまだありません')).toBeVisible();
-  await page.getByRole('link', { name: '「どこにもない言葉」というノートを作る' }).click();
+  await page.getByRole('link', { name: '「どこにもない言葉」というノートを作成' }).click();
   await expect(page.getByLabel('タイトル')).toHaveValue('どこにもない言葉');
   await expect(body(page)).toBeFocused();
   expect(problems).toEqual([]);
@@ -199,7 +199,7 @@ test('2人が同時に同じ行を動かしたら、二重になったことを�
   // 2人が同時に押しても、1つは残る。先に届いたほうがボタンを消してしまわないよう、切ってから押す。
   await sync.stop();
   for (const { page } of [alice, bob]) {
-    await page.getByRole('button', { name: '片方を消す' }).click();
+    await page.getByRole('button', { name: '片方を削除' }).click();
     await expect(lines(page)).toHaveText(['にばん', 'いちばん', 'さんばん']);
     await expect(page.getByText('2つになりました')).toHaveCount(0);
   }

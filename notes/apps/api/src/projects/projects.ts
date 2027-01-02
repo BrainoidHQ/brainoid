@@ -102,7 +102,7 @@ export async function lockProject(
 
 export function requireOwner(project: ProjectSummary): void {
   if (project.role !== 'owner') {
-    throw new AppError('forbidden', 'この操作は、プロジェクトの所有者だけができます');
+    throw new AppError('forbidden', 'この操作ができるのは、プロジェクトの所有者だけです');
   }
 }
 
@@ -119,7 +119,7 @@ export async function createProject(
           .insert(projects)
           .values({ name, slug, createdBy: userId })
           .returning();
-        if (!project) throw new Error('プロジェクトを作れませんでした');
+        if (!project) throw new Error('プロジェクトを作成できませんでした');
         await tx.insert(projectSlugs).values({ slug, projectId: project.id });
         await tx.insert(projectMembers).values({ projectId: project.id, userId, role: 'owner' });
         return {
@@ -138,7 +138,7 @@ export async function createProject(
       if (!isUniqueViolation(error, SLUG_CONSTRAINT)) throw error;
     }
   }
-  throw new Error('空いているURLの名前が見つかりませんでした');
+  throw new Error('空いているURL用の名前が見つかりませんでした');
 }
 
 /** 名前からURLの名前を作る。日本語などで作れなければ、ランダムな英数字にする。 */
@@ -186,7 +186,7 @@ async function holdSlug(tx: Queryable, projectId: string, slug: string): Promise
     .from(projectSlugs)
     .where(eq(projectSlugs.slug, slug));
   if (holder?.projectId !== projectId) {
-    throw new AppError('slug_taken', 'このURLの名前は、ほかのプロジェクトが使っています');
+    throw new AppError('slug_taken', 'このURL用の名前は、ほかのプロジェクトで使われています');
   }
   const [held] = await tx
     .select({ count: count() })
@@ -195,7 +195,7 @@ async function holdSlug(tx: Queryable, projectId: string, slug: string): Promise
   if (held && held.count > PROJECT_SLUGS_MAX) {
     throw new AppError(
       'bad_request',
-      `URLの名前は、前のものも合わせて${PROJECT_SLUGS_MAX}個までです。前に使った名前になら、変えられます`,
+      `使えるURL用の名前は、以前のものも含めて${PROJECT_SLUGS_MAX}個までです。以前使った名前には変更できます`,
     );
   }
 }

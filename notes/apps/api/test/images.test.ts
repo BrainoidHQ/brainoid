@@ -94,7 +94,7 @@ const trash = (who: Person, ...ns: number[]) =>
 const restore = (who: Person, ...ns: number[]) =>
   call(who, 'POST', '/files/restore', { ids: ns.map(idOf) });
 const userIdOf = async (who: Person) => (await ok(call<Me>(who, 'POST', '/session'))).id;
-/** Driveから、ノートを開くときの住所。 */
+/** Driveから、ノートを開くときのアドレス。 */
 const linkTo = (title: string) => ({
   title,
   path: `/projects/${slug}/notes/${encodeURIComponent(title)}`,

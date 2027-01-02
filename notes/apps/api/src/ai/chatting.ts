@@ -150,7 +150,7 @@ export async function askInChat(
     await giveUpAbandoned(tx);
     const current = await listActive(tx, project.id);
     if (current.some((one) => one.purpose === 'chat' && one.question === chatId)) {
-      throw new AppError('ai_busy', 'いまの答えが終わってから、続けて聞いてください');
+      throw new AppError('ai_busy', '現在の回答が終わってから、続けて質問してください');
     }
     requireRoom(current);
     const reserved = await requireBudget(tx, env, userId, 'chat');
@@ -183,7 +183,7 @@ export async function askInChat(
 
 async function continueChat(tx: Queryable, chatId: string): Promise<string> {
   if ((await tx.$count(chatTurns, eq(chatTurns.chatId, chatId))) >= CHAT_TURNS_MAX) {
-    throw new AppError('bad_request', 'この会話は長くなりました。新しい会話で聞いてください');
+    throw new AppError('bad_request', 'この会話は長くなりすぎました。新しい会話で質問してください');
   }
   await tx.update(chats).set({ updatedAt: new Date() }).where(eq(chats.id, chatId));
   return chatId;

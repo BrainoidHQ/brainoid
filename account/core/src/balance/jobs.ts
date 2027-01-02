@@ -61,10 +61,10 @@ export async function hold(tx: Queryable, policy: Policy, request: HoldRequest):
   const { personId, product, jobId, use, isAuto, maxUsd } = request;
   await lockHolds(tx);
   const [person] = await tx.select().from(accounts).where(eq(accounts.personId, personId));
-  if (!person) throw new Error('残高の持ち主がいません。先に openAccount を呼んでください');
+  if (!person) throw new Error('残高の所有者が見つかりません。先に openAccount を呼んでください');
   const [same] = await tx.select().from(jobs).where(isJob(request));
   if (same) {
-    if (same.state !== 'held') throw new Error(`仕事 ${jobId} は、もう精算してあります`);
+    if (same.state !== 'held') throw new Error(`仕事 ${jobId} は、すでに精算済みです`);
     return { state: 'open', usd: same.usd, isOverTotal: false };
   }
   if (person.frozenAt) return { state: 'frozen' };

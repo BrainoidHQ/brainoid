@@ -44,7 +44,7 @@ export function put(
       }
       const isRefused = status < 500 && status !== 408 && status !== 429;
       const message =
-        (isRefused && expired) || 'ファイルを送れませんでした。もう一度試してください';
+        (isRefused && expired) || 'ファイルを送信できませんでした。もう一度試してください';
       reject(new ApiError('internal', message));
     };
     request.send(file);

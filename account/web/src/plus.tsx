@@ -27,7 +27,9 @@ export function PlusSection({ returned }: { returned: Returned }) {
     <section ref={section}>
       <h2>Brainoid Plus</h2>
       {returned.from === 'started' && (
-        <p role="status">{plus.data?.payment && '申し込みが済みました。もう使えます。'}</p>
+        <p role="status">
+          {plus.data?.payment && 'お申し込みが完了しました。すぐに利用できます。'}
+        </p>
       )}
       {returned.from !== 'deposited' && <Notice error={returned.error} />}
       {plus.data && <Using plus={plus.data} offer={offer} />}
@@ -44,19 +46,19 @@ function Using({ plus, offer }: { plus: Plus; offer: Offer }) {
     <>
       {isActive ? (
         <p>
-          {endsAt ? `${formatDay(endsAt)}まで使えます。` : '使っています。'}
-          画像や録音を、合わせて{offer.gb}GBまで入れられます。
+          {endsAt ? `${formatDay(endsAt)}まで利用できます。` : '利用中です。'}
+          画像や録音を合計{offer.gb}GBまで保存できます。
         </p>
       ) : (
         <p>
-          画像や録音を入れられる大きさが、{offer.freeGb}GBから{offer.gb}GBになる、月
-          {formatYen(offer.yen)}（税込）の会費です。ほかの機能は、会費がなくても、すべて使えます。
+          月額{formatYen(offer.yen)}（税込）で、画像や録音の保存容量が{offer.freeGb}GBから{offer.gb}
+          GBに増えます。そのほかの機能は、無料プランでもすべて利用できます。
         </p>
       )}
       {isActive && endsAt && payment?.state !== 'failing' && (
         <p>
-          終わると、自動で無料に戻ります。入れたファイルは消えませんが、{offer.freeGb}
-          GBを超えている間は、新しく入れられません。
+          利用期間が終了すると、自動で無料プランに戻ります。保存したファイルは消えませんが、
+          {offer.freeGb}GBを超えている間は新しいファイルを追加できません。
         </p>
       )}
       {payment && <Paying payment={payment} canPay={canPay} />}
@@ -64,7 +66,7 @@ function Using({ plus, offer }: { plus: Plus; offer: Offer }) {
         (canPay ? (
           !mustAgree && <Joining offer={offer} freeUntil={endsAt} />
         ) : (
-          <p>このサーバーでは、クーポンで使えます。カードでは払えません。</p>
+          <p>このサーバーではクーポンで利用できます。カードでの支払いには対応していません。</p>
         ))}
       {!payment && hasReceipts && canPay && (
         <PayButton open={() => accountApi.openPayment('all')}>これまでの領収書</PayButton>
@@ -78,16 +80,18 @@ function Joining({ offer: { yen }, freeUntil }: { offer: Offer; freeUntil: strin
   const price = `${formatYen(yen)}（税込）`;
   return (
     <>
-      {freeUntil && <p>終わったあとも使うなら、いまのうちに、カードで申し込めます。</p>}
+      {freeUntil && <p>終了後も続けて利用する場合は、今のうちにカードで申し込めます。</p>}
       <ul className="points">
         <li>
           {freeUntil
-            ? `${formatDay(freeUntil)}までは無料のままです。その日に${price}を払い、`
-            : `申し込んだ日に${price}を払い、`}
-          そのあとは1か月ごとに、同じ金額がカードから引き落とされます。
+            ? `${formatDay(freeUntil)}までは無料です。その日に${price}が引き落とされ、`
+            : `申し込んだ日に${price}が引き落とされ、`}
+          その後は1か月ごとに同じ金額がカードから引き落とされます。
         </li>
-        <li>いつでも、この画面から解約できます。解約しても、払った月の終わりまで使えます。</li>
-        <li>途中で解約した分の返金はありません。</li>
+        <li>
+          この画面からいつでも解約できます。解約後も、支払い済みの期間が終わるまで利用できます。
+        </li>
+        <li>期間の途中で解約しても、返金はありません。</li>
       </ul>
       <PayButton isPrimary open={accountApi.startPlus}>
         カードで申し込む
@@ -108,7 +112,7 @@ function Paying({ payment, canPay }: { payment: PlusPayment; canPay: boolean }) 
   if (state === 'canceling') {
     return (
       <>
-        <p>会費は、解約しました。これからは引き落とされません。</p>
+        <p>解約しました。今後の引き落としはありません。</p>
         {all('解約の取り消し・領収書')}
       </>
     );
@@ -117,8 +121,8 @@ function Paying({ payment, canPay }: { payment: PlusPayment; canPay: boolean }) 
     return (
       <>
         <p>
-          次は{formatDay(at)}に、カードから{formatYen(yen)}
-          を引き落とします。それまでは、お金はかかりません。
+          次回は{formatDay(at)}に、カードから{formatYen(yen)}
+          が引き落とされます。それまで料金はかかりません。
         </p>
         <div className="payments">
           {all('カードの変更・領収書')}
@@ -130,14 +134,14 @@ function Paying({ payment, canPay }: { payment: PlusPayment; canPay: boolean }) 
   return (
     <>
       <p className="notice" role="alert">
-        会費の{formatYen(yen)}を、カードから引き落とせませんでした。
+        料金の{formatYen(yen)}をカードから引き落とせませんでした。
         {new Date(at) > new Date()
-          ? `${formatDate(at)}までに払えないと、無料に戻ります。`
-          : 'いまは、無料に戻っています。払えると、また使えます。'}
-        カードを変えるか、カード会社に確かめてください。
+          ? `${formatDate(at)}までに支払いが完了しないと、無料プランに戻ります。`
+          : '現在は無料プランに戻っています。支払いが完了すると、再び利用できます。'}
+        カードを変更するか、カード会社に確認してください。
       </p>
       <div className="payments">
-        {all('カードを変える')}
+        {all('カードを変更')}
         {cancel}
       </div>
     </>

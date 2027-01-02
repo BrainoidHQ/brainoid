@@ -93,7 +93,7 @@ export async function fillProperty(
       .where(and(eq(agentRuns.id, runId), active, eq(agentRuns.stopRequested, false)))
       .returning({ id: agentRuns.id });
     // 止められたあとや、終わったとみなされたあとに、記録に載らない値を増やさない。
-    if (!recorded.length) throw new AppError('not_found', 'この仕事は、もう終わっています');
+    if (!recorded.length) throw new AppError('not_found', 'この処理は、すでに終了しています');
     return null;
   });
   if (refusal === null) await indexNote(db, noteId);

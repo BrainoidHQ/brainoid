@@ -17,10 +17,10 @@ export function Notice({ error, onRetry }: NoticeProps) {
     <p className="notice" role="alert">
       {message}
       {error instanceof ApiError && error.code === 'ai_limit' && (
-        <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りを見る'}</Link>
+        <Link to={BALANCE_PATH}>{usesBalance() ? '残高を見る' : '残りの利用枠を見る'}</Link>
       )}
       {error instanceof ApiError && error.code === 'storage_full' && (
-        <a href={driveUrl()}>Driveで容量を空ける</a>
+        <a href={driveUrl()}>Driveで空き容量を増やす</a>
       )}
       {onRetry && (
         <button type="button" onClick={onRetry}>
@@ -34,5 +34,5 @@ export function Notice({ error, onRetry }: NoticeProps) {
 function describe(error: unknown): string | null {
   if (!error) return null;
   if (error instanceof Explained) return error.message || null;
-  return '問題が起きました。ページを読み込み直してください';
+  return '問題が発生しました。ページを再読み込みしてください';
 }

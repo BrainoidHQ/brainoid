@@ -182,7 +182,7 @@ export interface AppDependencies {
   files?: OpenedDrive | null;
   /** 相手ごとの上限。試験で差し替える。 */
   limits?: Limits;
-  /** つなごうとしている外のアプリを確かめる。試験で差し替える。 */
+  /** つなごうとしている外部のアプリを確かめる。試験で差し替える。 */
   findClient?: FindClient;
   /** 止めているかを確かめ直すまでの時間。試験で差し替える。 */
   pausesFreshMs?: number;
@@ -264,7 +264,7 @@ export function createApp({
   /** Brainoid Notesの利用者であることを確かめる。 */
   const registered = createMiddleware<Env>(async (c, next) => {
     const user = await findUser(db, c.get('identity'));
-    if (!user) throw new AppError('invite_required', 'いまは招待された人だけが使えます');
+    if (!user) throw new AppError('invite_required', '現在は、招待された方だけが利用できます');
     c.set('user', user);
     await next();
   });
@@ -274,7 +274,7 @@ export function createApp({
     await db.execute(sql`select 1`);
     return c.json({ ok: true, version: env.APP_VERSION });
   });
-  // ここから下は、製品の住所でだけ答える。Notesの画面に弱いところがあっても、アカウントのことはできない。
+  // ここから下は、製品のアドレスでだけ答える。Notesの画面に弱いところがあっても、アカウントのことはできない。
   api.use(places.only(...PRODUCTS));
   const board = new PauseBoard(db, pausesFreshMs);
   const unlessPaused = (what: Pausable) =>
@@ -290,7 +290,7 @@ export function createApp({
     api.use(`${path}/*`, places.only('notes'));
   }
   api.route('/login', loginRoutes({ db, verify, env, places, limited, authenticated }));
-  // 外のアプリとのつながり。許可を出す手続きと、本人があとから見直すところ。
+  // 外部のアプリとの連携。許可を出す手続きと、本人があとから見直すところ。
   api.route('/oauth', oauthRoutes({ db, places, limited }));
   const members = [authenticated, registered] as const;
   api.route(
@@ -298,7 +298,7 @@ export function createApp({
     connectionRoutes({ db, places, limited, findClient, members, open: unlessPaused('outside') }),
   );
 
-  // 同期サーバーは別の住所にあり、cookieが届かない。代わりに、1回だけ使える引換券を渡す。
+  // 同期サーバーは別のアドレスにあり、cookieが届かない。代わりに、1回だけ使える引換券を渡す。
   api.post('/sync/ticket', authenticated, registered, async (c) =>
     c.json({
       ticket: await issuePass(db, c.get('identity').loginId, 'sync'),
@@ -429,7 +429,7 @@ export function createApp({
   );
   api.delete('/account/notice/:notice', authenticated, registered, async (c) => {
     const notice = accountNoticeSchema.safeParse(c.req.param('notice'));
-    if (!notice.success) throw new AppError('not_found', 'この知らせはありません');
+    if (!notice.success) throw new AppError('not_found', 'このお知らせはありません');
     await dismissNotice(db, c.get('user').id, notice.data);
     return c.body(null, 204);
   });
@@ -483,7 +483,7 @@ export function createApp({
     .patch('/:slug', async (c) => {
       const changes = await readJson(c, updateProjectSchema);
       if (changes.tidies && !canTidy) {
-        throw new AppError('bad_request', 'いまは、ノートを自動で整えられません');
+        throw new AppError('bad_request', '現在、ノートの自動整理は利用できません');
       }
       return c.json(await updateProject(db, c.get('user').id, c.req.param('slug'), changes));
     })
@@ -540,7 +540,7 @@ export function createApp({
     app.use(visiting);
     serveWeb(app, env.WEB_DIST, (c) => {
       const product = places.productAt(c);
-      // Cloud Runの番号の住所など、決めていない住所では、ログインできない。決めた住所へ送る。
+      // Cloud Runの番号のアドレスなど、決めていないアドレスでは、ログインできない。決めたアドレスへ送る。
       if (!product) return places.urlOf('notes', c.req.path);
       return PAGES[product];
     });
@@ -940,13 +940,13 @@ const recordingAt = (c: Context) => ({
 
 function needDrive(files: { drive: Drive | null } | null): Drive {
   if (files?.drive) return files.drive;
-  throw new AppError('not_found', 'このサーバーでは、ファイルを預かれません');
+  throw new AppError('not_found', 'このサーバーにはファイルを保存できません');
 }
 
 function imageDrive(files: { drive: Drive | null } | null): Drive {
   const drive = needDrive(files);
   if (drive.holds('images')) return drive;
-  throw new AppError('not_found', 'このサーバーでは、画像を預かれません');
+  throw new AppError('not_found', 'このサーバーには画像を保存できません');
 }
 
 const skipSchema = z.coerce.number().int().min(0).max(10_000).catch(0);
@@ -972,7 +972,7 @@ function storageFull({ left }: StorageFull): AppError {
   const mb = Math.floor(left / 1024 / 1024);
   return new AppError(
     'storage_full',
-    `容量がいっぱいで、入れられません（残り${mb}MB）。いらない画像や録音を消すと、また入れられます`,
+    `容量がいっぱいのため、追加できません（残り${mb}MB）。不要な画像や録音を削除すると、再び追加できます`,
   );
 }
 

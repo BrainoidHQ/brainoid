@@ -35,9 +35,7 @@ export function InvitePage() {
         {invite.error ? (
           <Notice error={invite.error} />
         ) : (
-          <p>
-            リンクの一部が欠けています。送られてきたリンクを、最後までコピーして開いてください。
-          </p>
+          <p>リンクの一部が欠けています。受け取ったリンク全体をコピーして開いてください。</p>
         )}
         <Link to="/">Brainoid Notesを開く</Link>
       </main>
@@ -49,7 +47,7 @@ export function InvitePage() {
     <main className="door">
       <title>{`${invite.data.projectName}への招待 | Brainoid Notes`}</title>
       <h1>{invite.data.projectName}</h1>
-      <p>{invite.data.invitedByName}さんが、このプロジェクトに招待しています。</p>
+      <p>{invite.data.invitedByName}さんから、このプロジェクトに招待されています。</p>
       {person ? (
         <>
           <button
@@ -63,7 +61,7 @@ export function InvitePage() {
           <AgreementNote action="参加する" />
           <p className="aside">
             {describePerson(person)}で参加します。
-            <SignOutButton className="quiet">別のアカウントにする</SignOutButton>
+            <SignOutButton className="quiet">別のアカウントを使う</SignOutButton>
           </p>
           <Notice error={accept.error} />
         </>
