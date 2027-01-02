@@ -2107,9 +2107,10 @@ mark {
 
 .history {
   display: grid;
-  grid-template-columns: 11rem minmax(0, 1fr);
+  grid-template-columns: 13rem minmax(0, 1fr);
   gap: 1.5rem;
   align-items: start;
+  margin-top: calc(var(--line) / 2);
 }
 
 .history section {

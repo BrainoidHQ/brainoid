@@ -9,7 +9,6 @@ import {
   type Product,
 } from '@brainoid/shared-contract';
 import { describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -19,6 +18,7 @@ import {
   otherKey,
   type Person,
   PROJECT_ID,
+  purge,
   rawRequest,
   signToken,
   startApi,
@@ -538,7 +538,7 @@ describe('ログインの続き', () => {
       `update account.logins set seen_at = now() - interval '91 days'
        where id = (select id from account.logins order by created_at desc limit 1)`,
     );
-    expect(await purgeExpired(database.db)).toMatchObject({ logins: 2 });
+    expect(await purge()).toMatchObject({ logins: 2 });
     const { rows } = await database.pool.query('select uid from account.logins');
     expect(rows).toEqual([{ uid: alice.uid }]);
     expect(await member.who('notes')).toBe(alice.uid);

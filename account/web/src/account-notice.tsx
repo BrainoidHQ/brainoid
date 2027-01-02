@@ -31,7 +31,7 @@ const NOTICES: Record<Kind, { message: string; to: string; action: string }> = {
   },
   plusEnded: {
     message:
-      'Brainoid Plusの利用期間が終了し、無料プランに戻りました。保存したファイルはそのまま残っています。',
+      'Brainoid Plusの利用期間が終了し、無料プランに戻りました。保存したファイルはそのまま残っています。古い履歴は、終了から30日後に削除されます。',
     to: PLUS_PATH,
     action: '詳しく見る',
   },

@@ -455,7 +455,7 @@ const dayText = (at: Date) =>
 /** 払うボタンの横に出す。特定商取引法が、申し込みの最後の画面に求めるもの。 */
 const plusConditions = (
   { disclosureUrl }: Card,
-  { yen, gb, freeGb }: NonNullable<Card['plus']>,
+  { yen, benefits }: NonNullable<Card['plus']>,
   freeUntil: Date | null,
 ) =>
   [
@@ -464,7 +464,7 @@ const plusConditions = (
         ? `${dayText(freeUntil)}までは無料です。その日に${yenText(yen)}（税込）`
         : `本日${yenText(yen)}（税込）`
     }をお支払いいただき、その後は解約するまで、1か月ごとに同じ金額が自動で引き落とされます。1年間利用した場合の目安は${yenText(yen * 12)}です。`,
-    `画像や録音の保存容量が${freeGb}GBから${gb}GBに増えます。お申し込み後、すぐに利用できます。`,
+    `お申し込み後、すぐに利用できます。${benefits.map((benefit) => `${benefit}。`).join('')}`,
     `Brainoidのアカウントの画面から、いつでも解約できます。解約後も、${freeUntil ? '無料期間と' : ''}支払い済みの期間が終わるまで利用できます。期間の途中で解約しても、返金はありません。`,
     ...disclosure(disclosureUrl),
   ].join('\n\n');

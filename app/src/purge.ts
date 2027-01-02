@@ -4,13 +4,13 @@ import { parsePurgeEnv } from './parts/env.ts';
 import { databaseGb, purgeExpired } from './parts/purging.ts';
 import { driveSettings } from './parts/storage.ts';
 
-/** 削除や書き込みから30日過ぎたものを完全に消す。1日1回動く。 */
+/** 残しておく日数を過ぎたものを、完全に消す。1日1回動く。 */
 run(async () => {
   const { db, close } = await openDatabase(parseDatabaseEnv(process.env), {
     statement_timeout: 10 * 60_000,
   });
   const env = parsePurgeEnv(process.env);
-  const purged = await purgeExpired(db);
+  const purged = await purgeExpired(db, env);
   const opened = openDrive(driveSettings(env));
   let files = 0;
   for (let count = -1; opened && count !== 0; files += count) {

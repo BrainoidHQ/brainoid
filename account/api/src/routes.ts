@@ -13,7 +13,6 @@ import type {
   BalanceEnv,
   Entrance,
   PaymentEnv,
-  PlusEnv,
   SignInEnv,
   SignupEnv,
 } from '@brainoid/account-core';
@@ -37,6 +36,7 @@ import {
   updateProfile,
 } from '@brainoid/account-core';
 import { placesOfUses } from '@brainoid/notes-core';
+import type { PlusOffer } from '@brainoid/shared-contract';
 import type { Allowed, Database } from '@brainoid/shared-server';
 import { AppError, readJson, sawUnreadable } from '@brainoid/shared-server';
 import { Hono } from 'hono';
@@ -52,7 +52,9 @@ const EVERYWHERE = /^\/api\/account\/(balance|notice)(\/|$)/;
 
 export interface AccountDependencies extends Entrance {
   db: Database;
-  env: AddressEnv & SignInEnv & SignupEnv & BalanceEnv & PlusEnv & PaymentEnv;
+  env: AddressEnv & SignInEnv & SignupEnv & BalanceEnv & PaymentEnv;
+  /** 会費のBrainoid Plusで、増えるもの。どの製品が動いているかで変わるので、組み立てる側が渡す。 */
+  plus: PlusOffer | null;
   verify: VerifyToken;
   /** つなごうとしている外部のアプリを確かめる。試験で差し替える。 */
   findClient?: FindClient;
@@ -62,6 +64,7 @@ export interface AccountDependencies extends Entrance {
 export function accountRoutes({
   db,
   env,
+  plus,
   verify,
   findClient = createClientFinder(undefined, sawUnreadable),
   places,
@@ -123,7 +126,7 @@ export function accountRoutes({
     await dismissNotice(db, c.get('user').id, notice.data);
     return c.body(null, 204);
   });
-  const card = connectCard(env);
+  const card = connectCard(env, plus);
   const paying = { db, env, card, limited, members, unlessPaused };
   routes.route('/account/plus', plusRoutes(paying));
   routes.route('/account/payments', paymentRoutes(paying));

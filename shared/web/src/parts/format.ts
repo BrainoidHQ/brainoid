@@ -13,6 +13,20 @@ const timeFormat = new Intl.DateTimeFormat('ja-JP', {
 /** 例：1月3日 9:05 */
 export const formatTime = (iso: string) => timeFormat.format(new Date(iso));
 
+const longTimeFormat = new Intl.DateTimeFormat('ja-JP', {
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+});
+
+/** 例：1月3日 9:05。今年でなければ、2026年1月3日 9:05。1年近く前のものも並ぶところで使う。 */
+export const formatPastTime = (iso: string) =>
+  new Date(iso).getFullYear() === new Date().getFullYear()
+    ? formatTime(iso)
+    : longTimeFormat.format(new Date(iso));
+
 const dayFormat = new Intl.DateTimeFormat('ja-JP', { dateStyle: 'long' });
 
 /** 例：2027年1月3日。何か月も先の日に使う。 */
@@ -63,3 +77,10 @@ export function formatMegabytes(bytes: number): string {
   const megabytes = bytes / 1024 / 1024;
   return megabytes > 0 && megabytes < 0.1 ? '0.1MB未満' : `${megabyteFormat.format(megabytes)}MB`;
 }
+
+const GB = 1024 ** 3;
+const gigabyteFormat = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
+
+/** 例：12.3MB、1.5GB */
+export const formatBytes = (bytes: number) =>
+  bytes >= GB ? `${gigabyteFormat.format(bytes / GB)}GB` : formatMegabytes(bytes);

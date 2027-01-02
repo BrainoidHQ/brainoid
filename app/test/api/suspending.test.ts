@@ -6,7 +6,6 @@ import { log } from '@brainoid/shared-server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { suspend } from '../../../account/core/src/guard/suspending.ts';
 import { HttpLimits } from '../../../account/core/src/http/limiting.ts';
-import { purgeExpired } from '../../src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -17,6 +16,7 @@ import {
   NO_LIMITS,
   ok,
   type Person,
+  purge,
   startApi,
   useApi,
 } from '../setup.ts';
@@ -116,7 +116,7 @@ describe('断られ続けた人', () => {
     await ok(manage('PUT', `/people/${carolId}/stop`, { reason: '迷惑な使い方' }));
     await passTime();
     await database.pool.query('update users set disabled_until = null where id = $1', [carolId]);
-    await purgeExpired(database.db);
+    await purge();
     expect((await find(bobId))?.stopped).toBeNull();
     expect((await find(carolId))?.stopped).toMatchObject({ reason: '迷惑な使い方', until: null });
   });

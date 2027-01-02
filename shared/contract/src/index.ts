@@ -1,5 +1,9 @@
 /** どの製品でも同じ、APIと画面の約束。ここからは、製品のコードを読み込まない。 */
 
+import type { PlusOffer } from './plus.ts';
+
+export * from './plus.ts';
+
 export const ERROR_CODES = [
   'bad_request',
   'unauthenticated',
@@ -71,8 +75,8 @@ export interface PublicConfig {
   nextTerms: Terms | null;
   /** AIの費用を、1人ずつの残高から引くか。引かないサーバーでは、月に使える量だけが決まっている。 */
   usesBalance: boolean;
-  /** 会費のBrainoid Plusがあれば、1か月の会費（円）と、入れておける大きさ（GB）。なければnullで、画面に何も出さない。 */
-  plus: { yen: number; gb: number; freeGb: number } | null;
+  /** 会費のBrainoid Plus。なければnullで、画面に何も出さない。 */
+  plus: PlusOffer | null;
   /** カードで払えるか。払えないサーバーならnull。 */
   payments: {
     /** 特定商取引法に基づく表記のURL。 */

@@ -12,7 +12,6 @@ import {
   UnauthorizedError,
 } from '@modelcontextprotocol/client';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   allow,
   CLAUDE,
@@ -39,6 +38,7 @@ import {
   manage,
   ok,
   type Person,
+  purge,
   rawRequest,
   startApi,
   URLS,
@@ -301,7 +301,7 @@ describe('鍵のやりとり', () => {
     // 受け取りに来なかったものも、一緒に片付ける。
     await allow(alice, [notes]);
     await age('connections', 'created_at', '2 days');
-    expect((await purgeExpired(database.db)).connections).toBe(2);
+    expect((await purge()).connections).toBe(2);
     const { rows } = await database.pool.query('select * from connected_projects');
     expect(rows).toEqual([]);
   });

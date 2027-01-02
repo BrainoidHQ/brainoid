@@ -10,6 +10,7 @@ import {
   findPeople,
   giveBalance,
   hasBalance,
+  hasPlusPlan,
   isAdmin,
   isOwnPage,
   listPauses,
@@ -17,7 +18,6 @@ import {
   PaymentError,
   pause,
   paymentFailed,
-  plusOffer,
   policyOf,
   restorePerson,
   resume,
@@ -137,7 +137,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
         urls: urlsOf(env),
         contactEmail: env.CONTACT_EMAIL ?? null,
         usesBalance: hasBalance(policyOf(env)),
-        plus: plusOffer(env),
+        hasPlus: hasPlusPlan(env),
       } satisfies AdminConfig),
     )
 

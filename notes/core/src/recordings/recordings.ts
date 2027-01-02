@@ -1,4 +1,4 @@
-import { cancel, users } from '@brainoid/account-core';
+import { cancel, type PlusEnv, users } from '@brainoid/account-core';
 import { type Drive, removeFiles, reportUnerased } from '@brainoid/drive-core';
 import {
   dayTitle,
@@ -16,6 +16,7 @@ import {
 } from '@brainoid/notes-contract';
 import { noteLink } from '@brainoid/notes-document';
 import { readFacts } from '@brainoid/notes-document/server';
+import { megabytesText } from '@brainoid/shared-contract';
 import type { Database, Queryable } from '@brainoid/shared-server';
 import { AppError, log } from '@brainoid/shared-server';
 import { and, asc, eq } from 'drizzle-orm';
@@ -38,6 +39,7 @@ import { loadDocument } from '../notes/content.ts';
 import { editNote } from '../notes/edit.ts';
 import { getNote } from '../notes/notes.ts';
 import { addPresetClass } from '../notes/preset-classes.ts';
+import { recordingBytes } from '../plus.ts';
 import { withAccess } from '../projects/access.ts';
 import { agentRuns, recordings } from '../schema.ts';
 import { affordableSeconds, minutesCost } from './costs.ts';
@@ -46,6 +48,7 @@ import { dayIn } from './prompt.ts';
 /** ノートに入れた録音。プロジェクトの参加者なら、だれでも聞けて、だれでも議事録を頼める。 */
 
 export interface RecordingDependencies extends AskingDependencies {
+  env: AskingDependencies['env'] & PlusEnv;
   /** 置き場の設定がなければnull。 */
   drive: Drive | null;
 }
@@ -133,12 +136,16 @@ const findOne = async (
   return recording;
 };
 
-/** いまの残りで、あと何秒の録音から作れるか。 */
+/** いまの残りで、あと何秒の録音から作れるか。1つの大きさは、どこまでか。 */
 export async function recordingAllowance(
   { db, env }: RecordingDependencies,
   userId: string,
 ): Promise<RecordingAllowance> {
-  return { seconds: affordableSeconds(await leftNow(db, env, userId)) };
+  const [left, bytes] = await Promise.all([
+    leftNow(db, env, userId),
+    recordingBytes(db, env, userId),
+  ]);
+  return { seconds: affordableSeconds(left), bytes };
 }
 
 /** この長さの録音から作るのに要る費用が、まるごと残っていることを確かめる。途中で足りなくなると、何も残らない。 */
@@ -177,6 +184,13 @@ export async function startRecording(
     throw new AppError('bad_request', '録音を追加できるのは、通常のノートだけです');
   }
   const { name, type, size } = input;
+  const limit = await recordingBytes(db, deps.env, userId);
+  if (size > limit) {
+    throw new AppError(
+      'too_large',
+      `ファイルが大きすぎます。${megabytesText(limit / 1024 ** 2)}までです`,
+    );
+  }
   const started = await withAccess(db, project, userId, async (tx) => {
     await lockBudget(tx);
     // 送り終えるのに何分もかかるので、ここでは取り置かずに戻し、議事録を頼んだときに取る。

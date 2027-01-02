@@ -8,7 +8,7 @@ import type {
   Withdrawal,
 } from '@brainoid/account-contract';
 import type { StartedImage, StorageUse } from '@brainoid/drive-contract';
-import type { PublicConfig } from '@brainoid/shared-contract';
+import { type PlusOffer, type PublicConfig, plusBenefits } from '@brainoid/shared-contract';
 
 import { describe, expect, it } from 'vitest';
 import {
@@ -186,9 +186,27 @@ describe('サーバーの設定', () => {
       yen: 680,
       gb: 30,
       freeGb: 1,
+      historyDays: 365,
+      freeHistoryDays: 30,
+      recordings: { mb: 2048, freeMb: 200 },
     });
     const without = await ok(call<PublicConfig>(null, 'GET', '/config', undefined, api));
     expect(without.plus).toBeNull();
+  });
+
+  it('録音を預かるサーバーだけが、録音の大きさを説明する', async () => {
+    const benefits = async (api?: ReturnType<typeof startApi>) => {
+      const { plus } = await ok(call<PublicConfig>(null, 'GET', '/config', undefined, api));
+      return plusBenefits(plus as PlusOffer);
+    };
+    const all = await benefits();
+    expect(all).toEqual([
+      '画像や録音を合計30GBまで保存できます（無料プランは1GB）',
+      '自分のプロジェクトのノートの履歴が1年間残ります（無料プランは30日間）',
+      '1件2GBまでの録音や動画から議事録を作成できます（無料プランは200MB）',
+    ]);
+    // 置き場のないサーバー。
+    expect(await benefits(startApi({}))).toEqual(all.slice(0, 2));
   });
 
   it('運営する人に、Plusの終わりが見える', async () => {

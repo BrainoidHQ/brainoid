@@ -1,3 +1,6 @@
+import { rm, truncate, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import {
   body,
@@ -5,6 +8,7 @@ import {
   expectAccessible,
   invite,
   openNote,
+  query,
   resetDatabase,
   type Sync,
   shortcuts,
@@ -178,4 +182,36 @@ test('書いてあるメモの下に足し、送れなければ送り直せて�
   await expect(recordings(page)).toHaveCount(0);
   await expect(body(page)).toContainText('決まったこと');
   expect([...problems, ...guest.problems]).toEqual([]);
+});
+
+test('200MBを超える録画は、Brainoid Plusの人なら使える', async ({ browser }) => {
+  const { page, problems } = await start(browser);
+  const path = join(tmpdir(), `brainoid-e2e-${process.pid}.mp4`);
+  await writeFile(path, '');
+  await truncate(path, 1.5 * 1024 ** 3);
+  const open = async () => {
+    await page.getByRole('button', { name: '録音から議事録' }).click();
+    await dialog(page).getByLabel('録音ファイル').setInputFiles(path);
+    await dialog(page).getByLabel('録音の長さ（分）').fill('10');
+  };
+  try {
+    await open();
+    await expect(dialog(page).getByRole('alert')).toContainText(
+      'ファイルが大きすぎます（1.5GB）。200MBまでです。',
+    );
+    await expect(
+      dialog(page).getByRole('link', { name: 'Brainoid Plusなら2GBまで' }),
+    ).toHaveAttribute('href', '/account#plus');
+    await expect(dialog(page).getByRole('button', { name: '議事録を作成' })).toBeDisabled();
+    await expectAccessible(page);
+
+    await query("update account.accounts set plus_until = now() + interval '1 day'");
+    await page.reload();
+    await open();
+    await expect(dialog(page).getByRole('button', { name: '議事録を作成' })).toBeEnabled();
+    await expect(dialog(page).getByRole('alert')).toHaveCount(0);
+  } finally {
+    await rm(path, { force: true });
+  }
+  expect(problems).toEqual([]);
 });

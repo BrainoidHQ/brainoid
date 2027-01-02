@@ -1,7 +1,7 @@
 import type {
   CreatedInvite,
   NoteSummary,
-  NoteVersion,
+  NoteVersions,
   ProjectSummary,
   Reply,
 } from '@brainoid/notes-contract';
@@ -204,8 +204,8 @@ describe('AIに聞く', () => {
     const note = await write('問い', QUESTION);
     await write('あとで書いたノート', 'あ');
     await askAndAnswer(note, scripted(['はい']));
-    const versions = await ok(
-      call<NoteVersion[]>(alice, 'GET', `${root}/notes/${note.id}/versions`),
+    const { versions } = await ok(
+      call<NoteVersions>(alice, 'GET', `${root}/notes/${note.id}/versions`),
     );
     expect(versions[0]?.names).toEqual(['alice', 'AI']);
     const { notes } = await ok(call<{ notes: NoteSummary[] }>(alice, 'GET', `${root}/notes`));

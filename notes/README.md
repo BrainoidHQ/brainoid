@@ -25,7 +25,7 @@ Brainoid Notes is under active development.
 
 - The user interface is in Japanese only.
 - By default, people need an invitation or a coupon to sign up.
-- Writing notes is free. The only monthly fee is Brainoid Plus, for more images and recordings, and a service can leave it out ([Brainoid Plus](../docs/administration.md#brainoid-plus)).
+- Writing notes is free. The only monthly fee is Brainoid Plus, for more images and recordings and a longer history, and a service can leave it out ([Brainoid Plus](../docs/administration.md#brainoid-plus)).
 - AI is charged by use: each person has a balance, starts with a small trial, and pays only for what they used. Running it for yourself? Set a monthly limit for each person instead ([AI balances](../docs/administration.md#ai-balances)).
 
 ## Getting started

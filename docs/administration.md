@@ -126,14 +126,23 @@ Balances belong to Brainoid Account, which other Brainoid products will share. T
 
 ## Brainoid Plus
 
-Brainoid Plus is a monthly plan that gives a person more [space for images and recordings](../notes/docs/notes.md#storage): 30 GB instead of 1 GB, for 680 yen including tax. It changes nothing else. The features for notes are the same for everyone, and AI is always paid for by use. Turn it on with `plus` in `terraform.tfvars`, which sets the size and the price. If you leave `plus` out, Brainoid Plus appears nowhere.
+Brainoid Plus is a monthly plan for 680 yen including tax. It raises three limits and changes nothing else:
+
+|                                                                                   | Free    | Brainoid Plus |
+| --------------------------------------------------------------------------------- | ------- | ------------- |
+| [Space for images and recordings](../notes/docs/notes.md#storage)                 | 1 GB    | 30 GB         |
+| [Earlier versions of notes](../notes/docs/notes.md#history), in projects they own | 30 days | 1 year        |
+| One [recording or video](../notes/docs/notes.md#recordings) for minutes           | 200 MB  | 2 GB          |
+
+The features for notes are the same for everyone, and AI is always paid for by use. Turn it on with `plus` in `terraform.tfvars`, which sets the limits and the price. If you leave `plus` out, Brainoid Plus appears nowhere.
 
 - **People get it by card or with a coupon.** Free time from coupons and paid time follow each other and never overlap, so nobody pays for a day that is already free.
 - **Nobody is charged by surprise.** When free time ends, the person returns to the free space unless they signed up with a card themselves.
 - **No file is deleted when it ends.** Someone who keeps more than the free space can still open, download, and delete everything, but cannot add anything until they make room.
+- **Old versions of notes are deleted 30 days after it ends,** if no other owner of the project has Brainoid Plus. They are deleted the next day if the owner with Brainoid Plus leaves the project or deletes their account.
 - **A notice appears in Notes** 7 days before free time ends, when Brainoid Plus has ended, and when a payment failed. It is shown until the person closes it or opens the account page.
 
-The dates are kept by Brainoid Account: `plus_until` in `account.accounts` for free time, and `account.cards` for paid time. Product code asks `hasPlus` in `account/core` and never reads the tables (`app/src/parts/storage.ts`).
+The dates are kept by Brainoid Account: `plus_until` in `account.accounts` for free time, and `account.cards` for paid time. All the limits are settings of Brainoid Account (`plusShape` in `account/core/src/env.ts`), because they are decided together with the price. Product code asks `hasPlus` and `hadPlus` in `account/core` and never reads the tables (`notes/core/src/plus.ts`, `app/src/parts/storage.ts`).
 
 ## Card payments
 

@@ -717,6 +717,15 @@ export interface NoteVersion {
   names: string[];
 }
 
+export interface NoteVersions {
+  /** 新しい順。 */
+  versions: NoteVersion[];
+  /** 続きがあれば、次に渡す場所。 */
+  next: number | null;
+  /** このプロジェクトで、前の版を残す日数。 */
+  days: number;
+}
+
 export interface NoteVersionContent extends NoteVersion {
   facts: NoteFacts;
   markdown: string;

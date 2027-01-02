@@ -17,7 +17,6 @@ import { appendUpdate, indexNote } from '@brainoid/notes-core';
 import type { Me, PublicConfig } from '@brainoid/shared-contract';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -30,6 +29,7 @@ import {
   files,
   ok,
   type Person,
+  purge,
   rawRequest,
   signToken,
   startApi,
@@ -565,7 +565,7 @@ describe('人やプロジェクトがいなくなる', () => {
     await ok(trash(alice, 1));
     await ok(call(alice, 'DELETE', '/files/trash'));
     expect(await contents()).toEqual([idOf(2), idOf(3)]);
-    await purgeExpired(database.db, new Date(Date.now() + 31 * DAY));
+    await purge(new Date(Date.now() + 31 * DAY));
     await files.drive.sweep(database.db, () => {});
     expect(await contents()).toEqual([]);
   });
@@ -575,12 +575,12 @@ describe('人やプロジェクトがいなくなる', () => {
     await add(alice, 2);
     await ok(start(alice, 3));
     await ok(trash(alice, 1));
-    expect(await purgeExpired(database.db)).toMatchObject({ trashed: 0 });
+    expect(await purge()).toMatchObject({ trashed: 0 });
     const later = new Date(Date.now() + 2 * DAY);
-    await purgeExpired(database.db, later);
+    await purge(later);
     await files.drive.sweep(database.db, () => {}, later);
     expect(await contents()).toEqual([idOf(1), idOf(2)]);
-    expect(await purgeExpired(database.db, new Date(Date.now() + 31 * DAY))).toMatchObject({
+    expect(await purge(new Date(Date.now() + 31 * DAY))).toMatchObject({
       trashed: 1,
     });
     await files.drive.sweep(database.db, () => {});

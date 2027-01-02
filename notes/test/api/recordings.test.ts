@@ -15,7 +15,6 @@ import { readDocument } from '@brainoid/notes-document/server';
 import { createStandIn, createStandInListener } from '@brainoid/notes-worker';
 import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
@@ -31,6 +30,7 @@ import {
   folder,
   ok,
   type Person,
+  purge,
   queue,
   rawRequest,
   spend,
@@ -162,12 +162,31 @@ describe('録音を入れる', () => {
 
   it.each([
     [{ type: 'application/pdf' }, '音声か動画'],
-    [{ size: 201 * 1024 * 1024 }, '200MB'],
     [{ seconds: 5 * 3600 }, '4時間'],
   ])('扱えないファイルは、送る前に断る', async (change, reason) => {
     const { status, body } = await call(alice, 'POST', path(), { ...INPUT, ...change });
     expect(status).toBe(400);
     expect(body.error.message).toContain(reason);
+  });
+
+  it('1つの大きさは、Plusの人なら2GBまで。ほかの人は200MBまで', async () => {
+    const MB = 1024 ** 2;
+    const limitOf = async (who: Person) =>
+      (await ok(call<RecordingAllowance>(who, 'GET', `${root}/recording-allowance`))).bytes;
+    expect(await limitOf(alice)).toBe(200 * MB);
+    await ok(start({ size: 200 * MB }));
+    const { status, body } = await call(alice, 'POST', path(), { ...INPUT, size: 201 * MB });
+    expect([status, body.error.message]).toEqual([413, 'ファイルが大きすぎます。200MBまでです']);
+
+    await database.pool.query(
+      `update account.accounts set plus_until = now() + interval '1 day' where person_id = $1`,
+      [aliceId],
+    );
+    expect(await limitOf(alice)).toBe(2048 * MB);
+    expect(await limitOf(bob)).toBe(200 * MB);
+    await ok(start({ size: 2048 * MB }));
+    const over = await call(alice, 'POST', path(), { ...INPUT, size: 2049 * MB });
+    expect(over.body.error.message).toContain('2GBまで');
   });
 
   it('参加していない人には、何も見せない', async () => {
@@ -522,25 +541,25 @@ describe('録音を聞く、消す', () => {
     await record(alice, other);
     await ok(start({}, alice, other));
     const day = 24 * 60 * 60 * 1000;
-    const purge = async (days: number) => {
+    const purgeAfter = async (days: number) => {
       const now = new Date(Date.now() + days * day);
-      const { recordings } = await purgeExpired(database.db, now);
+      const { recordings } = await purge(now);
       await sweep(now);
       return recordings;
     };
-    expect(await purge(0.5)).toBe(0);
+    expect(await purgeAfter(0.5)).toBe(0);
     expect(await stored()).toBe(3);
-    expect(await purge(1.1)).toBe(1);
+    expect(await purgeAfter(1.1)).toBe(1);
     expect(await stored()).toBe(2);
 
     await ok(call(alice, 'DELETE', `${root}/notes/${note.id}`));
-    await purge(29);
+    await purgeAfter(29);
     expect(await stored()).toBe(2);
-    await purge(31);
+    await purgeAfter(31);
     expect(await stored()).toBe(1);
 
     await ok(call(alice, 'DELETE', root));
-    await purge(31);
+    await purgeAfter(31);
     expect(await stored()).toBe(0);
   });
 });

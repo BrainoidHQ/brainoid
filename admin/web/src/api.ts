@@ -12,6 +12,9 @@ import type { AdminConfig, SignedOut } from '@brainoid/admin-contract';
 import type { Publication, PublicationStop } from '@brainoid/notes-contract';
 import { request } from '@brainoid/shared-web/api.ts';
 
+/** このサーバーで、人に渡せるもの。 */
+export type Given = Pick<AdminConfig, 'usesBalance' | 'hasPlus'>;
+
 /** 管理画面のサーバー（admin/api/src/app.ts）への問い合わせ。 */
 export const adminApi = {
   config: () => request<AdminConfig>('GET', '/config'),

@@ -33,10 +33,12 @@ alert_email          = "you@example.com"
 #   yen_per_usd = 250
 #   trial_yen   = 300
 # }
-# 有料プランのBrainoid Plus。storage_gbは、会費の人が入れておける大きさ（GB）。yenは、1か月の会費（税込み）
+# 有料プランのBrainoid Plus。storage_gbは、会費の人が入れておける大きさ（GB）。yenは、1か月の会費（税込み）。書かない項目は、下の値になる
 # plus = {
-#   storage_gb = 30
-#   yen        = 680
+#   storage_gb   = 30
+#   history_days = 365  # ノートの以前の版を残す日数。無料プランは30日
+#   recording_mb = 2048 # 議事録を作成できる録音や動画の、1ファイルの大きさ（MB）。無料プランは200MB
+#   yen          = 680
 # }
 # カードでの支払い。先に account/infra/stripe.sh dev <プロジェクトID> を動かすと、portalが分かる
 # docs/setup-google-cloud.md の「Accept card payments」

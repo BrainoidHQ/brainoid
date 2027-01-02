@@ -8,7 +8,7 @@ import {
   DOCUMENT_FORMAT,
   type Member,
   type NoteSummary,
-  type NoteVersion,
+  type NoteVersions,
   type ProjectSummary,
   type Rewrite,
 } from '@brainoid/notes-contract';
@@ -16,7 +16,6 @@ import { appendUpdate } from '@brainoid/notes-core';
 import { createStandIn } from '@brainoid/notes-worker';
 import { type Me, WITHDRAWN_NAME } from '@brainoid/shared-contract';
 import { describe, expect, it, vi } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   balanceOf,
@@ -30,6 +29,7 @@ import {
   give,
   ok,
   type Person,
+  purge,
   queue,
   signToken,
   spend,
@@ -134,7 +134,8 @@ describe('退会', () => {
     const note = await write(slug, alice, aliceId, '最初の感想');
     const { token } = await ok(call<CreatedInvite>(alice, 'POST', `/projects/${slug}/invites`));
     const path = `/projects/${slug}/notes/${note.id}`;
-    const history = () => ok(call<NoteVersion[]>(bob, 'GET', `${path}/versions`));
+    const history = async () =>
+      (await ok(call<NoteVersions>(bob, 'GET', `${path}/versions`))).versions;
     expect(await history()).toMatchObject([{ names: ['alice'] }]);
 
     await ok(withdraw(alice));
@@ -257,7 +258,7 @@ describe('退会したあと', () => {
     await recordWriting(database.db, new Map([[before, 1_000]]));
     await ok(withdraw(alice));
     expect(await writtenToday(database.db, before)).toBe(0);
-    await purgeExpired(database.db);
+    await purge();
     // メールアドレスや名前が変わっても、2度は足さない。
     for (const _ of [1, 2]) {
       const id = await enter(alice);

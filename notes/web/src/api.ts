@@ -20,8 +20,8 @@ import type {
   NoteList,
   NoteOrigin,
   NoteSummary,
-  NoteVersion,
   NoteVersionContent,
+  NoteVersions,
   ProjectConnection,
   ProjectSummary,
   PublicationStop,
@@ -291,8 +291,11 @@ export const api = {
   undoTidied: (slug: string, noteId: string) =>
     request<void>('POST', `${note(slug, noteId)}/tidied/undo`),
 
-  listVersions: (slug: string, noteId: string) =>
-    request<NoteVersion[]>('GET', `${note(slug, noteId)}/versions`),
+  listVersions: (slug: string, noteId: string, before: number | null) =>
+    request<NoteVersions>(
+      'GET',
+      `${note(slug, noteId)}/versions${before === null ? '' : `?before=${before}`}`,
+    ),
   getVersion: (slug: string, noteId: string, versionId: string) =>
     request<NoteVersionContent>('GET', `${note(slug, noteId)}/versions/${versionId}`),
   restoreVersion: (slug: string, noteId: string, versionId: string) =>

@@ -1,9 +1,14 @@
-import { FILE_BYTES_MAX } from '@brainoid/drive-contract';
-import { type NoteSummary, RECORDING_SECONDS_MAX } from '@brainoid/notes-contract';
+import {
+  type NoteSummary,
+  RECORDING_SECONDS_MAX,
+  type RecordingAllowance,
+} from '@brainoid/notes-contract';
+import { megabytesText } from '@brainoid/shared-contract';
 import { usesBalance } from '@brainoid/shared-web/ai.ts';
-import { BALANCE_PATH } from '@brainoid/shared-web/links.ts';
-import { formatLength, formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
+import { BALANCE_PATH, PLUS_PATH } from '@brainoid/shared-web/links.ts';
+import { formatBytes, formatLength } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -73,7 +78,11 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
   });
 
   const left = allowance.data?.seconds;
-  const problem = chosen && problemOf(chosen, seconds, left);
+  const problem = chosen && problemOf(chosen, seconds, allowance.data);
+  const plus = getPlus()?.recordings;
+  const limit = allowance.data?.bytes ?? Infinity;
+  const size = chosen?.file.size ?? 0;
+  const fitsWithPlus = plus && size > limit && size <= plus.mb * 1024 ** 2;
   function submit(event: FormEvent) {
     event.preventDefault();
     if (chosen && !problem) send.mutate(chosen);
@@ -154,6 +163,9 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
         {problem && (
           <p className="notice" role="alert">
             {problem}
+            {fitsWithPlus && (
+              <Link to={PLUS_PATH}>Brainoid Plusなら{megabytesText(plus.mb)}まで</Link>
+            )}
           </p>
         )}
         <Notice error={choose.error ?? send.error} />
@@ -177,11 +189,15 @@ export function RecordingDialog({ slug, findNote, onStarted, onClose }: Recordin
 const SHORT = 'この長さの録音には、AIの残量が足りません。';
 
 /** 送ってから断られないように、先に確かめる。サーバーも、同じことを確かめる。 */
-function problemOf({ file, type }: Chosen, seconds: number, left = Infinity): string | null {
+function problemOf(
+  { file, type }: Chosen,
+  seconds: number,
+  { seconds: left, bytes: limit }: RecordingAllowance = { seconds: Infinity, bytes: Infinity },
+): string | null {
   if (!type) return '音声か動画のファイルを選択してください。';
   if (!file.size) return '空のファイルです。';
-  if (file.size > FILE_BYTES_MAX) {
-    return `ファイルが大きすぎます（${formatMegabytes(file.size)}）。${formatMegabytes(FILE_BYTES_MAX)}までです。`;
+  if (file.size > limit) {
+    return `ファイルが大きすぎます（${formatBytes(file.size)}）。${formatBytes(limit)}までです。`;
   }
   if (seconds > RECORDING_SECONDS_MAX) {
     return `録音が長すぎます。${formatLength(RECORDING_SECONDS_MAX)}までです。`;

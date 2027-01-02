@@ -96,8 +96,10 @@ variable "ai_balance" {
 variable "plus" {
   description = "有料プランのBrainoid Plus。書き方は terraform.tfvars.example"
   type = object({
-    storage_gb = optional(number, 30)
-    yen        = optional(number, 680)
+    storage_gb   = optional(number, 30)
+    history_days = optional(number, 365)
+    recording_mb = optional(number, 2048)
+    yen          = optional(number, 680)
   })
   default = null
 }

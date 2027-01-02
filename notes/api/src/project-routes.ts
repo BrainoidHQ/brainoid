@@ -76,6 +76,7 @@ import {
   publishNote,
   type RecordingDependencies,
   readCursor,
+  readVersionCursor,
   recordingAllowance,
   renameNote,
   requestCheck,
@@ -467,9 +468,11 @@ export function noteRoutes(
       await decideSuggestion(db, c.get('project'), c.get('user').id, noteId, suggestionId, accept);
       return c.body(null, 204);
     })
-    .get('/notes/:noteId/versions', limited.reading, rechecking, async (c) =>
-      c.json(await listVersions(db, c.get('project'), readId(c.req.param('noteId')))),
-    )
+    .get('/notes/:noteId/versions', limited.reading, rechecking, async (c) => {
+      const noteId = readId(c.req.param('noteId'));
+      const before = readVersionCursor(c.req.query('before'));
+      return c.json(await listVersions(db, asking.env, c.get('project'), noteId, before));
+    })
     .get('/notes/:noteId/versions/:versionId', limited.reading, rechecking, async (c) => {
       const noteId = readId(c.req.param('noteId'));
       const versionId = readId(c.req.param('versionId'));

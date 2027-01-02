@@ -15,7 +15,6 @@ import { formatFacts } from '@brainoid/notes-document';
 import { readDocument } from '@brainoid/notes-document/server';
 import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
@@ -30,6 +29,7 @@ import {
   manage,
   ok,
   type Person,
+  purge,
   queue,
   signToken,
   startApi,
@@ -349,7 +349,7 @@ describe('使った量の片付け', () => {
       );
     }
     await ok(call(carol, 'DELETE', '/account'));
-    await purgeExpired(database.db);
+    await purge();
     const left = async (query: string) => (await database.pool.query(query)).rows;
     const writing = () =>
       left(`select user_id = '${bobId}' as is_bob, bytes::int from daily_writing
@@ -362,7 +362,7 @@ describe('使った量の片付け', () => {
     ]);
     expect(await left(`select 1 from daily_writing where user_id = '${carolId}'`)).toEqual([]);
     await database.pool.query('update daily_writing set day = day - 1 where bytes = 1');
-    await purgeExpired(database.db);
+    await purge();
     expect(await writing()).toEqual([
       { is_bob: true, bytes: 1 },
       { is_bob: true, bytes: 30 },

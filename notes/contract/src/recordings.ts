@@ -1,4 +1,4 @@
-import { FILE_BYTES_MAX, type Upload } from '@brainoid/drive-contract';
+import type { Upload } from '@brainoid/drive-contract';
 import { z } from 'zod';
 import type { ReplyProblem } from './index.ts';
 
@@ -17,10 +17,8 @@ export const startRecordingSchema = z.strictObject({
   type: z
     .string()
     .regex(/^(?:audio|video)\/[\w.+-]{1,60}$/, '音声か動画のファイルを選択してください'),
-  size: z
-    .int()
-    .positive('空のファイルです')
-    .max(FILE_BYTES_MAX, 'ファイルが大きすぎます。200MBまでです'),
+  /** どこまで大きくてよいかは、人によって違うので、サーバーが確かめる（RecordingAllowance）。 */
+  size: z.int().positive('空のファイルです'),
   /** 画面が読んだ長さ。費用の枠を取るのに使い、文字にする前に、サーバーが測り直す。 */
   seconds: z.number().positive().max(RECORDING_SECONDS_MAX, '録音が長すぎます。4時間までです'),
   /** 会議が始まった日時。「来週の水曜」は、この日から数える。 */
@@ -127,7 +125,10 @@ export const answerQuestionSchema = z.strictObject({
 /** 話者の名前か、参加者なら '@ユーザー名'。 */
 export const nameSpeakerSchema = z.strictObject({ name: personNameSchema });
 
-/** いまのAIの残りで、あと何秒の録音から議事録を作れるか。 */
+/** どこまでの録音から、議事録を作れるか。 */
 export interface RecordingAllowance {
+  /** いまのAIの残りで、あと何秒か。 */
   seconds: number;
+  /** 1つのファイルの大きさ。 */
+  bytes: number;
 }

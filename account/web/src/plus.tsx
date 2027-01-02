@@ -1,16 +1,15 @@
 import type { Plus, PlusPayment } from '@brainoid/account-contract';
-import type { PublicConfig } from '@brainoid/shared-contract';
+import { daysText, type PlusOffer } from '@brainoid/shared-contract';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { formatDate, formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { PlusBenefits } from '@brainoid/shared-web/parts/plus-benefits.tsx';
 import { getPayments } from '@brainoid/shared-web/payments.ts';
 import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { useQuery } from '@tanstack/react-query';
 import { accountApi, plusKey } from './api.ts';
 import { useArrival } from './arrival.ts';
 import { PayButton, PaymentNote, type Returned } from './payments.tsx';
-
-type Offer = NonNullable<PublicConfig['plus']>;
 
 /** 会費のBrainoid Plus。いつまで使えるか、終わるとどうなるか。申し込みも解約も、ここから始める。 */
 export function PlusSection({ returned }: { returned: Returned }) {
@@ -38,27 +37,26 @@ export function PlusSection({ returned }: { returned: Returned }) {
   );
 }
 
-function Using({ plus, offer }: { plus: Plus; offer: Offer }) {
+function Using({ plus, offer }: { plus: Plus; offer: PlusOffer }) {
   const { mustAgree } = useMe();
   const { isActive, endsAt, payment, hasReceipts } = plus;
   const canPay = getPayments() !== null;
   return (
     <>
       {isActive ? (
-        <p>
-          {endsAt ? `${formatDay(endsAt)}まで利用できます。` : '利用中です。'}
-          画像や録音を合計{offer.gb}GBまで保存できます。
-        </p>
+        <p>{endsAt ? `${formatDay(endsAt)}まで利用できます。` : '利用中です。'}</p>
       ) : (
         <p>
-          月額{formatYen(offer.yen)}（税込）で、画像や録音の保存容量が{offer.freeGb}GBから{offer.gb}
-          GBに増えます。そのほかの機能は、無料プランでもすべて利用できます。
+          月額{formatYen(offer.yen)}
+          （税込）のプランです。利用できる量が次のように増えます。そのほかの機能は、無料プランでもすべて利用できます。
         </p>
       )}
+      <PlusBenefits />
       {isActive && endsAt && payment?.state !== 'failing' && (
         <p>
           利用期間が終了すると、自動で無料プランに戻ります。保存したファイルは消えませんが、
           {offer.freeGb}GBを超えている間は新しいファイルを追加できません。
+          {daysText(offer.freeHistoryDays)}より前の履歴は、終了から30日後に削除されます。
         </p>
       )}
       {payment && <Paying payment={payment} canPay={canPay} />}
@@ -76,11 +74,15 @@ function Using({ plus, offer }: { plus: Plus; offer: Offer }) {
 }
 
 /** 申し込む前に、いくらを、いつ、どう払い、どうやめるかを、すべて見せる。 */
-function Joining({ offer: { yen }, freeUntil }: { offer: Offer; freeUntil: string | null }) {
+function Joining({ offer: { yen }, freeUntil }: { offer: PlusOffer; freeUntil: string | null }) {
   const price = `${formatYen(yen)}（税込）`;
   return (
     <>
-      {freeUntil && <p>終了後も続けて利用する場合は、今のうちにカードで申し込めます。</p>}
+      <p>
+        {freeUntil
+          ? '終了後も続けて利用する場合は、今のうちにカードで申し込めます。'
+          : 'カードで申し込めます。お支払いと解約については、次のとおりです。'}
+      </p>
       <ul className="points">
         <li>
           {freeUntil

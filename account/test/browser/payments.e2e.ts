@@ -79,9 +79,8 @@ test('会費を申し込み、解約して、取り消す', async ({ browser }) 
   await entrance(page).click();
   await page.getByRole('link', { name: 'Brainoid Plusなら30GBまで' }).click();
   await expect(page).toHaveURL(`${PAGE}#plus`);
-  await expect(
-    page.getByText('月額680円（税込）で、画像や録音の保存容量が1GBから30GBに増えます'),
-  ).toBeVisible();
+  await expect(page.getByText('月額680円（税込）のプランです')).toBeVisible();
+  await expect(page.getByText('合計30GBまで保存できます（無料プランは1GB）')).toBeVisible();
   await expect(page.getByText('期間の途中で解約しても、返金はありません')).toBeVisible();
   await expect(page.getByRole('link', { name: '特定商取引法に基づく表記' }).first()).toBeVisible();
   await expectAccessible(page);
@@ -97,7 +96,7 @@ test('会費を申し込み、解約して、取り消す', async ({ browser }) 
   ).toBeVisible();
   await expect(page).toHaveURL(`${PAGE}#plus`);
   await expect(next(alice)).toBeVisible();
-  await expect(page.getByText('利用中です。画像や録音を合計30GBまで')).toBeVisible();
+  await expect(page.getByText('利用中です。')).toBeVisible();
   await expect(page.getByRole('button', { name: 'カードで申し込む' })).toHaveCount(0);
   await expectAccessible(page);
   await page.goto(DRIVE_URL);

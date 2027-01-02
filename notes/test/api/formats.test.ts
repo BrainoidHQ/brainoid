@@ -3,8 +3,8 @@ import {
   CLOSE,
   DOCUMENT_FORMAT,
   type NoteSummary,
-  type NoteVersion,
   type NoteVersionContent,
+  type NoteVersions,
   type ProjectSummary,
   type SearchPage,
 } from '@brainoid/notes-contract';
@@ -166,7 +166,7 @@ describe('前の形式で保存したノート', () => {
     await ok(call(alice, 'POST', `${root}/import`, { notes: [{ title: '本', markdown }] }));
     const [{ id } = {}] = await query<{ id: string }>(`select id from notes where title = '本'`);
     await query('update note_snapshots set state = $1 where note_id = $2', [Buffer.from([9]), id]);
-    const versions = await ok(call<NoteVersion[]>(alice, 'GET', `${root}/notes/${id}/versions`));
+    const { versions } = await ok(call<NoteVersions>(alice, 'GET', `${root}/notes/${id}/versions`));
     const version = await ok(
       call<NoteVersionContent>(alice, 'GET', `${root}/notes/${id}/versions/${versions[0]?.id}`),
     );

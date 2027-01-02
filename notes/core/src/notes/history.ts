@@ -1,8 +1,9 @@
-import { users } from '@brainoid/account-core';
+import { type PlusEnv, users } from '@brainoid/account-core';
 import type {
   NoteOrigin,
   NoteVersion,
   NoteVersionContent,
+  NoteVersions,
   ProjectSummary,
 } from '@brainoid/notes-contract';
 import { parseMarkdown } from '@brainoid/notes-document';
@@ -10,15 +11,17 @@ import { $setLines } from '@brainoid/notes-document/server';
 import { AI_NAME, WITHDRAWN_NAME } from '@brainoid/shared-contract';
 import type { Database, Queryable } from '@brainoid/shared-server';
 import { AppError } from '@brainoid/shared-server';
-import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import { historyDays } from '../plus.ts';
 import { noteNotFound } from '../projects/missing.ts';
 import { agentRuns, noteSnapshots, notes } from '../schema.ts';
 import { editNote } from './edit.ts';
 import { closeVersion, indexNote } from './indexing.ts';
 import { getNote, inProject } from './notes.ts';
 
-const VERSIONS = 200;
+/** 1度に返す数。 */
+const PAGE = 200;
 
 const columns = {
   id: noteSnapshots.id,
@@ -28,21 +31,42 @@ const columns = {
 };
 type Row = { id: string; savedAt: Date; userIds: string[]; withAi: boolean };
 
+/** 続きから読むときの、前に受け取った最後の版の場所。 */
+export function readVersionCursor(value: string | undefined): number | null {
+  if (!value) return null;
+  if (!/^\d{1,15}$/.test(value)) {
+    throw new AppError('bad_request', '続きの場所を読み取れません');
+  }
+  return Number(value);
+}
+
 export async function listVersions(
   db: Database,
+  env: PlusEnv,
   project: ProjectSummary,
   noteId: string,
-): Promise<NoteVersion[]> {
+  before: number | null,
+): Promise<NoteVersions> {
   await getNote(db, project, noteId);
   // いま書いたばかりの分も、先頭の版として見えるようにする。
-  await indexNote(db, noteId);
-  const rows = await db
-    .select(columns)
+  if (before === null) await indexNote(db, noteId);
+  const found = await db
+    .select({ ...columns, seq: noteSnapshots.seq })
     .from(noteSnapshots)
-    .where(eq(noteSnapshots.noteId, noteId))
+    .where(
+      and(
+        eq(noteSnapshots.noteId, noteId),
+        before === null ? undefined : lt(noteSnapshots.seq, before),
+      ),
+    )
     .orderBy(desc(noteSnapshots.seq))
-    .limit(VERSIONS);
-  return withNames(db, rows);
+    .limit(PAGE + 1);
+  const rows = found.slice(0, PAGE);
+  return {
+    versions: await withNames(db, rows),
+    next: found.length > PAGE ? (rows.at(-1)?.seq ?? null) : null,
+    days: await historyDays(db, env, project.id),
+  };
 }
 
 export async function getVersion(

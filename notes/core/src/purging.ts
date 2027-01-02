@@ -1,8 +1,10 @@
+import type { PlusEnv } from '@brainoid/account-core';
 import { removeFiles, removeProjectFiles, removeUnfinishedFiles } from '@brainoid/drive-core';
 import { PROJECT_RETENTION_DAYS } from '@brainoid/notes-contract';
 import type { Database } from '@brainoid/shared-server';
 import { and, desc, eq, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import { purgeConnected } from './outside/connecting.ts';
+import { isVersionOver } from './plus.ts';
 import {
   agentRuns,
   noteSnapshots,
@@ -16,8 +18,8 @@ import {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-/** 削除して30日たったノートとプロジェクト、古い版、使わないまま残ったものを消す。消した数を返す。 */
-export async function purgeNotes(db: Database, now: Date) {
+/** 削除して30日たったノートとプロジェクト、残す日数を過ぎた版、使わないまま残ったものを消す。消した数を返す。 */
+export async function purgeNotes(db: Database, env: PlusEnv, now: Date) {
   const limit = new Date(now.getTime() - PROJECT_RETENTION_DAYS * DAY);
   const count = async (query: PromiseLike<unknown[]>) => (await query).length;
 
@@ -107,15 +109,19 @@ export async function purgeNotes(db: Database, now: Date) {
       ),
     )
     .returning({ seq: noteUpdates.seq });
+  const isOld = sql`exists (select 1 from ${newest} where ${and(eq(newest.noteId, noteSnapshots.noteId), ne(newest.id, noteSnapshots.id))})`;
   const versions = await db
     .with(newest)
     .delete(noteSnapshots)
-    .where(
-      and(
-        lt(noteSnapshots.savedAt, limit),
-        sql`exists (select 1 from ${newest} where ${and(eq(newest.noteId, noteSnapshots.noteId), ne(newest.id, noteSnapshots.id))})`,
-      ),
-    )
+    .where(and(isVersionOver(db, env, now), isOld))
     .returning({ id: noteSnapshots.id });
+  // 長く残す版は、読むのに要る文字だけにする。stateは、今の本文を早く開くためだけのもの。
+  await db
+    .with(newest)
+    .update(noteSnapshots)
+    .set({ state: new Uint8Array() })
+    .where(
+      and(lt(noteSnapshots.savedAt, limit), sql`octet_length(${noteSnapshots.state}) > 0`, isOld),
+    );
   return { ...removed, versions: versions.length, updates: updates.length };
 }

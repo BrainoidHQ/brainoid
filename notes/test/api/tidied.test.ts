@@ -2,6 +2,7 @@ import type {
   CreatedInvite,
   NoteKind,
   NoteSummary,
+  NoteVersions,
   ProjectSummary,
   TidiedField,
 } from '@brainoid/notes-contract';
@@ -202,10 +203,10 @@ describe('書いたあとに整える', () => {
     expect(await ok(call(bob, 'GET', `${root}/class?title=本`))).toMatchObject({ title: '本' });
     // 費用は、書いた人ではなく、オンにした人から引く。
     expect(await runs()).toMatchObject([{ status: 'done', payer_id: aliceId, note_id: note.id }]);
-    const [version] = await ok(
-      call<{ names: string[] }[]>(bob, 'GET', `${root}/notes/${note.id}/versions`),
+    const { versions } = await ok(
+      call<NoteVersions>(bob, 'GET', `${root}/notes/${note.id}/versions`),
     );
-    expect(version?.names).toContain('AI');
+    expect(versions[0]?.names).toContain('AI');
   });
 
   it('同じノートは1時間に1回までで、文章が変わらなければ読ませ直さない', async () => {

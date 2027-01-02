@@ -1,7 +1,7 @@
 import type { StorageUse } from '@brainoid/drive-contract';
 import { PLUS_PATH } from '@brainoid/shared-web/links.ts';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
-import { formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
+import { formatBytes } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { accountUrl } from '@brainoid/shared-web/urls.ts';
@@ -42,9 +42,6 @@ export function StorageBar() {
 }
 
 const GB = 1024 ** 3;
-const gigabytes = new Intl.NumberFormat('ja-JP', { maximumFractionDigits: 1 });
-export const formatBytes = (bytes: number) =>
-  bytes >= GB ? `${gigabytes.format(bytes / GB)}GB` : formatMegabytes(bytes);
 
 /** 自分が入れたものだけを、完全に消す。 */
 export function EmptyTrash() {

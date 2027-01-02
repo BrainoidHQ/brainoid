@@ -5,7 +5,13 @@ export { CatchingUp } from './catching-up.ts';
 export { findClass, suggestProperties } from './classes.ts';
 export { appendUpdate, isOpenableBy, loadDocument, updatesAfter } from './content.ts';
 export { listEmptyProperties, readNoteFacts } from './filling.ts';
-export { getOrigin, getVersion, listVersions, restoreVersion } from './history.ts';
+export {
+  getOrigin,
+  getVersion,
+  listVersions,
+  readVersionCursor,
+  restoreVersion,
+} from './history.ts';
 export { findUnsearchable, indexNote, indexOwnEdits } from './indexing.ts';
 export { changeKind } from './kinds.ts';
 export {

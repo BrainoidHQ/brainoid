@@ -1,7 +1,10 @@
 import type { NoteOrigin, ProjectSummary } from '@brainoid/notes-contract';
-import { formatDay, formatTime } from '@brainoid/shared-web/parts/format.ts';
+import { daysText } from '@brainoid/shared-contract';
+import { PLUS_PATH } from '@brainoid/shared-web/links.ts';
+import { formatDay, formatPastTime } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.ts';
@@ -13,7 +16,7 @@ export function HistoryRoute() {
   return <InProject>{(project) => <History project={project} />}</InProject>;
 }
 
-function History({ project: { slug, name } }: { project: ProjectSummary }) {
+function History({ project: { slug, name, role } }: { project: ProjectSummary }) {
   const { noteId = '' } = useParams();
   const navigate = useNavigate();
   const [chosen, setChosen] = useState<string | null>(null);
@@ -23,16 +26,20 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
     queryFn: () => api.getNote(slug, noteId),
     staleTime: 0,
   });
-  const versions = useQuery({
+  const pages = useInfiniteQuery({
     queryKey,
-    queryFn: () => api.listVersions(slug, noteId),
+    queryFn: ({ pageParam }) => api.listVersions(slug, noteId, pageParam),
+    initialPageParam: null as number | null,
+    getNextPageParam: ({ next }) => next,
     staleTime: 0,
   });
+  const versions = pages.data?.pages.flatMap((page) => page.versions);
+  const days = pages.data?.pages[0]?.days;
   const origin = useQuery({
     queryKey: ['projects', slug, 'origin', noteId],
     queryFn: () => api.getOrigin(slug, noteId),
   });
-  const versionId = chosen ?? versions.data?.[0]?.id;
+  const versionId = chosen ?? versions?.[0]?.id;
   const version = useQuery({
     queryKey: [...queryKey, versionId],
     queryFn: () => api.getVersion(slug, noteId, versionId ?? ''),
@@ -43,7 +50,8 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
     onSuccess: () => navigate(notePath(slug, note.data?.title ?? '')),
   });
   if (!note.data) return <Notice error={note.error} />;
-  const isLatest = versionId === versions.data?.[0]?.id;
+  const isLatest = versionId === versions?.[0]?.id;
+  const plus = getPlus();
 
   return (
     <>
@@ -55,22 +63,41 @@ function History({ project: { slug, name } }: { project: ProjectSummary }) {
         <Link to={notePath(slug, note.data.title)}>{note.data.title}</Link>の履歴
       </h1>
       {origin.data && <p className="aside">{describeOrigin(origin.data)}</p>}
-      <Notice error={versions.error ?? version.error ?? restore.error} />
-      {versions.data?.length === 0 && <p>まだ何も書かれていません。</p>}
+      {days !== undefined && (
+        <p className="aside">
+          以前の版の保存期間は{daysText(days)}です。
+          {plus && role === 'owner' && days < plus.historyDays && (
+            <Link to={PLUS_PATH}>Brainoid Plusなら{daysText(plus.historyDays)}</Link>
+          )}
+        </p>
+      )}
+      <Notice error={pages.error ?? version.error ?? restore.error} />
+      {versions?.length === 0 && <p>まだ何も書かれていません。</p>}
       <div className="history">
         <ul className="versions">
-          {versions.data?.map((each, order) => (
+          {versions?.map((each, order) => (
             <li key={each.id}>
               <button
                 type="button"
                 aria-pressed={each.id === versionId}
                 onClick={() => setChosen(each.id)}
               >
-                {order === 0 ? '今の本文' : formatTime(each.savedAt)}
+                {order === 0 ? '今の本文' : formatPastTime(each.savedAt)}
                 <small>{each.names.join('、') || '自動の書き換え'}</small>
               </button>
             </li>
           ))}
+          {pages.hasNextPage && (
+            <li>
+              <button
+                type="button"
+                disabled={pages.isFetchingNextPage}
+                onClick={() => pages.fetchNextPage()}
+              >
+                以前の版も見る
+              </button>
+            </li>
+          )}
         </ul>
         {version.data && (
           <section aria-label="この版の本文">

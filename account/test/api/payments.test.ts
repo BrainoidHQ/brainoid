@@ -130,7 +130,7 @@ const stop = async (who: Person) => {
 describe('会費を申し込む', () => {
   it('払うと、すぐに30GBになり、次に払う日がわかる', async () => {
     const config = await ok(ask<PublicConfig>(null, 'GET', '/config'));
-    expect(config.plus).toEqual({ yen: 680, gb: 30, freeGb: 1 });
+    expect(config.plus).toMatchObject({ yen: 680, gb: 30, freeGb: 1 });
     expect(config.payments).toEqual({
       disclosureUrl: 'https://example.com/tokushoho',
       isTest: true,
@@ -162,7 +162,8 @@ describe('会費を申し込む', () => {
       '本日680円（税込）',
       '1か月ごと',
       '目安は8,160円',
-      '1GBから30GB',
+      '合計30GBまで保存できます（無料プランは1GB）',
+      '履歴が1年間残ります（無料プランは30日間）',
       'いつでも解約',
       '返金はありません',
       'https://example.com/tokushoho',

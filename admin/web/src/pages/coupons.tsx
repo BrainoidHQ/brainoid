@@ -10,18 +10,16 @@ import {
 import { formatDate, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { FreshLink } from '@brainoid/shared-web/parts/fresh-link.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
-import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router';
-import { adminApi } from '../api.ts';
+import { adminApi, type Given } from '../api.ts';
 
 const queryKey = ['coupons'];
 
 /** AIの残高や、Plusの無料期間をもらえるクーポンを作り、だれに渡したかを見返す。 */
-export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
-  const plus = getPlus();
+export function CouponsPage({ usesBalance, hasPlus }: Given) {
   const queries = useQueryClient();
   const coupons = useQuery({ queryKey, queryFn: adminApi.listCoupons });
   const refresh = () => queries.invalidateQueries({ queryKey });
@@ -57,10 +55,10 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
         {COUPON_VALID_DAYS}日間です。
       </p>
       {usesBalance && <p>受け取ったAIの残高は、{GIVEN_MONTHS}か月間利用できます。</p>}
-      {plus && (
+      {hasPlus && (
         <p>
-          Brainoid Plusの期間中は、画像や録音を{plus.gb}
-          GBまで保存できます。期間が終わると自動で無料プランに戻り、料金はかかりません。
+          Plusのクーポンを受け取った人は、選んだ期間だけBrainoid
+          Plusを利用できます。期間が終わると自動で無料プランに戻り、料金はかかりません。
         </p>
       )}
       <form className="fields" onSubmit={submit}>
@@ -74,7 +72,7 @@ export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
           />
           <small id="memo-help">受け取る人には表示されません。</small>
         </label>
-        {plus && (
+        {hasPlus && (
           <label>
             Plusの期間（1人あたり）
             <select name="months" defaultValue={usesBalance ? 0 : PLUS_MONTHS[0]}>

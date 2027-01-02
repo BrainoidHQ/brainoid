@@ -2,8 +2,8 @@ import { GIVEN_MONTHS } from '@brainoid/account-contract';
 import { describePerson, SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
 import { formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { PlusBenefits } from '@brainoid/shared-web/parts/plus-benefits.tsx';
 import { AgreementNote } from '@brainoid/shared-web/parts/terms-links.tsx';
-import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -43,12 +43,14 @@ export function CouponPage() {
         <title>クーポン | Brainoid Account</title>
         <h1>{added.filter(Boolean).join('、')}追加されました</h1>
         {months > 0 && (
-          <p>
-            {plus.endsAt && `Brainoid Plusは${formatDay(plus.endsAt)}まで利用できます。`}
-            {plus.payment?.state === 'renewing' &&
-              `次回の引き落とし日は${formatDay(plus.payment.at)}になりました。それまで料金はかかりません。`}
-            画像や録音を{getPlus()?.gb}GBまで保存できます。
-          </p>
+          <>
+            <p>
+              {plus.endsAt && `Brainoid Plusは${formatDay(plus.endsAt)}まで利用できます。`}
+              {plus.payment?.state === 'renewing' &&
+                `次回の引き落とし日は${formatDay(plus.payment.at)}になりました。それまで料金はかかりません。`}
+            </p>
+            <PlusBenefits />
+          </>
         )}
         {yen > 0 && (
           <p>
@@ -96,11 +98,14 @@ export function CouponPage() {
         Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は不要です。クーポンの分を使い切っても、料金が発生することはありません。
       </p>
       {months > 0 && (
-        <p>
-          Brainoid Plusの期間中は、画像や録音を{getPlus()?.gb}
-          GBまで保存できます。すでに利用中の場合は、利用期間が{months}
-          か月延長されます。カードで支払っている場合は、次回の引き落とし日も同じ期間だけ先に延びます。
-        </p>
+        <>
+          <p>Brainoid Plusの期間中は、利用できる量が次のように増えます。</p>
+          <PlusBenefits />
+          <p>
+            すでに利用中の場合は、利用期間が{months}
+            か月延長されます。カードで支払っている場合は、次回の引き落とし日も同じ期間だけ先に延びます。
+          </p>
+        </>
       )}
       <p>有効期限は{formatDay(expiresAt)}です。</p>
       {person ? (

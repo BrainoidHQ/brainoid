@@ -164,12 +164,23 @@ export const balanceShape = {
 };
 export type BalanceEnv = z.infer<z.ZodObject<typeof balanceShape>>;
 
-/** 1人の容量の枠と、それを広げるBrainoid Plus。 */
+// 削除したノートを戻せる日数（30日）より短いと、戻したノートの履歴が欠ける。
+const historyDays = z.coerce.number().int().min(30);
+const recordingMb = z.coerce.number().int().positive();
+
+/** 1人が使える量の枠と、それを広げるBrainoid Plus。料金と一緒に決めるので、製品のものもここに置く。 */
 export const plusShape = {
   /** 1人が入れておける、画像と録音を合わせた大きさ（GB）。 */
   STORAGE_GB_PER_PERSON: z.coerce.number().positive().default(1),
   /** 会費のBrainoid Plusの人が、入れておける大きさ（GB）。空なら、このサーバーにPlusはなく、画面に何も出ない。 */
   STORAGE_GB_WITH_PLUS: optional(z.coerce.number().positive()),
+  /** ノートの前の版を残す日数。 */
+  HISTORY_DAYS: historyDays.default(30),
+  /** 持ち主がPlusの人なら、残す日数。 */
+  HISTORY_DAYS_WITH_PLUS: historyDays.default(365),
+  /** 議事録にする録音や動画の、1つの大きさ（MB）。途中で切れると初めから送り直すので、大きくしすぎない。 */
+  RECORDING_MB: recordingMb.default(200),
+  RECORDING_MB_WITH_PLUS: recordingMb.default(2048),
   /** Brainoid Plusの、1か月の会費（税込）。変えると、そのあとに申し込んだ人から変わる。 */
   PLUS_YEN: z.coerce.number().int().min(50).default(680),
 };

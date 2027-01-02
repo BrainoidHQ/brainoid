@@ -13,6 +13,7 @@ import {
   type Cashier,
   createCoupon,
   hasBalance,
+  hasPlusPlan,
   type Identity,
   listCoupons,
   previewCoupon,
@@ -89,7 +90,7 @@ export async function makeCoupon(
   if (input.yen && !hasBalance(policyOf(env))) {
     throw new AppError('bad_request', 'このサーバーではAIの残高を使わないため、付与できません');
   }
-  if (input.months && env.STORAGE_GB_WITH_PLUS === undefined) {
+  if (input.months && !hasPlusPlan(env)) {
     throw new AppError('bad_request', 'このサーバーにはBrainoid Plusがないため、付与できません');
   }
   return { ...(await createCoupon(db, userId, input)), usedBy: [] };

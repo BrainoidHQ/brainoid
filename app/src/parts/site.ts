@@ -77,6 +77,8 @@ export function createApp({
   const entrance = createEntrance({ db, env, limits, stopWork, pausesFreshMs });
   const { places, limited, unlessPaused } = entrance;
   const { visiting } = limited;
+  const recordings = enqueue !== null && files?.drive.holds('recordings') === true;
+  const plus = plusOffer(env, recordings);
   const headersOf: Record<Product, MiddlewareHandler> = {
     account: protectPage(env, allowedAtAccount(env)),
     notes: protectPage(env, allowedAtNotes(env, files?.origin ?? null)),
@@ -123,7 +125,7 @@ export function createApp({
       urls: urlsOf(env),
       syncUrl: env.SYNC_URL,
       ai: enqueue !== null,
-      recordings: enqueue !== null && files?.drive.holds('recordings') === true,
+      recordings,
       images: files?.drive.holds('images') === true,
       tidying: canTidy(env, enqueue),
       inviteOnly: env.SIGNUP_MODE === 'invite',
@@ -131,7 +133,7 @@ export function createApp({
       terms: current,
       nextTerms: next,
       usesBalance: enqueue !== null && hasBalance(policyOf(env)),
-      plus: plusOffer(env),
+      plus,
       payments: describePayments(env),
       version: env.APP_VERSION,
     } satisfies PublicConfig);
@@ -139,7 +141,7 @@ export function createApp({
 
   api.route(
     '/',
-    accountRoutes({ db, env, verify, ...(findClient ? { findClient } : {}), ...entrance }),
+    accountRoutes({ db, env, plus, verify, ...(findClient ? { findClient } : {}), ...entrance }),
   );
   api.route('/files', driveRoutes({ db, files, ...entrance }));
   api.route('/', notesRoutes({ db, env, enqueue, files, ...entrance }));

@@ -9,7 +9,6 @@ import {
 } from '@brainoid/notes-contract';
 import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -19,6 +18,7 @@ import {
   expectError,
   ok,
   type Person,
+  purge,
   useApi,
 } from '../../../app/test/setup.ts';
 import { GUIDE_TITLE, guideText } from '../../core/src/projects/guide.ts';
@@ -324,7 +324,7 @@ describe('削除と復元', () => {
       "update projects set deleted_at = now() - interval '31 days' where slug = $1",
       [old.slug],
     );
-    expect(await purgeExpired(database.db)).toMatchObject({ projects: 1, invites: 0 });
+    expect(await purge()).toMatchObject({ projects: 1, invites: 0 });
     expect((await list(alice)).map((project) => project.slug)).toEqual([recent.slug, 'alive']);
     // 完全に消えたら、URLの名前も空く。元に戻せる間は、空かない。
     expect((await create('Old')).slug).toBe('old');

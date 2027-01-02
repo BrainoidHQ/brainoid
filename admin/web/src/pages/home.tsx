@@ -1,13 +1,12 @@
 import { formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
-import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
-import { adminApi } from '../api.ts';
+import { adminApi, type Given } from '../api.ts';
 import { COUPONS_PATH, EMERGENCY_PATH, PEOPLE_PATH, PUBLICATIONS_PATH } from '../links.ts';
 
 /** 管理画面の入口。製品ごとに分けて並べる。製品が増えたら、ここに足す。 */
-export function HomePage({ usesBalance }: { usesBalance: boolean }) {
+export function HomePage({ usesBalance, hasPlus }: Given) {
   return (
     <>
       <title>Brainoid Admin</title>
@@ -25,7 +24,7 @@ export function HomePage({ usesBalance }: { usesBalance: boolean }) {
           利用の多い人を確認し、利用を停止できます。
           <Link to={PEOPLE_PATH}>利用者を開く</Link>
         </p>
-        {(usesBalance || getPlus()) && (
+        {(usesBalance || hasPlus) && (
           <p>
             AIの残高やBrainoid Plusの無料期間を付与するクーポンを作成できます。
             <Link to={COUPONS_PATH}>クーポンを開く</Link>

@@ -14,10 +14,16 @@ locals {
     IMAGES_BUCKET     = module.drive.images_bucket
     RECORDINGS_BUCKET = module.drive.recordings_bucket
   }
-  # 1人ごとの広さと、会費のBrainoid Plus。管理画面も、Notesと同じ値で、クーポンの説明を出す。
-  plus_env = merge({ STORAGE_GB_PER_PERSON = tostring(var.storage_gb_per_person) }, var.plus == null ? {} : {
-    STORAGE_GB_WITH_PLUS = tostring(var.plus.storage_gb)
-    PLUS_YEN             = tostring(var.plus.yen)
+  # 1人ごとに使える量と、会費のBrainoid Plus。管理画面は、Plusのクーポンを作れるかを、これで決める。
+  plus_env = merge({
+    STORAGE_GB_PER_PERSON = tostring(var.storage_gb_per_person)
+    HISTORY_DAYS          = tostring(var.history_days)
+    RECORDING_MB          = tostring(var.recording_mb)
+    }, var.plus == null ? {} : {
+    STORAGE_GB_WITH_PLUS   = tostring(var.plus.storage_gb)
+    HISTORY_DAYS_WITH_PLUS = tostring(var.plus.history_days)
+    RECORDING_MB_WITH_PLUS = tostring(var.plus.recording_mb)
+    PLUS_YEN               = tostring(var.plus.yen)
   })
   payment_env = var.payments == null ? {} : {
     STRIPE_PORTAL  = var.payments.portal

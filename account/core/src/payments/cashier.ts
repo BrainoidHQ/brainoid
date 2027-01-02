@@ -1,6 +1,6 @@
-import type { PublicConfig } from '@brainoid/shared-contract';
+import { type PlusOffer, type PublicConfig, plusBenefits } from '@brainoid/shared-contract';
 import { AppError, log } from '@brainoid/shared-server';
-import type { AddressEnv, PaymentEnv, PlusEnv } from '../env.ts';
+import type { AddressEnv, PaymentEnv } from '../env.ts';
 import {
   type Card,
   type Cashier,
@@ -29,7 +29,7 @@ export const connectCashier = ({
     : null;
 
 /** カードで払ってもらうのに要るもの。設定がなければnullで、申し込みも入金もできない。 */
-export function connectCard(env: PaymentEnv & PlusEnv & AddressEnv): Card | null {
+export function connectCard(env: PaymentEnv & AddressEnv, plus: PlusOffer | null): Card | null {
   const cashier = connectCashier(env);
   const { STRIPE_WEBHOOK_SECRET: webhookSecret, STRIPE_PORTAL: portal, DISCLOSURE_URL } = env;
   if (!cashier || !webhookSecret || !portal) return null;
@@ -37,7 +37,7 @@ export function connectCard(env: PaymentEnv & PlusEnv & AddressEnv): Card | null
     ...cashier,
     webhookSecret,
     portal,
-    plus: plusOffer(env),
+    plus: plus && { yen: plus.yen, benefits: plusBenefits(plus) },
     disclosureUrl: DISCLOSURE_URL ?? null,
   };
 }
@@ -53,9 +53,3 @@ export const describePayments = (env: PaymentEnv): PublicConfig['payments'] =>
 
 export const paymentFailed = ({ reason, message }: PaymentError) =>
   new AppError(reason === 'refused' ? 'bad_request' : 'payment_unavailable', message);
-
-/** 画面で、Plusの説明に使う、会費と大きさ。 */
-export const plusOffer = (env: PlusEnv): PublicConfig['plus'] =>
-  env.STORAGE_GB_WITH_PLUS === undefined
-    ? null
-    : { yen: env.PLUS_YEN, gb: env.STORAGE_GB_WITH_PLUS, freeGb: env.STORAGE_GB_PER_PERSON };

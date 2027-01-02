@@ -5,7 +5,6 @@ export {
   connectCashier,
   describePayments,
   paymentFailed,
-  plusOffer,
 } from './cashier.ts';
 export {
   catchUp,

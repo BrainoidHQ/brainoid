@@ -89,9 +89,12 @@ test('使い始めたあとに、もらったコードを打ち込んで、Brain
 
   await alice.goto(`${ACCOUNT_URL}/account`);
   const plus = alice.locator('section').filter({ hasText: 'Brainoid Plus' });
-  await expect(plus).toContainText(
-    '月額680円（税込）で、画像や録音の保存容量が1GBから30GBに増えます',
-  );
+  await expect(plus).toContainText('月額680円（税込）のプランです');
+  await expect(plus.getByRole('listitem').filter({ hasText: '無料プランは' })).toHaveText([
+    '画像や録音を合計30GBまで保存できます（無料プランは1GB）',
+    '自分のプロジェクトのノートの履歴が1年間残ります（無料プランは30日間）',
+    '1件2GBまでの録音や動画から議事録を作成できます（無料プランは200MB）',
+  ]);
   await expectAccessible(alice);
   await alice.getByLabel('クーポンコード').fill(`${code.slice(0, -1)}`);
   await alice.getByRole('button', { name: '内容を確認' }).click();
@@ -110,7 +113,7 @@ test('使い始めたあとに、もらったコードを打ち込んで、Brain
   await expectAccessible(alice);
 
   await alice.goto(`${ACCOUNT_URL}/account#plus`);
-  await expect(plus).toContainText(/\d{4}年\d+月\d+日まで利用できます。画像や録音を合計30GBまで/);
+  await expect(plus).toContainText(/\d{4}年\d+月\d+日まで利用できます。/);
   await expectAccessible(alice);
   await alice.goto(`${ADMIN_URL}/people`);
   await expect(alice.getByRole('listitem').filter({ hasText: 'alice' })).toContainText(

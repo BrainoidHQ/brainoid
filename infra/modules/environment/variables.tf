@@ -334,17 +334,50 @@ variable "storage_gb_per_person" {
   }
 }
 
+variable "history_days" {
+  description = "ノートの以前の版を残す日数。削除したノートを戻せる日数（30日）より短くはできない"
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.history_days >= 30 && floor(var.history_days) == var.history_days
+    error_message = "history_days は、30以上の整数にしてください。"
+  }
+}
+
+variable "recording_mb" {
+  description = "議事録を作成できる録音や動画の、1ファイルの大きさ（MB）"
+  type        = number
+  default     = 200
+
+  validation {
+    condition     = var.recording_mb > 0 && floor(var.recording_mb) == var.recording_mb
+    error_message = "recording_mb は、1以上の整数にしてください。"
+  }
+}
+
 variable "plus" {
   description = <<-EOT
-    有料プランのBrainoid Plus。保存できる容量が増える。nullなら、利用者の画面にも管理画面にも表示しない
+    有料プランのBrainoid Plus。利用できる量が増える。nullなら、利用者の画面にも管理画面にも表示しない
     storage_gb：Brainoid Plusの人が保存できる、画像と録音の合計容量（GB）
+    history_days：プロジェクトの持ち主がBrainoid Plusの人なら、ノートの以前の版を残す日数
+    recording_mb：Brainoid Plusの人が議事録を作成できる、録音や動画の1ファイルの大きさ（MB）
     yen：月額料金（円、税込）。変更しても、すでに契約している人の料金は変わらない
   EOT
   type = object({
-    storage_gb = optional(number, 30)
-    yen        = optional(number, 680)
+    storage_gb   = optional(number, 30)
+    history_days = optional(number, 365)
+    recording_mb = optional(number, 2048)
+    yen          = optional(number, 680)
   })
   default = null
+  validation {
+    condition = var.plus == null || try(
+      var.plus.history_days >= var.history_days && floor(var.plus.history_days) == var.plus.history_days &&
+      var.plus.recording_mb >= var.recording_mb && floor(var.plus.recording_mb) == var.plus.recording_mb, false
+    )
+    error_message = "plusのhistory_daysとrecording_mbは、無料プランの値（history_days、recording_mb）以上の整数にしてください。"
+  }
   validation {
     condition = var.plus == null || try(
       var.plus.storage_gb > var.storage_gb_per_person && var.plus.yen >= 50 && floor(var.plus.yen) == var.plus.yen, false

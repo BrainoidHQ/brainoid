@@ -103,7 +103,7 @@ describe('管理画面を使える人', () => {
       urls: URLS,
       contactEmail: null,
       usesBalance: true,
-      plus: { yen: 680, gb: 30, freeGb: 1 },
+      hasPlus: true,
     });
     await expectError(manage('GET', '/new'), 404, 'not_found');
   });

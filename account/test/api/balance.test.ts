@@ -16,7 +16,6 @@ import { giveUpAbandoned } from '@brainoid/notes-core';
 import type { Me } from '@brainoid/shared-contract';
 import { log } from '@brainoid/shared-server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
@@ -32,6 +31,7 @@ import {
   leave,
   ok,
   type Person,
+  purge,
   queue,
   spend,
   startApi,
@@ -339,14 +339,14 @@ describe('取り置きと精算', () => {
     const alarms = vi.spyOn(log, 'error').mockClear();
     await give(aliceId, 2_000);
     await finish((await start()).key, 123_456);
-    await purgeExpired(database.db);
+    await purge();
     expect(alarms).not.toHaveBeenCalled();
 
     await database.pool.query(
       'update account.credits set remaining = amount where person_id = $1',
       [aliceId],
     );
-    await purgeExpired(database.db);
+    await purge();
     expect(alarms).toHaveBeenCalledExactlyOnceWith(
       { alarm: 'balance', mismatches: 1 },
       expect.stringContaining('1件'),

@@ -1,6 +1,11 @@
 import type { StoredFileDetail } from '@brainoid/drive-contract';
 import { projectPath } from '@brainoid/shared-web/links.ts';
-import { formatDate, formatDay, formatLength } from '@brainoid/shared-web/parts/format.ts';
+import {
+  formatBytes,
+  formatDate,
+  formatDay,
+  formatLength,
+} from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useQuery } from '@tanstack/react-query';
@@ -8,7 +13,6 @@ import { type ReactNode, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router';
 import { driveApi, filesKey } from './api.ts';
 import { MoveButton } from './moving.tsx';
-import { formatBytes } from './storage.tsx';
 
 /** 1つのファイル。大きく見て、どのノートにつながっているかをたどる。 */
 export function FilePage() {

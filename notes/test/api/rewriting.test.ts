@@ -12,7 +12,6 @@ import { readDocument } from '@brainoid/notes-document/server';
 import { createStandIn } from '@brainoid/notes-worker';
 import type { Me } from '@brainoid/shared-contract';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import { scripted } from '../../../app/test/ai-tools.ts';
 import {
   alice,
@@ -26,6 +25,7 @@ import {
   leave,
   ok,
   type Person,
+  purge,
   queue,
   useApi,
 } from '../../../app/test/setup.ts';
@@ -204,8 +204,8 @@ describe('変更案の扱い', () => {
   it('決めないまま残った案は、1日で消す', async () => {
     await rewrite(scripted(['案']));
     const hoursLater = (hours: number) => new Date(Date.now() + hours * 60 * 60 * 1000);
-    expect(await purgeExpired(database.db, hoursLater(23))).toMatchObject({ rewrites: 0 });
-    expect(await purgeExpired(database.db, hoursLater(25))).toMatchObject({ rewrites: 1 });
+    expect(await purge(hoursLater(23))).toMatchObject({ rewrites: 0 });
+    expect(await purge(hoursLater(25))).toMatchObject({ rewrites: 1 });
     expect(await kept()).toBe(0);
   });
 

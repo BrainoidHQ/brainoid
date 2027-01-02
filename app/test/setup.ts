@@ -34,6 +34,7 @@ import { afterAll, beforeAll, beforeEach, expect } from 'vitest';
 import { IAP_HEADER, IAP_ISSUER } from '../../admin/api/src/iap.ts';
 import { parseServerEnv, type ServerEnv } from '../src/parts/env.ts';
 import { runMigrations } from '../src/parts/migrations.ts';
+import { purgeExpired } from '../src/parts/purging.ts';
 import { createApp } from '../src/parts/site.ts';
 import { driveSettings } from '../src/parts/storage.ts';
 
@@ -250,7 +251,7 @@ export let folder: string;
 export const descriptions = new Map<string, unknown>();
 const findClient = createClientFinder(async ({ href }) => descriptions.get(href));
 /** APIと同じ設定。時刻の見回りや、AIのサーバーを、試験から直接動かすときに使う。 */
-export let asking: AskingDependencies;
+export let asking: AskingDependencies & { env: ServerEnv };
 
 export function useApi(): void {
   beforeAll(async () => {
@@ -301,13 +302,16 @@ export const startApi = (limits: Partial<Limits>, env: Partial<ServerEnv> = {}) 
   withLogins(
     createApp({
       ...asking,
-      env: { ...(asking.env as ServerEnv), ...env },
+      env: { ...asking.env, ...env },
       verify,
       findClient,
       limits: { ...NO_LIMITS, ...limits },
       pausesFreshMs: 0,
     }),
   );
+
+/** 1日1回の片付けを、この時刻に動かす。 */
+export const purge = (now?: Date) => purgeExpired(database.db, asking.env, now);
 
 export interface Reply<T> {
   status: number;

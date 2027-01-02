@@ -1,5 +1,5 @@
 import { PLUS_MONTHS_MAX, type Plus } from '@brainoid/account-contract';
-import { and, eq, gt, inArray, or, type SQL, sql } from 'drizzle-orm';
+import { and, type Column, eq, exists, gt, inArray, or, type SQL, sql } from 'drizzle-orm';
 import { accounts } from '../balance/schema.ts';
 import type { Queryable } from '../database.ts';
 import { cards } from '../payments/schema.ts';
@@ -63,6 +63,21 @@ export async function hasPlus(db: Queryable, personId: string): Promise<boolean>
     .where(and(eq(accounts.personId, personId), isActive));
   return rows.length > 0;
 }
+
+/** この列の人が、この日時よりあとに、Plusを使えていたか。製品が、何人もの分を1回で調べるのに使う。 */
+export const hadPlus = (db: Queryable, personId: Column, since: Date): SQL =>
+  exists(
+    db
+      .select({ personId: accounts.personId })
+      .from(accounts)
+      .leftJoin(cards, eq(cards.personId, accounts.personId))
+      .where(
+        and(
+          eq(accounts.personId, personId),
+          or(gt(accounts.plusUntil, since), gt(cards.usableUntil, since)),
+        ),
+      ),
+  );
 
 /**
  * 無料の期間をnか月足す。使っている途中なら、いまの終わりから延ばす。

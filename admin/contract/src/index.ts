@@ -5,7 +5,10 @@ import { z } from 'zod';
 /** 管理画面だけの、APIと画面の約束。見せるものの形は、持ち主の製品の約束にある。 */
 
 /** 管理画面が、起動したときに受け取るもの。 */
-export type AdminConfig = Pick<PublicConfig, 'urls' | 'contactEmail' | 'usesBalance' | 'plus'>;
+export interface AdminConfig extends Pick<PublicConfig, 'urls' | 'contactEmail' | 'usesBalance'> {
+  /** Brainoid Plusがあるか。 */
+  hasPlus: boolean;
+}
 
 export const findPeopleSchema = z.strictObject({
   view: z.enum(PEOPLE_VIEWS),

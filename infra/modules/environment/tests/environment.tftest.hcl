@@ -520,7 +520,7 @@ run "plus_and_payments_are_off" {
   assert {
     condition = !anytrue(flatten([
       for names in [google_cloud_run_v2_service.app.template[0].containers[0].env[*].name, keys(module.admin.env), keys(module.admin.secrets)] : [
-        for name in names : startswith(name, "STRIPE_") || contains(["STORAGE_GB_WITH_PLUS", "PLUS_YEN"], name)
+        for name in names : startswith(name, "STRIPE_") || endswith(name, "_WITH_PLUS") || name == "PLUS_YEN"
       ]
     ]))
     error_message = "書かなければ、Brainoid Plusも、カードでの支払いも出ないこと"
@@ -543,6 +543,43 @@ run "plus_is_passed" {
     ])
     error_message = "会費と広さが、Notesと管理画面に、同じ値で渡ること"
   }
+}
+
+run "history_and_recordings_are_passed" {
+  command = plan
+
+  variables {
+    recording_mb = 300
+    plus         = { history_days = 730 }
+  }
+
+  assert {
+    condition = alltrue([
+      for template in [
+        google_cloud_run_v2_service.app.template[0],
+        google_cloud_run_v2_job.jobs["purge"].template[0].template[0],
+        ] : {
+        for env in template.containers[0].env : env.name => env.value
+        if startswith(env.name, "HISTORY_") || startswith(env.name, "RECORDING_")
+        } == {
+        HISTORY_DAYS           = "30"
+        HISTORY_DAYS_WITH_PLUS = "730"
+        RECORDING_MB           = "300"
+        RECORDING_MB_WITH_PLUS = "2048"
+      }
+    ])
+    error_message = "履歴の日数と録音の大きさが、画面のサーバーと、古い版を消すジョブに、同じ値で渡ること"
+  }
+}
+
+run "history_is_longer" {
+  command = plan
+
+  variables {
+    plus = { history_days = 10 }
+  }
+
+  expect_failures = [var.plus]
 }
 
 run "plus_is_larger" {

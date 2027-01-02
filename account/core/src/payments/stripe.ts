@@ -26,8 +26,8 @@ export interface Card extends Cashier {
   webhookSecret: string;
   /** 解約やカードの変更の画面の設定。 */
   portal: string;
-  /** 会費と、広くなる前とあとの大きさ（GB）。Plusのないサーバーならnull。 */
-  plus: { yen: number; gb: number; freeGb: number } | null;
+  /** 会費（円、税込み）と、何が増えるか。Plusのないサーバーならnull。 */
+  plus: { yen: number; benefits: string[] } | null;
   /** 特定商取引法に基づく表記。 */
   disclosureUrl: string | null;
 }

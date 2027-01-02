@@ -451,18 +451,20 @@ People who do not accept can still open the project settings and their account p
 
 ## Offer Brainoid Plus
 
-[Brainoid Plus](administration.md#brainoid-plus) is a monthly plan with more space for images and recordings. This is optional. Add it to `terraform.tfvars` and apply it:
+[Brainoid Plus](administration.md#brainoid-plus) is a monthly plan with more space, a longer history, and larger recordings. This is optional. Add it to `terraform.tfvars` and apply it:
 
 ```hcl
 plus = {
-  storage_gb = 30
-  yen        = 680
+  storage_gb   = 30
+  history_days = 365
+  recording_mb = 2048
+  yen          = 680
 }
 ```
 
 The account page then explains it, and you can give free months with [coupons](administration.md#coupons). People can pay for it only after you [accept card payments](#accept-card-payments).
 
-If everyone fills 30 GB, one person costs you about $0.70 per month in Tokyo ([Cloud Storage pricing](https://cloud.google.com/storage/pricing)). If you remove `plus` later, nothing is deleted, but everyone returns to the free space. Cancel the subscriptions in the Stripe Dashboard first, because people keep being charged otherwise.
+If everyone fills 30 GB, one person costs you about $0.70 per month in Tokyo ([Cloud Storage pricing](https://cloud.google.com/storage/pricing)). If you remove `plus` later, no file is deleted, but everyone returns to the free space, and versions of notes older than 30 days are deleted the next day. Cancel the subscriptions in the Stripe Dashboard first, because people keep being charged otherwise.
 
 ## Accept card payments
 

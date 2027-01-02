@@ -35,6 +35,14 @@ The user interface is in Japanese. Where it helps, this document gives the label
 | `\| Item \| Price \|` and Enter | Table                                                                  |
 | `---` and Enter                 | Divider                                                                |
 
+### History
+
+Open "History" (`履歴`) in the menu of a note to read its earlier versions and to restore one. Edits within 10 minutes form one version. Restoring adds a new version, so nothing is lost by trying.
+
+- **Earlier versions are kept for 30 days.** The page of the history says how long they are kept. The current text stays as long as the note does.
+- **With [Brainoid Plus](../../docs/administration.md#brainoid-plus), they are kept for one year,** in all notes of the projects that the person owns. Every member can use them. Versions that were already deleted do not come back.
+- **When Brainoid Plus ends, versions older than 30 days stay for 30 more days** and are then deleted.
+
 ## Kinds, types, and properties
 
 - A **kind** is the role of a note in the app: Note (`ノート`), Agent (`エージェント`), or Class (`クラス`). Choose it from the menu below the title. New notes start as Note.
@@ -159,7 +167,7 @@ Each person can keep 1 GB of images and recordings, in all projects together. [B
 
 Choose "Minutes from a recording" (`録音から議事録`) under the project name, in the `/` menu, or in the menu of a note, and pick an audio or video file, such as a voice memo or a recording saved by a meeting app. [AI writes the minutes](ai.md#minutes-from-recordings) below what is already in the note. From the project page, it starts a new note named after the time of the meeting.
 
-- **A file can be up to 200 MB and 4 hours long.** You can keep writing while it is being sent, but keep the page open until it has arrived. After that, the minutes are finished even if you close the page.
+- **A file can be up to 200 MB and 4 hours long.** With [Brainoid Plus](../../docs/administration.md#brainoid-plus), it can be up to 2 GB. You can keep writing while it is being sent, but keep the page open until it has arrived. After that, the minutes are finished even if you close the page.
 - **Next steps are tasks.** They are ordinary checklist lines, so they appear under [Tasks](#tasks) and, if they have a date, in the note of that day. What someone outside the project promised becomes a line without a box.
 - **Questions appear above the text** when AI could not tell when something is due, who was speaking, or what to call the meeting. There are at most three. The minutes work without answers.
 - **The conversation stays out of the text.** Open it with "Original conversation" (`元の会話`) to read it, to listen from any point, and to name the speakers. It is not searched and not exported.

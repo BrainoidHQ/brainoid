@@ -581,6 +581,11 @@ test('履歴から戻し、削除して、元に戻す', async ({ browser }) => 
   await expect(page.locator('pre')).toHaveText('書き直した内容');
   await page.getByRole('button', { name: /alice/ }).nth(1).click();
   await expect(page.locator('pre')).toHaveText('最初の内容');
+  await expect(page.getByText('以前の版の保存期間は30日です。')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Brainoid Plusなら1年' })).toHaveAttribute(
+    'href',
+    '/account#plus',
+  );
   await expectAccessible(page);
   await page.getByRole('button', { name: 'この版に戻す' }).click();
   await expect(body(page)).toHaveText('最初の内容');

@@ -8,6 +8,7 @@ import type {
   NoteSummary,
   NoteVersion,
   NoteVersionContent,
+  NoteVersions,
   SearchPage,
 } from '@brainoid/notes-contract';
 import { indexNote, rewriteOldLinks } from '@brainoid/notes-core';
@@ -16,7 +17,6 @@ import { $setLines } from '@brainoid/notes-document/server';
 import { type Me, WITHDRAWN_NAME } from '@brainoid/shared-contract';
 import { strFromU8, unzipSync } from 'fflate';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { purgeExpired } from '../../../app/src/parts/purging.ts';
 import {
   alice,
   bob,
@@ -27,6 +27,7 @@ import {
   expectError,
   ok,
   type Person,
+  purge,
   rawRequest,
   signToken,
   useApi,
@@ -69,8 +70,8 @@ const fileOf = async (note: NoteSummary) => {
 const markdownOf = async (note: NoteSummary) => readNoteFile(await fileOf(note)).rest;
 const rename = (note: NoteSummary, title: string) =>
   call<NoteSummary>(alice, 'PATCH', `${root}/notes/${note.id}`, { title });
-const versions = (note: NoteSummary) =>
-  ok(call<NoteVersion[]>(alice, 'GET', `${root}/notes/${note.id}/versions`));
+const versions = async (note: NoteSummary) =>
+  (await ok(call<NoteVersions>(alice, 'GET', `${root}/notes/${note.id}/versions`))).versions;
 
 describe('ノート', () => {
   it('タイトルだけで作れて、大文字と小文字や空白が違っても、同じノートになる', async () => {
@@ -357,8 +358,8 @@ describe('削除', () => {
     await write(kept, '今の本文');
     await ok(call(alice, 'DELETE', `${root}/notes/${gone.id}`));
     const later = new Date(Date.now() + 31 * 24 * 60 * 60 * 1000);
-    expect(await purgeExpired(database.db, new Date())).toMatchObject({ notes: 0, updates: 0 });
-    expect(await purgeExpired(database.db, later)).toMatchObject({
+    expect(await purge(new Date())).toMatchObject({ notes: 0, updates: 0 });
+    expect(await purge(later)).toMatchObject({
       notes: 1,
       versions: 1,
       updates: 2,
@@ -374,7 +375,7 @@ describe('削除', () => {
     await database.pool.query('delete from note_snapshots');
     await database.pool.query('update notes set indexed_seq = 0');
     const later = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
-    expect(await purgeExpired(database.db, later)).toMatchObject({ updates: 0 });
+    expect(await purge(later)).toMatchObject({ updates: 0 });
     await indexNote(database.db, note.id);
     expect(await markdownOf(note)).toBe('本文');
   });
