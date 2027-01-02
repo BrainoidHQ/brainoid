@@ -79,7 +79,7 @@ Only ordinary lines without indentation move. These stay in the text:
 
 The list of all notes and the lists on types such as "Book" can be shown as a grid (`グリッド`) or as rows (`リスト`). They start as a grid of cover images and titles. A list that is grouped, for example by author, is laid out group by group. The browser remembers the choice for each list.
 
-The cover image is the first of these that exists (`apps/api/src/notes/covers.ts`):
+The cover image is the first of these that exists (`notes/core/src/notes/covers.ts`):
 
 1. The image in the property that comes first in the class
 2. An image in another property
@@ -118,7 +118,7 @@ Every open line of a checklist is a task. Open the note named `やること` (ta
 
 The save screen at `/save` turns the web page you are reading into a note of the type "Web article" (`Web記事`). The note gets the title of the page, its address in the property `URL`, and, if you write one, a comment (`ひとこと`) as its text. The article itself is not copied, and the server never visits the page.
 
-Open `/save` without an address to see how to reach it from the share button of a phone and from a bookmark on a computer. The list of projects links to it. An iPhone needs a shortcut in the Shortcuts app, because Safari does not let web apps appear in the share sheet. On Android, Chrome adds Brainoid Notes to the share sheet once it is installed on the home screen (`apps/web/public/manifest.webmanifest`).
+Open `/save` without an address to see how to reach it from the share button of a phone and from a bookmark on a computer. The list of projects links to it. An iPhone needs a shortcut in the Shortcuts app, because Safari does not let web apps appear in the share sheet. On Android, Chrome adds Brainoid Notes to the share sheet once it is installed on the home screen (`app/pages/public/manifest.webmanifest`).
 
 | Parameter | Contents                                                                                       |
 | --------- | ---------------------------------------------------------------------------------------------- |
@@ -139,7 +139,7 @@ An image appears in the note at once, and for the other members as soon as it ha
 
 - **JPEG, PNG, GIF, WebP, AVIF, and HEIC files of up to 200 MB can be added.** The browser has to be able to open the file. Most browsers on a PC cannot open HEIC, the format of iPhone photos. On an iPhone, photos become JPEG when you choose them.
 - **The note shows a smaller copy**, 1,600 pixels on the long side. Click it to open it in [Brainoid Drive](../../drive/README.md), where you can also get the original, which is kept unchanged. The browser makes the copy before it sends anything, and the copy does not contain the location or other details that a camera stores in a photo.
-- **Every member can see the image and download the original**, including its location. Readers of a [public page](administration.md#public-pages) see only the smaller copy.
+- **Every member can see the image and download the original**, including its location. Readers of a [public page](../../docs/administration.md#public-pages) see only the smaller copy.
 - **A property that holds an image accepts files too**, such as the cover of a book.
 - **An image belongs to the project.** To use it again in another note of the project, copy it there, or copy it from Drive. In another project, the copied text does not show the image.
 - **Removing an image from a note does not delete the file**, because the history and other notes may still show it. Open the image in Drive and choose "Move to trash" (`ごみ箱に入れる`). The person who added it and the owners of the project can do so.
@@ -150,7 +150,7 @@ Images on other sites can be added by their `https` URL. Nothing is copied: the 
 
 Each person can keep 1 GB of images and recordings, in all projects together. [Brainoid Drive](../../drive/README.md) shows how much of it is used, and lists the files with the notes that show them. Open it with "Open Drive" (`Driveを開く`) above the list of projects.
 
-- **[Brainoid Plus](administration.md#brainoid-plus) gives 30 GB,** if the service offers it. Drive shows how to get it next to the space that is used.
+- **[Brainoid Plus](../../docs/administration.md#brainoid-plus) gives 30 GB,** if the service offers it. Drive shows how to get it next to the space that is used.
 - **When the space is full, nothing new can be added.** What is already there stays, and everything else keeps working.
 - **Images in the trash still take up space.** They can be restored for 30 days and are then deleted. To make room at once, empty the trash, which cannot be undone.
 - **When someone leaves a project or deletes their account**, the files they added stay in the project and count toward the space of an owner.
@@ -176,13 +176,13 @@ You can import Markdown files and JSON exports from other note-taking tools, up 
 - Properties are read from the YAML between the `---` lines at the top of a file, and from lines such as `Author:: …` in the text. Anything that cannot be read stays in the text.
 - `Name:: value` inside a list or a quote is copied to the properties and also stays in the text.
 - If a file names two types, the first becomes the type and the other stays in the text.
-- If the person reaches the [daily limit on writing](administration.md#usage-limits) partway, the import stops there and keeps what it has imported. Importing the same file the next day continues, because notes that already exist are skipped.
+- If the person reaches the [daily limit on writing](../../docs/administration.md#usage-limits) partway, the import stops there and keeps what it has imported. Importing the same file the next day continues, because notes that already exist are skipped.
 
 ## Export
 
 Exported files follow version 0.3 of the [Open Knowledge Format (OKF)](https://github.com/open-knowledge-format/open-knowledge-format). They are Markdown with YAML front matter, so people, AI, and other tools can read them as they are. Save a single note with "Save as Markdown" (`Markdownで保存`), or export the whole project as a zip file from the project settings.
 
-`packages/document/src/note-file.ts` defines the format, and `file-links.ts` in the same directory defines the links.
+`notes/document/src/note-file.ts` defines the format, and `file-links.ts` in the same directory defines the links.
 
 | Written to the file | Contents                                                                                                                                                                                                                                             |
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -225,6 +225,6 @@ Agent names can contain spaces, so they are written in the same brackets as link
 
 - A mention written with an earlier username is shown with the current one.
 - The first username is a temporary one that starts with `user-`. It is never made from a person's real name.
-- Names that could be mistaken for the people who run the service, such as `admin`, cannot be used (`apps/api/src/auth/usernames.ts`).
+- Names that could be mistaken for the people who run the service, such as `admin`, cannot be used (`account/core/src/people/usernames.ts`).
 - A username that starts with an ASCII letter or digit can contain only ASCII letters, digits, `-`, and `_`. This makes the end of the name clear when Japanese text follows without a space, as in `@taroさん`. Put a space after a Japanese username.
 - Names of people who do not exist, email addresses, and `@` inside code are plain text.

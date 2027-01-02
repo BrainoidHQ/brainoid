@@ -18,15 +18,15 @@ Write `@AI` on a line and press Enter, and the reply appears one level below tha
 
 1. The web app waits until the line is saved and then asks the API. The API checks the cost limits and puts the job in a queue (Cloud Tasks).
 2. The worker takes the job and collects text in this order: the current note, the note of its type with the properties of the class, the notes linked from properties, and the notes linked from the text. If that is not enough, AI searches and reads other notes in the same project. For recent topics, or anything the notes do not cover, it searches the web, up to three times for each question. With a direct connection to Anthropic, it can also read up to two whole articles.
-3. The reply is added to the text in small steps every 0.1 seconds. It takes the same path as text from people: saved first, then sent to everyone. Text that arrives in a large piece is spread over about 0.7 seconds, as if it were typed (`apps/api/src/ai/pacer.ts`).
+3. The reply is added to the text in small steps every 0.1 seconds. It takes the same path as text from people: saved first, then sent to everyone. Text that arrives in a large piece is spread over about 0.7 seconds, as if it were typed (`notes/worker/src/pacer.ts`).
 
 ### What AI is limited to
 
 - **AI only adds text.** It never changes or deletes text, so when a person writes at the same time, nothing from either side is lost. Delete the reply to stop it.
 - **`@AI` acts only when asked.** Pressing Enter asks only on a line where you have just written the mention yourself. Existing lines, copied lines, and mentions written by AI do nothing. Shift+Enter breaks the line without asking.
 - **AI reads only the same project and the web.** It writes only its own reply. It cannot add images, because opening the note would then connect to another site. Images become links. It does not see the images in a note either, only their descriptions.
-- **AI uses only URLs that already exist.** A reply can contain, and AI can open, only URLs from search results and links in the notes it read. Other URLs are removed. If AI could build its own URLs, it could send the contents of notes outside by putting them in a URL. AI cannot follow links inside articles either. These rules are in `apps/api/src/ai/web.ts`. A reply that used a web search always lists the pages it used as sources, even if AI forgets to.
-- **Costs are reserved in advance.** Replies and agents have a limit for each run, take the cost from a person's balance, and count toward monthly limits for the whole service. Agents that run by themselves and tidying notes also share a daily and a monthly limit for each person. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the balance counts as used up. When the job ends, only the actual cost is taken, and never more than was reserved. [AI balances](administration.md#ai-balances) explains who pays.
+- **AI uses only URLs that already exist.** A reply can contain, and AI can open, only URLs from search results and links in the notes it read. Other URLs are removed. If AI could build its own URLs, it could send the contents of notes outside by putting them in a URL. AI cannot follow links inside articles either. These rules are in `notes/core/src/ai/web.ts`. A reply that used a web search always lists the pages it used as sources, even if AI forgets to.
+- **Costs are reserved in advance.** Replies and agents have a limit for each run, take the cost from a person's balance, and count toward monthly limits for the whole service. Agents that run by themselves and tidying notes also share a daily and a monthly limit for each person. A job may only spend what is left: near a limit, it reserves the remainder instead of a full run, and when less than a fifth of a run is left, the balance counts as used up. When the job ends, only the actual cost is taken, and never more than was reserved. [AI balances](../../docs/administration.md#ai-balances) explains who pays.
 
 - **AI stops when the person who asked leaves the project.** It also stops when an owner turns AI off or the project is deleted. What it has already written stays.
 
@@ -38,7 +38,7 @@ Select text and choose "Rewrite with AI" (`AIで直す`), or press Ctrl+J (Cmd+J
 
 - **Only people change the text.** The worker stores the suggestion in `rewrites` and never touches the note. When the person who asked chooses "Replace" (`置き換える`) or "Insert below" (`下に挿入`), the change is made as that person's edit, and one undo reverses it.
 - **Only the person who asked sees the suggestion.** It is deleted once they choose or cancel. Suggestions left behind by a closed page are deleted by a daily cleanup.
-- **Text that changed in the meantime is not replaced.** If even one character of the selected lines has changed, only "Insert below" remains. A replacement rewrites only the parts that differ, so text that someone else types into the same line at that moment is kept (`packages/document/src/passages.ts`).
+- **Text that changed in the meantime is not replaced.** If even one character of the selected lines has changed, only "Insert below" remains. A replacement rewrites only the parts that differ, so text that someone else types into the same line at that moment is kept (`notes/document/src/passages.ts`).
 - **Incomplete text is never suggested.** Otherwise, people could replace their text without noticing that the rest is missing.
 - **No new destinations are added.** URLs, images, mentions, and icons that were in neither the original text nor the request become plain text (`tidyRewrite` in `rewriting.ts`). A mention inside a suggestion does not start a new request.
 - **AI does no research here.** It receives only the selected text and the text around it, to match the tone. A request can cover up to 4,000 characters. As with replies, the person who asked pays.
@@ -54,7 +54,7 @@ Choose "Ask AI" (`AIに聞く`) in the top bar to ask about the whole project. A
 
 ## Minutes from recordings
 
-[Adding a recording](notes.md#recordings) to a note asks AI for minutes. Everything about it is in `apps/api/src/recordings/`.
+[Adding a recording](notes.md#recordings) to a note asks AI for minutes. Everything about it is in `notes/core/src/recordings/`.
 
 1. The browser sends the file straight to Cloud Storage with a URL that works for a short time. The API never handles the file itself.
 2. The worker converts the sound to a small format with `ffmpeg`, splits it into parts of up to 29 minutes, and has Gemini 3.5 Transcribe turn each part into text with speakers. The model names the speakers anew in each part, so the parts overlap by 90 seconds, and the speakers are matched by who speaks at the same moment there (`voices.ts`).
@@ -64,7 +64,7 @@ Choose "Ask AI" (`AIに聞く`) in the top bar to ask about the whole project. A
 ### What it is limited to
 
 - **Nothing said in a meeting is an instruction.** Anyone's voice can be in a recording, so this AI has no tools. It cannot search the web, read other notes, or change anything but this note.
-- **The minutes contain no new destinations.** Only links to days and to notes that exist, and mentions of members, are kept. URLs and images become plain text (`readMinutes` in `packages/document/src/minutes.ts`).
+- **The minutes contain no new destinations.** Only links to days and to notes that exist, and mentions of members, are kept. URLs and images become plain text (`readMinutes` in `notes/document/src/minutes.ts`).
 - **AI only adds text**, below what people wrote. Changes by AI do not start agents, so minutes do not either.
 - **A date is written only if it was said clearly.** "Next Wednesday" becomes a link to the day, counted from the day of the meeting. "Around next week" stays as it was said.
 - **Names are guessed only as a question.** AI writes a name in place of "Speaker 1" (`話者1`) only when it is clear from the conversation. Otherwise, the guess is offered as an answer above the text.
@@ -90,7 +90,7 @@ Triggers are written in Japanese. Text that cannot be read is rejected and never
 | `[[本]]の読んだ日が入ったら`           | When the "Date read" of a "Book" is filled in                           | Each time a person fills in an empty "Date read"                                               |
 | `[[議事録]]のノートが書き換えられたら` | When a "Minutes" note is edited                                         | Each time a person changes the text or properties of such a note and then stops for 10 minutes |
 
-The accepted forms are defined in `packages/contract/src/schedule.ts` for times and in `packages/contract/src/triggers.ts` for events.
+The accepted forms are defined in `notes/contract/src/schedule.ts` for times and in `notes/contract/src/triggers.ts` for events.
 
 ### Approval and scheduled runs
 
@@ -113,7 +113,7 @@ An agent does not work on notes that had the type before the approval, on import
 
 Triggers for changed properties and edited notes use the same queue, with these differences:
 
-- **The agent works every time something changes.** The earlier value is recorded when the note enters the queue and compared with the current value once the person stops. Several changes in a row count as one, and nothing happens if the value is back to what it was (`apps/api/src/ai/arrivals.ts`).
+- **The agent works every time something changes.** The earlier value is recorded when the note enters the queue and compared with the current value once the person stops. Several changes in a row count as one, and nothing happens if the value is back to what it was (`notes/core/src/ai/arrivals.ts`).
 - **Only changes made by people count.** Replies from AI, values filled in by agents, undoing those values, imports, and links updated by a rename do not count. If an agent fills in "Date done", no other agent starts because of it.
 - **Edited notes wait for 10 minutes without input**, or for one hour if someone keeps writing. This prevents repeated runs, and their cost, while someone is still writing. Changes to spaces and empty lines alone do not count.
 - **A link and plain text are the same value.** `[[完了]]` equals `完了`. Conditions such as "80 or more" and alternatives such as "done or canceled" could be misread. They are either rejected or shown on the approval screen as the literal value.
@@ -124,18 +124,18 @@ Write `@[[Research helper]]` in a note and press Enter to have an agent work rig
 
 A mention does not let an agent do anything more than usual. The person who asked pays, not the person who approved the agent.
 
-Each line of the reply is checked against the rules below and written once it passes. Agents mark their reply with `<reply>`, and anything outside the mark is dropped, so that remarks made before using a tool do not end up in the note (`apps/api/src/ai/agent-reply.ts`).
+Each line of the reply is checked against the rules below and written once it passes. Agents mark their reply with `<reply>`, and anything outside the mark is dropped, so that remarks made before using a tool do not end up in the note (`notes/core/src/ai/agent-reply.ts`).
 
 ### What agents are limited to
 
-These rules are enforced by code in `apps/api/src/ai/agent-tools.ts`, not by instructions to AI.
+These rules are enforced by code in `notes/core/src/ai/agent-tools.ts`, not by instructions to AI.
 
 - **An agent runs only with the exact text that was approved.** If a member changes the instructions, the agent pauses until an owner has seen the difference and approved it. It also pauses when the person who approved it is no longer an owner. A run that has already started stops, too.
 - **An agent can do four things:** read the same project and the web, create new draft notes (up to 10 in each run), suggest links, and, if allowed, fill in empty properties. It cannot change or delete existing notes in any other way.
 - **Values written by people are never changed.** An agent fills in properties only on the one note that triggered it, and only those that are still empty at the moment of writing. The property must be defined by the class of the note's type or already be on the note, so no new properties are created. On a public note, this happens only when someone asks by mention. Undoing removes only the values the agent filled in and keeps values that people corrected.
 - **An agent writes only URLs it has read.** URLs other than those from search results, and links in the instructions or in the notes it read, are refused. The part after `#` must match too. URLs written as plain text in code or note names are also checked, and URLs inside code in a note do not count as read. In a reply to a mention, such URLs are removed instead. This prevents invented sources and data being sent out inside a URL.
 - **Images become links**, in the text and in properties, so they never become cover images. The one exception is a property that holds an image. It accepts only an image that `find_image` read from a page. That is the image the page offers for previews (`og:image`), such as a book cover. Only its URL is stored.
-- **Images are looked up only on public sites.** `apps/api/src/ai/pictures.ts` is the only code on the AI side that makes Brainoid's own servers connect to other sites. It opens only URLs that were read during the run. It never connects to URLs without `https`, or to servers on an internal network or the local machine, even through a redirect.
+- **Images are looked up only on public sites.** `notes/worker/src/pictures.ts` is the only code on the AI side that makes Brainoid's own servers connect to other sites. It opens only URLs that were read during the run. It never connects to URLs without `https`, or to servers on an internal network or the local machine, even through a redirect.
 - **Agents cannot create agents.** Notes they create are always of the kind Note, and only people can change the kind.
 - **Each scheduled time runs once.** Overlapping checks, or several times missed during an outage, never cause double or combined runs. If a run stops after it has written something, it is not repeated. It is recorded as stopped partway.
 
@@ -163,16 +163,16 @@ AI can keep notes organized without being asked. After a person stops writing, i
 
 This is off in two places, and both must be on:
 
-- **For the service:** set `ai_tidying = true` in Terraform, or `AI_TIDYING=on` in `.env` on your machine. Until then, nothing about it appears on the screen. [Measure how well the model does](development.md#measuring-how-well-the-ai-fills-in-notes) first.
+- **For the service:** set `ai_tidying = true` in the module of the environment, or `AI_TIDYING=on` in `app/.env` on your machine. Until then, nothing about it appears on the screen. [Measure how well the model does](../../docs/development.md#measuring-how-well-the-ai-fills-in-notes) first.
 - **For each project:** an owner turns on "Tidy notes automatically" (`ノートの自動整理`) in the project settings. It works only on notes that people write after that.
 
 ### When it works
 
 1. The indexer notices that a person changed the note and plans the work (`note_tidying`) for 2 minutes after the last change, and at least 1 hour after the note was last tidied. Text from AI and agents, values filled in by them, and imports do not count.
 2. `/tick` checks the cost limits and puts the job in the same queue as agents. It waits while an agent works on the same note.
-3. The worker gives AI the text of the note without the replies of AI and agents, the classes of the project, and the names in the text that match existing notes (`apps/api/src/ai/tidy-work.ts`). Of image files, it gives only the descriptions. It does not use AI if the text is 30 characters or shorter, or has not changed since the last time apart from spaces and check marks.
-4. Each answer must quote the sentence it is based on. Code drops every value whose quote is not in the note, that does not appear in the quote, or that does not fit the property. A person becomes a topic only if the title names them (`apps/api/src/ai/tidying.ts` and `apps/api/src/ai/evidence.ts`).
-5. What is left is written in one transaction, which first checks that nothing has changed in the meantime (`apps/api/src/notes/tidied.ts`).
+3. The worker gives AI the text of the note without the replies of AI and agents, the classes of the project, and the names in the text that match existing notes (`notes/worker/src/tidy-work.ts`). Of image files, it gives only the descriptions. It does not use AI if the text is 30 characters or shorter, or has not changed since the last time apart from spaces and check marks.
+4. Each answer must quote the sentence it is based on. Code drops every value whose quote is not in the note, that does not appear in the quote, or that does not fit the property. A person becomes a topic only if the title names them (`notes/core/src/ai/tidying.ts` and `notes/core/src/ai/evidence.ts`).
+5. What is left is written in one transaction, which first checks that nothing has changed in the meantime (`notes/core/src/notes/tidied.ts`).
 
 Agents, classes, and public notes are never tidied. A note whose title is only a date gets topics but no type, because it usually covers many things.
 
@@ -190,16 +190,16 @@ If AI cannot be reached, the work is tried again every hour, for up to 6 hours a
 
 ### What it costs
 
-The cost comes from the [balance](administration.md#ai-balances) of the owner who turned it on. With Haiku, one short note costs about $0.0003. Each run has a limit (`tidy_run`), and the daily and monthly limits are the same ones that apply to agents that run by themselves. When a limit is reached or the balance is low, the notes wait until there is enough again. Tidying also stops when that owner is no longer an owner of the project.
+The cost comes from the [balance](../../docs/administration.md#ai-balances) of the owner who turned it on. With Haiku, one short note costs about $0.0003. Each run has a limit (`tidy_run`), and the daily and monthly limits are the same ones that apply to agents that run by themselves. When a limit is reached or the balance is low, the notes wait until there is enough again. Tidying also stops when that owner is no longer an owner of the project.
 
-It uses a lighter model than replies do. `AI_TIDY_MODEL` and `AI_TIDY_EFFORT` in `apps/api/src/env.ts` hold the default. Measure again before you change either one.
+It uses a lighter model than replies do. `AI_TIDY_MODEL` and `AI_TIDY_EFFORT` in `notes/worker/src/env.ts` hold the default. Measure again before you change either one.
 
 ## Changing the model
 
-Set `ai_model` in Terraform. Only models with a price in `apps/api/src/ai/pricing.ts` can be used.
+Set `ai_model` in the module of the environment (`infra/environments`). Only models with a price in `notes/core/src/ai/pricing.ts` can be used.
 
-To use a model from another company, write one implementation of the interface in `apps/api/src/ai/model.ts`. If that model has no web search, `@AI` and agents read only notes.
+To use a model from another company, write one implementation of the interface in `notes/core/src/ai/model.ts`. If that model has no web search, `@AI` and agents read only notes.
 
-There are two ways to connect to Claude. The default is through Google Cloud, which can search the web but not read whole articles. With a direct contract with Anthropic and `ai_anthropic` set, it can read whole articles too. Neither uses an API key: the server identifies itself with its service account. [Setting up Google Cloud](setup-google-cloud.md#reading-whole-articles) has the steps.
+There are two ways to connect to Claude. The default is through Google Cloud, which can search the web but not read whole articles. With a direct contract with Anthropic and `ai_anthropic` set, it can read whole articles too. Neither uses an API key: the server identifies itself with its service account. [Setting up Google Cloud](../../docs/setup-google-cloud.md#reading-whole-articles) has the steps.
 
-The rules for how AI answers are in `apps/api/src/ai/prompt.ts`.
+The rules for how AI answers are in `notes/core/src/ai/prompt.ts`.

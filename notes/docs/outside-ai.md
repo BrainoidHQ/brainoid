@@ -21,7 +21,7 @@ The user interface is in Japanese. Where it helps, this document gives the label
 
 The page shows who is asking, and that the text the app reads is sent to the company behind it. No project is selected at first.
 
-Connections cost nothing from the [AI balance](administration.md#ai-balances), because the other app does the thinking. People pay for that app themselves, and some apps limit connectors by plan.
+Connections cost nothing from the [AI balance](../../docs/administration.md#ai-balances), because the other app does the thinking. People pay for that app themselves, and some apps limit connectors by plan.
 
 ## What an app can do
 
@@ -37,7 +37,7 @@ It can only read. There is no tool that writes, renames, or deletes anything.
 
 Images and recordings are not returned, only their descriptions in the text. The names `search` and `fetch`, and the form of their answers, follow [what ChatGPT expects](https://developers.openai.com/api/docs/mcp).
 
-The tools are in `apps/api/src/outside/server.ts`. Their descriptions are instructions to the AI, so treat a change there like a change to a prompt.
+The tools are in `notes/api/src/mcp-server.ts`. Their descriptions are instructions to the AI, so treat a change there like a change to a prompt.
 
 ## Who may connect which project
 
@@ -46,7 +46,7 @@ The tools are in `apps/api/src/outside/server.ts`. Their descriptions are instru
 - **Every member can see which apps read the project**, and who connected them, in the project settings.
 - **Turning AI off in a project also stops other AI apps** from reading it.
 
-These rules are checked again each time an app calls, not only when it is connected (`apps/api/src/outside/connecting.ts`).
+These rules are checked again each time an app calls, not only when it is connected (`notes/core/src/outside/connecting.ts`).
 
 ## When access ends
 
@@ -55,7 +55,7 @@ These rules are checked again each time an app calls, not only when it is connec
 - **The person is suspended, or deletes their account.**
 - **Nobody uses the connection for 90 days**, or a year has passed since it was allowed. The app then asks again.
 
-- **An administrator signs everyone out** in an [emergency](administration.md#emergency). An administrator can also stop all apps for a while, which keeps the connections.
+- **An administrator signs everyone out** in an [emergency](../../docs/administration.md#emergency). An administrator can also stop all apps for a while, which keeps the connections.
 
 Signing out does not end a connection, because apps work while no browser is open.
 
@@ -83,11 +83,11 @@ The database keeps only hashes of codes and tokens. The chosen projects are in `
 - **Apps that call from inside a web page cannot connect.** The server sends no CORS headers, so only servers and programs on a computer can call it.
 - **Both versions of MCP work:** `2026-07-28` and the one before it, `2025-11-25`. The server keeps nothing between calls, so any number of servers can answer.
 
-The code is in `account/core/src/connections`, `apps/api/src/http/oauth.ts`, `apps/api/src/http/mcp.ts`, and `apps/api/src/outside`.
+The code is in `account/core/src/connections`, `account/api/src/oauth.ts`, `notes/api/src/mcp.ts`, and `notes/core/src/outside`.
 
 ## Trying it on your machine
 
-Apps on the web, such as claude.ai, cannot reach your machine. Use an app that runs on it. Programs other than browsers often cannot open `account.localhost`, so first add the line in [Addresses on your machine](development.md#addresses-on-your-machine) to `/etc/hosts`. Then, with Claude Code for example:
+Apps on the web, such as claude.ai, cannot reach your machine. Use an app that runs on it. Programs other than browsers often cannot open `account.localhost`, so first add the line in [Addresses on your machine](../../docs/development.md#addresses-on-your-machine) to `/etc/hosts`. Then, with Claude Code for example:
 
 ```sh
 claude mcp add --transport http brainoid http://localhost:5173/mcp
@@ -95,7 +95,7 @@ claude mcp add --transport http brainoid http://localhost:5173/mcp
 
 Then enter `/mcp` in Claude Code and sign in. The page for the permission opens in your browser.
 
-`e2e/outside-ai.e2e.ts` goes through the whole flow with the official MCP client.
+`notes/test/browser/outside-ai.e2e.ts` goes through the whole flow with the official MCP client.
 
 ## Troubleshooting
 
@@ -109,4 +109,4 @@ The server could not read the page that describes the app. Check that the server
 Look at the connection on the account page. If it shows `アクセスを許可しているプロジェクトはありません` ("no projects allowed"), the person is no longer an owner, or AI was turned off in the project.
 
 **The app stops with 429.**
-It called too often. Calls from apps have [limits](administration.md#usage-limits) of their own for each person, so the person's own pages are not affected.
+It called too often. Calls from apps have [limits](../../docs/administration.md#usage-limits) of their own for each person, so the person's own pages are not affected.

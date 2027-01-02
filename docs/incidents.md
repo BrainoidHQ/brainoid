@@ -52,7 +52,7 @@ Open "Emergency" (`緊急ページを開く`) on the [admin site](administration
 If the admin site does not open, stop the whole service in Google Cloud. This closes Notes, Account, and Drive for everyone outside:
 
 ```sh
-for service in brainoid-notes brainoid-notes-sync; do
+for service in brainoid-app brainoid-notes-sync; do
   gcloud run services update $service --ingress internal --project $project --region $region
 done
 ```
@@ -75,7 +75,7 @@ The server refuses these requests by itself, but they mean that the entrance (Id
    gcloud iap web get-iam-policy --resource-type cloud-run --service brainoid-admin --project $project --region $region
    ```
 
-3. If either is wrong, run `Notes: 構成を反映する` (`notes-terraform.yml`) for the environment. It puts both back. Then find out who changed them ([Someone changed Google Cloud](#someone-changed-google-cloud)).
+3. If either is wrong, run `構成を反映する` (`infra-apply.yml`) for the environment. It puts both back. Then find out who changed them ([Someone changed Google Cloud](#someone-changed-google-cloud)).
 
 ## An administrator account is taken over
 
@@ -108,7 +108,7 @@ In `prod`, only the approved workflow changes anything. The alert arrives when a
    done
    ```
 
-4. Run `Notes: 構成を反映する` (`notes-terraform.yml`) and read the details. Everything that differs is something the attacker changed. Approve to put it back.
+4. Run `構成を反映する` (`infra-apply.yml`) and read the details. Everything that differs is something the attacker changed. Approve to put it back.
 5. If the database or a backup was touched, go to [Data is lost or damaged](#data-is-lost-or-damaged).
 
 ## One person attacks the service
@@ -123,7 +123,7 @@ If the attack comes from many networks or accounts, stop new sign-ups. Cloud Arm
 
 ## A secret or sign-in information leaked
 
-- **Sign-in information:** sign everyone out on the emergency page. This also disconnects [other AI apps](outside-ai.md), because someone who got in could have connected one of their own. The database holds only hashes, so a copy of the database alone does not let anyone sign in.
+- **Sign-in information:** sign everyone out on the emergency page. This also disconnects [other AI apps](../notes/docs/outside-ai.md), because someone who got in could have connected one of their own. The database holds only hashes, so a copy of the database alone does not let anyone sign in.
 - **A key for Stripe:** stop card payments, and [replace the key](setup-google-cloud.md#change-the-price-or-the-keys) at once. Then look for refunds and customers that you do not know in the Stripe Dashboard.
 - **A secret in the repository:** GitHub refuses the push when it recognizes a secret. If one got through, revoke it where it was issued **before** removing it from the repository. Everyone can read the history, so removing it is not enough.
 - **Access to GitHub:** change the password, and revoke tokens and sessions at <https://github.com/settings/security>. Then check the [audit log](https://docs.github.com/en/organizations/keeping-your-organization-secure/managing-security-settings-for-your-organization/reviewing-the-audit-log-for-your-organization) and the latest commits on `main`. `prod` changes only when someone promotes a version.
@@ -134,7 +134,7 @@ If the attack comes from many networks or accounts, stop new sign-ups. Cloud Arm
 2. If the latest version caused it, go back to the previous one. The database keeps its shape, and the previous version can read it:
 
    ```sh
-   for service in brainoid-notes brainoid-notes-sync brainoid-notes-worker brainoid-admin; do
+   for service in brainoid-app brainoid-notes-sync brainoid-notes-worker brainoid-admin; do
      gcloud run revisions list --service $service --project $project --region $region --limit 3
    done
    gcloud run services update-traffic <service> --to-revisions <revision>=100 --project $project --region $region
@@ -153,28 +153,28 @@ Going back also removes what people wrote after that moment. If only one note is
 2. Back up the current state, in case you need it later:
 
    ```sh
-   gcloud sql backups create --instance brainoid-notes --description "before restoring" --project $project
+   gcloud sql backups create --instance brainoid --description "before restoring" --project $project
    ```
 
 3. Make a copy of the database as it was just before the damage. The time is in UTC. This takes several minutes and does not touch the running database:
 
    ```sh
-   gcloud sql instances clone brainoid-notes brainoid-notes-restored --point-in-time '2027-01-31T18:00:00Z' --project $project
+   gcloud sql instances clone brainoid brainoid-restored --point-in-time '2027-01-31T18:00:00Z' --project $project
    ```
 
 4. Check the copy in Cloud SQL Studio, for example that the lost rows are there.
 5. Put the copy in place of the running database. **This replaces everything in it.** It also ends the stop from item 1, because the stop is stored in the database:
 
    ```sh
-   gcloud sql backups create --instance brainoid-notes-restored --project $project
-   gcloud sql backups list --instance brainoid-notes-restored --project $project
-   gcloud sql backups restore <backup-id> --restore-instance brainoid-notes --backup-instance brainoid-notes-restored --project $project
+   gcloud sql backups create --instance brainoid-restored --project $project
+   gcloud sql backups list --instance brainoid-restored --project $project
+   gcloud sql backups restore <backup-id> --restore-instance brainoid --backup-instance brainoid-restored --project $project
    ```
 
 6. If people pay by card, open [Webhooks](https://dashboard.stripe.com/webhooks) in the Stripe Dashboard, and resend the messages from after that moment. Balances that people bought since then come back, and nothing is added twice.
-7. Open the app and check a few notes. Then delete the copy, which costs money while it exists: `gcloud sql instances patch brainoid-notes-restored --no-deletion-protection --project $project` and `gcloud sql instances delete brainoid-notes-restored --project $project`.
+7. Open the app and check a few notes. Then delete the copy, which costs money while it exists: `gcloud sql instances patch brainoid-restored --no-deletion-protection --project $project` and `gcloud sql instances delete brainoid-restored --project $project`.
 
-To go back to a daily backup instead, skip items 3 and 4, and restore an ID from `gcloud sql backups list --instance brainoid-notes`. If the instance itself was deleted, apply the configuration to create it again under the same name, and restore one of its backups into it ([Cloud SQL documentation](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/restoring)).
+To go back to a daily backup instead, skip items 3 and 4, and restore an ID from `gcloud sql backups list --instance brainoid`. If the instance itself was deleted, apply the configuration to create it again under the same name, and restore one of its backups into it ([Cloud SQL documentation](https://docs.cloud.google.com/sql/docs/postgres/backup-recovery/restoring)).
 
 **Practice items 2 to 4 once before you open the service**, and once a year after that. They do not affect anyone. Delete the copy afterwards.
 
@@ -195,7 +195,7 @@ Every night, the service compares each balance with the record of what was added
 
 ## A vulnerability could not be fixed automatically
 
-Once a day, `notes-updates.yml` merges the security updates from Dependabot that passed every check, and deploys them to `dev`. Once a week, it rebuilds the image if Debian has fixed something in it. You hear about it only when it needs you:
+Once a day, `updates.yml` merges the security updates from Dependabot that passed every check, and deploys them to `dev`. Once a week, it rebuilds the image if Debian has fixed something in it. You hear about it only when it needs you:
 
 - **An update waits** (label `needs-maintainer`): it is a large version change, or it failed the checks twice. Read the log of the failed check, fix the code on the same pull request, and merge it.
 - **A serious vulnerability remains**: there is no fixed version yet, or another package insists on the old one. In the second case, add the fixed version to `overrides` in `pnpm-workspace.yaml` and run all tests.
@@ -230,4 +230,4 @@ In Japan, some leaks must be reported to the [Personal Information Protection Co
 
 1. Undo every stop on the emergency page.
 2. Write down what happened, how you noticed, and what would have made it shorter. Keep it out of the public repository if it describes a flaw that others could still use.
-3. If you noticed it by chance, add an alarm for it in `apps/api/src/guard/`. Alarms are only for what needs a person, or for what was done automatically. Everything else is an ordinary log.
+3. If you noticed it by chance, add an alarm for it in `account/core/src/guard/`. Alarms are only for what needs a person, or for what was done automatically. Everything else is an ordinary log.

@@ -2,14 +2,18 @@
 
 Where the images and recordings of Brainoid products are kept, and the pages to find them by how they look.
 
-| Path   | Contents                                                                                             |
-| ------ | ---------------------------------------------------------------------------------------------------- |
-| `core` | Keeping, listing, and deleting files in Cloud Storage, with the table of files in the `drive` schema |
-| `web`  | The pages: the list, one file, adding images, and the trash. Notes uses its code for sending images  |
+| Path       | Contents                                                                                                |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| `contract` | Types and validation shared by the server and the pages                                                 |
+| `core`     | Keeping, listing, and deleting files in Cloud Storage, with the table of files in the `drive` schema    |
+| `api`      | The entrance of the server. It decides which files a person may see, and finds the notes that show them |
+| `web`      | The pages: the list, one file, adding images, and the trash. Notes uses its code for sending images     |
+| `test`     | Tests of the server and in a browser                                                                    |
+| `infra`    | The buckets for images and recordings in Google Cloud                                                   |
 
-Drive has an address of its own, but for now the server in [`notes/apps/api`](../notes/apps/api/) runs it, and [`notes/apps/web`](../notes/apps/web/) builds its pages together with those of Notes. Nothing here imports code from `notes/`, so it can move to a server of its own later. [Files](../notes/docs/architecture.md#files) explains how files are sent, kept, and deleted, and who may open them.
+`core` knows nothing about notes, so that other products can keep files here too. [Files](../docs/architecture.md#files) explains how files are sent, kept, and deleted, and who may open them.
 
-To run it on your machine, follow [Getting started](../notes/README.md#getting-started) in Brainoid Notes and open `http://drive.localhost:5173`.
+To run it on your machine, follow [Getting started](../README.md#getting-started) and open `http://drive.localhost:5173`.
 
 ## What people can do
 
