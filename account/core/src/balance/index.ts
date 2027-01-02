@@ -21,11 +21,13 @@ export {
 export {
   balancesOf,
   closeAccount,
+  depositsOf,
   expireCredits,
   freezeAccount,
   grant,
   openAccount,
   unfreezeAccount,
+  unusedDeposits,
 } from './people.ts';
 export {
   chargesOf,

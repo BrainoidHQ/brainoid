@@ -1,11 +1,12 @@
 import type { Me } from '@brainoid/shared-contract';
-import { serverHasAi } from '@brainoid/shared-web/ai.ts';
+import { serverHasAi, usesBalance } from '@brainoid/shared-web/ai.ts';
 import { SignOutButton, usePerson } from '@brainoid/shared-web/login.tsx';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { formatDay } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { TermsLinks } from '@brainoid/shared-web/parts/terms-links.tsx';
 import { NextTerms } from '@brainoid/shared-web/parts/terms-notice.tsx';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { getNextTerms, getTerms } from '@brainoid/shared-web/terms.ts';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -13,7 +14,10 @@ import type { FormEvent } from 'react';
 import { accountApi } from './api.ts';
 import { BalanceSection } from './balance.tsx';
 import { Connections } from './connections.tsx';
+import { CouponEntry } from './coupon-entry.tsx';
 import { Devices } from './devices.tsx';
+import { useReturned } from './payments.tsx';
+import { PlusSection } from './plus.tsx';
 import { SignInMethods } from './sign-in-methods.tsx';
 import { Withdrawal } from './withdrawal.tsx';
 
@@ -22,6 +26,7 @@ export function AccountPage() {
   const me = useMe();
   const terms = getTerms();
   const nextTerms = getNextTerms();
+  const returned = useReturned();
   return (
     <>
       <title>アカウント | Brainoid Account</title>
@@ -41,7 +46,9 @@ export function AccountPage() {
       <SignInMethods />
       <Devices />
       <Connections />
-      {serverHasAi() && <BalanceSection />}
+      {getPlus() && <PlusSection returned={returned} />}
+      {serverHasAi() && <BalanceSection returned={returned} />}
+      {(getPlus() || usesBalance()) && <CouponEntry />}
       <section className="leaving">
         <SignOutButton className="quiet" />
         <Withdrawal />

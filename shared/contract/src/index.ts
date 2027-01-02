@@ -20,6 +20,8 @@ export const ERROR_CODES = [
   'agent_changed',
   'invite_invalid',
   'coupon_invalid',
+  'coupon_too_long',
+  'payment_unavailable',
   'too_large',
   'storage_full',
   'too_many_requests',
@@ -68,11 +70,20 @@ export interface PublicConfig {
   nextTerms: Terms | null;
   /** AIの費用を、1人ずつの残高から引くか。引かないサーバーでは、月に使える量だけが決まっている。 */
   usesBalance: boolean;
+  /** 会費のBrainoid Plusがあれば、1か月の会費（円）と、入れておける大きさ（GB）。なければnullで、画面に何も出さない。 */
+  plus: { yen: number; gb: number; freeGb: number } | null;
+  /** カードで払えるか。払えないサーバーならnull。 */
+  payments: {
+    /** 特定商取引法に基づく表記のURL。 */
+    disclosureUrl: string | null;
+    /** テスト用の支払いにつながっている。お金はかからない。 */
+    isTest: boolean;
+  } | null;
   version: string;
 }
 
 /** 管理画面が、起動したときに受け取るもの。 */
-export type AdminConfig = Pick<PublicConfig, 'urls' | 'contactEmail' | 'usesBalance'>;
+export type AdminConfig = Pick<PublicConfig, 'urls' | 'contactEmail' | 'usesBalance' | 'plus'>;
 
 export interface Me {
   id: string;
@@ -100,6 +111,12 @@ export interface Withdrawal {
   blocking: { slug: string; name: string }[];
   /** 残っているAIの残高（円）。退会すると、一緒に消える。 */
   balanceYen: number;
+  /** そのうち、買った分の残り。払ったカードに返す。 */
+  returnedYen: number;
+  /** Brainoid Plusが終わる日時。残りの期間も、一緒に消える。使っていないか、会費を払い続けていればnull。 */
+  plusUntil: string | null;
+  /** カードで会費を払っているか。退会すると、すぐに終わる。 */
+  isPaying: boolean;
 }
 
 /** 退会した人の、履歴での名前。 */

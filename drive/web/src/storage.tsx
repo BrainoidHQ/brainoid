@@ -1,7 +1,10 @@
 import type { StorageUse } from '@brainoid/drive/contract';
+import { PLUS_PATH } from '@brainoid/shared-web/links.ts';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import { formatMegabytes } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
+import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { driveApi, filesKey } from './api.ts';
@@ -18,6 +21,7 @@ export function StorageBar() {
   const use = useStorageUse();
   if (!use.data) return <Notice error={use.error} onRetry={() => use.refetch()} />;
   const { used, trashed, limit } = use.data;
+  const plus = getPlus();
   return (
     <div className="storage">
       <meter min={0} max={limit} value={used} high={limit * 0.9} aria-label="使っている容量" />
@@ -29,6 +33,9 @@ export function StorageBar() {
         <p>
           いっぱいになると、新しい画像と録音を入れられません。入っているものは、そのまま見られます。
         </p>
+      )}
+      {plus && limit < plus.gb * GB && (
+        <a href={accountUrl(PLUS_PATH)}>Brainoid Plusなら{plus.gb}GBまで</a>
       )}
     </div>
   );

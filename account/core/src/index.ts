@@ -6,4 +6,6 @@
 export * from './balance/index.ts';
 export * from './connections/index.ts';
 export * from './login/index.ts';
+export * from './payments/index.ts';
+export * from './plus/index.ts';
 export { createToken, hashToken } from './tokens.ts';

@@ -9,7 +9,7 @@ import {
   settle,
   unfreezeAccount,
 } from '@brainoid/account';
-import type { AiAccount, BalanceNotice, UsePage } from '@brainoid/account/contract';
+import type { AccountNotice, AiAccount, UsePage } from '@brainoid/account/contract';
 import type { CreatedInvite, Me } from '@brainoid/contract';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { giveUpAbandoned } from '../src/ai/runs.ts';
@@ -58,7 +58,7 @@ const ask = (who = alice, api?: ReturnType<typeof startApi>) =>
   call(who, 'POST', `${root}/chats`, { question: 'まとめて' }, api);
 const lastRun = () => queue.runs.at(-1) as string;
 const notice = async (who = alice) =>
-  (await ok(call<{ notice: BalanceNotice | null }>(who, 'GET', '/account/balance/notice'))).notice;
+  (await ok(call<{ notice: AccountNotice | null }>(who, 'GET', '/account/notice'))).notice;
 const usesOf = (who = alice, after = '') =>
   ok(call<UsePage>(who, 'GET', `/account/balance/uses?after=${encodeURIComponent(after)}`));
 const costs = async () =>
@@ -391,7 +391,7 @@ describe('自動で動くAIの上限', () => {
     expect(await notice()).toBeNull();
     expect(await auto()).toBe('auto');
     expect(await notice()).toBe('auto');
-    await ok(call(alice, 'DELETE', '/account/balance/notice'));
+    await ok(call(alice, 'DELETE', '/account/notice/auto'));
     expect(await auto()).toBe('auto');
     expect(await notice()).toBeNull();
     await ok(limit(5));
@@ -408,7 +408,7 @@ describe('自動で動くAIの上限', () => {
     await spend(aliceId, 0.06);
     expect(await notice()).toBe('low');
     expect(await auto()).toBe('reserve');
-    await ok(call(alice, 'DELETE', '/account/balance/notice'));
+    await ok(call(alice, 'DELETE', '/account/notice/low'));
     await spend(aliceId, 0.06);
     expect(await notice()).toBeNull();
 

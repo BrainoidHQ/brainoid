@@ -355,7 +355,7 @@ export async function getStorageUse(
   drive: Drive,
   userId: string,
 ): Promise<StorageUse> {
-  return { ...(await usedBy(db, userId)), limit: drive.bytesPerPerson };
+  return { ...(await usedBy(db, userId)), limit: await drive.limitOf(db, userId) };
 }
 
 /** ごみ箱に入れるか、元に戻す。1つでもできないものがあれば、何もしない。 */

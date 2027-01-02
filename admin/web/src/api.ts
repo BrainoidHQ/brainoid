@@ -1,4 +1,9 @@
-import type { Coupon, CreateCoupon, CreatedCoupon } from '@brainoid/account/contract';
+import type {
+  Coupon,
+  CreateCoupon,
+  CreatedCoupon,
+  UnusedBalance,
+} from '@brainoid/account/contract';
 import type {
   AdminConfig,
   PeopleView,
@@ -19,6 +24,7 @@ export const adminApi = {
     request<void>('PUT', `/people/${id}/stop`, { reason }),
   restorePerson: (id: string) => request<void>('DELETE', `/people/${id}/stop`),
   giveBalance: (id: string, yen: number) => request<void>('POST', `/people/${id}/balance`, { yen }),
+  getUnused: () => request<UnusedBalance>('GET', '/balance/unused'),
   listCoupons: () => request<Coupon[]>('GET', '/coupons'),
   createCoupon: (input: CreateCoupon) => request<CreatedCoupon>('POST', '/coupons', input),
   revokeCoupon: (id: string) => request<void>('DELETE', `/coupons/${id}`),

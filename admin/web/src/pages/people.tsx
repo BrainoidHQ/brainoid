@@ -12,6 +12,7 @@ import { Choice, Choices } from '@brainoid/shared-web/parts/choice.tsx';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
 import {
   formatDate,
+  formatDay,
   formatDollars,
   formatMegabytes,
   formatYen,
@@ -145,7 +146,7 @@ interface PersonLineProps {
 }
 
 function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLineProps) {
-  const { displayName, username, email, stopped, balanceYen } = person;
+  const { displayName, username, email, stopped, balanceYen, plus } = person;
   return (
     <li>
       <div className="line">
@@ -155,7 +156,9 @@ function PersonLine({ person, isPending, onGive, onStop, onRestore }: PersonLine
           <small>
             {username && `@${username}　`}
             {email && `${email}　`}
-            {balanceYen !== null && `残高 ${formatYen(Math.floor(balanceYen))}`}
+            {balanceYen !== null && `残高 ${formatYen(Math.floor(balanceYen))}　`}
+            {plus &&
+              (plus.endsAt ? `Plusは${formatDay(plus.endsAt)}まで` : 'Plusの会費を払っている')}
           </small>
           <small>
             AIの費用 {formatDollars(person.aiDollars)}、書いた量{' '}
@@ -279,6 +282,9 @@ function StopDialog({ person, onStopped, onClose }: StopDialogProps) {
       <p>
         一般公開しているノートは、そのまま読めます。止めるときは「公開ノート」の画面から、ノートごとに止めてください。
       </p>
+      {person.plus && !person.plus.endsAt && (
+        <p>Brainoid Plusの会費の、次の引き落としも止めます。払った期間は、そのまま残ります。</p>
+      )}
       {!getContactEmail() && (
         <p className="notice" role="note">
           問い合わせの窓口（CONTACT_EMAIL）が決まっていないので、止められた人は、書き出しや退会をどこに頼めばよいかわかりません。先に決めておくことをおすすめします。

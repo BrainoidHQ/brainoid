@@ -187,6 +187,8 @@ export interface PersonUsage {
   photoUrl: string | null;
   /** AIの残高（円）。残高を使わないサーバーならnull。 */
   balanceYen: number | null;
+  /** Brainoid Plusを使っていれば、終わる日時。会費を払い続けていれば、終わりはない。 */
+  plus: { endsAt: string | null } | null;
   /** 運営する人の利用は止められない。 */
   isAdmin: boolean;
   /** AIの費用（ドル）。 */

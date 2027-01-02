@@ -2,6 +2,8 @@
 
 /** 残高が出る場所。Notesの画面から開くと、Accountの同じ場所へ移る。 */
 export const BALANCE_PATH = '/account#balance';
+/** Brainoid Plusの節。これも、Accountの同じ場所へ移る。 */
+export const PLUS_PATH = '/account#plus';
 /** 退会したあとに、Accountから戻ってくる場所。`#` の後ろに、退会した人の番号を付ける。 */
 export const WITHDRAWN_PATH = '/withdrawn';
 

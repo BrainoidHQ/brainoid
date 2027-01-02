@@ -27,7 +27,8 @@ const createdAt = () => time().notNull().defaultNow();
 const micro = () => bigint({ mode: 'number' });
 
 export const creditKind = account.enum('credit_kind', CREDIT_KINDS);
-export const entryKind = account.enum('entry_kind', ['grant', 'use', 'expire', 'close']);
+/** refundは、買った残高を、カードに返した分。closeは、退会で消えた分。 */
+export const entryKind = account.enum('entry_kind', ['grant', 'use', 'expire', 'refund', 'close']);
 /** heldは取り置き中。chargedは引いた。waivedは、こちらの不具合で失敗したので、引かなかった。 */
 export const jobState = account.enum('job_state', ['held', 'charged', 'waived']);
 
@@ -47,6 +48,10 @@ export const accounts = account.table(
     lowAt: time(),
     autoAt: time(),
     seenAt: time(),
+    /** クーポンでもらった、Brainoid Plusの無料の期間の終わり。会費を払った期間は、ここには入らない（payments/schema.ts）。 */
+    plusUntil: time(),
+    /** Plusの終わりの知らせを、本人が最後に見た日時。 */
+    plusSeenAt: time(),
     /** 運営する人が、利用を止めている。 */
     frozenAt: time(),
     /** 退会した。 */
@@ -140,15 +145,17 @@ export const entries = account.table(
   ],
 );
 
-/** 残高を渡すクーポン。運営する人が作り、リンクで渡す。招待を受けていない人の、登録の入口にもなる。 */
+/** 残高や、Plusの無料期間を渡すクーポン。運営する人が作り、リンクで渡す。招待を受けていない人の、登録の入口にもなる。 */
 export const coupons = account.table(
   'coupons',
   {
     id: id(),
-    /** 招待と同じく、トークンそのものは残さない。 */
+    /** 招待と同じく、コードそのものは残さない。 */
     tokenHash: text().notNull(),
     memo: text().notNull(),
+    /** 1人に渡す残高（円）と、Plusを無料で使える月数。渡さないものは0。 */
     yen: integer().notNull(),
+    months: integer().notNull().default(0),
     people: integer().notNull(),
     /** 使った人が退会しても、減らさない。 */
     useCount: integer().notNull().default(0),
@@ -159,4 +166,22 @@ export const coupons = account.table(
     revokedAt: time(),
   },
   (table) => [uniqueIndex('coupons_token_hash_idx').on(table.tokenHash)],
+);
+
+/** だれがクーポンを使ったか。退会しても残る。登録し直した人に、同じクーポンを2度は使わせない。 */
+export const couponUses = account.table(
+  'coupon_uses',
+  {
+    couponId: uuid()
+      .notNull()
+      .references(() => coupons.id),
+    personId: uuid()
+      .notNull()
+      .references(() => accounts.personId),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.couponId, table.personId] }),
+    index('coupon_uses_person_idx').on(table.personId),
+  ],
 );

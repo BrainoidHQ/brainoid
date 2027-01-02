@@ -222,6 +222,17 @@ describe('ログインしていない相手', () => {
     expect(await enter(carol, '192.0.2.2')).toBe(200);
   });
 
+  it('違うクーポンのコードを続けて試す回線には、待ってもらう。ほかの回線は巻き込まない', async () => {
+    const request = limitedApi({ guess: only(2) });
+    const guess = async (ip: string) => {
+      const json = { token: 'AAAA-AAAA-AAAA-AAAA' };
+      return (await request(null, 'POST', '/account/coupons/preview', { ip, json })).status;
+    };
+    expect([await guess('192.0.2.1'), await guess('192.0.2.1')]).toEqual([410, 410]);
+    expect(await guess('192.0.2.1')).toBe(429);
+    expect(await guess('192.0.2.2')).toBe(410);
+  });
+
   it('取り込みの大きな本文は、だれだかわからない相手からは読まない', async () => {
     const request = limitedApi({});
     let read = 0;

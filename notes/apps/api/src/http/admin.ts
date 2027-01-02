@@ -1,5 +1,5 @@
-import { hasBalance } from '@brainoid/account';
-import { createCouponSchema, giveSchema } from '@brainoid/account/contract';
+import { hasBalance, PaymentError, unusedDeposits } from '@brainoid/account';
+import { createCouponSchema, giveSchema, type UnusedBalance } from '@brainoid/account/contract';
 import {
   type AdminConfig,
   findPeopleSchema,
@@ -16,9 +16,11 @@ import { findPeople, giveBalance, restorePerson, stopPerson } from '../auth/peop
 import { findOperator, isAdmin } from '../auth/users.ts';
 import type { Database } from '../db/client.ts';
 import { type AdminEnv, urlsOf } from '../env.ts';
+import { plusOffer } from '../files/space.ts';
 import { findPublication, liftStop, listStops, stopPublication } from '../notes/stopping.ts';
 import { AppError, respondWithError } from './errors.ts';
 import { protectPage } from './headers.ts';
+import { connectCashier, paymentFailed } from './payments.ts';
 import { isOwnPage } from './places.ts';
 import { limitBody, MAX_BODY_BYTES, readId, readJson } from './reading.ts';
 import { serveWeb } from './web.ts';
@@ -49,9 +51,12 @@ type Env = {
 
 export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env> {
   const home = new URL(env.ADMIN_URL);
+  const cashier = connectCashier(env);
   const app = new Hono<Env>();
   app.use(protectPage(env));
-  app.onError((error, c) => respondWithError(c, error));
+  app.onError((error, c) =>
+    respondWithError(c, error instanceof PaymentError ? paymentFailed(error) : error),
+  );
 
   // Cloud Runが、動いているかを内側から確かめる。入口を通らないので、証明書もない。
   app.get('/api/health', (c) => c.json({ ok: true, version: env.APP_VERSION }));
@@ -91,6 +96,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
         urls: urlsOf(env),
         contactEmail: env.CONTACT_EMAIL ?? null,
         usesBalance: hasBalance(policyOf(env)),
+        plus: plusOffer(env),
       } satisfies AdminConfig),
     )
 
@@ -103,7 +109,7 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
     .put('/people/:userId/stop', async (c) => {
       const { reason } = await readJson(c, stopPersonSchema);
       const target = readId(c.req.param('userId'));
-      await stopPerson(db, env, c.get('operatorId'), target, reason);
+      await stopPerson(db, env, cashier, c.get('operatorId'), target, reason);
       return c.body(null, 204);
     })
     .delete('/people/:userId/stop', async (c) => {
@@ -116,6 +122,9 @@ export function createAdminApp({ db, env, verify }: AdminDependencies): Hono<Env
       await giveBalance(db, env, c.get('operatorId'), target, yen);
       return c.body(null, 204);
     })
+    .get('/balance/unused', async (c) =>
+      c.json({ yen: await unusedDeposits(db) } satisfies UnusedBalance),
+    )
     .get('/coupons', async (c) => c.json(await showCoupons(db)))
     .post('/coupons', async (c) => {
       const input = await readJson(c, createCouponSchema);

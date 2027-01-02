@@ -122,6 +122,7 @@ describe('利用者の一覧', () => {
       email: bob.email,
       photoUrl: null,
       balanceYen: 0,
+      plus: null,
       isAdmin: false,
       aiDollars: 3,
       writtenBytes: 0,

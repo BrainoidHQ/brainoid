@@ -3,11 +3,12 @@ import { describePerson, SignOutButton, usePerson } from '@brainoid/shared-web/l
 import { formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { AgreementNote } from '@brainoid/shared-web/parts/terms-links.tsx';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useLocation } from 'react-router';
-import { accountApi, balanceKey } from './api.ts';
+import { Link, useLocation } from 'react-router';
+import { accountApi } from './api.ts';
 import { SignInButtons } from './sign-in-buttons.tsx';
 
 /** もらったクーポンを使う。まだ登録していない人は、ここが登録の入口にもなる。 */
@@ -21,7 +22,7 @@ export function CouponPage() {
     mutationFn: () => accountApi.applyCoupon(token),
     onSuccess: async () => {
       await queries.invalidateQueries({ queryKey: ['session'] });
-      await queries.invalidateQueries({ queryKey: balanceKey });
+      await queries.invalidateQueries({ queryKey: ['account'] });
     },
   });
   const coupon = useQuery({
@@ -32,15 +33,29 @@ export function CouponPage() {
   });
 
   if (apply.data) {
-    const { yen, balanceYen } = apply.data;
+    const { yen, months, balanceYen, plus } = apply.data;
+    const added = [
+      months > 0 && `Brainoid Plusが${months}か月`,
+      yen > 0 && `AIの残高が${formatYen(yen)}`,
+    ];
     return (
       <main className="door">
         <title>クーポン | Brainoid Account</title>
-        <h1>AIの残高が{formatYen(yen)}増えました</h1>
-        <p>
-          残高は{formatYen(Math.floor(balanceYen))}です。もらった分は、{GIVEN_MONTHS}
-          か月の間、使えます。いくら使ったかは、アカウントの画面で見られます。
-        </p>
+        <h1>{added.filter(Boolean).join('、')}増えました</h1>
+        {months > 0 && (
+          <p>
+            {plus.endsAt && `Brainoid Plusは、${formatDay(plus.endsAt)}まで使えます。`}
+            {plus.payment?.state === 'renewing' &&
+              `会費の次の引き落としは、${formatDay(plus.payment.at)}になりました。それまでは、お金はかかりません。`}
+            画像や録音を、{getPlus()?.gb}GBまで入れられます。
+          </p>
+        )}
+        {yen > 0 && (
+          <p>
+            残高は{formatYen(Math.floor(balanceYen))}です。もらった分は、{GIVEN_MONTHS}
+            か月の間、使えます。いくら使ったかは、アカウントの画面で見られます。
+          </p>
+        )}
         <a className="button primary" href={notesUrl()}>
           Brainoid Notesを開く
         </a>
@@ -59,21 +74,36 @@ export function CouponPage() {
             リンクの一部が欠けています。送られてきたリンクを、最後までコピーして開いてください。
           </p>
         )}
-        <a href={notesUrl()}>Brainoid Notesを開く</a>
+        {person ? (
+          <Link to="/account">アカウントの画面で、コードを入れ直す</Link>
+        ) : (
+          <a href={notesUrl()}>Brainoid Notesを開く</a>
+        )}
       </main>
     );
   }
   if (!coupon.data) return null;
 
-  const { yen, expiresAt } = coupon.data;
+  const { yen, months, expiresAt } = coupon.data;
+  const given = [
+    months > 0 && `Brainoid Plus ${months}か月分`,
+    yen > 0 && `AIの残高${formatYen(yen)}分`,
+  ];
   return (
     <main className="door">
       <title>クーポン | Brainoid Account</title>
-      <h1>AIの残高{formatYen(yen)}分のクーポン</h1>
+      <h1>{given.filter(Boolean).join('と、')}のクーポン</h1>
       <p>
         Brainoid
-        Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は要りません。残高を使い切っても、自動で料金がかかることはありません。
+        Notesは、書いて、つなげて、AIにも聞けるノートです。カードの登録は要りません。もらった分を使い終わっても、新しく料金がかかることはありません。
       </p>
+      {months > 0 && (
+        <p>
+          Brainoid Plusの間は、画像や録音を{getPlus()?.gb}
+          GBまで入れられます。もう使っていれば、いまの終わりから{months}
+          か月延びます。会費を払っていれば、次の引き落としが、同じだけ先になります。
+        </p>
+      )}
       <p>{formatDay(expiresAt)}までに使い始めてください。</p>
       {person ? (
         <>

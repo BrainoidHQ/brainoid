@@ -6,9 +6,11 @@ import {
   issuePass,
   type Login,
   noticeOf,
+  PaymentError,
   setAutoLimit,
 } from '@brainoid/account';
 import {
+  accountNoticeSchema,
   autoLimitSchema,
   PRODUCTS,
   type Product,
@@ -75,7 +77,7 @@ import { findUser, isAdmin, openSession, toMe, type User, updateProfile } from '
 import type { VerifyToken } from '../auth/verify.ts';
 import { previewWithdrawal, withdraw } from '../auth/withdrawal.ts';
 import type { Database } from '../db/client.ts';
-import { driveSettings, type ServerEnv, urlsOf } from '../env.ts';
+import { type ServerEnv, urlsOf } from '../env.ts';
 import {
   addImage,
   emptyTrash,
@@ -89,6 +91,7 @@ import {
   startImage,
   viewImages,
 } from '../files/files.ts';
+import { driveSettings, plusOffer } from '../files/space.ts';
 import { LIMITS, type Limits, scaleLimits } from '../limits/limits.ts';
 import { findClass, suggestProperties } from '../notes/classes.ts';
 import { getOrigin, getVersion, listVersions, restoreVersion } from '../notes/history.ts';
@@ -155,6 +158,13 @@ import { HttpLimits } from './limiting.ts';
 import { loginRoutes } from './login.ts';
 import { mcpRoutes } from './mcp.ts';
 import { oauthMetadata, oauthRoutes } from './oauth.ts';
+import {
+  connectCard,
+  describePayments,
+  paymentFailed,
+  paymentRoutes,
+  plusRoutes,
+} from './payments.ts';
 import { createPlaces } from './places.ts';
 import { limitBody, MAX_BODY_BYTES, readId, readJson, readQuery } from './reading.ts';
 import { type Page, serveWeb } from './web.ts';
@@ -179,8 +189,8 @@ export type AppEnv = {
 };
 type Env = AppEnv;
 
-/** 残高は、AIを使うどの製品の画面でも見せ、自動で動くAIの上限もその場で変えられる。 */
-const BALANCE = /^\/api\/account\/balance(\/|$)/;
+/** 残高と知らせは、どの製品の画面でも見せ、自動で動くAIの上限もその場で変えられる。 */
+const EVERYWHERE = /^\/api\/account\/(balance|notice)(\/|$)/;
 /** 容量は、Notesでも、まとめて取り込む前に確かめる。 */
 const STORAGE_USE = '/api/files/use';
 // 画面は、130万文字までに分けて送ってくる。Cloud Runが受け取れるのは32MBまで。
@@ -211,7 +221,14 @@ export function createApp({
 
   app.use((c, next) => headersOf[places.productAt(c) ?? 'notes'](c, next));
   app.onError((error, c) =>
-    respondWithError(c, error instanceof StorageFull ? storageFull(error) : error),
+    respondWithError(
+      c,
+      error instanceof StorageFull
+        ? storageFull(error)
+        : error instanceof PaymentError
+          ? paymentFailed(error)
+          : error,
+    ),
   );
 
   const api = new Hono<Env>();
@@ -252,7 +269,7 @@ export function createApp({
   });
   // ここから下は、製品の住所でだけ答える。Notesの画面に弱いところがあっても、アカウントのことはできない。
   api.use(places.only(...PRODUCTS));
-  api.use('/account/*', (c, next) => (BALANCE.test(c.req.path) ? next() : atAccount(c, next)));
+  api.use('/account/*', (c, next) => (EVERYWHERE.test(c.req.path) ? next() : atAccount(c, next)));
   api.use('/files/*', (c, next) => (c.req.path === STORAGE_USE ? next() : atDrive(c, next)));
   for (const path of ['/projects', '/public', '/invites', '/sync']) {
     api.use(`${path}/*`, places.only('notes'));
@@ -284,6 +301,8 @@ export function createApp({
       terms: current,
       nextTerms: next,
       usesBalance: enqueue !== null && hasBalance(policyOf(env)),
+      plus: plusOffer(env),
+      payments: describePayments(env),
       version: env.APP_VERSION,
     } satisfies PublicConfig);
   });
@@ -384,22 +403,31 @@ export function createApp({
       await ensureAccount(db, env, c.get('user').id);
       await setAutoLimit(db, c.get('user').id, yen);
       return c.json(await getAiAccount(db, env, c.get('user').id));
-    })
-    .get('/notice', async (c) => c.json({ notice: await noticeOf(db, c.get('user').id) }))
-    .delete('/notice', async (c) => {
-      await dismissNotice(db, c.get('user').id);
-      return c.body(null, 204);
     });
   api.route('/account/balance', balance);
 
-  // クーポンのトークンも、招待と同じ理由で、本文で受け取る。
-  api.post('/account/coupons/preview', visiting, async (c) => {
+  api.get('/account/notice', authenticated, registered, async (c) =>
+    c.json({ notice: await noticeOf(db, c.get('user').id) }),
+  );
+  api.delete('/account/notice/:notice', authenticated, registered, async (c) => {
+    const notice = accountNoticeSchema.safeParse(c.req.param('notice'));
+    if (!notice.success) throw new AppError('not_found', 'この知らせはありません');
+    await dismissNotice(db, c.get('user').id, notice.data);
+    return c.body(null, 204);
+  });
+  const card = connectCard(env);
+  const paying = { db, env, card, limited, members };
+  api.route('/account/plus', plusRoutes(paying));
+  api.route('/account/payments', paymentRoutes(paying));
+
+  // クーポンのコードも、招待と同じ理由で、本文で受け取る。
+  api.post('/account/coupons/preview', visiting, limited.guessing, async (c) => {
     const { token } = await readJson(c, inviteTokenSchema);
     return c.json(await showCoupon(db, token));
   });
-  api.post('/account/coupons/apply', authenticated, async (c) => {
+  api.post('/account/coupons/apply', authenticated, limited.guessing, async (c) => {
     const { token, agreedTerms } = await readJson(c, acceptInviteSchema);
-    return c.json(await applyCoupon(db, env, c.get('identity'), token, agreedTerms));
+    return c.json(await applyCoupon(db, env, card, c.get('identity'), token, agreedTerms));
   });
 
   // 前の名前は、ほかの人が使えないように残り続ける。
@@ -419,7 +447,7 @@ export function createApp({
     c.json(await previewWithdrawal(db, c.get('user').id)),
   );
   api.delete('/account', authenticated, registered, async (c) => {
-    await withdraw(db, c.get('identity'), c.get('user').id);
+    await withdraw(db, card, c.get('identity'), c.get('user').id);
     places.dropLogin(c);
     return c.body(null, 204);
   });

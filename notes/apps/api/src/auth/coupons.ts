@@ -1,4 +1,5 @@
 import {
+  type Cashier,
   createCoupon,
   hasBalance,
   type Identity,
@@ -7,12 +8,13 @@ import {
   redeemCoupon,
   revokeCoupon,
 } from '@brainoid/account';
-import type {
-  Coupon,
-  CouponPreview,
-  CreateCoupon,
-  CreatedCoupon,
-  UsedCoupon,
+import {
+  type Coupon,
+  type CouponPreview,
+  type CreateCoupon,
+  type CreatedCoupon,
+  PLUS_MONTHS_MAX,
+  type UsedCoupon,
 } from '@brainoid/account/contract';
 import { inArray } from 'drizzle-orm';
 import { ensureAccount, policyOf } from '../ai/spending.ts';
@@ -24,14 +26,14 @@ import { recordAgreement, requireAgreement, type TermsPolicy } from './terms.ts'
 import { findUser, registerUser } from './users.ts';
 
 /**
- * 残高をもらえるクーポン。クーポンと残高はAccount（account/core）が持ち、ここでは、登録と、人の名前だけを受け持つ。
+ * 残高や、Plusの無料期間をもらえるクーポン。どれもAccount（account/core）が持ち、ここでは、登録と、人の名前だけを受け持つ。
  * まだ登録していない人は、使うと同時に利用者になる。プロジェクトは、自分で作るところから始まる。
  */
 
 const unusable = () =>
   new AppError(
     'coupon_invalid',
-    'このクーポンは使えません。期限が過ぎたか、もう使われています。くれた人に、新しいリンクを頼んでください',
+    'このクーポンは使えません。期限が過ぎたか、もう使われています。コードが合っているかを確かめて、だめなら、くれた人に新しいものを頼んでください',
   );
 
 export async function showCoupon(db: Queryable, token: string): Promise<CouponPreview> {
@@ -43,6 +45,7 @@ export async function showCoupon(db: Queryable, token: string): Promise<CouponPr
 export async function applyCoupon(
   db: Database,
   env: TermsPolicy & AskingEnv,
+  cashier: Cashier | null,
   identity: Identity,
   token: string,
   agreed?: string,
@@ -58,8 +61,20 @@ export async function applyCoupon(
     await recordAgreement(tx, env, user.id, agreed);
     await ensureAccount(tx, env, user.id);
     // 使えなければ例外になり、登録も取り消される。
-    const used = await redeemCoupon(tx, token, user.id);
-    if (!used) throw unusable();
+    const used = await redeemCoupon(tx, token, user.id, cashier);
+    if (used === 'unusable') throw unusable();
+    if (used === 'tooLong') {
+      throw new AppError(
+        'coupon_too_long',
+        `Brainoid Plusを重ねられるのは、先の${PLUS_MONTHS_MAX}か月分までです。このクーポンは、まだ使っていません`,
+      );
+    }
+    if (used === 'failing') {
+      throw new AppError(
+        'bad_request',
+        'Brainoid Plusの会費を、カードから引き落とせていません。先に、アカウントの画面で支払いの方法を直してください。このクーポンは、まだ使っていません',
+      );
+    }
     return used;
   });
 }
@@ -72,8 +87,11 @@ export async function makeCoupon(
   userId: string,
   input: CreateCoupon,
 ): Promise<CreatedCoupon> {
-  if (!hasBalance(policyOf(env))) {
-    throw new AppError('bad_request', 'このサーバーは残高を使わないので、クーポンを作れません');
+  if (input.yen && !hasBalance(policyOf(env))) {
+    throw new AppError('bad_request', 'このサーバーは、AIの残高を使わないので、渡せません');
+  }
+  if (input.months && env.STORAGE_GB_WITH_PLUS === undefined) {
+    throw new AppError('bad_request', 'このサーバーには、Brainoid Plusがないので、渡せません');
   }
   return { ...(await createCoupon(db, userId, input)), usedBy: [] };
 }

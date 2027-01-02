@@ -3,7 +3,7 @@ import { settingsPath, WITHDRAWN_PATH } from '@brainoid/shared-web/links.ts';
 import { usePerson } from '@brainoid/shared-web/login.tsx';
 import { useMe } from '@brainoid/shared-web/members.tsx';
 import { Confirm } from '@brainoid/shared-web/parts/confirm.tsx';
-import { formatYen } from '@brainoid/shared-web/parts/format.ts';
+import { formatDay, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
 import { notesUrl, openNotesUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation } from '@tanstack/react-query';
@@ -32,7 +32,14 @@ export function Withdrawal() {
     setAsking(false);
     withdraw.reset();
   };
-  const { vanishing = [], blocking = [], balanceYen = 0 } = preview.data ?? {};
+  const {
+    vanishing = [],
+    blocking = [],
+    balanceYen = 0,
+    returnedYen = 0,
+    plusUntil = null,
+    isPaying = false,
+  } = preview.data ?? {};
 
   return (
     <>
@@ -69,8 +76,21 @@ export function Withdrawal() {
           <p>
             Brainoidのアカウントと、AIとの会話
             {balanceYen >= 1 && `と、AIの残高（${formatYen(Math.floor(balanceYen))}）`}
+            {plusUntil && `と、${formatDay(plusUntil)}までのBrainoid Plus`}
             は、すぐに消えます。どの端末からもログアウトします。元には戻せません。
           </p>
+          {returnedYen > 0 && (
+            <p>
+              残高のうち、買って使わなかった{formatYen(returnedYen)}
+              は、払ったカードに返します。カードに戻るまで、ふつう5〜10営業日かかります。
+            </p>
+          )}
+          {isPaying && (
+            <p>
+              Brainoid
+              Plusと、カードでの会費の支払いも、すぐに終わります。残りの日数分の返金はありません。
+            </p>
+          )}
           {vanishing.length > 0 && (
             <p>
               あなただけのプロジェクト（{vanishing.map(({ name }) => `「${name}」`).join('')}

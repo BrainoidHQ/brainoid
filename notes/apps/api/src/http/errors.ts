@@ -23,6 +23,8 @@ const STATUS: Record<ErrorCode, ContentfulStatusCode> = {
   ai_limit: 429,
   invite_invalid: 410,
   coupon_invalid: 410,
+  coupon_too_long: 409,
+  payment_unavailable: 503,
   too_large: 413,
   storage_full: 413,
   too_many_requests: 429,

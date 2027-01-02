@@ -150,6 +150,7 @@ Images on other sites can be added by their `https` URL. Nothing is copied: the 
 
 Each person can keep 1 GB of images and recordings, in all projects together. [Brainoid Drive](../../drive/README.md) shows how much of it is used, and lists the files with the notes that show them. Open it with "Open Drive" (`Driveを開く`) above the list of projects.
 
+- **[Brainoid Plus](administration.md#brainoid-plus) gives 30 GB,** if the service offers it. Drive shows how to get it next to the space that is used.
 - **When the space is full, nothing new can be added.** What is already there stays, and everything else keeps working.
 - **Images in the trash still take up space.** They can be restored for 30 days and are then deleted. To make room at once, empty the trash, which cannot be undone.
 - **When someone leaves a project or deletes their account**, the files they added stay in the project and count toward the space of an owner.

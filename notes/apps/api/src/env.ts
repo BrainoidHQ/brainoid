@@ -1,6 +1,5 @@
 import { type Product, SIGN_IN_PROVIDERS } from '@brainoid/account/contract';
 import { type Terms, termsVersionSchema } from '@brainoid/contract';
-import type { DriveSettings } from '@brainoid/drive';
 import { z } from 'zod';
 import { EFFORTS } from './ai/model.ts';
 
@@ -61,15 +60,26 @@ const filesSchema = z.object({
   IMAGES_BUCKET: optional(bucketName),
   /** 1人が入れておける、画像と録音を合わせた大きさ（GB）。 */
   STORAGE_GB_PER_PERSON: z.coerce.number().positive().default(1),
+  /** 会費のBrainoid Plusの人が、入れておける大きさ（GB）。空なら、このサーバーにPlusはなく、画面に何も出ない。 */
+  STORAGE_GB_WITH_PLUS: optional(z.coerce.number().positive()),
   /** 手元と試験で使う、このPCの中のフォルダ。APIとAIのサーバーで、同じ場所にする。 */
   FILES_DIR: optional(z.string()),
 });
 export type FilesEnv = z.infer<typeof filesSchema>;
 
-export const driveSettings = (env: FilesEnv): DriveSettings => ({
-  buckets: { recordings: env.RECORDINGS_BUCKET, images: env.IMAGES_BUCKET },
-  folder: env.FILES_DIR,
-  gbPerPerson: env.STORAGE_GB_PER_PERSON,
+/** カードでの支払い（account/core の payments）。どれも空なら、払ってもらえないだけで、ほかは同じに使える。 */
+const paymentSchema = z.object({
+  STRIPE_SECRET_KEY: optional(z.string().regex(/^[rs]k_(test|live)_/)),
+  /** Stripeからの知らせが、本物かを確かめる鍵。 */
+  STRIPE_WEBHOOK_SECRET: optional(z.string().startsWith('whsec_')),
+  /** 解約やカードの変更の画面の設定。infra/stripe.sh が作る。 */
+  STRIPE_PORTAL: optional(z.string().startsWith('bpc_')),
+  /** Brainoid Plusの、1か月の会費（税込）。変えると、そのあとに申し込んだ人から変わる。 */
+  PLUS_YEN: z.coerce.number().int().min(50).default(680),
+  /** 特定商取引法に基づく表記のURL。本物のカードで払ってもらうなら要る。 */
+  DISCLOSURE_URL: optional(z.url()),
+  /** 試験で使う、Stripeの代役。 */
+  STRIPE_API_URL: optional(z.url()),
 });
 
 const askingSchema = filesSchema.extend({
@@ -160,7 +170,7 @@ const termsSchema = z
 
 const address = z.url({ protocol: /^https?$/ });
 
-const serverSchema = askingSchema.extend({
+const serverSchema = askingSchema.extend(paymentSchema.shape).extend({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   /** 製品ごとの住所。1つのサーバーが、どの住所に来たかを見て、どの製品として答えるかを決める（http/places.ts）。 */
   APP_URL: address.default('http://localhost:5173'),
@@ -210,6 +220,8 @@ const adminSchema = askingSchema.extend({
     CONTACT_EMAIL: true,
     WEB_DIST: true,
   }).shape,
+  /** 利用を止めた人の、次の引き落としも止める。払ってもらうことはないので、鍵だけでよい。 */
+  ...paymentSchema.pick({ STRIPE_SECRET_KEY: true, STRIPE_API_URL: true, PLUS_YEN: true }).shape,
   ADMIN_URL: address.default('http://admin.localhost:5173'),
   /** 管理画面の入口（auth/iap.ts）。空にできるのは、手元と試験だけ。 */
   IAP_AUDIENCE: optional(iapAudience),
@@ -265,12 +277,16 @@ export function parseDatabaseEnv(source: NodeJS.ProcessEnv): DatabaseEnv {
 
 export function parseServerEnv(source: NodeJS.ProcessEnv): ServerEnv {
   const env = serverSchema.parse(withCloudRun(source));
-  return withWholeQueue(withoutLocalFiles(withSafeAddresses(withoutEmulatorInProduction(env))));
+  return withWholeQueue(
+    withoutLocalFiles(
+      withSafeAddresses(withoutEmulatorInProduction(withWholePayment(withoutStandIn(env)))),
+    ),
+  );
 }
 
 /** 入口を確かめないと、だれでも運営する人になれる。 */
 export function parseAdminEnv(source: NodeJS.ProcessEnv): AdminEnv {
-  const env = adminSchema.parse(source);
+  const env = withoutStandIn(adminSchema.parse(source));
   if (env.NODE_ENV === 'production' && !env.IAP_AUDIENCE) {
     throw new Error(
       '本番環境では、IAP_AUDIENCE に、入口が守っているサーバーの名前を入れてください',
@@ -340,6 +356,32 @@ export function parseWorkerEnv(source: NodeJS.ProcessEnv): WorkerEnv {
   // 代役は、聞かれたことに答えない。気づかずに本番で動かさないようにする。
   if (env.AI_PROVIDER === 'stand-in' && env.NODE_ENV === 'production') {
     throw new Error('本番環境では、AIの代役を使えません');
+  }
+  return env;
+}
+
+/** 支払いの設定が半端だと、払ったのに使えない人や、解約できない人が出る。 */
+function withWholePayment(env: ServerEnv): ServerEnv {
+  const parts = [env.STRIPE_SECRET_KEY, env.STRIPE_WEBHOOK_SECRET, env.STRIPE_PORTAL];
+  if (parts.some(Boolean) && !parts.every(Boolean)) {
+    throw new Error(
+      'STRIPE_SECRET_KEY、STRIPE_WEBHOOK_SECRET、STRIPE_PORTAL は、そろえて設定してください',
+    );
+  }
+  if (env.STRIPE_SECRET_KEY?.includes('_live_') && !env.DISCLOSURE_URL) {
+    throw new Error(
+      'カードで払ってもらうには、DISCLOSURE_URL に、特定商取引法に基づく表記のURLを入れてください',
+    );
+  }
+  return env;
+}
+
+/** 代役は、だれが払ったことにもできる。 */
+function withoutStandIn<T extends { NODE_ENV: string; STRIPE_API_URL?: string | undefined }>(
+  env: T,
+): T {
+  if (env.STRIPE_API_URL && env.NODE_ENV === 'production') {
+    throw new Error('本番環境では STRIPE_API_URL を設定できません');
   }
   return env;
 }

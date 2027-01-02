@@ -1,9 +1,13 @@
 import {
   balancesOf,
+  type Cashier,
   closeAccount,
+  depositsOf,
   endAllConnections,
   endAllLogins,
+  endPayment,
   type Identity,
+  showPlus,
 } from '@brainoid/account';
 import type { Withdrawal } from '@brainoid/contract';
 import { removeProjectFiles } from '@brainoid/drive';
@@ -31,15 +35,25 @@ const TIME_LIMIT = '25s';
 
 export async function previewWithdrawal(db: Queryable, userId: string): Promise<Withdrawal> {
   const { vanishing, blocking } = await sortOwned(db, userId);
+  const plus = await showPlus(db, userId);
+  const deposits = await depositsOf(db, userId);
   const toShown = ({ slug, name }: Owned) => ({ slug, name });
   return {
     vanishing: vanishing.map(toShown),
     blocking: blocking.map(toShown),
     balanceYen: (await balancesOf(db, [userId])).get(userId) ?? 0,
+    returnedYen: deposits.reduce((sum, { yen }) => sum + yen, 0),
+    plusUntil: plus.endsAt,
+    isPaying: plus.payment !== null && plus.payment.state !== 'canceling',
   };
 }
 
-export async function withdraw(db: Database, identity: Identity, userId: string): Promise<void> {
+export async function withdraw(
+  db: Database,
+  cashier: Cashier | null,
+  identity: Identity,
+  userId: string,
+): Promise<void> {
   requireFreshSignIn(identity);
   const user = await db.transaction(async (tx) => {
     await tx.execute(sql`select set_config('statement_timeout', ${TIME_LIMIT}, true)`);
@@ -94,10 +108,12 @@ export async function withdraw(db: Database, identity: Identity, userId: string)
     );
     await retireUsernames(tx, userId);
     await tx.delete(users).where(eq(users.id, userId));
-    // 増減の記録は、だれのものかがすぐにはわからない形で残る。登録し直しても、お試しを2度は渡さない。
-    await closeAccount(tx, userId);
     await cutLogins(tx, (inner) => endAllLogins(inner, identity.uid));
     await endAllConnections(tx, identity.uid);
+    // 取り消せないので、ほかのことが済んでから頼む。止められなければ、退会そのものをやめる。
+    await endPayment(tx, cashier, userId);
+    // 増減の記録は、だれのものかがすぐにはわからない形で残る。登録し直しても、お試しを2度は渡さない。
+    await closeAccount(tx, userId);
     for (const { id } of joined) await publish(tx, { type: 'access', projectId: id });
     return leaving;
   });

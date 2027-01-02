@@ -5,10 +5,12 @@ import {
   COUPON_YEN,
   type Coupon,
   GIVEN_MONTHS,
+  PLUS_MONTHS,
 } from '@brainoid/account/contract';
 import { formatDate, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { FreshLink } from '@brainoid/shared-web/parts/fresh-link.tsx';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { accountUrl } from '@brainoid/shared-web/urls.ts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
@@ -17,8 +19,9 @@ import { adminApi } from '../api.ts';
 
 const queryKey = ['coupons'];
 
-/** AIの残高をもらえるクーポンを作り、だれに渡したかを見返す。 */
-export function CouponsPage() {
+/** AIの残高や、Plusの無料期間をもらえるクーポンを作り、だれに渡したかを見返す。 */
+export function CouponsPage({ usesBalance }: { usesBalance: boolean }) {
+  const plus = getPlus();
   const queries = useQueryClient();
   const coupons = useQuery({ queryKey, queryFn: adminApi.listCoupons });
   const refresh = () => queries.invalidateQueries({ queryKey });
@@ -34,7 +37,8 @@ export function CouponsPage() {
     create.mutate(
       {
         memo: String(fields.get('memo')),
-        yen: COUPON_YEN.find((yen) => String(yen) === fields.get('yen')) ?? COUPON_YEN[0],
+        yen: COUPON_YEN.find((yen) => String(yen) === fields.get('yen')) ?? 0,
+        months: PLUS_MONTHS.find((months) => String(months) === fields.get('months')) ?? 0,
         people: Number(fields.get('people')),
       },
       { onSuccess: () => form.reset() },
@@ -49,11 +53,16 @@ export function CouponsPage() {
       </nav>
       <h1>クーポン</h1>
       <p>
-        リンクを受け取った人は、招待がなくても登録でき、自分のプロジェクトを作って、もらった残高でAIを使えます。リンクは、作ってから
-        {COUPON_VALID_DAYS}
-        日の間、残高は、もらってから
-        {GIVEN_MONTHS}か月の間、使えます。
+        受け取った人は、招待がなくても登録でき、自分のプロジェクトを作れます。もう使っている人も、いつでも使えます。クーポンは、作ってから
+        {COUPON_VALID_DAYS}日の間、使えます。
       </p>
+      {usesBalance && <p>もらったAIの残高は、{GIVEN_MONTHS}か月の間、使えます。</p>}
+      {plus && (
+        <p>
+          Brainoid Plusの間は、画像や録音を{plus.gb}
+          GBまで入れられます。もらった月数が過ぎると、自動で無料に戻り、料金はかかりません。
+        </p>
+      )}
       <form className="fields" onSubmit={submit}>
         <label>
           渡す人のメモ
@@ -65,16 +74,32 @@ export function CouponsPage() {
           />
           <small id="memo-help">受け取った人には見えません。</small>
         </label>
-        <label>
-          渡す残高（1人分）
-          <select name="yen" defaultValue={1_000}>
-            {COUPON_YEN.map((yen) => (
-              <option key={yen} value={yen}>
-                {formatYen(yen)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {plus && (
+          <label>
+            渡すPlusの期間（1人分）
+            <select name="months" defaultValue={usesBalance ? 0 : PLUS_MONTHS[0]}>
+              <option value={0}>渡さない</option>
+              {PLUS_MONTHS.map((months) => (
+                <option key={months} value={months}>
+                  {months}か月
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {usesBalance && (
+          <label>
+            渡す残高（1人分）
+            <select name="yen" defaultValue={1_000}>
+              <option value={0}>渡さない</option>
+              {COUPON_YEN.map((yen) => (
+                <option key={yen} value={yen}>
+                  {formatYen(yen)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           使える人数
           <input
@@ -92,7 +117,15 @@ export function CouponsPage() {
         </button>
       </form>
       {/* 「#」より後ろはサーバーに送られないので、アクセスログに残らない。 */}
-      {fresh && <FreshLink key={fresh.id} link={accountUrl(`/coupon#${fresh.token}`)} />}
+      {fresh && (
+        <>
+          <FreshLink key={fresh.id} link={accountUrl(`/coupon#${fresh.token}`)} />
+          <p>
+            コード <code>{fresh.token}</code>{' '}
+            だけを伝えて、アカウントの画面の「クーポン」に打ち込んでもらうこともできます。
+          </p>
+        </>
+      )}
       <Notice error={coupons.error} onRetry={() => coupons.refetch()} />
       <Notice error={revoke.error} />
       {coupons.data && coupons.data.length > 0 && (
@@ -129,7 +162,7 @@ function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
         <span className="body">
           {name}
           <small>
-            {formatYen(coupon.yen)}。{coupon.people}人のうち{coupon.useCount}人が使いました。
+            {describeGift(coupon)}。{coupon.people}人のうち{coupon.useCount}人が使いました。
             {state ?? `${formatDate(coupon.expiresAt)}まで使えます。`}
           </small>
           {coupon.usedBy.length > 0 && (
@@ -153,6 +186,11 @@ function CouponLine({ coupon, isPending, onRevoke }: CouponLineProps) {
     </li>
   );
 }
+
+const describeGift = ({ yen, months }: Coupon) =>
+  [months > 0 && `Plus ${months}か月`, yen > 0 && `残高 ${formatYen(yen)}`]
+    .filter(Boolean)
+    .join('と、');
 
 /** もう使えないなら、その理由。 */
 function describeState({ isRevoked, useCount, people, expiresAt }: Coupon): string | null {

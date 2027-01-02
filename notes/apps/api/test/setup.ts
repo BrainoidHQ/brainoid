@@ -31,6 +31,7 @@ import { createVerifier } from '../src/auth/verify.ts';
 import { type DatabaseHandle, openDatabase } from '../src/db/client.ts';
 import { runMigrations } from '../src/db/migrate.ts';
 import { type AdminEnv, parseAdminEnv, parseServerEnv, type ServerEnv } from '../src/env.ts';
+import { driveSettings } from '../src/files/space.ts';
 import { createAdminApp } from '../src/http/admin.ts';
 import { createApp } from '../src/http/app.ts';
 import type { Limits } from '../src/limits/limits.ts';
@@ -221,6 +222,7 @@ const plenty = { burst: 1e12, perSecond: 1e9 };
 export const NO_LIMITS: Limits = {
   visitor: plenty,
   signup: plenty,
+  guess: plenty,
   request: plenty,
   change: plenty,
   requestsAtOnce: 1_000,
@@ -234,7 +236,7 @@ export const NO_LIMITS: Limits = {
 };
 
 /** お試しの1,250円は、定価の5ドル分。 */
-const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250' };
+const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250', STORAGE_GB_WITH_PLUS: '30' };
 
 export let database: DatabaseHandle;
 /** AIに渡された仕事。failsをtrueにすると、渡せなくなる。 */
@@ -273,7 +275,7 @@ export function useApi(): void {
       },
     };
     folder = await mkdtemp(join(tmpdir(), 'brainoid-files-'));
-    files = openDrive({ folder }) as OpenedDrive;
+    files = openDrive(driveSettings({ ...env, FILES_DIR: folder })) as OpenedDrive;
     app = withLogins(createApp({ ...asking, env, files, verify, findClient, limits: NO_LIMITS }));
   });
   beforeEach(async () => {

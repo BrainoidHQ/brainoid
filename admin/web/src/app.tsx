@@ -14,7 +14,7 @@ export function AdminApp({ usesBalance }: { usesBalance: boolean }) {
       <Route element={<Frame />}>
         <Route index element={<HomePage usesBalance={usesBalance} />} />
         <Route path={PEOPLE_PATH} element={<PeoplePage />} />
-        <Route path={COUPONS_PATH} element={<CouponsPage />} />
+        <Route path={COUPONS_PATH} element={<CouponsPage usesBalance={usesBalance} />} />
         <Route path={PUBLICATIONS_PATH} element={<PublicationsPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

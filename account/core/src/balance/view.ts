@@ -1,6 +1,15 @@
 import { and, asc, desc, eq, gt, gte, inArray, lt, or, type SQLWrapper, sql } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
-import { type AiAccount, AUTO_LIMIT_YEN, type BalanceNotice, type UseLine } from './contract.ts';
+import { cards } from '../payments/schema.ts';
+import { PLUS_NOTICE_DAYS } from '../plus/contract.ts';
+import { plusEndsAt } from '../plus/plus.ts';
+import {
+  ACCOUNT_NOTICES,
+  type AccountNotice,
+  type AiAccount,
+  AUTO_LIMIT_YEN,
+  type UseLine,
+} from './contract.ts';
 import { hasBalance, isUsable, MICRO, monthStart, nextMonth, type Policy } from './db.ts';
 import { allowanceOf, autoUsed, sum } from './jobs.ts';
 import { accounts, credits, jobs } from './schema.ts';
@@ -116,7 +125,7 @@ export async function chargesOf(
   return new Map(rows.map(({ jobId, yen }) => [jobId, yen / MICRO]));
 }
 
-// ---- 自動で動くAIの上限と、知らせ ----
+// ---- 自動で動くAIの上限 ----
 
 export async function setAutoLimit(db: Queryable, personId: string, yen: number): Promise<void> {
   await db
@@ -125,21 +134,44 @@ export async function setAutoLimit(db: Queryable, personId: string, yen: number)
     .where(eq(accounts.personId, personId));
 }
 
-/** まだ本人が見ていない知らせ。残高が少ないことを、先に伝える。 */
-export async function noticeOf(db: Queryable, personId: string): Promise<BalanceNotice | null> {
-  const isNew = (at: SQLWrapper) =>
-    sql<boolean>`coalesce(${at} > coalesce(${accounts.seenAt}, '-infinity'), false)`;
+// ---- 知らせ ----
+
+/** Plusが終わったことを、これだけ過ぎてから来た人には、もう知らせない。 */
+const ENDED_DAYS = 30;
+
+/** まだ本人が見ていない知らせ。先に伝えたい順に並んでいる（ACCOUNT_NOTICES）。 */
+export async function noticeOf(db: Queryable, personId: string): Promise<AccountNotice | null> {
+  const isNew = (at: SQLWrapper, seenAt: SQLWrapper) =>
+    sql<boolean>`coalesce(${at} > coalesce(${seenAt}, '-infinity'), false)`;
+  const { lowAt, autoAt, seenAt, plusSeenAt } = accounts;
+  const days = (count: number) => sql`make_interval(days => ${count}::int)`;
+  const endsSoonAt = sql`${plusEndsAt} - ${days(PLUS_NOTICE_DAYS)}`;
   const [row] = await db
     .select({
-      low: isNew(accounts.lowAt),
-      auto: sql<boolean>`${isNew(accounts.autoAt)} and ${accounts.autoAt} >= ${monthStart}`,
+      low: isNew(lowAt, seenAt),
+      auto: sql<boolean>`${isNew(autoAt, seenAt)} and ${autoAt} >= ${monthStart}`,
+      plusFailing: sql<boolean>`${isNew(endsSoonAt, plusSeenAt)}
+        and ${cards.state} is not distinct from 'failing'`,
+      plusEnding: sql<boolean>`${isNew(endsSoonAt, plusSeenAt)}
+        and ${endsSoonAt} <= now() and ${plusEndsAt} > now()`,
+      plusEnded: sql<boolean>`${isNew(plusEndsAt, plusSeenAt)}
+        and ${plusEndsAt} between now() - ${days(ENDED_DAYS)} and now()`,
     })
     .from(accounts)
+    .leftJoin(cards, eq(cards.personId, accounts.personId))
     .where(eq(accounts.personId, personId));
-  if (row?.low) return 'low';
-  return row?.auto ? 'auto' : null;
+  return ACCOUNT_NOTICES.find((notice) => row?.[notice]) ?? null;
 }
 
-export async function dismissNotice(db: Queryable, personId: string): Promise<void> {
-  await db.update(accounts).set({ seenAt: sql`now()` }).where(eq(accounts.personId, personId));
+/** 見た知らせを、もう出さない。残高とPlusは別々に覚え、まだ見ていないほうまで消さない。 */
+export async function dismissNotice(
+  db: Queryable,
+  personId: string,
+  notice: AccountNotice,
+): Promise<void> {
+  const isPlus = notice.startsWith('plus');
+  await db
+    .update(accounts)
+    .set(isPlus ? { plusSeenAt: sql`now()` } : { seenAt: sql`now()` })
+    .where(eq(accounts.personId, personId));
 }

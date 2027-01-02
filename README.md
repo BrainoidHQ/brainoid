@@ -7,7 +7,7 @@ Brainoid is a family of open source products, developed together in one reposito
 | Directory             | Product                                                                                                                      |
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
 | [`notes`](notes/)     | **Brainoid Notes**: a lightweight knowledge base designed so that your text is never lost, with AI writing in the same notes |
-| [`account`](account/) | **Brainoid Account**: signing in, connected apps, and the AI balance, for every product                                      |
+| [`account`](account/) | **Brainoid Account**: signing in, connected apps, the AI balance, and the paid plan, for every product                       |
 | [`admin`](admin/)     | **Brainoid Admin**: the pages for the people who run the service, for every product                                          |
 | [`drive`](drive/)     | **Brainoid Drive**: where images and recordings are kept, and found by how they look                                         |
 

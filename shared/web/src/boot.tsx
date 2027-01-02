@@ -10,6 +10,8 @@ import { prepareContact } from './contact.ts';
 import { prepareLogin } from './login.tsx';
 import { Notice } from './parts/notice.tsx';
 import { Rescue } from './parts/rescue.tsx';
+import { preparePayments } from './payments.ts';
+import { preparePlus } from './plus.ts';
 import { prepareTerms } from './terms.ts';
 import { prepareUrls } from './urls.ts';
 import './styles.css';
@@ -55,6 +57,8 @@ export const boot = (
     prepareAi(config);
     prepareContact(config.contactEmail);
     prepareTerms(config);
+    preparePlus(config);
+    preparePayments(config);
     return open(config, person);
   });
 

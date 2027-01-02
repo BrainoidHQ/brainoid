@@ -1,12 +1,14 @@
 import type {
+  AccountNotice,
   AiAccount,
-  BalanceNotice,
   ConnectionList,
   ConnectionPreview,
   ConnectionReply,
   ConnectionRequest,
   CouponPreview,
   LoginDevice,
+  PaymentPage,
+  Plus,
   SignInServices,
   UsedCoupon,
   UsePage,
@@ -45,8 +47,16 @@ export const accountApi = {
   listUses: (after: string) =>
     request<UsePage>('GET', `/account/balance/uses?${new URLSearchParams({ after })}`),
   setAutoLimit: (yen: number) => request<AiAccount>('PUT', '/account/balance/auto-limit', { yen }),
-  getNotice: () => request<{ notice: BalanceNotice | null }>('GET', '/account/balance/notice'),
-  dismissNotice: () => request<void>('DELETE', '/account/balance/notice'),
+  getNotice: () => request<{ notice: AccountNotice | null }>('GET', '/account/notice'),
+  dismissNotice: (notice: AccountNotice) => request<void>('DELETE', `/account/notice/${notice}`),
+  getPlus: () => request<Plus>('GET', '/account/plus'),
+
+  // 払う画面も、解約の画面も、Stripeが出す。受け取ったURLへ移る。
+  startPlus: () => request<PaymentPage>('POST', '/account/payments/plus'),
+  startDeposit: (yen: number) => request<PaymentPage>('POST', '/account/payments/deposit', { yen }),
+  openPayment: (to: 'all' | 'cancel') =>
+    request<PaymentPage>('POST', '/account/payments/open', { to }),
+  refreshPayments: () => request<void>('POST', '/account/payments/refresh'),
 
   previewCoupon: (token: string) =>
     request<CouponPreview>('POST', '/account/coupons/preview', { token }),
@@ -58,4 +68,5 @@ export const accountApi = {
 };
 
 export const balanceKey = ['account', 'balance'];
+export const plusKey = ['account', 'plus'];
 export const noticeKey = ['account', 'notice'];

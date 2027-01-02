@@ -1,6 +1,7 @@
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { PORTAL, WEBHOOK_SECRET } from '../apps/api/test/stripe-stand-in.ts';
 
 export const DATABASE_URL =
   process.env.E2E_DATABASE_URL ?? 'postgres://brainoid:brainoid@127.0.0.1:5432/brainoid_e2e';
@@ -10,6 +11,7 @@ const PORT = 8180;
 export const SYNC_PORT = 8181;
 export const WORKER_URL = 'http://127.0.0.1:8182';
 const ADMIN_PORT = 8183;
+export const STRIPE_PORT = 8184;
 /** 製品ごとの住所。localhostの下の名前は、ブラウザが自分のコンピューターにつなぐ。 */
 export const APP_URL = `http://localhost:${PORT}`;
 export const ACCOUNT_URL = `http://account.localhost:${PORT}`;
@@ -28,7 +30,12 @@ const shared = {
 /** 認証の代役が覚えている人の一覧。 */
 export const AUTH_ACCOUNTS_URL = `http://127.0.0.1:${AUTH_PORT}/emulator/v1/projects/demo-brainoid/accounts`;
 /** 定価の1ドル分を250円とする。お試しは、試験の途中で使い切らない額にする。 */
-const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250' };
+const PRICING = { AI_YEN_PER_USD: '250', AI_TRIAL_YEN: '1250', STORAGE_GB_WITH_PLUS: '30' };
+/** Stripeは代役（payments.e2e.ts が動かす）。 */
+const STRIPE = {
+  STRIPE_API_URL: `http://127.0.0.1:${STRIPE_PORT}`,
+  STRIPE_SECRET_KEY: 'rk_test_stand_in',
+};
 /** まだ出していない機能も試す。 */
 const FEATURES = { AI_TIDYING: 'on' };
 /** 録音と画像の置き場。受け取るサーバーと、録音を文字にするワーカーで共有する。 */
@@ -87,6 +94,10 @@ export default defineConfig({
         ...ADMINS,
         TERMS: JSON.stringify([TERMS]),
         ...PRICING,
+        ...STRIPE,
+        STRIPE_WEBHOOK_SECRET: WEBHOOK_SECRET,
+        STRIPE_PORTAL: PORTAL,
+        DISCLOSURE_URL: 'https://example.com/tokushoho',
         ...FEATURES,
         FILES_DIR,
         // 同じ人が、続けていくつものプロジェクトを作る。
@@ -124,6 +135,7 @@ export default defineConfig({
         ...URLS,
         ...ADMINS,
         ...PRICING,
+        ...STRIPE,
         WEB_DIST: 'apps/web/dist',
       },
     },

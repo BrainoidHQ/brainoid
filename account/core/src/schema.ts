@@ -3,3 +3,4 @@ export * from './balance/schema.ts';
 export * from './connections/schema.ts';
 export { account } from './database.ts';
 export * from './login/schema.ts';
+export * from './payments/schema.ts';

@@ -7,6 +7,7 @@ This document covers changes that need extra care. To run the app and its tests,
 - [Changing the document format](#changing-the-document-format)
 - [Changing the database schema](#changing-the-database-schema)
 - [Changing the command menu, the guide, and the ready-made classes](#changing-the-command-menu-the-guide-and-the-ready-made-classes)
+- [Trying card payments](#trying-card-payments)
 
 ## Addresses on your machine
 
@@ -72,6 +73,19 @@ Migrations run while the previous version of the API is still serving requests. 
 - The guide note that every new project starts with is in `apps/api/src/projects/guide.ts`.
 - The classes that are ready to use, such as "Book", are in `packages/contract/src/preset-classes.ts`. A change applies only to classes that are added afterwards. The table in [Notes](notes.md#classes) lists them too.
 - The languages that code blocks can be colored in are registered in `apps/web/src/parts/highlighter.ts`. The names to choose from are in `code-tokens.ts` in the same directory.
+
+## Trying card payments
+
+The tests never talk to Stripe. They use a stand-in that behaves like it (`apps/api/test/stripe-stand-in.ts`). When you change what the code asks of Stripe, change the stand-in to match, and try the real thing in a sandbox too.
+
+1. [Accept card payments](setup-google-cloud.md#accept-card-payments) in `dev` first. This creates the products and the portal in your sandbox.
+2. In the same sandbox, create another service key for your machine. In `.env`, write it as `STRIPE_SECRET_KEY`, and the `portal` of `dev` as `STRIPE_PORTAL`.
+3. Forward messages with the [Stripe CLI](https://docs.stripe.com/stripe-cli), and write the `whsec_...` that it prints as `STRIPE_WEBHOOK_SECRET`:
+
+   ```sh
+   stripe listen --events v1.customer.subscription.created,v1.customer.subscription.updated,v1.customer.subscription.deleted,v1.checkout.session.completed \
+     --forward-to http://account.localhost:5173/api/account/payments/events
+   ```
 
 ## Measuring how well the AI fills in notes
 

@@ -4,28 +4,40 @@ import {
   type AiBalance,
   AUTO_LIMIT_MAX,
   AUTO_RESERVE_YEN,
+  DEPOSIT_MAX,
+  DEPOSIT_YEN,
   type UseLine,
 } from '@brainoid/account/contract';
+import { useMe } from '@brainoid/shared-web/members.tsx';
 import { formatDate, formatDay, formatTime, formatYen } from '@brainoid/shared-web/parts/format.ts';
 import { Notice } from '@brainoid/shared-web/parts/notice.tsx';
+import { getPayments } from '@brainoid/shared-web/payments.ts';
 import { notesUrl } from '@brainoid/shared-web/urls.ts';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useState } from 'react';
 import { accountApi, balanceKey, noticeKey } from './api.ts';
 import { useArrival } from './arrival.ts';
+import { PayButton, PaymentNote, type Returned } from './payments.tsx';
 
 /** AIの残高と、今月の使いみち。自動で動くAIの上限も、ここで決める。 */
-export function BalanceSection() {
+export function BalanceSection({ returned }: { returned: Returned }) {
   const balance = useQuery({
     queryKey: balanceKey,
     queryFn: accountApi.getBalance,
     staleTime: 0,
+    enabled: returned.isReady,
   });
   const section = useArrival('#balance', balance.isSuccess);
 
   return (
     <section ref={section} className="balance">
       <h2>{balance.data?.kind === 'allowance' ? 'AI' : 'AIの残高'}</h2>
+      {returned.from === 'deposited' && (
+        <>
+          <p role="status">{balance.data && !returned.error && 'AIの残高を足しました。'}</p>
+          <Notice error={returned.error} />
+        </>
+      )}
       {balance.data &&
         (balance.data.kind === 'balance' ? (
           <Balance balance={balance.data} />
@@ -68,8 +80,11 @@ function Balance({ balance }: { balance: AiBalance }) {
         </ul>
       )}
       <p>
-        AIを使った分だけ、残高から引きます。残高はクーポンで足せます。なくなっても、ノートは書き続けられます。
+        AIを使った分だけ、残高から引きます。
+        {getPayments() === null && '残高はクーポンで足せます。'}
+        なくなっても、ノートは書き続けられます。
       </p>
+      {getPayments() && <Deposit bought={bought} />}
 
       <h3>今月の使いみち{spent > 0 && ` ${formatYen(spent)}`}</h3>
       {month.length > 0 ? (
@@ -96,6 +111,38 @@ function Balance({ balance }: { balance: AiBalance }) {
         <button type="button" onClick={() => setIsOpen(true)}>
           記録を見る
         </button>
+      )}
+    </>
+  );
+}
+
+// ---- 残高を買う ----
+
+function Deposit({ bought }: { bought: number }) {
+  const { mustAgree } = useMe();
+  if (mustAgree) return null;
+  const choices = DEPOSIT_YEN.filter((yen) => Math.floor(bought) + yen <= DEPOSIT_MAX);
+  return (
+    <>
+      <h3>残高を買う</h3>
+      <ul className="points">
+        <li>1回だけの支払いです。自動で引き落とされることはありません。</li>
+        <li>
+          買った分に、期限はありません。退会するときは、使わなかった分を、払ったカードに返します。
+        </li>
+        <li>買えるのは、まだ使っていない分と合わせて、{formatYen(DEPOSIT_MAX)}までです。</li>
+      </ul>
+      {choices.length > 0 && (
+        <>
+          <div className="payments">
+            {choices.map((yen) => (
+              <PayButton key={yen} open={() => accountApi.startDeposit(yen)}>
+                {`${formatYen(yen)}分を買う`}
+              </PayButton>
+            ))}
+          </div>
+          <PaymentNote />
+        </>
       )}
     </>
   );

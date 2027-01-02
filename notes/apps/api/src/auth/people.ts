@@ -1,4 +1,13 @@
-import { balancesOf, freezeAccount, grant, hasBalance, unfreezeAccount } from '@brainoid/account';
+import {
+  balancesOf,
+  type Cashier,
+  freezeAccount,
+  grant,
+  hasBalance,
+  plusOf,
+  stopRenewing,
+  unfreezeAccount,
+} from '@brainoid/account';
 import {
   noteKey,
   PEOPLE_MAX,
@@ -98,6 +107,11 @@ export async function findPeople(
   const ids = rows.map(({ user }) => user.id);
   const names = await usernamesOf(db, ids);
   const balances = hasBalance(policyOf(env)) ? await balancesOf(db, ids) : null;
+  const plus = await plusOf(db, ids);
+  const plusHere = (id: string) => {
+    const one = plus.get(id);
+    return one?.isActive ? { endsAt: one.endsAt } : null;
+  };
   return rows.map(({ user, ...used }) => ({
     id: user.id,
     displayName: user.displayName,
@@ -105,6 +119,7 @@ export async function findPeople(
     email: user.email,
     photoUrl: user.photoUrl,
     balanceYen: balances && (balances.get(user.id) ?? 0),
+    plus: plusHere(user.id),
     isAdmin: isAdmin(user, env),
     aiDollars: used.ai / DOLLAR,
     writtenBytes: used.writing,
@@ -143,11 +158,12 @@ const noSuchPerson = () => new AppError('not_found', 'この人は見つかり�
 
 /**
  * 利用を止める。開いている画面も、頼んだAIの仕事も、その場で止まる。書いたものは、何も消さない。
- * 残高は減らさず、使えなくするだけ。
+ * 残高は減らさず、使えなくするだけ。会費の次の引き落としも止める。
  */
 export async function stopPerson(
   db: Database,
-  policy: Administration,
+  env: Administration & AskingEnv,
+  cashier: Cashier | null,
   operatorId: string,
   userId: string,
   reason: string,
@@ -155,7 +171,7 @@ export async function stopPerson(
   const isStopped = await db.transaction(async (tx) => {
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for('no key update');
     if (!user) throw noSuchPerson();
-    if (isAdmin(user, policy)) {
+    if (isAdmin(user, env)) {
       throw new AppError('forbidden', '運営する人の利用は止められません');
     }
     // 運営する人が2人いて、同時に止めても、先の理由を残す。
@@ -177,11 +193,14 @@ export async function stopPerson(
           ),
         ),
       );
+    // 残高の持ち主でなければ、止めた印を残せない。申し込みの途中の人に、払う画面を開いてしまう。
+    await ensureAccount(tx, env, userId);
     await freezeAccount(tx, userId);
     await publish(tx, { type: 'person', userId });
     return true;
   });
   if (isStopped) log.warn({ userId, operatorId }, '利用を止めました');
+  await stopRenewing(db, cashier, userId);
 }
 
 /** 元に戻す。承認したエージェントも、次の予定から、また働く。 */

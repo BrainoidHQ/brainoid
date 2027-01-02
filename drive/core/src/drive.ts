@@ -37,6 +37,8 @@ export interface Started {
   thumb: Upload | null;
 }
 
+export type LimitOf = (db: Queryable, userId: string) => Promise<number>;
+
 export type StoredFile = Omit<typeof files.$inferSelect, 'key' | 'removedAt'>;
 
 /** この人の枠が、もういっぱい。leftは、あと何バイト入るか。 */
@@ -57,12 +59,12 @@ export class FileExists extends Error {}
  */
 export class Drive {
   private readonly shelves: Partial<Record<Shelf, FileStorage>>;
-  /** 1人が入れておける、合わせた大きさ。 */
-  readonly bytesPerPerson: number;
+  /** この人が入れておける、合わせた大きさ（バイト）。 */
+  readonly limitOf: LimitOf;
 
-  constructor(shelves: Partial<Record<Shelf, FileStorage>>, bytesPerPerson: number) {
+  constructor(shelves: Partial<Record<Shelf, FileStorage>>, limitOf: LimitOf) {
     this.shelves = shelves;
-    this.bytesPerPerson = bytesPerPerson;
+    this.limitOf = limitOf;
   }
 
   holds(shelf: Shelf): boolean {
@@ -100,7 +102,8 @@ export class Drive {
       before?.uploadedAt === null &&
       (Object.keys(row) as (keyof typeof row)[]).every((name) => before[name] === row[name]);
     if (!isSame) {
-      const left = this.bytesPerPerson - (await usedBy(tx, file.userId)).used;
+      const { used } = await usedBy(tx, file.userId);
+      const left = (await this.limitOf(tx, file.userId)) - used;
       if (sizeOf(row) > left) throw new StorageFull(Math.max(0, left));
       const added = await tx
         .insert(files)

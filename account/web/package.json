@@ -6,7 +6,7 @@
   "type": "module",
   "exports": {
     "./api.ts": "./src/api.ts",
-    "./balance-notice.tsx": "./src/balance-notice.tsx",
+    "./account-notice.tsx": "./src/account-notice.tsx",
     "./balance.tsx": "./src/balance.tsx",
     "./main.tsx": "./src/main.tsx"
   },

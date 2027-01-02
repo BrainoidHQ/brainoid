@@ -1,4 +1,4 @@
-import { BalanceNotice } from '@brainoid/account-web/balance-notice.tsx';
+import { AccountNotice } from '@brainoid/account-web/account-notice.tsx';
 import type { Me } from '@brainoid/contract';
 import { Agreement } from '@brainoid/shared-web/agreement.tsx';
 import { usesBalance } from '@brainoid/shared-web/ai.ts';
@@ -7,6 +7,7 @@ import { Members } from '@brainoid/shared-web/members.tsx';
 import { Logo } from '@brainoid/shared-web/parts/logo.tsx';
 import { Rescue } from '@brainoid/shared-web/parts/rescue.tsx';
 import { TermsNotice } from '@brainoid/shared-web/parts/terms-notice.tsx';
+import { getPlus } from '@brainoid/shared-web/plus.ts';
 import { accountUrl, driveUrl } from '@brainoid/shared-web/urls.ts';
 import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { Link, matchPath, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
@@ -162,7 +163,7 @@ function Frame({ me }: { me: Me }) {
         ) : (
           <>
             <TermsNotice />
-            {usesBalance() && <BalanceNotice />}
+            {(usesBalance() || getPlus()) && <AccountNotice />}
           </>
         )}
         <Rescue place={pathname}>

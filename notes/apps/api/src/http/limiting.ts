@@ -33,6 +33,7 @@ export class HttpLimits {
   private readonly ipHeader: string | undefined;
   private readonly visitors: Meter;
   private readonly signups: Meter;
+  private readonly guesses: Meter;
   private readonly requests: Meter;
   private readonly changes: Meter;
   private readonly turns: Turns;
@@ -47,6 +48,7 @@ export class HttpLimits {
     this.refusals = new Refusals(db);
     this.visitors = new Meter(limits.visitor);
     this.signups = new Meter(limits.signup);
+    this.guesses = new Meter(limits.guess);
     this.requests = new Meter(limits.request);
     this.changes = new Meter(limits.change);
     this.work = new Meter(limits.work);
@@ -91,6 +93,18 @@ export class HttpLimits {
     const wait = visitor ? this.signups.take(visitor) : 0;
     if (wait) throw this.refuse(c, wait);
   }
+
+  /** クーポンのコードを確かめる操作に付ける。違うコードを続けて打ち込む相手には、待ってもらう。 */
+  readonly guessing: MiddlewareHandler<AppEnv> = createMiddleware<AppEnv>(async (c, next) => {
+    const visitor = this.visitorOf(c);
+    if (!visitor) return next();
+    const wait = this.guesses.waitFor(visitor, 1);
+    if (wait) throw this.refuse(c, wait);
+    await next();
+    if (c.error instanceof AppError && c.error.code === 'coupon_invalid') {
+      this.guesses.spend(visitor, 1);
+    }
+  });
 
   /** 本人確認のあとに通す。1人の操作が、ほかの人の分のデータベースの接続まで使い切らないようにする。 */
   inTurn(c: Context<AppEnv>, work: () => Promise<void>): Promise<void> {

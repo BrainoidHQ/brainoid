@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
-import { and, arrayOverlaps, eq, gt, inArray, lte, sql } from 'drizzle-orm';
+import { and, arrayOverlaps, asc, eq, gt, gte, inArray, lte, sql } from 'drizzle-orm';
 import type { Queryable } from '../database.ts';
 import { type CreditKind, GIVEN_MONTHS } from './contract.ts';
 import { hasBalance, isUsable, MICRO, type Policy } from './db.ts';
 import { accounts, credits, entries } from './schema.ts';
 
-/** 残高の持ち主と、残高の増減。減らすのは、仕事の精算（jobs.ts）と、ここの期限切れと退会だけ。 */
+/** 残高の持ち主と、残高の増減。減らすのは、仕事の精算（jobs.ts）と、ここの期限切れ、返金、退会だけ。 */
 
 /** だれのものかを、退会したあとも見分けるための文字。ログインの番号そのものは残さない。 */
 const markOf = (loginId: string) => createHash('sha256').update(loginId).digest('hex');
@@ -81,7 +81,82 @@ export async function grant(
 export const expireCredits = (db: Queryable): Promise<number> =>
   db.transaction((tx) => empty(tx, 'expire', lte(credits.expiresAt, sql`now()`)));
 
-/** 退会した人の残高を片付ける。もらった分は消える。増減の記録は残す。 */
+/** 買った残高の残り。yenは、カードに返せる額。1円に満たない分は、返せない。 */
+export async function depositsOf(
+  db: Queryable,
+  personId: string,
+): Promise<{ source: string; yen: number }[]> {
+  const left = await db
+    .select({ source: credits.source, remaining: credits.remaining })
+    .from(credits)
+    .where(
+      and(
+        eq(credits.personId, personId),
+        eq(credits.kind, 'deposit'),
+        gte(credits.remaining, MICRO),
+      ),
+    )
+    .orderBy(asc(credits.id));
+  return left.flatMap(({ source, remaining }) =>
+    source ? [{ source, yen: Math.floor(remaining / MICRO) }] : [],
+  );
+}
+
+/** 買って、まだ使われていない残高の、全員の合計（円）。あとで返すかもしれないお金で、法律の届け出も、この額で決まる。 */
+export async function unusedDeposits(db: Queryable): Promise<number> {
+  const [row] = await db
+    .select({ yen: sql<string>`coalesce(sum(${credits.remaining}), 0)`.mapWith(Number) })
+    .from(credits)
+    .where(eq(credits.kind, 'deposit'));
+  return Math.floor((row?.yen ?? 0) / MICRO);
+}
+
+interface Deposit {
+  personId: string;
+  source: string;
+}
+
+/** 買った残高のうち、返したので減らしてある額（円）。買っていなければnull。 */
+export async function returnedFrom(
+  db: Queryable,
+  { personId, source }: Deposit,
+): Promise<number | null> {
+  const [row] = await db
+    .select({
+      yen: sql<string>`coalesce(-sum(${entries.yen}) filter (where ${entries.kind} = 'refund'), 0)`.mapWith(
+        Number,
+      ),
+    })
+    .from(credits)
+    .leftJoin(entries, eq(entries.creditId, credits.id))
+    .where(and(eq(credits.personId, personId), eq(credits.source, source)))
+    .groupBy(credits.id);
+  return row ? row.yen / MICRO : null;
+}
+
+/**
+ * 買った残高の残りを、これまでに返した額の合計（円）に合わせる。もう使った分は、減らせない。
+ * 前に減らした分は数え直さないので、何度呼んでもよい。返金が取り消されて合計が減れば、減らした分を戻す。
+ */
+export async function setReturned(tx: Queryable, deposit: Deposit, yen: number): Promise<void> {
+  const { personId, source } = deposit;
+  const [credit] = await tx
+    .select()
+    .from(credits)
+    .where(and(eq(credits.personId, personId), eq(credits.source, source)))
+    .for('no key update');
+  if (!credit) return;
+  const done = (await returnedFrom(tx, deposit)) ?? 0;
+  const less = Math.min((yen - done) * MICRO, credit.remaining);
+  if (!less) return;
+  await tx
+    .update(credits)
+    .set({ remaining: credit.remaining - less })
+    .where(eq(credits.id, credit.id));
+  await tx.insert(entries).values({ personId, creditId: credit.id, kind: 'refund', yen: -less });
+}
+
+/** 退会した人の残高を片付ける。買った分は、先に返しておく（payments.tsのendPayment）。増減の記録は残す。 */
 export async function closeAccount(db: Queryable, personId: string): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.update(accounts).set({ closedAt: sql`now()` }).where(eq(accounts.personId, personId));

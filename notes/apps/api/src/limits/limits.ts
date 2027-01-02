@@ -9,6 +9,8 @@ export interface Limits {
   visitor: Allowance;
   /** 招待のない人が登録できる数。1つの回線あたり。だれでも登録できるときだけ使う。 */
   signup: Allowance;
+  /** 間違ったクーポンのコードを試せる数。1つの回線あたり。 */
+  guess: Allowance;
   /** 1人が呼べる回数。 */
   request: Allowance;
   /** 1人が行える、行が増えたり、ほかのノートまで書き換えたりする操作。重さはhttp/app.tsで決める。 */
@@ -39,6 +41,7 @@ export const LIMITS: Limits = {
   // 画面を初めて開くと、600KBほどになる。
   visitor: { burst: 60 * MB, perSecond: 100 },
   signup: { burst: 50, perSecond: 1 / (5 * MINUTE) },
+  guess: { burst: 20, perSecond: 1 / MINUTE },
   request: { burst: 600, perSecond: 10 },
   change: { burst: 300, perSecond: 0.5 },
   requestsAtOnce: 4,

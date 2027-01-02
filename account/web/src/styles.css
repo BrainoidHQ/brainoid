@@ -20,6 +20,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* 払うボタン。狭い画面では折り返し、うまくいかなかったことは、その下に出す。 */
+.payments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: calc(var(--line) / 2);
+}
+
+.payments > .notice {
+  flex-basis: 100%;
+}
+
 /* 外のアプリに見せるプロジェクト。 */
 .choice {
   display: grid;

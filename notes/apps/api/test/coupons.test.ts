@@ -1,3 +1,4 @@
+import { createToken, hashToken } from '@brainoid/account';
 import type {
   Coupon,
   CouponPreview,
@@ -30,7 +31,7 @@ const TRIAL = 1_250;
 
 async function create(change: Partial<CreateCoupon> = {}): Promise<CreatedCoupon> {
   await ok(call(alice, 'POST', '/session'));
-  const input = { memo: 'ボブさん', yen: 1_000, people: 1, ...change };
+  const input = { memo: 'ボブさん', yen: 1_000, months: 0, people: 1, ...change };
   return ok(manage<CreatedCoupon>('POST', '/coupons', input));
 }
 const list = () => ok(manage<Coupon[]>('GET', '/coupons'));
@@ -40,14 +41,19 @@ const apply = (who: Person, { token }: { token: string }) =>
 describe('クーポンを渡す', () => {
   it('招待のない人が登録でき、自分のプロジェクトを作って、もらった残高を使える', async () => {
     const coupon = await create();
-    expect(coupon.token).toMatch(/^[\w-]{43}$/);
+    expect(coupon.token).toMatch(/^([0-9A-HJKMNP-TV-Z]{4}-){3}[0-9A-HJKMNP-TV-Z]{4}$/);
     await expectError(call(bob, 'POST', '/session'), 403, 'invite_required');
 
     const preview = await ok(
       call<CouponPreview>(null, 'POST', '/account/coupons/preview', { token: coupon.token }),
     );
-    expect(preview).toEqual({ yen: 1_000, expiresAt: coupon.expiresAt });
-    expect(await ok(apply(bob, coupon))).toEqual({ yen: 1_000, balanceYen: TRIAL + 1_000 });
+    expect(preview).toEqual({ yen: 1_000, months: 0, expiresAt: coupon.expiresAt });
+    expect(await ok(apply(bob, coupon))).toEqual({
+      yen: 1_000,
+      months: 0,
+      balanceYen: TRIAL + 1_000,
+      plus: { isActive: false, endsAt: null, payment: null, hasReceipts: false },
+    });
 
     await ok(call(bob, 'POST', '/session'));
     const project = await ok(
@@ -99,6 +105,27 @@ describe('クーポンを渡す', () => {
     expect(balanceYen).toBe(TRIAL + 3_500);
   });
 
+  it('コードは、小文字や全角でも、区切りがなくても、見間違えていても通じる', async () => {
+    const { token } = await create({ people: 5 });
+    const typed = [
+      token.toLowerCase().replaceAll('-', ''),
+      ` ${token.replaceAll('-', ' ')}\n`,
+      token.replace(/[0-9A-Z]/g, (letter) => String.fromCharCode(letter.charCodeAt(0) + 0xfee0)),
+      token.replaceAll('0', 'O').replaceAll('1', 'l'),
+    ];
+    for (const token of typed) {
+      await ok(call(null, 'POST', '/account/coupons/preview', { token }));
+    }
+    await ok(apply(bob, { token: typed[0] ?? '' }));
+  });
+
+  it('前の版で配ったリンクの、長いトークンも使える', async () => {
+    await create();
+    const token = createToken();
+    await database.pool.query('update account.coupons set token_hash = $1', [hashToken(token)]);
+    await ok(apply(bob, { token }));
+  });
+
   it('期限が過ぎたもの、取り消したもの、でたらめなものは使えない', async () => {
     const late = await create();
     await database.pool.query(
@@ -108,7 +135,7 @@ describe('クーポンを渡す', () => {
     await ok(apply(bob, revoked));
     await ok(manage('DELETE', `/coupons/${revoked.id}`));
     await expectError(manage('DELETE', `/coupons/${revoked.id}`), 404, 'not_found');
-    for (const token of [late.token, revoked.token, 'a'.repeat(43)]) {
+    for (const token of [late.token, revoked.token, 'AAAA-AAAA-AAAA-AAAA', '？']) {
       await expectError(
         call(null, 'POST', '/account/coupons/preview', { token }),
         410,
@@ -131,7 +158,7 @@ describe('退会との関わり', () => {
     await expectError(call(bob, 'POST', '/session'), 403, 'invite_required');
     // 別のクーポンなら入り直せる。お試しは、もう付かない。
     const another = await create();
-    expect(await ok(apply(bob, another))).toEqual({ yen: 1_000, balanceYen: 1_000 });
+    expect(await ok(apply(bob, another))).toMatchObject({ yen: 1_000, balanceYen: 1_000 });
   });
 
   it('運営する人が退会しても、渡したクーポンは使える', async () => {
@@ -142,13 +169,22 @@ describe('退会との関わり', () => {
 });
 
 describe('クーポンを作る', () => {
-  it('おかしな額や人数では作れない。残高を使わないサーバーでも作れない', async () => {
+  it('おかしな額や人数、空のクーポンは作れない。サーバーにないものは渡せない', async () => {
     await ok(call(alice, 'POST', '/session'));
-    const input = { memo: '', yen: 500, people: 1 };
-    for (const change of [{ yen: 501 }, { people: 0 }, { people: 101 }, { people: 1.5 }]) {
+    const input = { memo: '', yen: 500, months: 0, people: 1 };
+    const people = [{ people: 0 }, { people: 101 }, { people: 1.5 }];
+    for (const change of [{ yen: 501 }, { yen: 0 }, { months: 2 }, ...people]) {
       await expectError(manage('POST', '/coupons', { ...input, ...change }), 400, 'bad_request');
     }
     const api = startAdmin({ AI_YEN_PER_USD: undefined });
     await expectError(manage('POST', '/coupons', input, api), 400, 'bad_request');
+    await ok(manage('POST', '/coupons', { ...input, yen: 0, months: 1 }, api));
+    const withoutPlus = startAdmin({ STORAGE_GB_WITH_PLUS: undefined });
+    await ok(manage('POST', '/coupons', input, withoutPlus));
+    await expectError(
+      manage('POST', '/coupons', { ...input, months: 1 }, withoutPlus),
+      400,
+      'bad_request',
+    );
   });
 });

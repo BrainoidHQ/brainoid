@@ -33,6 +33,7 @@ const PATHS: [method: string, path: string][] = [
   ['GET', '/config'],
   ['POST', '/people/find'],
   ['PUT', '/people/00000000-0000-7000-8000-000000000000/stop'],
+  ['GET', '/balance/unused'],
   ['GET', '/coupons'],
   ['GET', '/notes/publications/stops'],
   ['GET', '/new'],
@@ -100,6 +101,7 @@ describe('管理画面を使える人', () => {
       urls: URLS,
       contactEmail: null,
       usesBalance: true,
+      plus: { yen: 680, gb: 30, freeGb: 1 },
     });
     await expectError(manage('GET', '/new'), 404, 'not_found');
   });
@@ -146,7 +148,7 @@ describe('管理画面を使える人', () => {
 
 it('だれがしたかを、利用者の番号で残す', async () => {
   const { id } = await ok(call<Me>(alice, 'POST', '/session'));
-  await ok(manage<CreatedCoupon>('POST', '/coupons', { memo: '', yen: 500, people: 1 }));
+  await ok(manage<CreatedCoupon>('POST', '/coupons', { memo: '', yen: 500, months: 0, people: 1 }));
   const { slug } = await createBlankProject(alice, 'Notes');
   const note = await ok(
     call<NoteSummary>(alice, 'POST', `/projects/${slug}/notes`, { title: '写真' }),

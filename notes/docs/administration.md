@@ -1,6 +1,6 @@
 # Administration
 
-This document is for the people who run a Brainoid Notes service. It covers the admin site, public pages, terms, account deletion, AI balances, coupons, and usage limits.
+This document is for the people who run a Brainoid Notes service. It covers the admin site, public pages, terms, account deletion, AI balances, the paid plan, card payments, coupons, and usage limits.
 
 The user interface is in Japanese. Where it helps, this document gives the label on the screen in parentheses.
 
@@ -76,27 +76,29 @@ People sign in at Brainoid Account, which has its own address and is shared by B
 
 People delete their account with "Delete account" (`退会する`) on the account page, after signing in again with the same service. It signs them out on every device, takes effect immediately, without a waiting period, and cannot be undone (`apps/api/src/auth/withdrawal.ts`).
 
-| What                                                                                          | What happens                                                                                                                                                                                                                          |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name, email address, photo, logins, consent, conversations with AI, and rewriting suggestions | Deleted                                                                                                                                                                                                                               |
-| Projects with no other members, including deleted ones that could still be restored           | Deleted with their notes and history                                                                                                                                                                                                  |
-| Projects with other members where this person is the only owner                               | The account cannot be deleted while such a project exists. First make someone else an owner, or delete the project                                                                                                                    |
-| Images and recordings they added to shared notes                                              | Kept with the note, without their name. They count toward the [space](notes.md#storage) of an owner of the project, and the owners can delete them                                                                                    |
-| Text written in shared notes                                                                  | Kept. In the history and as the creator of a note, the name becomes "Former user" (`退会した人`)                                                                                                                                      |
-| Invitation links they created                                                                 | Stop working                                                                                                                                                                                                                          |
-| Apps they connected                                                                           | Can no longer read anything                                                                                                                                                                                                           |
-| Agents they approved                                                                          | Pause until a current owner approves them again                                                                                                                                                                                       |
-| Username                                                                                      | The name is deleted, and only a hash of it is kept. Nobody can take the name again, not even the same person. Otherwise, someone else could pose as the person behind an `@username` that remains in shared notes                     |
-| Sign-in record in the user list of Identity Platform                                          | Kept. The list is shared with other Brainoid products, and deleting the record would lock the person out of them                                                                                                                      |
-| AI balance                                                                                    | The remaining balance is set to 0. The record of what was added and used is kept under an ID and a hash of the sign-in ID. It has no name, email address, or note title, and it prevents the same person from getting the trial twice |
-| Amount written per day                                                                        | Today's amount is kept under a hash of the sign-in ID until the next day, so that signing up again does not reset the daily limit. For earlier days, only an ID and the amount are kept until the next cleanup                        |
-| Database backups                                                                              | Replaced from the oldest, and gone after about 30 days                                                                                                                                                                                |
+| What                                                                                          | What happens                                                                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name, email address, photo, logins, consent, conversations with AI, and rewriting suggestions | Deleted                                                                                                                                                                                                                                                                                                                                     |
+| Projects with no other members, including deleted ones that could still be restored           | Deleted with their notes and history                                                                                                                                                                                                                                                                                                        |
+| Projects with other members where this person is the only owner                               | The account cannot be deleted while such a project exists. First make someone else an owner, or delete the project                                                                                                                                                                                                                          |
+| Images and recordings they added to shared notes                                              | Kept with the note, without their name. They count toward the [space](notes.md#storage) of an owner of the project, and the owners can delete them                                                                                                                                                                                          |
+| Text written in shared notes                                                                  | Kept. In the history and as the creator of a note, the name becomes "Former user" (`退会した人`)                                                                                                                                                                                                                                            |
+| Invitation links they created                                                                 | Stop working                                                                                                                                                                                                                                                                                                                                |
+| Apps they connected                                                                           | Can no longer read anything                                                                                                                                                                                                                                                                                                                 |
+| Agents they approved                                                                          | Pause until a current owner approves them again                                                                                                                                                                                                                                                                                             |
+| Username                                                                                      | The name is deleted, and only a hash of it is kept. Nobody can take the name again, not even the same person. Otherwise, someone else could pose as the person behind an `@username` that remains in shared notes                                                                                                                           |
+| Sign-in record in the user list of Identity Platform                                          | Kept. The list is shared with other Brainoid products, and deleting the record would lock the person out of them                                                                                                                                                                                                                            |
+| AI balance                                                                                    | What is left of the balance they bought is refunded to the card they paid with, except for less than 1 yen. Everything else is set to 0. The record of what was added and used is kept under an ID and a hash of the sign-in ID. It has no name, email address, or note title, and it prevents the same person from getting the trial twice |
+| Brainoid Plus                                                                                 | Ends at once, including free time that was left. The record of used coupons is kept like the AI balance, so that signing up again does not give a coupon twice                                                                                                                                                                              |
+| Card payments                                                                                 | End at once. The rest of the month is not refunded. The customer, including the card, is deleted from Stripe. Records of past payments stay there, and the invoices still contain the email address                                                                                                                                         |
+| Amount written per day                                                                        | Today's amount is kept under a hash of the sign-in ID until the next day, so that signing up again does not reset the daily limit. For earlier days, only an ID and the amount are kept until the next cleanup                                                                                                                              |
+| Database backups                                                                              | Replaced from the oldest, and gone after about 30 days                                                                                                                                                                                                                                                                                      |
 
 Except when accepting an invitation or a coupon, a new account can be registered only within five minutes of signing in. This prevents a browser that someone left signed in from registering them just by being opened.
 
 ## AI balances
 
-AI is charged by use. Each person has a balance in yen, and each use of AI takes what it cost from that balance. There are no plans and no monthly fees. Turn this on with `ai_balance` in Terraform, which sets how many yen one dollar of AI costs. The features for notes never depend on the balance.
+AI is charged by use. Each person has a balance in yen, and each use of AI takes what it cost from that balance. There is no monthly fee for AI, and [Brainoid Plus](#brainoid-plus) does not include any. Turn this on with `ai_balance` in Terraform, which sets how many yen one dollar of AI costs. The features for notes never depend on the balance.
 
 - **The person who asked pays.** For `@AI`, rewriting, chat, minutes from a recording, a mention of an agent, and "Run now" (`今すぐ実行`), that is the person who asked. When an agent runs by itself, at a set time or because something happened to a note, the person who approved it pays. For [tidying notes automatically](ai.md#tidying-notes-automatically), the owner who turned it on pays.
 - **When the balance runs out, only AI stops.** People can keep writing, and nobody is charged for more.
@@ -106,7 +108,7 @@ AI is charged by use. Each person has a balance in yen, and each use of AI takes
 
 The account page shows the balance, what it was used for this month, and each use. People who can no longer open a note do not see its title there.
 
-Buying a balance by card is not available yet. Until then, a balance comes from the trial, from coupons, and from administrators, who can add up to 10,000 yen at a time from "People" (`利用者を開く`) on the [admin site](#admin-site). Added balances cannot be taken back.
+If you [set up Stripe](setup-google-cloud.md#accept-card-payments), people can buy a balance of 500, 1,000, or 3,000 yen on the account page ([Card payments](#card-payments)). Otherwise, a balance comes from the trial, from [coupons](#coupons), and from administrators, who can add up to 10,000 yen at a time from "People" (`利用者を開く`) on the [admin site](#admin-site). Added balances cannot be taken back.
 
 ### Limits for everyone together
 
@@ -114,20 +116,49 @@ Buying a balance by card is not available yet. Until then, a balance comes from 
 
 ### Without balances
 
-If you run Notes for yourself or your team, leave `ai_balance` out. Each person can then use AI up to `person_month`, and the amount is renewed on the 1st of each month, in Japan time. The account page shows the share that is left, and there are no coupons. Deleting an account and signing up again does not reset it.
+If you run Notes for yourself or your team, leave `ai_balance` out. Each person can then use AI up to `person_month`, and the amount is renewed on the 1st of each month, in Japan time. The account page shows the share that is left, and people cannot buy or receive a balance. Deleting an account and signing up again does not reset it.
 
 ### Where the balance is kept
 
 Balances belong to Brainoid Account, which other Brainoid products will share. The code is in `account/core`, at the top of the repository, and the tables are in the `account` schema of the same database. Product code calls `hold`, `settle`, and `cancel` from that package and never touches the tables (`apps/api/src/ai/spending.ts`). `account.entries` records every change, and the app can only add to it.
 
-### Coupons
+## Brainoid Plus
 
-A coupon is a link that adds to a balance. People in `ADMIN_EMAILS` create coupons from "Coupons" (`クーポンを開く`) on the [admin site](#admin-site).
+Brainoid Plus is a monthly plan that gives a person more [space for images and recordings](notes.md#storage): 30 GB instead of 1 GB, for 680 yen including tax. It changes nothing else. The features for notes are the same for everyone, and AI is always paid for by use. Turn it on with `plus` in Terraform, which sets the size and the price. If you leave `plus` out, Brainoid Plus appears nowhere.
 
-- **A coupon also lets people sign up.** Someone who receives one can register without an invitation and create their own projects. They do not join the projects of the person who gave it to them.
-- **Choose 500, 1,000, 3,000, or 5,000 yen for each person.** The balance can be used for six months from the day the coupon is used.
-- **A link works for 30 days and for the number of people you set.** If the same person uses it twice, it counts once, even after deleting their account and signing up again. The server stores only a hash, so you can see the link only right after you create it.
-- **Canceling a coupon stops further use.** People who have already used it keep their balance.
+- **People get it by card or with a coupon.** Free time from coupons and paid time follow each other and never overlap, so nobody pays for a day that is already free.
+- **Nobody is charged by surprise.** When free time ends, the person returns to the free space unless they signed up with a card themselves.
+- **No file is deleted when it ends.** Someone who keeps more than the free space can still open, download, and delete everything, but cannot add anything until they make room.
+- **A notice appears in Notes** 7 days before free time ends, when Brainoid Plus has ended, and when a payment failed. It is shown until the person closes it or opens the account page.
+
+The dates are kept by Brainoid Account: `plus_until` in `account.accounts` for free time, and `account.cards` for paid time. Product code asks `hasPlus` in `account/core` and never reads the tables (`apps/api/src/files/space.ts`).
+
+## Card payments
+
+If you [set up Stripe](setup-google-cloud.md#accept-card-payments), people can pay for Brainoid Plus and buy an AI balance by card on their account page. Until then, no button for paying appears. Everything that talks to Stripe is in `account/core/src/payments`.
+
+- **Card numbers never reach Brainoid.** People enter their card, change it, cancel, and download receipts on pages hosted by Stripe. Brainoid sends Stripe their email address and an internal ID, or only the ID if the account has no email address, in which case Stripe asks for one. It stores only the IDs of the customer and the subscription, the price, and the dates.
+- **Brainoid Plus is paid on the day someone signs up, and then once a month.** If they still have free time from a coupon, the first payment is on the day it ends. Stripe cannot wait for less than 2 days, so with less free time than that, the first payment is about 2 days after signing up, and the days in between are free.
+- **People can cancel at any time and keep Brainoid Plus until the end of the month they paid for.** They can undo the cancellation until that day. Partial months are not refunded. If you decide to refund someone, do it in the Stripe Dashboard.
+- **If a payment fails, Brainoid Plus continues for 7 days.** The account page and a notice show what happened and how to change the card. If the payment does not succeed within 7 days, the person returns to the free space. Until Stripe reports the failure, the server assumes that the payment succeeded, so that people who paid never have to wait for the report.
+- **A new price applies only to people who sign up after the change.** Everyone else keeps paying the price they agreed to. To move them to the new price, tell them first, as your terms require, and then change their subscriptions in the Stripe Dashboard.
+- **An AI balance is bought once, never by itself.** It has no expiry date. When the person deletes their account, what is left goes back to the card they paid with. If Stripe refuses a refund, or if the card does not accept it, the server writes an error to the log, and you have to return the money yourself.
+- **People can hold up to 10,000 yen that they bought and have not used.** This limits the damage from mistakes and stolen cards. The balances that people received do not count.
+- **The admin site shows how much is unused in total.** You may have to return this money later, so keep it. In Japan, you have to notify the Local Finance Bureau within two months if the total is over 10 million yen at the end of March or September. The server writes an error to the log when the total reaches 5 million yen.
+- **Refund a balance in the Stripe Dashboard,** for example when someone bought it by mistake and has not used it. The balance goes down by the amount you refund, but never below what was already used. If a cardholder disputes a payment, the rest of it cannot be used anymore, until you win the dispute.
+- **Suspending a person stops further payments.** The month they paid for is not refunded, and lifting the suspension does not start the payments again.
+- **Stripe has the final say.** When Stripe reports a change, the server asks Stripe for the current state instead of trusting the order of reports. If a report is lost, the state is corrected when the person opens the account page.
+
+## Coupons
+
+A coupon gives an AI balance, free months of Brainoid Plus, or both. It is a link that also contains a code of 16 characters. People in `ADMIN_EMAILS` create coupons from "Coupons" (`クーポンを開く`) on the [admin site](#admin-site).
+
+- **People can use a coupon at any time.** Someone new opens the link, which also lets them register without an invitation and create their own projects. They do not join the projects of the person who gave it to them. Someone who already uses Brainoid opens the link, or enters the code on their account page.
+- **Choose what each person gets.** A balance of 500, 1,000, 3,000, or 5,000 yen can be used for six months from the day the coupon is used. Brainoid Plus is free for 1, 3, 6, or 12 months.
+- **Free months are added to the time that is left,** up to about 12 months ahead. If someone pays by card, their next payment moves back by the same number of months. If they canceled, the free months follow the paid ones, and the payments do not start again. Someone whose last payment failed has to fix it first.
+- **A coupon works for 30 days and for the number of people you set.** If the same person uses it twice, it counts once, even after deleting their account and signing up again. The server stores only a hash, so you can see the link and the code only right after you create it.
+- **Canceling a coupon stops further use.** People who have already used it keep what they got.
+- **Guessing codes is slow.** After 20 wrong codes from one network, only one attempt a minute is allowed.
 
 ## Usage limits
 
@@ -144,7 +175,7 @@ Limits for each person and each network keep heavy use by a few from stopping th
 | Connections to the sync server, and data sent to it      | 300 connections in a row for each IP address. 50 open pages and 200 MB for each person                             | Disconnected. The page waits about a minute and reconnects        |
 | Size of one note                                         | 1 MB, or about 300,000 characters of ordinary Japanese text                                                        | Only that update is refused. Making the note smaller still works  |
 | Amount written per day: updates, history, and imports    | 300 MB for each person                                                                                             | Nothing can be added until the next day, in Japan time            |
-| Images and recordings that are kept                      | 1 GB for each person, in all projects together (`storage_gb_per_person`)                                           | Nothing can be added until the person deletes something           |
+| Images and recordings that are kept                      | 1 GB for each person, in all projects together (`storage_gb_per_person`), or 30 GB with Brainoid Plus              | Nothing can be added until the person deletes something           |
 | AI costs, and AI requests at the same time               | See [AI and agents](ai.md) and [AI balances](#ai-balances). 5 requests at the same time for each person            | Only AI stops                                                     |
 
 - **Refused text is not lost.** The web app keeps it in the browser, waits, and sends it again.
@@ -159,7 +190,7 @@ The app alone cannot stop a flood of requests from many networks. [Open sign-up 
 
 If someone causes trouble by using too much even within the limits, people in `ADMIN_EMAILS` can suspend them from "People" (`利用者を開く`) on the [admin site](#admin-site). The page lists AI costs, the amount written, and the time spent at the limits over the last 30 days, highest first (`apps/api/src/auth/people.ts`).
 
-- **A suspended person can do nothing from that moment.** Open pages are disconnected, AI jobs stop, and agents they approved pause. They cannot delete their account either. They cannot sign up again with any service they used for this account, but this does not prevent them from using a different account.
+- **A suspended person can do nothing from that moment.** Open pages are disconnected, AI jobs stop, and agents they approved pause. They cannot delete their account either. If they pay by card, no further payment is taken. They cannot sign up again with any service they used for this account, but this does not prevent them from using a different account.
 - **Nothing is deleted, and you can lift the suspension at any time.** What they wrote and their projects are unchanged, and their agents work again from the next scheduled time. Text that was not sent because of the suspension is sent when they open the app in the same browser, for up to 30 days.
 - **A reason is required.** The person sees it when they open the app, together with the `CONTACT_EMAIL` address. If no address is set, the page warns you before you suspend them.
 - **Their public notes stay readable.** Stop those one by one, as described in [Stopping a public page](#stopping-a-public-page).

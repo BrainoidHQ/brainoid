@@ -1,7 +1,8 @@
 import { openDrive } from '@brainoid/drive';
 import { openDatabase } from '../db/client.ts';
-import { driveSettings, parseDatabaseEnv, parsePurgeEnv } from '../env.ts';
+import { parseDatabaseEnv, parsePurgeEnv } from '../env.ts';
 import { reportUnerased } from '../files/files.ts';
+import { driveSettings } from '../files/space.ts';
 import { log, run } from '../log.ts';
 import { databaseGb, purgeExpired } from '../purge.ts';
 

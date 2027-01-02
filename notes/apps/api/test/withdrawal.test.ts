@@ -87,6 +87,9 @@ describe('退会', () => {
       ],
       blocking: [],
       balanceYen: 1_250,
+      returnedYen: 0,
+      plusUntil: null,
+      isPaying: false,
     });
     expect((await withdraw(alice)).status).toBe(204);
     for (const table of ['users', 'projects', 'notes', 'note_updates', 'chats', 'agent_runs']) {

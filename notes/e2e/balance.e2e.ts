@@ -67,7 +67,7 @@ test('残高が少なくなると、画面の上で1度だけ知らせる。運�
   );
   await query('update account.accounts set low_at = now()');
   await bob.goto('/');
-  const notice = bob.getByRole('complementary', { name: 'AIの残高' });
+  const notice = bob.getByRole('complementary', { name: 'アカウントからのお知らせ' });
   await expect(notice).toContainText('残高が少なくなりました');
   await expectAccessible(bob);
   await notice.getByRole('link', { name: '残高を見る' }).click();
